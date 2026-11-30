@@ -37,8 +37,10 @@ templ WikiPage(p PageProps) {
 		}
 		@pageActions(p)
 		<div class="wk-docgrid">
-			@PageOutlineRegion(p.Body)
-			@PageBodyRegion(p.Body)
+			<div class="wk-doc">
+				@PageOutlineRegion(p.Body)
+				@PageBodyRegion(p.Body)
+			</div>
 			@InlinePanel(p.Page.ID, p.Page.State == wiki.Current, p.Inline, p.Now)
 			@SelectionBar(p.Page.State == wiki.Current, len(p.Issue.Projects) > 0)
 		</div>
