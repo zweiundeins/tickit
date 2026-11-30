@@ -45,6 +45,7 @@ templ WikiPage(p PageProps) {
 			<p class="wk-problem" role="status" data-text="$_wk.cmod.msg" data-effect={ cmodSettled }></p>
 			@pageCommentForm(p)
 			@commentEditDialog()
+			@commentHideDialog()
 		</section>
 		if p.Activity != nil {
 			<section class="wk-activity" aria-labelledby="space-activity-title">
@@ -244,7 +245,7 @@ templ commentBody(c CommentItem, now time.Time, top bool) {
 			}
 			<button class="tk-btn tk-btn--ghost tk-btn--sm wk-own" type="button" data-comment={ c.ID } data-on:click={ deleteComment } data-on:datastar-fetch={ cmodFailed }>Delete</button>
 			<button class="tk-btn tk-btn--ghost tk-btn--sm wk-other" type="button" { ReportAttrs("comment", c.ID)... }>Report</button>
-			<button class="tk-btn tk-btn--ghost tk-btn--sm wk-mod" type="button" data-comment={ c.ID } data-hidden={ boolText(c.Hidden) } data-on:click={ hideComment } data-on:datastar-fetch={ cmodFailed }>
+			<button class="tk-btn tk-btn--ghost tk-btn--sm wk-mod" type="button" data-comment={ c.ID } data-hidden={ boolText(c.Hidden) } data-on:click={ hideComment }>
 				if c.Hidden {
 					Show
 				} else {
@@ -269,6 +270,24 @@ templ pageCommentForm(p PageProps) {
 		}
 		@ui.Button(ui.ButtonProps{Label: "Comment", Type: "submit", Size: ui.SizeSM, Variant: ui.Primary, Attrs: templ.Attributes{"data-attr:aria-busy": Busy("_wk.comment.op")}})
 	</form>
+}
+
+// commentHideDialog asks for the reason before a comment is hidden or
+// shown again (DM-07.4), as the moderation page does.
+templ commentHideDialog() {
+	@ui.Dialog(ui.DialogProps{ID: "comment-hide", Title: "Moderate a comment", Description: "Say why: the reason goes into the moderation log.", Size: ui.SizeSM, Footer: commentHideFooter(), Attrs: templ.Attributes{"data-effect": chideSettled}}) {
+		<form id="comment-hide-form" data-on:submit__prevent={ sendHide } data-on:datastar-fetch={ chideFailed }>
+			{{ f := ui.FieldProps{ID: "comment-hide-reason", Label: "Reason", Optional: true, ErrorAttrs: templ.Attributes{"data-text": "$_wk.chide.msg"}} }}
+			@ui.Field(f) {
+				@ui.Input(ui.InputProps{ID: f.ID, MaxLength: 200, Placeholder: "Spam, abuse, personal data", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_wk.chide.reason", "data-attr:readonly": Pending("_wk.chide.op")}})
+			}
+		</form>
+	}
+}
+
+templ commentHideFooter() {
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "comment-hide"})
+	<button class="tk-btn tk-btn--primary" type="submit" form="comment-hide-form" data-attr:aria-busy={ Busy("_wk.chide.op") }><span class="tk-btn__label" data-text="$_wk.chide.hidden ? 'Hide' : 'Show'">Hide</span></button>
 }
 
 // commentEditDialog edits the viewer's own comment, which its Edit

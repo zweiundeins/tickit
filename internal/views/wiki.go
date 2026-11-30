@@ -367,7 +367,7 @@ func ownStyle(me people.Person, moderates, edits bool) templ.Component {
 var (
 	wikiSignals = `{_wk: {create: {op: '', title: '', template: '', parent: '', msg: ''}, space: {op: '', key: '', name: '', description: '', msg: ''},` +
 		` move: {op: '', target: '', place: 'last', msg: ''}, label: {op: '', name: '', msg: ''}, watch: {op: ''}, trash: {op: '', msg: ''},` +
-		` comment: {op: '', body: '', to: '', toName: '', msg: ''}, cmod: {op: '', msg: ''}, cedit: {op: '', id: '', body: '', msg: ''}, version: {op: '', message: '', msg: ''}, restore: {op: '', msg: ''}}}`
+		` comment: {op: '', body: '', to: '', toName: '', msg: ''}, cmod: {op: '', msg: ''}, chide: {op: '', id: '', hidden: true, reason: '', msg: ''}, cedit: {op: '', id: '', body: '', msg: ''}, version: {op: '', message: '', msg: ''}, restore: {op: '', msg: ''}}}`
 
 	createSpace        = Act("_wk.space.op", "/cmd/spaces/create", "key: $_wk.space.key, name: $_wk.space.name, description: $_wk.space.description")
 	createSpaceSettled = Settle("_wk.space.op", "$_wk.space.msg = o.ok ? '' : o.msg")
@@ -396,13 +396,18 @@ var (
 	trashFailed    = Failed("_wk.trash.op")
 	// dropTrashed takes ?trashed= out of the address, so a reload or a
 	// link copied from it does not say it again.
-	dropTrashed     = `history.replaceState(history.state, '', location.pathname + location.hash)`
-	addComment      = `$_wk.comment.body.trim() && ` + Act("_wk.comment.op", "/cmd/pages/comment", "page: el.dataset.page, parent: $_wk.comment.to, body: $_wk.comment.body")
-	commentSettled  = Settle("_wk.comment.op", "o.ok ? ($_wk.comment.body = '', $_wk.comment.to = '', $_wk.comment.msg = '') : ($_wk.comment.msg = o.msg)")
-	commentFailed   = Failed("_wk.comment.op")
-	replyTo         = `$_wk.comment.to = el.dataset.comment, $_wk.comment.toName = el.dataset.name, document.getElementById('comment-body').focus()`
-	deleteComment   = Ask("Delete this comment? It cannot be brought back.", "Delete", Act("_wk.cmod.op", "/cmd/pages/comment/delete", "comment: el.dataset.comment"))
-	hideComment     = Act("_wk.cmod.op", "/cmd/pages/comment/hide", "comment: el.dataset.comment, hidden: el.dataset.hidden !== 'true'")
+	dropTrashed    = `history.replaceState(history.state, '', location.pathname + location.hash)`
+	addComment     = `$_wk.comment.body.trim() && ` + Act("_wk.comment.op", "/cmd/pages/comment", "page: el.dataset.page, parent: $_wk.comment.to, body: $_wk.comment.body")
+	commentSettled = Settle("_wk.comment.op", "o.ok ? ($_wk.comment.body = '', $_wk.comment.to = '', $_wk.comment.msg = '') : ($_wk.comment.msg = o.msg)")
+	commentFailed  = Failed("_wk.comment.op")
+	replyTo        = `$_wk.comment.to = el.dataset.comment, $_wk.comment.toName = el.dataset.name, document.getElementById('comment-body').focus()`
+	deleteComment  = Ask("Delete this comment? It cannot be brought back.", "Delete", Act("_wk.cmod.op", "/cmd/pages/comment/delete", "comment: el.dataset.comment"))
+	// hideComment asks for the reason the moderation log keeps (DM-07.4)
+	// before a comment is hidden or shown again.
+	hideComment     = `$_wk.chide.op === '' && ($_wk.chide.id = el.dataset.comment, $_wk.chide.hidden = el.dataset.hidden !== 'true', $_wk.chide.reason = '', $_wk.chide.msg = '', document.getElementById('comment-hide').showModal())`
+	sendHide        = Act("_wk.chide.op", "/cmd/pages/comment/hide", "comment: $_wk.chide.id, hidden: $_wk.chide.hidden, reason: $_wk.chide.reason")
+	chideSettled    = Settle("_wk.chide.op", "o.ok ? document.getElementById('comment-hide').close() : ($_wk.chide.msg = o.msg)")
+	chideFailed     = Failed("_wk.chide.op")
 	editComment     = `$_wk.cedit.id = el.dataset.comment, $_wk.cedit.body = el.dataset.body, $_wk.cedit.msg = ''`
 	saveComment     = `$_wk.cedit.body.trim() && ` + Act("_wk.cedit.op", "/cmd/pages/comment/edit", "comment: $_wk.cedit.id, body: $_wk.cedit.body")
 	ceditSettled    = Settle("_wk.cedit.op", "o.ok ? document.getElementById('comment-edit').close() : ($_wk.cedit.msg = o.msg)")

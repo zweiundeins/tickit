@@ -25,6 +25,7 @@ import (
 	"github.com/zweiundeins/prosemirror-go"
 
 	"github.com/zweiundeins/tickit/internal/access"
+	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/docnodes"
 	"github.com/zweiundeins/tickit/internal/images"
 	"github.com/zweiundeins/tickit/internal/people"
@@ -1394,6 +1395,7 @@ type commentRequest struct {
 	Comment string `json:"comment"`
 	Body    string `json:"body"`
 	Hidden  bool   `json:"hidden"`
+	Reason  string `json:"reason"`
 }
 
 // addComment comments on a page or replies (FR-90): plain text, a
@@ -1442,7 +1444,16 @@ func (s *Server) hideComment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.act(w, r, a, tracker.HideComment{By: a.By, Comment: req.Comment, Hidden: req.Hidden})
+	if access.SiteCan(a.By.Actor, access.Moderate) { // logged as on the moderation page (DM-07.4)
+		action := demo.ActRestore
+		if req.Hidden {
+			action = demo.ActHide
+		}
+		res, ok := s.run(w, r, a, demo.Moderate{By: a.By, Action: action, Kind: "comment", ID: req.Comment, Reason: req.Reason})
+		s.moderated(w, res.Result, ok, action)
+		return
+	}
+	s.act(w, r, a, tracker.HideComment{By: a.By, Comment: req.Comment, Hidden: req.Hidden, Reason: req.Reason})
 }
 
 // newClient is the id an editing tab's caret shows to others: random,
