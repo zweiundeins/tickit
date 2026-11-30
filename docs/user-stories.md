@@ -252,4 +252,4 @@ Found in the walk (docs/ux-review.md): the requirement has code or nothing, and 
 
 ## Top 10 changes
 
-The ten changes with the most effect for the least work, from the walk of these stories, close docs/ux-review.md; those for the components close docs/ui-review.md. For the requirement gaps above, the decision comes first: build FR-58.1's bulk delete and FR-77's space settings, which are small and expected, and mark FR-29, FR-92's templates from a page and FR-152's Markdown export as Won't for now unless someone asks.
+The ten changes with the most effect for the least work, from the walk of these stories, close docs/ux-review.md; those for the components close docs/ui-review.md. The requirement gaps this walk found besides FR-126 to FR-128 are built since: moving an issue (FR-29), bulk delete (FR-58.1, which the walk missed because a guest who administers no project is not offered it), space settings (FR-77), templates from a page (FR-92), the colour (FR-121) and a page's Markdown (FR-152).
