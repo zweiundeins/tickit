@@ -74,3 +74,21 @@ func TestDisplayPrefs(t *testing.T) {
 		}
 	}
 }
+
+// UI review, Toasts: the first-visit hint shows on the first page a tab
+// opens and steps aside on the next, so it does not cover the end of
+// every page; a new visit shows it again until it is dismissed (DM-11).
+func TestFirstVisitHintOnce(t *testing.T) {
+	e := webtest.Start(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 390, 800)
+	p.Navigate(t, e.URL+"/")
+	p.Wait(t, `document.getElementById('first-visit') && getComputedStyle(document.getElementById('first-visit')).display !== 'none'`, 5*time.Second)
+	p.Navigate(t, e.URL+"/")
+	p.Wait(t, `document.readyState === 'complete'`, 5*time.Second)
+	if !evalBool(t, p, `getComputedStyle(document.getElementById('first-visit')).display !== 'none'`) {
+		t.Error("the hint left on a reload of its own page")
+	}
+	p.Navigate(t, e.URL+"/privacy")
+	p.Wait(t, `document.getElementById('first-visit') && getComputedStyle(document.getElementById('first-visit')).display === 'none'`, 5*time.Second)
+}

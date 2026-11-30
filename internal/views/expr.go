@@ -226,13 +226,16 @@ const applyPrefs = `document.documentElement.dataset.tkTheme = $_prefs.theme; do
 // Dismissing the demo notice (DM-10.1) and the first-visit hint (DM-11)
 // is a preference; each hides when the stream brings it.
 var (
-	dismissDemo     = Act("_dismiss.op", "/cmd/prefs", "key: 'demo', value: 'hidden'")
-	dismissHint     = Act("_dismiss.op", "/cmd/prefs", "key: 'hint', value: 'hidden'")
-	dismissSettled  = Settle("_dismiss.op", "o.ok || ($_problem = o.msg)")
-	dismissFailed   = Failed("_dismiss.op")
-	dismissBusy     = Busy("_dismiss.op")
-	demoHidden      = `$_prefs.hideDemo`
-	hintHidden      = `$_prefs.hideHint`
+	dismissDemo    = Act("_dismiss.op", "/cmd/prefs", "key: 'demo', value: 'hidden'")
+	dismissHint    = Act("_dismiss.op", "/cmd/prefs", "key: 'hint', value: 'hidden'")
+	dismissSettled = Settle("_dismiss.op", "o.ok || ($_problem = o.msg)")
+	dismissFailed  = Failed("_dismiss.op")
+	dismissBusy    = Busy("_dismiss.op")
+	demoHidden     = `$_prefs.hideDemo`
+	hintHidden     = `$_prefs.hideHint`
+	// hintOnce keeps the first-visit hint to the first page a tab shows: on
+	// the next one it steps aside until the next visit.
+	hintOnce        = `((k) => { try { const s = sessionStorage.getItem(k); s && s !== location.pathname ? el.classList.add('tk-hint--done') : sessionStorage.setItem(k, location.pathname) } catch (e) {} })('tickit-hint')`
 	reconnectHidden = `!$_stale && !$_updating`
 	problemHidden   = `!$_problem`
 	// reconnectText: a server that stops says so first (web.stopping).
