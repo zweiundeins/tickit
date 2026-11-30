@@ -87,11 +87,14 @@ templ PageHeadRegion(h PageHead) {
 			<p class="wk-byline">
 				@ui.Avatar(ui.AvatarProps{Person: UIPerson(h.Editor), Size: ui.SizeSM, Decorative: true})
 				<span>
-					<span class="wk-byline__name">{ h.Editor.Name }</span>
+					<span class="wk-byline__name">
+						@WhoLink(h.Editor)
+					</span>
 					edited
 					@ui.RelativeTime(h.Edited, h.Now)
 					<span class="wk-sep" aria-hidden="true">·</span>
-					created by { h.Creator.Name }
+					created by
+					@WhoLink(h.Creator)
 					@ui.RelativeTime(h.Created, h.Now)
 					<span class="wk-sep" aria-hidden="true">·</span>
 					<a href={ templ.SafeURL(h.History) }>Version { itoa(h.Versions) }</a>
@@ -250,7 +253,7 @@ templ commentBody(c CommentItem, now time.Time, top bool) {
 templ commentBodyWith(c CommentItem, now time.Time, top bool, lead templ.Component) {
 	<div class="wk-comment__head">
 		@ui.Avatar(ui.AvatarProps{Person: UIPerson(c.Author), Size: ui.SizeSM, Decorative: true})
-		<b>{ c.Author.Name }</b>
+		@WhoLink(c.Author)
 		@ui.RelativeTime(c.CreatedAt, now)
 		if !c.EditedAt.IsZero() && !c.Deleted {
 			<span class="muted">edited</span>

@@ -213,3 +213,18 @@ func TestDialogCancelSecondary(t *testing.T) {
 		}
 	}
 }
+
+// US-72: names in a page's byline, its comments and the activity feeds
+// link to the person's page.
+func TestNamesLinkToPeople(t *testing.T) {
+	s, ids := uxSeeded(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1280, 900)
+	p.Navigate(t, s.URL+"/pages/"+ids.deploy)
+	p.Wait(t, `document.querySelector('.wk-byline a.tk-who')`, 10*time.Second)
+	if !evalBool(t, p, `document.querySelector('.wk-byline a.tk-who').getAttribute('href').startsWith('/people/')`) {
+		t.Error("the byline's name does not link to the person")
+	}
+	p.Navigate(t, s.URL+"/projects/WEB/activity")
+	p.Wait(t, `document.querySelector('.tk-feed__text a.tk-who, .tk-vfeed__text a.tk-who')`, 10*time.Second)
+}

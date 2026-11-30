@@ -16,6 +16,17 @@
 		display: none;
 	}
 
+	/* A person's name that links to their page (views.WhoLink). */
+	a.tk-who {
+		color: inherit;
+		text-decoration: none;
+
+		&:hover,
+		&:focus-visible {
+			text-decoration: underline;
+		}
+	}
+
 	/* ── Home ──────────────────────────────────────────────────────── */
 	.tk-welcome {
 		display: grid;
