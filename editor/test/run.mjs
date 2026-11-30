@@ -623,6 +623,26 @@ test('toolbar: named buttons, aria-pressed, one tab stop, Alt+F10 and arrows (NF
 	return { controls: names.length }
 })
 
+test('toolbar keys skip disabled controls, as the selection leaves them, also in a hidden tab (NFR-47)', async () => {
+	const { tabs, close } = await open(2)
+	const [a] = tabs // the second tab is in front: the first one's animation frames may wait
+	await caretIn(a, 0) // in the H1: the lists cannot wrap it
+	await a.evaluate(() => harness.host().view.focus())
+	await a.keyboard.down('Alt')
+	await a.keyboard.press('F10')
+	await a.keyboard.up('Alt')
+	const seen = []
+	for (let k = 0; k < 24; k++) {
+		seen.push(await shadow(a, (root) => (root.activeElement?.disabled ? '!' : '') + (root.activeElement?.getAttribute('aria-label') || root.activeElement?.id)))
+		await a.keyboard.press('ArrowRight')
+	}
+	const disabled = await shadow(a, (root) => [...root.querySelectorAll('.toolbar button, .toolbar select')].filter((b) => b.disabled).map((b) => b.getAttribute('aria-label') || b.id))
+	ok(disabled.includes('Bulleted list'), 'the lists are disabled in a heading: ' + disabled)
+	ok(seen.every((l, i) => i === 0 || l !== seen[i - 1]), 'every key moves: ' + seen.join(', '))
+	ok(seen.includes('Quote') && !seen.some((l) => l.startsWith('!') || disabled.includes(l)), 'past the disabled ones: ' + seen.join(', '))
+	await close()
+})
+
 test('remote carets: bar and name in the person\'s hue, at their place, hidden from screen readers (MP-06)', async () => {
 	const { tabs, close } = await open(2)
 	const [a, b] = tabs

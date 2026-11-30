@@ -59,7 +59,7 @@ var bulkAssignToggle = listToggle + `; evt.newState === 'open' && requestAnimati
 
 // bulkLabel adds the label typed in #bulk-label, or removes it (ref).
 func bulkLabel(ref string) templ.Attributes {
-	return templ.Attributes{"data-bulk": tracker.FieldLabels, "data-ref": ref}
+	return templ.Attributes{"data-bulk": tracker.FieldLabels, "data-to": ref}
 }
 
 func sprintOption(s tracker.SprintOption) string {
@@ -114,7 +114,7 @@ b.closest('[popover]')?.hidePopover()
 b.closest('dialog')?.close()
 $_bulk.field = b.dataset.bulk
 $_bulk.value = value
-$_bulk.ref = b.dataset.ref || ''
+$_bulk.ref = b.dataset.to || ''
 $_bulk.msg = ''
 $_problem = ''
 $_bulk.op = ` + newOp + `
@@ -125,7 +125,7 @@ tkOps.send($_bulk.op, @post('/cmd/issues/bulk', {headers: {'Tab-Id': $_tab, 'Op-
 const bulkRefocus = `(document.querySelector('.list-check-all') || document.querySelector('.list-bulk__count')).focus()`
 
 // bulkLabelEnter adds the typed label on Enter.
-const bulkLabelEnter = `evt.key === 'Enter' && (evt.preventDefault(), el.closest('[popover]').querySelector('[data-ref="add"]').click())`
+const bulkLabelEnter = `evt.key === 'Enter' && (evt.preventDefault(), el.closest('[popover]').querySelector('[data-to="add"]').click())`
 
 // bulkSettle shows the outcome: how many changed and, one a line, the
 // issues refused and why (FR-58.2), which stay selected.

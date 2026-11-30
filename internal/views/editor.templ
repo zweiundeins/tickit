@@ -70,6 +70,16 @@ const (
 	pickSearch = `@get('/wiki/pick?kind=' + $_pick.kind + '&q=' + encodeURIComponent($_pick.q))`
 	pickInsert = `((ed) => el.dataset.kind === 'page' ? ed.insertPageLink(el.dataset.id) : el.dataset.kind === 'person' ? ed.insertMention(el.dataset.id, el.dataset.label) : ed.insertChip(el.dataset.id))` +
 		`(document.getElementById('editor')), document.getElementById('pick').close(), document.getElementById('editor').focus()`
+	// pickKeys: Down and Up move from the search through the results and
+	// back, Enter in the search inserts the first (a result's own Enter
+	// clicks it); Escape closes the dialog.
+	pickKeys = `((items, i) => {
+	if (!items.length || evt.ctrlKey || evt.metaKey || evt.altKey || !['ArrowDown', 'ArrowUp', 'Enter'].includes(evt.key)) return
+	if (evt.key === 'Enter') return void (i < 0 && (evt.preventDefault(), items[0].click()))
+	evt.preventDefault()
+	const j = evt.key === 'ArrowDown' ? Math.min(i + 1, items.length - 1) : i - 1
+	j < 0 ? document.getElementById('pick-q').focus() : items[j].focus()
+})([...el.querySelectorAll('.wk-pick__item')], [...el.querySelectorAll('.wk-pick__item')].indexOf(document.activeElement))`
 )
 
 // EditorPage is a page in the editor (FR-86): the title, the host of
@@ -239,7 +249,7 @@ templ editorCopy(page string) {
 // FR-67, FR-103.1); the results come from GET /wiki/pick.
 templ pickDialog() {
 	@ui.Dialog(ui.DialogProps{ID: "pick", Title: "Insert", Size: ui.SizeSM, Dismissible: true}) {
-		<form class="stack" data-on:submit__prevent="evt.preventDefault()">
+		<form class="stack" data-on:submit__prevent="evt.preventDefault()" data-on:keydown={ pickKeys }>
 			<label class="tk-field__label" for="pick-q" data-text="$_pick.label">Find</label>
 			@ui.Input(ui.InputProps{ID: "pick-q", Type: "search", Autocomplete: "off", Icon: "search", Attrs: templ.Attributes{"data-bind": "_pick.q", "data-on:input__debounce.150ms": pickSearch, "autofocus": ""}})
 			@PickResults(nil)

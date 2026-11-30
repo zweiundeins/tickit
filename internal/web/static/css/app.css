@@ -169,4 +169,26 @@
 			pointer-events: auto;
 		}
 	}
+
+	/* What moderators and site admins alone use, in views everyone shares
+	 * (the document's data-staff). */
+	.tk-staff {
+		display: none;
+	}
+
+	[data-staff] .tk-staff {
+		display: inline-flex;
+	}
+
+	.tk-reveal[aria-expanded="true"] .tk-reveal__show,
+	.tk-reveal:not([aria-expanded="true"]) .tk-reveal__hide {
+		display: none;
+	}
+
+	.tk-hidden-text:not(:empty) {
+		margin-block-start: var(--tk-space-2);
+		padding-inline-start: var(--tk-space-3);
+		border-inline-start: 2px solid var(--tk-border);
+		color: var(--tk-text-2);
+	}
 }

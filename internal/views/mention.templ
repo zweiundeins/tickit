@@ -1,0 +1,23 @@
+package views
+
+import (
+	"github.com/zweiundeins/tickit/internal/people"
+	"github.com/zweiundeins/tickit/internal/ui"
+)
+
+// MentionList is the list of Mentions m: the people offered, and those
+// the box's texts already mention, whose names IDs knows. Its options say
+// data-act="mention"; the page's delegated click picks them (m.Pick).
+templ MentionList(m Mentions, offered, known []people.Person, attrs templ.Attributes) {
+	<div class="tk-mentions tk-menu" id={ m.List } role="listbox" aria-label="Mention a person" { showIf(m.Shown())... } { attrs... }>
+		for _, p := range offered {
+			<button type="button" class="tk-menu__item" role="option" id={ m.List + "-" + p.ID } aria-selected="false" tabindex="-1" data-id={ p.ID } data-name={ p.Name } data-act="mention" { showIf(m.Show())... }>
+				@ui.Avatar(ui.AvatarProps{Person: UIPerson(p), Size: ui.SizeXS, Decorative: true})
+				<span>{ p.Name }</span>
+			</button>
+		}
+		for _, p := range known {
+			<span hidden data-id={ p.ID } data-name={ p.Name }></span>
+		}
+	</div>
+}

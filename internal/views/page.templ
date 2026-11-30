@@ -18,6 +18,13 @@ templ WikiPage(p PageProps) {
 			@PageHeadRegion(p.Head)
 			@ui.PresenceRow(ui.PresenceProps{ID: PagePresenceID(p.Page.ID), Label: "People on this page", Shared: true})
 		</div>
+		if p.Trashed != nil {
+			@ui.Notice(ui.NoticeProps{Tone: ui.ToneOK, Icon: "trash", Title: "“" + p.Trashed.Title + "” is in the trash", Live: true, Dismissible: true, Class: "wk-trashed",
+				Action: ui.Button(ui.ButtonProps{Label: "Open trash", Icon: "trash", Size: ui.SizeSM, Href: "/spaces/" + p.Space.Key + "/trash"}),
+				Attrs:  templ.Attributes{"tabindex": "-1", "autofocus": true, "data-init": dropTrashed}}) {
+				<p>Its child pages moved up to its place.</p>
+			}
+		}
 		if p.Page.State == wiki.Trashed {
 			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Title: "This page is in the trash", Action: trashNoticeAction(p)}) {
 				<p>Readers see it until the space's admin deletes it for good.</p>
@@ -38,6 +45,7 @@ templ WikiPage(p PageProps) {
 			<p class="wk-problem" role="status" data-text="$_wk.cmod.msg" data-effect={ cmodSettled }></p>
 			@pageCommentForm(p)
 			@commentEditDialog()
+			@commentHideDialog()
 		</section>
 		if p.Activity != nil {
 			<section class="wk-activity" aria-labelledby="space-activity-title">
@@ -217,11 +225,12 @@ templ commentBody(c CommentItem, now time.Time, top bool) {
 			<span class="muted">edited</span>
 		}
 	</div>
-	switch {
+	switch  {
 		case c.Deleted:
 			<p class="wk-comment__gone muted">Comment deleted.</p>
 		case c.Hidden:
 			<p class="wk-comment__gone muted">A moderator hid this comment.</p>
+			@HiddenText(c.ID, templ.Attributes{"data-on:click": revealHidden + "(el)"})
 		default:
 			<div class="prose wk-comment__body">
 				@templ.Raw(c.HTML)
@@ -237,7 +246,7 @@ templ commentBody(c CommentItem, now time.Time, top bool) {
 			}
 			<button class="tk-btn tk-btn--ghost tk-btn--sm wk-own" type="button" data-comment={ c.ID } data-on:click={ deleteComment } data-on:datastar-fetch={ cmodFailed }>Delete</button>
 			<button class="tk-btn tk-btn--ghost tk-btn--sm wk-other" type="button" { ReportAttrs("comment", c.ID)... }>Report</button>
-			<button class="tk-btn tk-btn--ghost tk-btn--sm wk-mod" type="button" data-comment={ c.ID } data-hidden={ boolText(c.Hidden) } data-on:click={ hideComment } data-on:datastar-fetch={ cmodFailed }>
+			<button class="tk-btn tk-btn--ghost tk-btn--sm wk-mod" type="button" data-comment={ c.ID } data-hidden={ boolText(c.Hidden) } data-on:click={ hideComment }>
 				if c.Hidden {
 					Show
 				} else {
@@ -258,10 +267,31 @@ templ pageCommentForm(p PageProps) {
 		</p>
 		{{ f := ui.FieldProps{ID: "comment-body", Label: "Add a comment", HideLabel: true, ErrorAttrs: templ.Attributes{"data-text": "$_wk.comment.msg"}} }}
 		@ui.Field(f) {
-			@ui.Textarea(ui.TextareaProps{ID: f.ID, Placeholder: "Add a comment", Rows: 3, MaxLength: 10000, DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_wk.comment.body", "data-attr:readonly": Pending("_wk.comment.op")}})
+			@ui.Textarea(ui.TextareaProps{ID: f.ID, Placeholder: "Add a comment", Rows: 3, MaxLength: 10000, DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_wk.comment.body", "data-attr:readonly": Pending("_wk.comment.op"),
+				"aria-controls": pageMentions.List, "data-on:input": pageMentions.Input(), "data-on:keydown": pageMentions.Keys() + " || " + pageMentions.Escape()}})
 		}
+		@MentionList(pageMentions, p.Mentionable, nil, templ.Attributes{"data-on:click": pageMentionPick})
+		<p class="tk-field__hint">{ "@ to mention someone." }</p>
 		@ui.Button(ui.ButtonProps{Label: "Comment", Type: "submit", Size: ui.SizeSM, Variant: ui.Primary, Attrs: templ.Attributes{"data-attr:aria-busy": Busy("_wk.comment.op")}})
 	</form>
+}
+
+// commentHideDialog asks for the reason before a comment is hidden or
+// shown again (DM-07.4), as the moderation page does.
+templ commentHideDialog() {
+	@ui.Dialog(ui.DialogProps{ID: "comment-hide", Title: "Moderate a comment", Description: "Say why: the reason goes into the moderation log.", Size: ui.SizeSM, Footer: commentHideFooter(), Attrs: templ.Attributes{"data-effect": chideSettled}}) {
+		<form id="comment-hide-form" data-on:submit__prevent={ sendHide } data-on:datastar-fetch={ chideFailed }>
+			{{ f := ui.FieldProps{ID: "comment-hide-reason", Label: "Reason", Optional: true, ErrorAttrs: templ.Attributes{"data-text": "$_wk.chide.msg"}} }}
+			@ui.Field(f) {
+				@ui.Input(ui.InputProps{ID: f.ID, MaxLength: 200, Placeholder: "Spam, abuse, personal data", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_wk.chide.reason", "data-attr:readonly": Pending("_wk.chide.op")}})
+			}
+		</form>
+	}
+}
+
+templ commentHideFooter() {
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "comment-hide"})
+	<button class="tk-btn tk-btn--primary" type="submit" form="comment-hide-form" data-attr:aria-busy={ Busy("_wk.chide.op") }><span class="tk-btn__label" data-text="$_wk.chide.hidden ? 'Hide' : 'Show'">Hide</span></button>
 }
 
 // commentEditDialog edits the viewer's own comment, which its Edit
@@ -315,7 +345,7 @@ func templateOptions(list []wiki.Template) []ui.Option {
 // moveDialog moves the page under another one, in this space or another
 // (FR-79.1): its child pages come along.
 templ moveDialog(p PageProps) {
-	@ui.Dialog(ui.DialogProps{ID: "move", Title: "Move " + p.Page.Title, Description: "Its child pages move with it.", Footer: moveFooter()}) {
+	@ui.Dialog(ui.DialogProps{ID: "move", Title: "Move " + p.Page.Title, Description: "Its child pages move with it.", Footer: moveFooter(), Attrs: templ.Attributes{"data-on:toggle": moveOpened}}) {
 		<form id="move-form" class="stack" data-page={ p.Page.ID } data-on:submit__prevent={ movePage } data-effect={ movePageSettled } data-on:datastar-fetch={ movePageFailed }>
 			{{ f := ui.FieldProps{ID: "move-target", Label: "Under", ErrorAttrs: templ.Attributes{"data-text": "$_wk.move.msg"}} }}
 			@ui.Field(f) {

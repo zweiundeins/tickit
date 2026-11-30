@@ -1,6 +1,6 @@
 # Intuitiveness review of the user stories
 
-Every story of docs/user-stories.md walked in the running app: v0.5.1 on a freshly seeded local server, headless Chromium, one browser context per person (guests, and staff logged in as moderator or site admin), two or three contexts for presence, conflicts, co-editing and notifications, at 1280 and 390 pixels. The question for each: does a first-time user find and finish it without help? Looked at: discoverability, labels, steps, feedback, error and conflict wording, keyboard path, phone width and empty states. Done on 30 November 2026; nothing in the code was changed.
+Every story of docs/user-stories.md walked in the running app: v0.5.1 on a freshly seeded local server, headless Chromium, one browser context per person (guests, and staff logged in as moderator or site admin), two or three contexts for presence, conflicts, co-editing and notifications, at 1280 and 390 pixels. The question for each: does a first-time user find and finish it without help? Looked at: discoverability, labels, steps, feedback, error and conflict wording, keyboard path, phone width and empty states. Done on 30 November 2026; nothing in the code was changed. Fixes made since are marked in their rows with the commit.
 
 **ok**: found and finished without help. **minor**: finished, with a stumble worth a small change. **problem**: not found, not finished, or misleading.
 
@@ -38,7 +38,7 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | US-02 | ok | A project opens on its board; Board, Backlog, Issues, Activity (and Settings for admins) are tabs under the name. |
 | US-03 | minor | Dialog explains key rules and refuses "The key WEB is taken." in place; no key is suggested from the name, so a first-timer stops at an empty Key field. |
 | US-04 | ok | Details form under Settings, Save answers "Saved." beside it. |
-| US-05 | problem | Archiving takes effect without a confirm, then Settings says "Not for you" to the lead and to a site admin, so nobody can unarchive; the archived board still shows the "+" create buttons. |
+| US-05 | problem | Fixed in `b4ab270`: the settings of an archived project stay open to its admins and site admins and hold Unarchive; its board hides the "+" buttons. Before: Archiving takes effect without a confirm, then Settings says "Not for you" to the lead and to a site admin, so nobody can unarchive; the archived board still shows the "+" create buttons. |
 | US-06 | minor | The person picker offers only people who acted in the project in the last day (in a new project: yourself); "Add a member" sits below Components, and the last-admin refusal appears there, far from the Remove button that caused it. |
 | US-07 | minor | Works with Enter and says "Saved.", but the list (Components) and its form (Add a component) are split by "Add a member". |
 | US-08 | minor | Create opens with the project chosen and focus in Summary, the new issue opens in the panel; plain Enter does nothing (only Ctrl+Enter, not hinted), a refusal stays while you type, and Parent is a free-text key with the placeholder "WEB-3" in any project. |
@@ -53,7 +53,7 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | US-17 | ok | Menu with icon and name; typed letter and Enter work. |
 | US-18 | ok | Epic to Story refused beside the menu: "Move the 7 child issues first.", menu shows Epic again. |
 | US-19 | ok | Epic page lists children with status and "1 of 7 done". |
-| US-20 | minor | Epic picker lists the project's epics with keys; while open its field shows "No epic" even when one is set, and a subtask's parent is a chip with no way to change it. |
+| US-20 | minor | The open field showing "No epic" is fixed in `a8c9944` (a single picker keeps its value, selected, when it opens). Before: Epic picker lists the project's epics with keys; while open its field shows "No epic" even when one is set, and a subtask's parent is a chip with no way to change it. |
 | US-21 | ok | "Add subtask" field on the parent, Enter creates WLK-3 with "0 of 1 done". |
 | US-22 | ok | Type, key or summary with suggestions, Link; "An issue cannot link to itself."; the other issue shows "is blocked by" live; × removes. |
 | US-23 | ok | Add a label with Enter; the label links to /issues?label=walk. |
@@ -66,7 +66,7 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | US-30 | ok | Copy icon beside the key, named "Copy link", says it copied. |
 | US-31 | minor | Rename dialog is clear; the rest is one dense table of selects and icon buttons where a funnel means "may follow", and status and column buttons share names ("Remove Blocked" twice). |
 | US-32 | minor | Remove asks where the issues go, but preselects Backlog, which is not on the board, so the issue silently leaves the board. |
-| US-33 | minor | Unticking "Any status" leaves every status ticked: restricting Done to one status takes five more unticks; focus starts on Close. |
+| US-33 | minor | Focus on Close fixed in `3a04cf6`. Before: Unticking "Any status" leaves every status ticked: restricting Done to one status takes five more unticks; focus starts on Close. |
 | US-34 | ok | "Edit column" takes a name and a WIP limit ("Empty or 0: no limit"); the board shows "Limit 1". |
 | US-35 | ok | Columns with counts; cards show type, key, summary, priority, assignee, labels, due, epic and points. |
 | US-36 | ok | Real mouse drag in a second browser moved the card, and the first browser's board showed it within a second. |
@@ -107,17 +107,17 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | US-71 | minor | The version slider exists only after picking History, and then appears at the top of the page far from the tab; the old version is clearly marked with "Now" to return. |
 | US-72 | minor | Person pages exist (/people/s-yuki), but names on issues, comments, feeds and lists are not links; only mentions, a dashboard byline and search facets lead there. |
 | US-73 | ok | Spaces are cards with key, description and page count; a space opens on its home page with the tree beside it. |
-| US-74 | minor | Dialog says "You become its admin"; a taken key is refused in place ("The key ENG is taken."). But the focus starts on Close, not Name, and the key is not suggested from the name. |
+| US-74 | minor | Focus on Close fixed in `3a04cf6`. Before: Dialog says "You become its admin"; a taken key is refused in place ("The key ENG is taken."). But the focus starts on Close, not Name, and the key is not suggested from the name. |
 | US-75 | problem | No way in: no settings, archive or members page for a space; `wiki.EditSpace` and `wiki.ArchiveSpace` have no route. |
 | US-76 | minor | The tree highlights the page and opens its branch; Tab reaches it after the presence faces. The sidebar's "Collapse" button sits right under the tree, so it reads as "collapse the tree", but it hides the sidebar. |
 | US-77 | ok | "Overview" is the space's home page with "Recent activity in Walk Notes" at its foot; on a new space it shows the creation. |
 | US-78 | ok | Breadcrumbs, byline with version link, labels, live chips, linked issues and comments, all in reading order; at 390 px the tree moves into the menu. |
-| US-79 | minor | "Create child page" leads to a dialog with a template select, and Enter lands in the editor with the template filled. The dialog title does not say under which page, the focus starts on Close, and there is no "Create page" in the sidebar or header. FR-92's "create a template from a page" has no control. |
+| US-79 | minor | Focus on Close fixed in `3a04cf6`. Before: "Create child page" leads to a dialog with a template select, and Enter lands in the editor with the template filled. The dialog title does not say under which page, the focus starts on Close, and there is no "Create page" in the sidebar or header. FR-92's "create a template from a page" has no control. |
 | US-80 | ok | Toolbar buttons are named with shortcuts (aria-keyshortcuts); "## " and "- " work as typed; "Saved" shows top and bottom. Icon buttons have no visible text, only tooltips. |
 | US-81 | ok | The table button inserts a 3 by 3 table; Row above, Row below, Delete row, Column left and right and Header row appear as worded buttons while the caret is in it. |
-| US-82 | problem | The image library dialog draws its thumbnails on top of each other (rows shorter than the images), and its "Upload an image" and Cancel buttons are unstyled browser buttons; the thumbnails have empty alt text. |
+| US-82 | problem | Fixed in `2a54c71`: the thumbnails sit in rows of their own height and each image is named by its title. Before: The image library dialog draws its thumbnails on top of each other (rows shorter than the images), and its "Upload an image" and Cancel buttons are unstyled browser buttons; the thumbnails have empty alt text. |
 | US-83 | minor | "Upload an image" sits at the foot of the broken library dialog, so it is hard to find; the upload itself was not walked (needs a file chooser). |
-| US-84 | minor | INSERT Issue, Mention and Page link are visible above the toolbar; the issue search works, but Enter or Down in its search box does nothing; the result must be reached with Tab. |
+| US-84 | minor | Fixed in `5853776`: Down moves from the search into the results, Enter inserts. Before: INSERT Issue, Mention and Page link are visible above the toolbar; the issue search works, but Enter or Down in its search box does nothing; the result must be reached with Tab. |
 | US-85 | minor | Not walked by hand (needs a clipboard); editor/test covers HTML paste and key to chip. Nothing in the UI tells the person that pasting a key makes a chip. |
 | US-86 | ok | A second guest's typing shows within a second with a named caret; both faces carry a pencil in the presence row; "Saving" and "Saved" are clear. |
 | US-87 | minor | A taken title is refused under the title and the typed text stays; the message echoes the person's casing ("A page titled "walk MEETING" exists") instead of the existing title. |
@@ -126,7 +126,7 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | US-90 | minor | Compare works and explains "Added text is underlined, removed text struck out", but picking versions is a grid of unlabelled From and To radio columns; the defaults (previous against current) help. |
 | US-91 | minor | "Restore this version" asks first and the open editor shows the old body at once; the restored page keeps its newer title, which the version page showed differently. |
 | US-92 | minor | The Move dialog's tree lists every space as "Name (top)" with the space's home page as a child of the same name, which is confusing; drag in the tree not tried. |
-| US-93 | problem | After "Move to the trash" the tab that did it keeps showing the page with "Move to trash" and no message until a reload (the editing tab of another person is told at once). The trash list and Restore work for the space's admin. |
+| US-93 | problem | Fixed in `67b9209`: the tab goes to the parent page (or the space's home), which says the page is in the trash, with the focus on the notice and "Open trash". Before: After "Move to the trash" the tab that did it keeps showing the page with "Move to trash" and no message until a reload (the editing tab of another person is told at once). The trash list and Restore work for the space's admin. |
 | US-94 | minor | Typing a label and Enter adds it; the label page lists pages and issues. No suggestions of existing labels while typing. |
 | US-95 | minor | Watch toggles (aria-pressed) but the button text stays "Watch" and the page shows no watcher count, unlike an issue's "Watching 1". |
 | US-96 | problem | "Issue list" inserts a block whose free filter is a URL query ("status=todo&project=WEB"), which nobody guesses; its table head does not line up with its columns. The saved filter select works. |
@@ -140,9 +140,9 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | US-104 | minor | Paused while typing: "Changes from this browser are paused. Your text stays in this tab only. Copy my text" at the editor. After the unblock the editor stays "Not saved" until a reload. Rate limit at the editor not tried. |
 | US-105 | ok | Issue comment appears for the other viewer within a second; the hint under the box lists the markup and "Ctrl Enter sends". |
 | US-106 | ok | "Quiet Lynx is typing" shows under the other viewer's comments; draft across a reconnect not walked. |
-| US-107 | minor | Edit opens a dialog with the text (focus on Close again), "edited" shows; Delete asks and leaves "Comment deleted.". |
-| US-108 | problem | A moderator's "Hide" on a page comment acts at once, asks for no reason, and goes neither into the moderation log nor the security log; the moderator then sees only "A moderator hid this comment." and cannot read what was hidden. |
-| US-109 | problem | Page comments have no mention picker at all; on issues the picker opens on "@", but only a mouse click picks (Enter adds a new line, Down does nothing), and a guest appears only after acting in that project. |
+| US-107 | minor | Focus on Close fixed in `3a04cf6`. Before: Edit opens a dialog with the text (focus on Close again), "edited" shows; Delete asks and leaves "Comment deleted.". |
+| US-108 | problem | Fixed in `04f199c`: a moderator's Hide asks for a reason and goes into the moderation log, as on the moderation page (issue comments too, `dadd945`); moderators and site admins open the hidden text in their own tab (`44ba302`). Before: A moderator's "Hide" on a page comment acts at once, asks for no reason, and goes neither into the moderation log nor the security log; the moderator then sees only "A moderator hid this comment." and cannot read what was hidden. |
+| US-109 | problem | The keyboard is fixed in `5853776` (Down, Up, Enter, Escape); page comments have the same list since `c0f3fbc`. Before: Page comments have no mention picker at all; on issues the picker opens on "@", but only a mouse click picks (Enter adds a new line, Down does nothing), and a guest appears only after acting in that project. |
 | US-110 | minor | Reply shows "Replying to Quiet Lynx" with Cancel; the page's comment box has no markup hint and no "Ctrl Enter sends" like the issue's. |
 | US-111 | minor | Select text, "Comment", type, done; the highlight and Resolve work live, "Resolved (1)" keeps it. The thread sits under the page, not beside the text. |
 | US-112 | ok | Bell badge, "(2)" in the title, panel with actor, quote and time, click opens the issue and marks its notifications read. |
@@ -190,7 +190,7 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | US-154 | ok | "A comment has at most 10,000 characters." beside the box; the box also stops at 10,000. |
 | US-155 | minor | Links carry the domain in a title tooltip only; nothing shows it on focus or touch. |
 | US-156 | ok | Header is the same on every page; staff get Moderation and Admin. |
-| US-157 | problem | Most paths work, but the mention pickers (comments) and the editor's insert pickers need Tab or a mouse, and every dialog walked (space, page, move, version, edit comment, report) opens with the focus on Close instead of its first field. |
+| US-157 | problem | Dialogs fixed in `3a04cf6`, the mention and insert pickers in `5853776`. Before: Most paths work, but the mention pickers (comments) and the editor's insert pickers need Tab or a mouse, and every dialog walked (space, page, move, version, edit comment, report) opens with the focus on Close instead of its first field. |
 | US-158 | minor | No sideways scroll on pages, editor, admin or moderation at 390 px; the first-visit hint covers the bottom of every page until dismissed, and admin's account table hides its actions off screen. |
 | US-159 | minor | Refusals sit in polite regions and controls are named for their value; the version slider is labelled. Icon-only rows (notification Mark read, moderation icons) do not name their item. |
 
@@ -221,12 +221,12 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 
 By user impact against effort (S hours, M a day or two, L more).
 
-1. **Let admins open an archived project's settings and unarchive it**, and hide create controls on an archived board (US-05). The only way out of an archive today is the database. S to M.
-2. **Autofocus the first field in every dialog** (US-157 and seven others). S.
+1. **Let admins open an archived project's settings and unarchive it**, and hide create controls on an archived board (US-05). The only way out of an archive today is the database. S to M. Fixed in `b4ab270`.
+2. **Autofocus the first field in every dialog** (US-157 and seven others). S. Fixed in `3a04cf6`.
 3. **Add "Your account" to the person menu for staff**, and say "Password changed. Your other sessions ended." after a change (US-130, US-131). S.
-4. **Make mention and insert pickers work by keyboard** (Down, Up, Enter from the text box) and give page comments the same mention picker (US-84, US-109). M.
-5. **Fix the editor's image library**: overlapping thumbnails, browser-styled buttons, images without names (US-82, US-83). S.
-6. **Log every moderator action, with a reason**, including the in-place Hide of a page comment, and put page and inline comments in the moderation queue; confirm a block (US-108, US-134, US-136). M.
+4. **Make mention and insert pickers work by keyboard** (Down, Up, Enter from the text box) and give page comments the same mention picker (US-84, US-109). M. Fixed in `5853776` and `c0f3fbc`.
+5. **Fix the editor's image library**: overlapping thumbnails, browser-styled buttons, images without names (US-82, US-83). S. The grid and the names are fixed in `2a54c71`.
+6. **Log every moderator action, with a reason**, including the in-place Hide of a page comment, and put page and inline comments in the moderation queue; confirm a block (US-108, US-134, US-136). M. The in-place Hide is fixed in `04f199c` and `dadd945`.
 7. **Give silent actions an outcome**: trashing a page leads to the space with a notice, completing a sprint says where the issues went, a rename reaches open tabs (US-48, US-93, US-125). S.
 8. **Label the board's filter faces and move or caption the presence row** (US-38, US-40, US-118). S.
 9. **Build or drop the missing ways in**: bulk delete (FR-58.1), space settings (FR-77), page Markdown export (FR-152), moving an issue (FR-29). Decide per requirement; each is M if built.

@@ -82,3 +82,44 @@ func TestUploadAcrossTabs(t *testing.T) {
 		t.Errorf("CSP: %s", logs)
 	}
 }
+
+// FR-84: the Image dialog lays the library out as a grid of thumbnails
+// that do not overlap, each named by its image's title, and picking one
+// puts it into the page.
+func TestEditorImageLibrary(t *testing.T) {
+	s := newRealServer(t)
+	_, edit := s.wikiPage(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1000, 700)
+	p.Navigate(t, edit)
+	editorReady(t, p)
+	p.Eval(t, `(document.getElementById('editor').shadowRoot.querySelector('.toolbar button[value=image]').click(), true)`, nil)
+	p.Wait(t, `(() => { const d = document.getElementById('editor').shadowRoot.getElementById('image-dialog'); const i = d.querySelector('.images img'); return !d.hidden && i && i.complete && i.naturalWidth > 0 })()`, 10*time.Second)
+	var got struct {
+		Names    []string
+		Overlaps []string
+	}
+	p.Eval(t, `(() => {
+		const bs = [...document.getElementById('editor').shadowRoot.querySelectorAll('#image-dialog .images button')];
+		const out = { Names: bs.map((b) => b.textContent.trim()), Overlaps: [] };
+		const inside = (a, b) => a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5;
+		const apart = (a, b) => a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5;
+		bs.forEach((b, i) => {
+			const r = b.getBoundingClientRect();
+			for (const el of b.children) if (!inside(el.getBoundingClientRect(), r)) out.Overlaps.push(b.value + ': ' + el.tagName + ' outside its button');
+			bs.slice(i + 1).forEach((c) => apart(r, c.getBoundingClientRect()) || out.Overlaps.push(b.value + ' overlaps ' + c.value));
+		});
+		return out;
+	})()`, &got)
+	if len(got.Names) < 2 {
+		t.Fatalf("the library shows %d images", len(got.Names))
+	}
+	if got.Names[0] != "Architecture overview" {
+		t.Errorf("the first image is named %q, want its title", got.Names[0])
+	}
+	if len(got.Overlaps) > 0 {
+		t.Errorf("the thumbnails overlap: %v", got.Overlaps)
+	}
+	p.Eval(t, `(document.getElementById('editor').shadowRoot.querySelector('#image-dialog .images button').click(), true)`, nil)
+	p.Wait(t, `document.querySelector('.pm-mount img[src="/img/lib/architecture-overview"]')`, 5*time.Second)
+}

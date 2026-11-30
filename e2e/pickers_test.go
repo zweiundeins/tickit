@@ -83,6 +83,31 @@ func TestPickAssigneeByTyping(t *testing.T) {
 	noErrors(t, a, b)
 }
 
+// FR-17.1: an assigned issue's picker, opened by a click or by Down,
+// keeps showing its assignee, selected, so typing replaces it and
+// searches the typed text alone; Escape leaves the value.
+func TestPickerShowsValueOnOpen(t *testing.T) {
+	e := webtest.Start(t)
+	issueData(t, e)
+	a := openIssue(t, e, 1280, 900)
+	a.Wait(t, `customElements.get('sb-select') && document.getElementById('issue-assignee').value === 's-priya'`, 3*time.Second)
+	root := `document.getElementById('issue-assignee').shadowRoot`
+	shown := root + `.querySelector('[popover]').matches(':popover-open') && ((i) => i.value === 'Priya Raman' && i.selectionStart === 0 && i.selectionEnd === i.value.length && ` + root + `.activeElement === i)(` + root + `.querySelector('input'))`
+
+	a.Eval(t, `(`+root+`.querySelector('.control').click(), true)`, nil)
+	a.Wait(t, shown, 2*time.Second)
+	typeKeys(t, a, "tom")
+	a.Wait(t, root+`.querySelector('input').value === 'tom' && `+root+`.querySelector('[role=option]:not([hidden])')?.textContent.includes('Tomasz')`, 2*time.Second)
+	key(t, a, "Escape")
+	a.Wait(t, `!`+root+`.querySelector('[popover]').matches(':popover-open') && `+root+`.querySelector('input').value === 'Priya Raman'`, time.Second)
+
+	key(t, a, "ArrowDown")
+	a.Wait(t, shown, 2*time.Second)
+	key(t, a, "Escape")
+	a.Wait(t, `document.getElementById('issue-assignee').value === 's-priya'`, time.Second)
+	noErrors(t, a)
+}
+
 // FR-25, NFR-47: the due date is set with sb-date-picker by keyboard: Enter
 // on its button opens the calendar on the date, Right moves a day, Enter
 // picks it; the other page shows the new date.

@@ -134,12 +134,13 @@ func validate(cmd any) error {
 // render of an editor frame (seed.Load parses the whole seed).
 var imagesJSON = sync.OnceValue(func() string {
 	type image struct {
-		ID  string `json:"id"`
-		Alt string `json:"alt"`
+		ID    string `json:"id"`
+		Alt   string `json:"alt"`
+		Title string `json:"title,omitempty"`
 	}
 	var list []image
 	for _, im := range wiki.Images() {
-		list = append(list, image{im.ID, im.Alt})
+		list = append(list, image{im.ID, im.Alt, im.Title})
 	}
 	b, _ := json.Marshal(list)
 	return string(b)

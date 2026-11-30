@@ -242,7 +242,9 @@ templ ActionMenu(p ActionMenuProps) {
 // DialogProps is a modal dialog: the browser's <dialog>, opened with
 // ButtonProps{Command: "show-modal", CommandFor: ID}. It keeps the focus
 // inside, closes on Escape, and returns the focus where it came from
-// (NFR-47.2).
+// (NFR-47.2). It opens on its first field, or its footer's first button
+// without one: the Close button comes last in the markup and shows in
+// the head.
 type DialogProps struct {
 	ID    string
 	Title string
@@ -280,7 +282,6 @@ templ Dialog(p DialogProps) {
 					<p class="tk-dialog__desc" id={ p.ID + "-desc" }>{ p.Description }</p>
 				}
 			</div>
-			@Button(ButtonProps{Label: "Close", Icon: "close", IconOnly: true, Variant: Ghost, Size: SizeSM, Command: "close", CommandFor: p.ID})
 		</header>
 		<div class="tk-dialog__body">
 			{ children... }
@@ -290,6 +291,9 @@ templ Dialog(p DialogProps) {
 				@p.Footer
 			</footer>
 		}
+		<div class="tk-dialog__close">
+			@Button(ButtonProps{Label: "Close", Icon: "close", IconOnly: true, Variant: Ghost, Size: SizeSM, Command: "close", CommandFor: p.ID})
+		</div>
 	</dialog>
 }
 
@@ -303,7 +307,8 @@ func sizeOr(s, def Size) Size {
 // PanelProps is a side panel: an issue opened beside its board or list.
 // It is a modal <dialog> along the inline end, so it keeps the focus,
 // closes on Escape and returns the focus (NFR-47.2); a click on the page
-// beside it closes it too.
+// beside it closes it too. Like a dialog, it opens on its body's first
+// control: its actions and Close come last in the markup.
 type PanelProps struct {
 	ID    string
 	Title string
@@ -314,9 +319,12 @@ type PanelProps struct {
 	Footer  templ.Component
 	// Side "start" opens it from the start edge (navigation on narrow
 	// screens); "end" is the default.
-	Side  string
-	Class string
-	Attrs templ.Attributes
+	Side string
+	// FocusTitle opens it on its title, for a body that arrives after it
+	// opened and is read before it is changed (an issue).
+	FocusTitle bool
+	Class      string
+	Attrs      templ.Attributes
 }
 
 // SidePanel is the panel; the children are its body.
@@ -335,13 +343,14 @@ templ SidePanel(p PanelProps) {
 					@p.Lead
 				</div>
 			}
-			<h2 class="tk-panel__title" id={ p.ID + "-title" }>{ p.Title }</h2>
-			<div class="tk-panel__actions">
-				if p.Actions != nil {
-					@p.Actions
+			<h2
+				class="tk-panel__title"
+				id={ p.ID + "-title" }
+				if p.FocusTitle {
+					tabindex="-1"
+					autofocus
 				}
-				@Button(ButtonProps{Label: "Close", Icon: "close", IconOnly: true, Variant: Ghost, Size: SizeSM, Command: "close", CommandFor: p.ID})
-			</div>
+			>{ p.Title }</h2>
 		</header>
 		<div class="tk-panel__body">
 			{ children... }
@@ -351,5 +360,11 @@ templ SidePanel(p PanelProps) {
 				@p.Footer
 			</footer>
 		}
+		<div class="tk-panel__actions">
+			if p.Actions != nil {
+				@p.Actions
+			}
+			@Button(ButtonProps{Label: "Close", Icon: "close", IconOnly: true, Variant: Ghost, Size: SizeSM, Command: "close", CommandFor: p.ID})
+		</div>
 	</dialog>
 }

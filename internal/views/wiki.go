@@ -73,7 +73,12 @@ type PageProps struct {
 	// Issue is "Create issue" on a selection (FR-105), for those who may
 	// edit the page.
 	Issue PageIssueProps
-	Now   time.Time
+	// Mentionable are the people "@" offers in the comment box (FR-67.1).
+	Mentionable []people.Person
+	// Trashed is the page the viewer's tab just moved to the trash, from
+	// the parent it went to (FR-94.1).
+	Trashed *wiki.Page
+	Now     time.Time
 }
 
 // PageHead is what the page's shared view shows above the body.
@@ -358,13 +363,20 @@ func ownStyle(me people.Person, moderates, edits bool) templ.Component {
 	})
 }
 
+// pageMentions is a page's comment box's "@" list (FR-67.1), as the
+// issue's.
+var pageMentions = Mentions{List: "page-mentions", Area: "comment-body", Query: "$_wk.comment.mq", Draft: "$_wk.comment.body"}
+
+// pageMentionPick picks the person clicked in the list.
+var pageMentionPick = `((t) => t && ` + pageMentions.Pick("t") + `)(evt.target.closest('[data-act=mention]'))`
+
 // The wiki's Datastar expressions: constants, or built from constants;
 // ids reach them through data attributes, never inside an expression
 // (NFR-13).
 var (
 	wikiSignals = `{_wk: {create: {op: '', title: '', template: '', parent: '', msg: ''}, space: {op: '', key: '', name: '', description: '', msg: ''},` +
 		` move: {op: '', target: '', place: 'last', msg: ''}, label: {op: '', name: '', msg: ''}, watch: {op: ''}, trash: {op: '', msg: ''},` +
-		` comment: {op: '', body: '', to: '', toName: '', msg: ''}, cmod: {op: '', msg: ''}, cedit: {op: '', id: '', body: '', msg: ''}, version: {op: '', message: '', msg: ''}, restore: {op: '', msg: ''}}}`
+		` comment: {op: '', body: '', to: '', toName: '', msg: '', mq: false}, cmod: {op: '', msg: ''}, chide: {op: '', id: '', hidden: true, reason: '', msg: ''}, cedit: {op: '', id: '', body: '', msg: ''}, version: {op: '', message: '', msg: ''}, restore: {op: '', msg: ''}}}`
 
 	createSpace        = Act("_wk.space.op", "/cmd/spaces/create", "key: $_wk.space.key, name: $_wk.space.name, description: $_wk.space.description")
 	createSpaceSettled = Settle("_wk.space.op", "$_wk.space.msg = o.ok ? '' : o.msg")
@@ -379,26 +391,37 @@ var (
 	movePage        = Act("_wk.move.op", "/cmd/pages/move", "page: el.dataset.page, target: $_wk.move.target, place: $_wk.move.place")
 	movePageSettled = Settle("_wk.move.op", "o.ok ? document.getElementById('move').close() : ($_wk.move.msg = o.msg)")
 	movePageFailed  = Failed("_wk.move.op")
+	// moveOpened puts the focus on where the page is now: the dialog's own
+	// focus takes the tree's first row.
+	moveOpened = `evt.newState === 'open' && document.getElementById('move-target')?.shadowRoot?.querySelector('[aria-selected=true]')?.focus()`
 
-	addLabel        = `$_wk.label.name.trim() && ` + Act("_wk.label.op", "/cmd/pages/labels", "page: el.dataset.page, add: [$_wk.label.name]")
-	removeLabel     = Act("_wk.label.op", "/cmd/pages/labels", "page: el.closest('[data-page]').dataset.page, remove: [el.dataset.label]")
-	labelSettled    = Settle("_wk.label.op", "o.ok ? ($_wk.label.name = '', $_wk.label.msg = '') : ($_wk.label.msg = o.msg)")
-	labelFailed     = Failed("_wk.label.op")
-	watchPage       = Act("_wk.watch.op", "/cmd/pages/watch", "page: el.dataset.page, watch: el.getAttribute('aria-pressed') !== 'true'")
-	watchSettled    = Settle("_wk.watch.op", "o.ok && document.querySelectorAll('[data-watch]').forEach(b => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'))")
-	trashPage       = Ask("Move this page to the trash? Its child pages move up to its parent.", "Move to the trash", Act("_wk.trash.op", "/cmd/pages/trash", "page: el.dataset.page"))
-	restoreTrashed  = Act("_wk.trash.op", "/cmd/pages/restore", "page: el.dataset.page")
-	deleteTrashed   = Ask("Delete this page for good? This cannot be undone.", "Delete for good", Act("_wk.trash.op", "/cmd/pages/delete", "page: el.dataset.page"))
-	trashSettled    = Settle("_wk.trash.op", "$_wk.trash.msg = o.ok ? '' : o.msg")
-	trashFailed     = Failed("_wk.trash.op")
-	addComment      = `$_wk.comment.body.trim() && ` + Act("_wk.comment.op", "/cmd/pages/comment", "page: el.dataset.page, parent: $_wk.comment.to, body: $_wk.comment.body")
-	commentSettled  = Settle("_wk.comment.op", "o.ok ? ($_wk.comment.body = '', $_wk.comment.to = '', $_wk.comment.msg = '') : ($_wk.comment.msg = o.msg)")
-	commentFailed   = Failed("_wk.comment.op")
-	replyTo         = `$_wk.comment.to = el.dataset.comment, $_wk.comment.toName = el.dataset.name, document.getElementById('comment-body').focus()`
-	deleteComment   = Ask("Delete this comment? It cannot be brought back.", "Delete", Act("_wk.cmod.op", "/cmd/pages/comment/delete", "comment: el.dataset.comment"))
-	hideComment     = Act("_wk.cmod.op", "/cmd/pages/comment/hide", "comment: el.dataset.comment, hidden: el.dataset.hidden !== 'true'")
+	addLabel       = `$_wk.label.name.trim() && ` + Act("_wk.label.op", "/cmd/pages/labels", "page: el.dataset.page, add: [$_wk.label.name]")
+	removeLabel    = Act("_wk.label.op", "/cmd/pages/labels", "page: el.closest('[data-page]').dataset.page, remove: [el.dataset.label]")
+	labelSettled   = Settle("_wk.label.op", "o.ok ? ($_wk.label.name = '', $_wk.label.msg = '') : ($_wk.label.msg = o.msg)")
+	labelFailed    = Failed("_wk.label.op")
+	watchPage      = Act("_wk.watch.op", "/cmd/pages/watch", "page: el.dataset.page, watch: el.getAttribute('aria-pressed') !== 'true'")
+	watchSettled   = Settle("_wk.watch.op", "o.ok && document.querySelectorAll('[data-watch]').forEach(b => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'))")
+	trashPage      = Ask("Move this page to the trash? Its child pages move up to its parent.", "Move to the trash", Act("_wk.trash.op", "/cmd/pages/trash", "page: el.dataset.page"))
+	restoreTrashed = Act("_wk.trash.op", "/cmd/pages/restore", "page: el.dataset.page")
+	deleteTrashed  = Ask("Delete this page for good? This cannot be undone.", "Delete for good", Act("_wk.trash.op", "/cmd/pages/delete", "page: el.dataset.page"))
+	trashSettled   = Settle("_wk.trash.op", "$_wk.trash.msg = o.ok ? '' : o.msg")
+	trashFailed    = Failed("_wk.trash.op")
+	// dropTrashed takes ?trashed= out of the address, so a reload or a
+	// link copied from it does not say it again.
+	dropTrashed    = `history.replaceState(history.state, '', location.pathname + location.hash)`
+	addComment     = `$_wk.comment.body.trim() && ` + Act("_wk.comment.op", "/cmd/pages/comment", "page: el.dataset.page, parent: $_wk.comment.to, body: "+pageMentions.IDs()+"($_wk.comment.body)")
+	commentSettled = Settle("_wk.comment.op", "o.ok ? ($_wk.comment.body = '', $_wk.comment.to = '', $_wk.comment.msg = '') : ($_wk.comment.msg = o.msg)")
+	commentFailed  = Failed("_wk.comment.op")
+	replyTo        = `$_wk.comment.to = el.dataset.comment, $_wk.comment.toName = el.dataset.name, document.getElementById('comment-body').focus()`
+	deleteComment  = Ask("Delete this comment? It cannot be brought back.", "Delete", Act("_wk.cmod.op", "/cmd/pages/comment/delete", "comment: el.dataset.comment"))
+	// hideComment asks for the reason the moderation log keeps (DM-07.4)
+	// before a comment is hidden or shown again.
+	hideComment     = `$_wk.chide.op === '' && ($_wk.chide.id = el.dataset.comment, $_wk.chide.hidden = el.dataset.hidden !== 'true', $_wk.chide.reason = '', $_wk.chide.msg = '', document.getElementById('comment-hide').showModal())`
+	sendHide        = Act("_wk.chide.op", "/cmd/pages/comment/hide", "comment: $_wk.chide.id, hidden: $_wk.chide.hidden, reason: $_wk.chide.reason")
+	chideSettled    = Settle("_wk.chide.op", "o.ok ? document.getElementById('comment-hide').close() : ($_wk.chide.msg = o.msg)")
+	chideFailed     = Failed("_wk.chide.op")
 	editComment     = `$_wk.cedit.id = el.dataset.comment, $_wk.cedit.body = el.dataset.body, $_wk.cedit.msg = ''`
-	saveComment     = `$_wk.cedit.body.trim() && ` + Act("_wk.cedit.op", "/cmd/pages/comment/edit", "comment: $_wk.cedit.id, body: $_wk.cedit.body")
+	saveComment     = `$_wk.cedit.body.trim() && ` + Act("_wk.cedit.op", "/cmd/pages/comment/edit", "comment: $_wk.cedit.id, body: "+pageMentions.IDs()+"($_wk.cedit.body)")
 	ceditSettled    = Settle("_wk.cedit.op", "o.ok ? document.getElementById('comment-edit').close() : ($_wk.cedit.msg = o.msg)")
 	ceditFailed     = Failed("_wk.cedit.op")
 	cmodSettled     = Settle("_wk.cmod.op", "$_wk.cmod.msg = o.ok ? '' : o.msg")

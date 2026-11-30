@@ -202,18 +202,33 @@ templ SettingsPage(s Settings) {
 		</section>
 		@WorkflowRegion(s.Workflow)
 		@workflowForms()
-		<section class="tk-settings__part" aria-labelledby="set-archive">
-			<h2 id="set-archive">Archive</h2>
-			if s.Project.Archived {
-				<p>This project is archived: its issues are read-only and it takes no new ones. It stays reachable by its address and its issue keys.</p>
-				@ui.Button(ui.ButtonProps{Label: "Unarchive", Attrs: map[string]any{"data-archived": "false", "data-on:click": archive, "data-attr:aria-busy": Busy("_ar.op"), "data-on:datastar-fetch": Failed("_ar.op")}})
-			} else {
-				<p>An archived project's issues are read-only, and it leaves pickers and default filters (FR-04).</p>
-				@ui.Button(ui.ButtonProps{Label: "Archive project", Variant: ui.Danger, Attrs: map[string]any{"data-archived": "true", "data-on:click": archive, "data-attr:aria-busy": Busy("_ar.op"), "data-on:datastar-fetch": Failed("_ar.op")}})
-			}
-			<p class="tk-outcome" role="status" data-text="$_ar.msg"></p>
-		</section>
+		@archivePart(s.Project)
 	</div>
+}
+
+// ArchivedSettingsPage is an archived project's settings: they are
+// read-only like its issues, so only the way out of the archive is left
+// (FR-04.1).
+templ ArchivedSettingsPage(p tracker.Project) {
+	<div class="tk-settings stack" data-project={ p.Key } data-signals="{_ar: {op: '', msg: ''}}">
+		@ProjectHead(p, "settings", true)
+		<span hidden data-effect={ archiveSettled }></span>
+		@archivePart(p)
+	</div>
+}
+
+templ archivePart(p tracker.Project) {
+	<section class="tk-settings__part" aria-labelledby="set-archive">
+		<h2 id="set-archive">Archive</h2>
+		if p.Archived {
+			<p>This project is archived: its issues are read-only and it takes no new ones. It stays reachable by its address and its issue keys.</p>
+			@ui.Button(ui.ButtonProps{Label: "Unarchive", Attrs: map[string]any{"data-archived": "false", "data-on:click": archive, "data-attr:aria-busy": Busy("_ar.op"), "data-on:datastar-fetch": Failed("_ar.op")}})
+		} else {
+			<p>An archived project's issues are read-only, and it leaves pickers and default filters (FR-04).</p>
+			@ui.Button(ui.ButtonProps{Label: "Archive project", Variant: ui.Danger, Attrs: map[string]any{"data-archived": "true", "data-on:click": archive, "data-attr:aria-busy": Busy("_ar.op"), "data-on:datastar-fetch": Failed("_ar.op")}})
+		}
+		<p class="tk-outcome" role="status" data-text="$_ar.msg"></p>
+	</section>
 }
 
 // SettingsRegion is the settings' shared region: members with their
