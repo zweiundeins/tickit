@@ -8,7 +8,7 @@ templ Login() {
 	<section class="tk-login" aria-labelledby="login-title" data-signals={ loginSignals }>
 		<h1 id="login-title">Log in</h1>
 		<p class="tk-login__lede">Only the staff of zwei und eins gmbh log in, to moderate and to run the demo. Everyone else uses tickit as a guest, without an account.</p>
-		<form class="stack" data-on:submit__prevent={ login } data-on:datastar-fetch={ loginFailed + "; " + loginDone }>
+		<form class="stack" data-on:submit__prevent={ login } data-on:datastar-fetch={ loginFailed } data-effect={ loginSettled }>
 			{{ email := ui.FieldProps{ID: "login-email", Label: "Email", Required: true} }}
 			@ui.Field(email) {
 				@ui.Input(ui.InputProps{ID: email.ID, Type: "email", Autocomplete: "username", Required: true, DescribedBy: email.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_login.email", "autofocus": true}})

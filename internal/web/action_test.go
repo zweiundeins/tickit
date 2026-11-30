@@ -203,16 +203,23 @@ func TestLogin(t *testing.T) {
 	}
 	guest := cookie(c, e.URL)
 
-	_, wrong := webtest.Post(t, c, e.URL+"/cmd/login", `{"email":"mod@example.com","password":"wrong horse battery","next":"/"}`)
-	_, unknown := webtest.Post(t, c, e.URL+"/cmd/login", `{"email":"nobody@example.com","password":"wrong horse battery","next":"/"}`)
-	if !strings.Contains(wrong, `"problem":"Email or password is wrong."`) || wrong != unknown {
-		t.Errorf("a wrong password: %s\nan unknown email: %s", wrong, unknown)
+	// A refusal is the op's outcome on the tab's stream (lith v0.5.0).
+	events := webtest.Listen(t, c, e.URL+"/stream?tab=lt&v=", nil)
+	webtest.Next(t, events, `"_outcomes"`)
+	wrongCode, wrong := webtest.Post(t, c, e.URL+"/cmd/login", `{"tab":"lt","op":"w1","email":"mod@example.com","password":"wrong horse battery","next":"/"}`)
+	wrongFrame := webtest.Next(t, events, `"w1"`)
+	unknownCode, unknown := webtest.Post(t, c, e.URL+"/cmd/login", `{"tab":"lt","op":"u1","email":"nobody@example.com","password":"wrong horse battery","next":"/"}`)
+	unknownFrame := webtest.Next(t, events, `"u1"`)
+	if wrongCode != http.StatusNoContent || wrong != "" || wrongCode != unknownCode || unknown != "" ||
+		!strings.Contains(wrongFrame, `"w1":{"ok":false,"msg":"Email or password is wrong.","field":"password"}`) ||
+		!strings.Contains(unknownFrame, `"u1":{"ok":false,"msg":"Email or password is wrong.","field":"password"}`) {
+		t.Errorf("a wrong password: %d %s\n%s\nan unknown email: %d %s\n%s", wrongCode, wrong, wrongFrame, unknownCode, unknown, unknownFrame)
 	}
 	if cookie(c, e.URL) != guest {
 		t.Error("a failed login changed the session")
 	}
 
-	code, body := webtest.Post(t, c, e.URL+"/cmd/login", `{"email":"MOD@example.com","password":"correct horse battery","next":"/privacy"}`)
+	code, body := webtest.Post(t, c, e.URL+"/cmd/login", `{"tab":"lt","op":"ok1","email":"MOD@example.com","password":"correct horse battery","next":"/privacy"}`)
 	if code != http.StatusOK || !strings.Contains(body, `"_goto":"/privacy"`) {
 		t.Fatalf("login: %d %s", code, body)
 	}
@@ -240,7 +247,7 @@ func TestLogin(t *testing.T) {
 	// A login never sends the page elsewhere.
 	for next, want := range map[string]string{"//evil.example/": "/", "https://evil.example": "/", "/login": "/", "": "/", "/projects?x=1": "/projects?x=1"} {
 		c := webtest.Client(t)
-		_, body := webtest.Post(t, c, e.URL+"/cmd/login", fmt.Sprintf(`{"email":"mod@example.com","password":"correct horse battery","next":%q}`, next))
+		_, body := webtest.Post(t, c, e.URL+"/cmd/login", fmt.Sprintf(`{"tab":"lt","op":"n1","email":"mod@example.com","password":"correct horse battery","next":%q}`, next))
 		if !strings.Contains(body, fmt.Sprintf(`"_goto":%q`, want)) {
 			t.Errorf("next %q: %s", next, body)
 		}
@@ -270,20 +277,32 @@ func TestSignInLimits(t *testing.T) {
 	e := webtest.Start(t)
 	e.Account(t, "ada@example.com", "correct horse battery", people.NoRole)
 	c := webtest.Client(t)
+	webtest.Get(t, c, e.URL+"/login")
+	events := webtest.Listen(t, c, e.URL+"/stream?tab=lt&v=", nil)
+	webtest.Next(t, events, `"_outcomes"`)
 	for i := range 5 {
-		_, body := webtest.Post(t, c, e.URL+"/cmd/login", `{"email":"ada@example.com","password":"wrong horse battery"}`)
-		if !strings.Contains(body, people.MsgWrongLogin) {
-			t.Fatalf("failure %d: %s", i, body)
+		op := fmt.Sprintf("w%d", i)
+		webtest.Post(t, c, e.URL+"/cmd/login", `{"tab":"lt","op":"`+op+`","email":"ada@example.com","password":"wrong horse battery"}`)
+		if f := webtest.Next(t, events, `"`+op+`"`); !strings.Contains(f, people.MsgWrongLogin) {
+			t.Fatalf("failure %d: %s", i, f)
 		}
 	}
-	_, body := webtest.Post(t, c, e.URL+"/cmd/login", `{"email":"ada@example.com","password":"correct horse battery"}`)
-	if !strings.Contains(body, people.MsgLocked) {
-		t.Errorf("after 5 failures: %s", body)
+	webtest.Post(t, c, e.URL+"/cmd/login", `{"tab":"lt","op":"locked","email":"ada@example.com","password":"correct horse battery"}`)
+	if f := webtest.Next(t, events, `"locked"`); !strings.Contains(f, people.MsgLocked) {
+		t.Errorf("after 5 failures: %s", f)
 	}
+	// Over the limit: 429, and a notice to the op, never words in a body.
 	limited := 0
-	for range 10 {
-		if code, _ := webtest.Post(t, c, e.URL+"/cmd/login", `{"email":"bob@example.com","password":"x"}`); code == http.StatusTooManyRequests {
+	for i := range 10 {
+		op := fmt.Sprintf("x%d", i)
+		if code, body := webtest.Post(t, c, e.URL+"/cmd/login", `{"tab":"lt","op":"`+op+`","email":"bob@example.com","password":"x"}`); code == http.StatusTooManyRequests {
 			limited++
+			if body != "" {
+				t.Errorf("a 429 with a body: %q", body)
+			}
+			if f := webtest.Next(t, events, `"`+op+`"`); !strings.Contains(f, "Too many attempts") || !strings.Contains(f, `"failed":true`) {
+				t.Errorf("the notice of a limited login: %s", f)
+			}
 		}
 	}
 	if limited == 0 {

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -26,9 +25,9 @@ func TestLoginTiming(t *testing.T) {
 		c := webtest.Client(t)
 		c.Transport = fromAddr{c.Transport, fmt.Sprintf("10.%d.%d.1", i/250, i%250)}
 		start := time.Now()
-		code, body := webtest.Post(t, c, e.URL+"/cmd/login", fmt.Sprintf(`{"email":%q,"password":"wrong horse %d"}`, email, i))
+		code, body := webtest.Post(t, c, e.URL+"/cmd/login", fmt.Sprintf(`{"tab":"t%d","op":"o%d","email":%q,"password":"wrong horse %d"}`, i, i, email, i))
 		took := time.Since(start)
-		if code != http.StatusOK || !strings.Contains(body, people.MsgWrongLogin) {
+		if code != http.StatusNoContent || body != "" {
 			t.Fatalf("%s: %d %s", email, code, body)
 		}
 		return took

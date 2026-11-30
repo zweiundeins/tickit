@@ -189,16 +189,18 @@ var (
 // logout logs out and goes where the answer says.
 const logout = `@post('/cmd/logout')`
 
-// The login form (FR-122): the password stays in a local signal and goes
-// only in the payload; the page goes where the answer says. next is the
-// page's own ?next=, which the server checks.
-const (
-	login        = `$_login.busy || ($_login.busy = true, $_login.problem = '', @post('/cmd/login', {payload: {email: $_login.email, password: $_login.password, next: new URLSearchParams(location.search).get('next') || '/'}}))`
-	loginDone    = `evt.detail.el === el && evt.detail.type === 'finished' && ($_login.busy = false)`
-	loginBusy    = `$_login.busy ? 'true' : false`
+// The login form (FR-122), an action like the others: its refusal comes
+// as the op's outcome, a limit of tries as a notice, and the page goes
+// where the answer says. The password stays in a local signal and goes
+// only in the payload; next is the page's own ?next=, which the server
+// checks.
+var (
+	login        = `$_login.problem = '', ` + Act("_login.op", "/cmd/login", "email: $_login.email, password: $_login.password, next: new URLSearchParams(location.search).get('next') || '/'")
+	loginSettled = Settle("_login.op", "o.ok || ($_login.problem = o.msg, $_login.password = '')")
+	loginFailed  = `evt.detail.el === el && ` + Ended + ` && ($_login.op = '', $_login.problem = ` + problem + `)`
+	loginBusy    = Busy("_login.op")
 	loginKind    = `$_login.problem ? 'refused' : false`
-	loginFailed  = `evt.detail.el === el && evt.detail.type === 'error' && ($_login.problem = evt.detail.argsRaw.status === '429' ? 'Too many attempts. Wait a minute.' : 'This did not go through. Try again in a moment.')`
-	loginSignals = `{_login: {email: '', password: '', problem: '', busy: false}}`
+	loginSignals = `{_login: {op: '', email: '', password: '', problem: ''}}`
 )
 
 // The display menu (theme, style, density) posts one preference; the

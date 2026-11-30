@@ -68,7 +68,7 @@ A command that went through can still have words for the page: `tabs.Act.Note` t
 
 An action whose answer the page needs, such as the key of a new issue to navigate to, uses `s.actResult` and answers with a signal patch only (`_goto`), never with elements.
 
-Login and logout are actions too (`POST /cmd/login`, `POST /cmd/logout`), outside `tabs.Act`: they answer with signals, the login form's message or `_goto`. The password is checked outside the writer (argon2id is too slow for it); the `people.Login` command checks again that nothing changed and writes the login session.
+Login and logout are actions too (`POST /cmd/login`, `POST /cmd/logout`). A login names its tab and op in the headers like every action and follows the rule: a wrong password, an unknown email, a locked email or a login the command refused is the op's refusal in the tab's row, written in one command with the security log's entry (`loginRefused`), answered 204; the limit of tries per address answers 429 with a notice ("Too many attempts"); the page's own words only for `retries-failed` and a 4xx without one. On success it answers `_goto`. The password is checked outside the writer (argon2id is too slow for it); the `people.Login` command checks again that nothing changed and writes the login session. Logout answers `_goto`.
 
 ## Streams, views and topics
 
