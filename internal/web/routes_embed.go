@@ -64,12 +64,23 @@ func rightsKey(readable []string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// listsFor is how a page shows its issue lists to a reader: the projects
-// they may read, and the page's creator, who is "me" in a filter.
+// listsFor is how a page shows its issue lists and chips to a reader:
+// the projects they may read, and the page's creator, who is "me" in a
+// filter.
 type listsFor struct {
 	readable []string
 	owner    string
 	seq      uint64 // live.Seq in a Render; 0 reads without the cache
+}
+
+// can says whether the reader reads a project: a chip of another shows
+// its key alone.
+func (lf listsFor) can(project string) bool { return slices.Contains(lf.readable, project) }
+
+// readerLists is listsFor a reader's rights in q's read.
+func readerLists(ctx context.Context, q sqlite.Querier, rt rights, owner string, seq uint64) (listsFor, error) {
+	projects, err := rt.readable(ctx, q)
+	return listsFor{readable: projects, owner: owner, seq: seq}, err
 }
 
 // listResolver resolves a page's atoms and fills its issue lists.
@@ -229,12 +240,12 @@ func (s *Server) pageListsView(ctx context.Context, q sqlite.Querier, actor peop
 	if err != nil {
 		return live.View{}, err
 	}
-	projects, err := tracker.Readable(ctx, q, actor)
+	rt, err := readerRights(ctx, q, actor)
 	if err != nil {
 		return live.View{}, err
 	}
 	return live.View{
-		Key:    "pagelists:" + p.ID + ":" + rightsKey(projects),
+		Key:    "pagelists:" + p.ID + ":" + rt.key(),
 		Topics: []string{wiki.DocTopic(p.ID), tracker.FiltersTopic, people.Topic},
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
 			q := querier(ctx, tx)
@@ -254,7 +265,10 @@ func (s *Server) pageListsView(ctx context.Context, q sqlite.Querier, actor peop
 			if len(lists) > 0 {
 				live.Depends(ctx, listTopics...)
 			}
-			lf := listsFor{readable: projects, owner: p.CreatedBy, seq: live.Seq(ctx)}
+			lf, err := readerLists(ctx, q, rt, p.CreatedBy, live.Seq(ctx))
+			if err != nil {
+				return nil, err
+			}
 			for _, l := range lists {
 				if !slices.ContainsFunc(props.Lists, func(r views.ListRows) bool { return r.Key == l.Key() }) {
 					props.Lists = append(props.Lists, views.ListRows{Key: l.Key(), HTML: s.listHTML(ctx, q, lf, l)})

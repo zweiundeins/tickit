@@ -82,6 +82,9 @@ const (
 	ChipLive    ChipState = ""
 	ChipDeleted ChipState = "deleted"
 	ChipUnknown ChipState = "unknown"
+	// ChipRestricted is an issue of a project the reader may not read:
+	// its key alone.
+	ChipRestricted ChipState = "restricted"
 )
 
 // IssueChipProps is an issue named in a text or a list (FR-100).
@@ -102,7 +105,7 @@ type IssueChipProps struct {
 
 // IssueChip is the chip documents render (a.issue-chip, docs/editor.md):
 // type icon, key, summary and status as they are now. A deleted or unknown
-// issue says so (FR-100.3).
+// issue says so (FR-100.3), and so does one the reader may not read.
 templ IssueChip(p IssueChipProps) {
 	<a
 		class="issue-chip"
@@ -125,6 +128,8 @@ templ IssueChip(p IssueChipProps) {
 				<span class="issue-chip__summary">deleted issue</span>
 			case ChipUnknown:
 				<span class="issue-chip__summary">unknown issue</span>
+			case ChipRestricted:
+				<span class="issue-chip__summary">restricted</span>
 			default:
 				if !p.Compact && p.Summary != "" {
 					<span class="issue-chip__summary">{ p.Summary }</span>

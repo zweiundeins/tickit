@@ -125,8 +125,8 @@ func (s *Server) profileView(ctx context.Context, q sqlite.Querier, actor people
 
 // resolveFaces is wiki.Resolve with the faces of the people a document
 // mentions, which its mentions show beside their names (FR-67.2).
-func resolveFaces(ctx context.Context, q sqlite.Querier, refs docnodes.Refs) (docnodes.StaticResolver, error) {
-	res, err := wiki.Resolve(ctx, q, refs)
+func resolveFaces(ctx context.Context, q sqlite.Querier, refs docnodes.Refs, can func(string) bool) (docnodes.StaticResolver, error) {
+	res, err := wiki.Resolve(ctx, q, refs, can)
 	if err != nil || len(res.People) == 0 {
 		return res, err
 	}

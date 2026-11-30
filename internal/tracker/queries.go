@@ -396,16 +396,25 @@ type IssueRef struct {
 	Assignee   string
 	Points     *int
 	Deleted    bool
+	ProjectID  string
+	// Restricted: the reader may not read its project, and the ref holds
+	// its id, key and project alone (Restrict).
+	Restricted bool
 }
 
-const refColumns = `i.id, i.key, i.summary, i.type, i.status, coalesce(s.name, i.status), i.status_category, i.priority, i.assignee, i.points, i.deleted_at IS NOT NULL`
+// Restrict is r as a reader of another project sees it: its key alone.
+func (r IssueRef) Restrict() IssueRef {
+	return IssueRef{ID: r.ID, Key: r.Key, ProjectID: r.ProjectID, Restricted: true}
+}
+
+const refColumns = `i.id, i.key, i.summary, i.type, i.status, coalesce(s.name, i.status), i.status_category, i.priority, i.assignee, i.points, i.deleted_at IS NOT NULL, i.project_id`
 
 const refFrom = ` FROM issues i LEFT JOIN statuses s ON s.project_id = i.project_id AND s.id = i.status`
 
 func scanRef(r scanner) (IssueRef, error) {
 	var x IssueRef
 	var points sql.NullInt64
-	err := r.Scan(&x.ID, &x.Key, &x.Summary, &x.Type, &x.Status, &x.StatusName, &x.Category, &x.Priority, &x.Assignee, &points, &x.Deleted)
+	err := r.Scan(&x.ID, &x.Key, &x.Summary, &x.Type, &x.Status, &x.StatusName, &x.Category, &x.Priority, &x.Assignee, &points, &x.Deleted, &x.ProjectID)
 	x.Points = intPtr(points)
 	return x, err
 }
@@ -517,7 +526,7 @@ func IssueDetail(ctx context.Context, q sqlite.Querier, id string) (Detail, erro
 		var l LinkRef
 		var points sql.NullInt64
 		x := &l.Issue
-		if err := rows.Scan(&l.Type, &l.Outward, &x.ID, &x.Key, &x.Summary, &x.Type, &x.Status, &x.StatusName, &x.Category, &x.Priority, &x.Assignee, &points, &x.Deleted); err != nil {
+		if err := rows.Scan(&l.Type, &l.Outward, &x.ID, &x.Key, &x.Summary, &x.Type, &x.Status, &x.StatusName, &x.Category, &x.Priority, &x.Assignee, &points, &x.Deleted, &x.ProjectID); err != nil {
 			rows.Close()
 			return d, err
 		}

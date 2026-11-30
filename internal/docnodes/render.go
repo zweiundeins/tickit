@@ -17,6 +17,9 @@ type Chip struct {
 	Category string // the status category: todo, progress or done
 	Type     string // the issue type: bug, task, story, epic
 	Deleted  bool
+	// Restricted is an issue of a project the reader may not read: the
+	// chip shows its key alone.
+	Restricted bool
 }
 
 // Resolver looks up what atoms show at render time; the document holds
@@ -443,7 +446,7 @@ func dynamicKey(r Resolver, n *prosemirror.Node) string {
 		return "t" + o.key
 	case "issue_chip":
 		c, ok := r.Issue(n.AttrString("key"))
-		return "c" + strconv.FormatBool(ok) + "\x00" + c.Summary + "\x00" + c.Status + "\x00" + c.Category + "\x00" + c.Type + "\x00" + strconv.FormatBool(c.Deleted)
+		return "c" + strconv.FormatBool(ok) + "\x00" + c.Summary + "\x00" + c.Status + "\x00" + c.Category + "\x00" + c.Type + "\x00" + strconv.FormatBool(c.Deleted) + strconv.FormatBool(c.Restricted)
 	case "mention":
 		id := n.AttrString("personId")
 		name, ok := r.Person(id)
@@ -524,7 +527,7 @@ var typeGlyphs = map[string]string{
 
 // chip renders an issue chip as the editor's node view does: type icon,
 // key, summary and status, or the key and the state of a deleted or
-// unknown issue (FR-100).
+// unknown issue (FR-100), or of one the reader may not read.
 func chip(w *writer, key string) {
 	c, ok := w.R.Issue(key)
 	w.Raw(`<a class="issue-chip" data-key="`)
@@ -537,6 +540,11 @@ func chip(w *writer, key string) {
 		w.Raw(` data-state="unknown"><span class="issue-chip__key">`)
 		w.Text(key)
 		w.Raw(`</span><span class="issue-chip__summary">unknown issue</span></a>`)
+		return
+	case c.Restricted:
+		w.Raw(` data-state="restricted"><span class="issue-chip__key">`)
+		w.Text(key)
+		w.Raw(`</span><span class="issue-chip__summary">restricted</span></a>`)
 		return
 	case c.Deleted:
 		w.Raw(` data-state="deleted"><span class="issue-chip__key">`)

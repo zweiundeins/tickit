@@ -98,6 +98,7 @@ export class IssueChipView extends AtomView {
 		kids.push(el('span', { class: 'issue-chip__key' }, key))
 		if (info?.state === 'deleted') kids.push(el('span', { class: 'issue-chip__summary' }, 'deleted issue'))
 		else if (info?.state === 'unknown') kids.push(el('span', { class: 'issue-chip__summary' }, 'unknown issue'))
+		else if (info?.state === 'restricted') kids.push(el('span', { class: 'issue-chip__summary' }, 'restricted'))
 		else if (info) {
 			if (info.summary) kids.push(el('span', { class: 'issue-chip__summary' }, info.summary))
 			if (info.status) kids.push(el('span', { class: 'tk-lozenge issue-chip__status', 'data-cat': info.category || 'todo' }, info.status))

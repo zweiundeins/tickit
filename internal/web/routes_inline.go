@@ -91,18 +91,28 @@ func (s *Server) resolveInline(w http.ResponseWriter, r *http.Request) {
 
 // inlineView is a page's inline comments beside its text, shared by its
 // readers and editors: on text in the order of the text, detached, and
-// resolved (FR-91).
+// resolved (FR-91); keyed by the reader's rights, what the chips of its
+// replies show.
 func (s *Server) inlineView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
 	p, _, err := readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
+	rt, err := readerRights(ctx, q, actor)
+	if err != nil {
+		return live.View{}, err
+	}
 	return live.View{
-		Key:    "inline:" + p.ID,
+		Key:    "inline:" + p.ID + ":" + rt.key(),
 		Topics: []string{wiki.InlineTopic(p.ID), people.Topic},
 		Every:  time.Minute, // relative times
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
-			list, err := s.inlineItems(ctx, querier(ctx, tx), p.ID)
+			q := querier(ctx, tx)
+			can, err := rt.can(ctx, q)
+			if err != nil {
+				return nil, err
+			}
+			list, err := s.inlineItems(ctx, q, p.ID, can)
 			if err != nil {
 				return nil, err
 			}
@@ -113,7 +123,7 @@ func (s *Server) inlineView(ctx context.Context, q sqlite.Querier, actor people.
 
 // inlineItems are a page's inline comments with their authors, bodies and
 // who resolved them.
-func (s *Server) inlineItems(ctx context.Context, q sqlite.Querier, page string) ([]views.InlineItem, error) {
+func (s *Server) inlineItems(ctx context.Context, q sqlite.Querier, page string, can func(string) bool) ([]views.InlineItem, error) {
 	list, err := wiki.InlineComments(ctx, q, page)
 	if err != nil || len(list) == 0 {
 		return nil, err
@@ -126,7 +136,7 @@ func (s *Server) inlineItems(ctx context.Context, q sqlite.Querier, page string)
 			resolvers = append(resolvers, c.ResolvedBy)
 		}
 	}
-	items, err := commentItems(ctx, q, threads)
+	items, err := commentItems(ctx, q, threads, can)
 	if err != nil {
 		return nil, err
 	}

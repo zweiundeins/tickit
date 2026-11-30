@@ -277,24 +277,28 @@ func (s *Server) pageView(ctx context.Context, q sqlite.Querier, me people.Perso
 	if err != nil {
 		return Page{}, err
 	}
-	projects, err := tracker.Readable(ctx, q, me)
+	rt, err := readerRights(ctx, q, me)
 	if err != nil {
 		return Page{}, err
 	}
-	if props.Body, err = s.readerHTML(ctx, q, p.ID, listsFor{readable: projects, owner: p.CreatedBy}); err != nil {
+	lf, err := readerLists(ctx, q, rt, p.CreatedBy, 0)
+	if err != nil {
 		return Page{}, err
 	}
-	if props.Refs, err = pageRefs(ctx, q, p.ID); err != nil {
+	if props.Body, err = s.readerHTML(ctx, q, p.ID, lf); err != nil {
 		return Page{}, err
 	}
-	if props.Comments, err = comments(ctx, q, p.ID); err != nil {
+	if props.Refs, err = pageRefs(ctx, q, p.ID, lf.can); err != nil {
+		return Page{}, err
+	}
+	if props.Comments, err = comments(ctx, q, p.ID, lf.can); err != nil {
 		return Page{}, err
 	}
 	sidebar, err := s.sidebar(ctx, q, sp, p.ID, section)
 	if err != nil {
 		return Page{}, err
 	}
-	if props.Inline, err = s.inlineItems(ctx, q, p.ID); err != nil {
+	if props.Inline, err = s.inlineItems(ctx, q, p.ID, lf.can); err != nil {
 		return Page{}, err
 	}
 	pageViews := []string{"page:" + p.ID, "pagedoc:" + p.ID, "inline:" + p.ID, "pagepeople:" + p.ID, "tree:" + p.ID}
@@ -377,7 +381,7 @@ func pageHead(ctx context.Context, q sqlite.Querier, p wiki.Page, sp wiki.Space)
 
 // pageRefs are the chips of the issues a page shows, and the pages that
 // link to it.
-func pageRefs(ctx context.Context, q sqlite.Querier, page string) (views.PageRefs, error) {
+func pageRefs(ctx context.Context, q sqlite.Querier, page string, can func(string) bool) (views.PageRefs, error) {
 	var refs views.PageRefs
 	keys, err := wiki.LinkedIssues(ctx, q, page)
 	if err != nil {
@@ -392,7 +396,7 @@ func pageRefs(ctx context.Context, q sqlite.Querier, page string) (views.PageRef
 			keys = append(keys, k)
 		}
 	}
-	res, err := wiki.Resolve(ctx, q, docnodes.Refs{Issues: keys})
+	res, err := wiki.Resolve(ctx, q, docnodes.Refs{Issues: keys}, can)
 	if err != nil {
 		return refs, err
 	}
@@ -409,6 +413,8 @@ func chipProps(key string, res docnodes.StaticResolver) ui.IssueChipProps {
 	switch {
 	case !ok:
 		return ui.IssueChipProps{Key: key, Href: "/" + key, State: ui.ChipUnknown}
+	case c.Restricted:
+		return ui.IssueChipProps{Key: key, Href: "/" + key, State: ui.ChipRestricted}
 	case c.Deleted:
 		return ui.IssueChipProps{Key: key, Href: "/" + key, State: ui.ChipDeleted}
 	}
@@ -416,16 +422,16 @@ func chipProps(key string, res docnodes.StaticResolver) ui.IssueChipProps {
 }
 
 // comments are a page's comments with their authors and bodies.
-func comments(ctx context.Context, q sqlite.Querier, page string) ([]views.CommentItem, error) {
+func comments(ctx context.Context, q sqlite.Querier, page string, can func(string) bool) ([]views.CommentItem, error) {
 	list, err := wiki.Comments(ctx, q, page)
 	if err != nil {
 		return nil, err
 	}
-	return commentItems(ctx, q, list)
+	return commentItems(ctx, q, list, can)
 }
 
 // commentItems are threads of comments with their authors and bodies.
-func commentItems(ctx context.Context, q sqlite.Querier, list []wiki.Comment) ([]views.CommentItem, error) {
+func commentItems(ctx context.Context, q sqlite.Querier, list []wiki.Comment, can func(string) bool) ([]views.CommentItem, error) {
 	var ids []string
 	var refs docnodes.Refs
 	docs := map[string]prosemirror.Doc{}
@@ -446,7 +452,7 @@ func commentItems(ctx context.Context, q sqlite.Querier, list []wiki.Comment) ([
 	if err != nil {
 		return nil, err
 	}
-	res, err := resolveFaces(ctx, q, refs)
+	res, err := resolveFaces(ctx, q, refs, can)
 	if err != nil {
 		return nil, err
 	}
@@ -672,14 +678,19 @@ func (s *Server) treeView(ctx context.Context, q sqlite.Querier, actor people.Pe
 }
 
 // pageHeadView is a page's shared head, its references and comments
-// (FR-80, FR-90), and its title as $_wkTitle for the editor (FR-86.2).
+// (FR-80, FR-90), and its title as $_wkTitle for the editor (FR-86.2),
+// keyed by the reader's rights: what its chips show.
 func (s *Server) pageHeadView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
 	p, sp, err := readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
+	rt, err := readerRights(ctx, q, actor)
+	if err != nil {
+		return live.View{}, err
+	}
 	return live.View{
-		Key:    "page:" + p.ID,
+		Key:    "page:" + p.ID + ":" + rt.key(),
 		Topics: []string{wiki.PageTopic(p.ID), wiki.SpaceTopic(sp.ID), wiki.ChipsTopic(p.ID), people.Topic},
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
 			q := querier(ctx, tx)
@@ -695,11 +706,15 @@ func (s *Server) pageHeadView(ctx context.Context, q sqlite.Querier, actor peopl
 			if err != nil {
 				return nil, err
 			}
-			refs, err := pageRefs(ctx, q, cur.ID)
+			can, err := rt.can(ctx, q)
 			if err != nil {
 				return nil, err
 			}
-			list, err := comments(ctx, q, cur.ID)
+			refs, err := pageRefs(ctx, q, cur.ID, can)
+			if err != nil {
+				return nil, err
+			}
+			list, err := comments(ctx, q, cur.ID, can)
 			if err != nil {
 				return nil, err
 			}
@@ -756,7 +771,7 @@ func (s *Server) readerHTML(ctx context.Context, q sqlite.Querier, page string, 
 	if err != nil {
 		return views.PageBody{}, err
 	}
-	res, err := resolveFaces(ctx, q, docnodes.References(h.Doc))
+	res, err := resolveFaces(ctx, q, docnodes.References(h.Doc), lf.can)
 	if err != nil {
 		return views.PageBody{}, err
 	}
@@ -797,22 +812,27 @@ func outlineOf(d prosemirror.Doc, name string) []views.OutlineEntry {
 	return out
 }
 
-// readerView is pagedoc:<page>, keyed by the projects the reader may
-// read: what its issue lists show (FR-104).
+// readerView is pagedoc:<page>, keyed by the reader's rights: what its
+// chips and issue lists show (FR-100, FR-104).
 func (s *Server) readerView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
 	p, _, err := readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
-	projects, err := tracker.Readable(ctx, q, actor)
+	rt, err := readerRights(ctx, q, actor)
 	if err != nil {
 		return live.View{}, err
 	}
 	return live.View{
-		Key:    "pagedoc:" + p.ID + ":" + rightsKey(projects),
+		Key:    "pagedoc:" + p.ID + ":" + rt.key(),
 		Topics: []string{wiki.DocTopic(p.ID), wiki.ChipsTopic(p.ID), wiki.InlineTopic(p.ID), people.Topic},
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
-			body, err := s.readerHTML(ctx, querier(ctx, tx), p.ID, listsFor{readable: projects, owner: p.CreatedBy, seq: live.Seq(ctx)})
+			q := querier(ctx, tx)
+			lf, err := readerLists(ctx, q, rt, p.CreatedBy, live.Seq(ctx))
+			if err != nil {
+				return nil, err
+			}
+			body, err := s.readerHTML(ctx, q, p.ID, lf)
 			if err != nil {
 				return nil, err
 			}
@@ -1008,7 +1028,11 @@ func (s *Server) oldVersion(w http.ResponseWriter, r *http.Request, from, n int)
 			o := docnodes.References(old)
 			refs = docnodes.Refs{Issues: append(refs.Issues, o.Issues...), People: append(refs.People, o.People...), Pages: append(refs.Pages, o.Pages...), Images: append(refs.Images, o.Images...)}
 		}
-		res, err := resolveFaces(ctx, q, refs)
+		can, err := actorCan(ctx, q, me)
+		if err != nil {
+			return Page{}, err
+		}
+		res, err := resolveFaces(ctx, q, refs, can)
 		if err != nil {
 			return Page{}, err
 		}
@@ -1121,22 +1145,28 @@ func (s *Server) labelPage(w http.ResponseWriter, r *http.Request) {
 			return Page{}, err
 		}
 		list = slices.DeleteFunc(list, func(p wiki.Page) bool { return canRead(ctx, q, me, p.Space) != nil })
-		rows, err := q.QueryContext(ctx, `SELECT i.key FROM issue_labels l JOIN issues i ON i.id = l.issue_id
+		can, err := actorCan(ctx, q, me)
+		if err != nil {
+			return Page{}, err
+		}
+		rows, err := q.QueryContext(ctx, `SELECT i.key, i.project_id FROM issue_labels l JOIN issues i ON i.id = l.issue_id
 			WHERE l.label = ? AND i.deleted_at IS NULL ORDER BY i.key LIMIT 200`, label)
 		if err != nil {
 			return Page{}, err
 		}
 		var keys []string
 		for rows.Next() {
-			var k string
-			if err := rows.Scan(&k); err != nil {
+			var k, project string
+			if err := rows.Scan(&k, &project); err != nil {
 				rows.Close()
 				return Page{}, err
 			}
-			keys = append(keys, k)
+			if can(project) { // an issue the reader may not read is left out
+				keys = append(keys, k)
+			}
 		}
 		rows.Close()
-		res, err := wiki.Resolve(ctx, q, docnodes.Refs{Issues: keys})
+		res, err := wiki.Resolve(ctx, q, docnodes.Refs{Issues: keys}, can)
 		if err != nil {
 			return Page{}, err
 		}

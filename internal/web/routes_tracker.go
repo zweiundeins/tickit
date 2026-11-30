@@ -44,7 +44,7 @@ func (s *Server) routesTracker() {
 	s.get("GET /{key}", http.HandlerFunc(s.issuePage), "/WEB-1", "/web-1", "/WEB-2", "/WEB-3", "/APP-1", "/WEB-999", "/not-a-key")
 	s.get("GET /ticket/{id}", http.HandlerFunc(s.oldIssueURL), "/ticket/"+ProbeIssue, "/ticket/nope")
 	s.get("GET /dashboard/{id}", http.HandlerFunc(s.oldIssueURL), "/dashboard/"+ProbeIssue)
-	s.views.RegisterWithPresence("issue", s.issueView)
+	s.views.RegisterWithPresenceOf("issue", s.issueView, issuePresence)
 	s.views.Register("issue-at", s.issueAtView)
 	s.views.Register("issue-typing", s.issueTypingView)
 	s.post("POST /cmd/issues/create", s.createIssue)
@@ -153,7 +153,11 @@ func (s *Server) issuePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, http.StatusOK, func(ctx context.Context, q sqlite.Querier) (Page, error) {
-		m, err := loadIssue(ctx, q, f.k.Issue, time.Now())
+		can, err := actorCan(ctx, q, actor)
+		if err != nil {
+			return Page{}, err
+		}
+		m, err := loadIssue(ctx, q, f.k.Issue, time.Now(), can)
 		if err != nil {
 			return Page{}, err
 		}
@@ -264,18 +268,29 @@ func issueProject(ctx context.Context, q sqlite.Querier, id string) (string, err
 }
 
 // issueView is the live view issue:<id>: every region of the issue's page
-// and panel, for everyone who has it open (FR-13, MP-03).
+// and panel, for everyone who has it open (FR-13, MP-03), keyed by the
+// reader's rights: what the chips of its comments show. Its presence row
+// is the issue's (issuePresence).
 func (s *Server) issueView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
 	project, err := readableIssue(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
+	rt, err := readerRights(ctx, q, actor)
+	if err != nil {
+		return live.View{}, err
+	}
 	return live.View{
-		Key:    "issue:" + arg,
+		Key:    "issue:" + arg + ":" + rt.key(),
 		Topics: []string{tracker.IssueTopic(arg), people.Topic, tracker.ProjectTopic(project), tracker.HistoryTopic},
 		Every:  issueAgain,
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
-			m, err := loadIssue(ctx, querier(ctx, tx), arg, time.Now())
+			q := querier(ctx, tx)
+			can, err := rt.can(ctx, q)
+			if err != nil {
+				return nil, err
+			}
+			m, err := loadIssue(ctx, q, arg, time.Now(), can)
 			if err != nil {
 				return nil, err
 			}
@@ -286,6 +301,13 @@ func (s *Server) issueView(ctx context.Context, q sqlite.Querier, actor people.P
 			return append(frame, sse.PatchSignals([]byte(`{"_is":{"max":`+strconv.FormatInt(m.Version, 10)+`}}`), false)...), nil
 		},
 	}, nil
+}
+
+// issuePresence is the presence row of an issue's views, whatever rights
+// their keys name: issue:<id>, which the issue page's row shows.
+func issuePresence(key string) string {
+	id := strings.Split(key, ":")[1]
+	return "issue:" + id
 }
 
 // issueAtView is issue-at:<id>.<version>, the issue as it stood then
@@ -299,11 +321,20 @@ func (s *Server) issueAtView(ctx context.Context, q sqlite.Querier, actor people
 	if _, err := readableIssue(ctx, q, actor, id); err != nil {
 		return live.View{}, err
 	}
+	rt, err := readerRights(ctx, q, actor)
+	if err != nil {
+		return live.View{}, err
+	}
 	return live.View{
-		Key:    "issue:" + id + ":at:" + v,
+		Key:    "issue:" + id + ":at:" + v + ":" + rt.key(),
 		Topics: []string{people.Topic},
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
-			a, err := loadIssueAt(ctx, querier(ctx, tx), id, version, time.Now())
+			q := querier(ctx, tx)
+			can, err := rt.can(ctx, q)
+			if err != nil {
+				return nil, err
+			}
+			a, err := loadIssueAt(ctx, q, id, version, time.Now(), can)
 			if err != nil {
 				return nil, err
 			}
@@ -343,10 +374,15 @@ func (s *Server) issueTypingView(ctx context.Context, q sqlite.Querier, actor pe
 }
 
 // loadIssue reads everything the issue's view shows.
-func loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time) (views.Issue, error) {
+func loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time, can func(string) bool) (views.Issue, error) {
 	d, err := tracker.IssueDetail(ctx, q, id)
 	if err != nil {
 		return views.Issue{}, err
+	}
+	for i, l := range d.Links { // a linked issue of a project the reader may not read: its key alone
+		if !can(l.Issue.ProjectID) {
+			d.Links[i].Issue = l.Issue.Restrict()
+		}
 	}
 	m := views.Issue{Detail: d, Now: now}
 	if m.Pages, err = wiki.PagesMentioningIssue(ctx, q, id); err != nil { // FR-101
@@ -403,7 +439,7 @@ func loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time) 
 	if m.People, err = people.Lookup(ctx, q, ids...); err != nil {
 		return m, err
 	}
-	res := &docResolver{ctx: ctx, q: q, people: m.People}
+	res := &docResolver{ctx: ctx, q: q, people: m.People, can: can}
 	if m.DescHTML, err = descHTML(ctx, q, id, d.Description, res); err != nil {
 		return m, err
 	}
@@ -437,7 +473,7 @@ func loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time) 
 }
 
 // loadIssueAt reads an issue as it stood at a version (FR-70).
-func loadIssueAt(ctx context.Context, q sqlite.Querier, id string, version int64, now time.Time) (views.IssueAsOf, error) {
+func loadIssueAt(ctx context.Context, q sqlite.Querier, id string, version int64, now time.Time, can func(string) bool) (views.IssueAsOf, error) {
 	st, v, err := tracker.StateAt(ctx, q, id, version)
 	if err != nil {
 		return views.IssueAsOf{}, err
@@ -461,7 +497,7 @@ func loadIssueAt(ctx context.Context, q sqlite.Querier, id string, version int64
 	if a.People, err = people.Lookup(ctx, q, ids...); err != nil {
 		return a, err
 	}
-	a.DescHTML, _, err = renderDoc(st.Description, docnodes.As(docnodes.DocName("d", id), &docResolver{ctx: ctx, q: q, people: a.People}))
+	a.DescHTML, _, err = renderDoc(st.Description, docnodes.As(docnodes.DocName("d", id), &docResolver{ctx: ctx, q: q, people: a.People, can: can}))
 	return a, err
 }
 
@@ -492,6 +528,7 @@ type docResolver struct {
 	ctx    context.Context
 	q      sqlite.Querier
 	people map[string]people.Person
+	can    func(project string) bool // a chip of another project shows its key alone
 }
 
 func (r *docResolver) Issue(key string) (docnodes.Chip, bool) {
@@ -500,6 +537,9 @@ func (r *docResolver) Issue(key string) (docnodes.Chip, bool) {
 		return docnodes.Chip{}, false
 	}
 	live.Depends(r.ctx, tracker.IssueTopic(ref.ID)) // in a render: the chip follows its issue
+	if !r.can(ref.ProjectID) {
+		return docnodes.Chip{Restricted: true}, true
+	}
 	cat := string(ref.Category)
 	if ref.Category == tracker.InProgress {
 		cat = "progress"

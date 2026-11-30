@@ -132,7 +132,10 @@ func issueHref(key string) string { return "/" + key }
 
 func chip(r tracker.IssueRef) ui.IssueChipProps {
 	p := ui.IssueChipProps{Key: r.Key, Summary: r.Summary, Type: uiType(r.Type), Status: r.StatusName, Category: uiCat(r.Category), Href: issueHref(r.Key)}
-	if r.Deleted {
+	switch {
+	case r.Restricted:
+		p = ui.IssueChipProps{Key: r.Key, Href: issueHref(r.Key), State: ui.ChipRestricted}
+	case r.Deleted:
 		p.State = ui.ChipDeleted
 	}
 	return p

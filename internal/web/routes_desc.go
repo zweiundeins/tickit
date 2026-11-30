@@ -137,7 +137,11 @@ func (s *Server) descEditorHost(w http.ResponseWriter, r *http.Request) {
 		}
 		// The script must not hold "</script": < goes out as \u003c.
 		host.Doc = strings.ReplaceAll(string(raw), "<", `\u003c`)
-		host.Chips, err = chipsJSON(ctx, tx, h.Doc)
+		can, err := actorCan(ctx, tx, me)
+		if err != nil {
+			return host, err
+		}
+		host.Chips, err = chipsJSON(ctx, tx, h.Doc, can)
 		return host, err
 	})
 	var denial *access.Denial
@@ -244,8 +248,16 @@ func (s *Server) closeDesc(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	keys := []string{tracker.DescEditorView(issue, a.Tab) + "." + a.By.Actor.ID, tracker.DescCaretsView(issue), descChipsSpec(issue)}
-	err := s.w.Do(r.Context(), writer.Func(func(tx *writer.Tx) error {
+	vs, err := s.descViews(r.Context(), a.By.Actor, issue, a.Tab)
+	if err != nil {
+		s.failAction(w, r, err)
+		return
+	}
+	var keys []string
+	for _, v := range vs {
+		keys = append(keys, v.Key)
+	}
+	err = s.w.Do(r.Context(), writer.Func(func(tx *writer.Tx) error {
 		for _, k := range keys {
 			if err := tabs.RemoveWatched(tx, a.Session, a.Tab, k, time.Now()); err != nil {
 				return err
@@ -368,13 +380,18 @@ func descHost(ctx context.Context, q sqlite.Querier, actor people.Person, issue,
 func descChipsSpec(issue string) string { return "desc-chips:" + issue }
 
 // descChipsView is what a description's chips and mentions show, shared
-// by its editors as $_edchips, as editorChipsView is a page's.
+// by its editors of the same rights as $_edchips, as editorChipsView is a
+// page's.
 func (s *Server) descChipsView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
 	if _, err := readableIssue(ctx, q, actor, arg); err != nil {
 		return live.View{}, err
 	}
+	rt, err := readerRights(ctx, q, actor)
+	if err != nil {
+		return live.View{}, err
+	}
 	return live.View{
-		Key:    descChipsSpec(arg),
+		Key:    descChipsSpec(arg) + ":" + rt.key(),
 		Topics: []string{tracker.DescTopic(arg), people.Topic},
 		Render: timed(EditorRenders, func(ctx context.Context, tx *sql.Tx) (any, error) {
 			q := querier(ctx, tx)
@@ -383,7 +400,11 @@ func (s *Server) descChipsView(ctx context.Context, q sqlite.Querier, actor peop
 				return nil, nil
 			}
 			dependOnRefs(ctx, q, docnodes.References(h.Doc))
-			return chipsSignal(ctx, q, h.Doc)
+			can, err := rt.can(ctx, q)
+			if err != nil {
+				return nil, err
+			}
+			return chipsSignal(ctx, q, h.Doc, can)
 		}),
 	}, nil
 }
@@ -412,13 +433,18 @@ func (s *Server) descCaretsView(ctx context.Context, q sqlite.Querier, actor peo
 }
 
 // descReaderView is issue-desc:<id>, the description as it is now for
-// everyone who has the issue open (MP-03): every commit renders it again.
+// everyone who has the issue open (MP-03), keyed by the reader's rights:
+// what its chips show. Every commit renders it again.
 func (s *Server) descReaderView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
 	if _, err := readableIssue(ctx, q, actor, arg); err != nil {
 		return live.View{}, err
 	}
+	rt, err := readerRights(ctx, q, actor)
+	if err != nil {
+		return live.View{}, err
+	}
 	return live.View{
-		Key:    "issue-desc:" + arg,
+		Key:    "issue-desc:" + arg + ":" + rt.key(),
 		Topics: []string{tracker.DescTopic(arg), tracker.IssueTopic(arg), people.Topic, images.Topic},
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
 			q := querier(ctx, tx)
@@ -426,7 +452,11 @@ func (s *Server) descReaderView(ctx context.Context, q sqlite.Querier, actor peo
 			if err != nil {
 				return nil, err
 			}
-			html, err := descHTML(ctx, q, arg, d.Description, &docResolver{ctx: ctx, q: q, people: map[string]people.Person{}})
+			can, err := rt.can(ctx, q)
+			if err != nil {
+				return nil, err
+			}
+			html, err := descHTML(ctx, q, arg, d.Description, &docResolver{ctx: ctx, q: q, people: map[string]people.Person{}, can: can})
 			if err != nil {
 				return nil, err
 			}
@@ -463,7 +493,11 @@ func (s *Server) descVersion(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		res := &docResolver{ctx: ctx, q: q, people: who}
+		can, err := actorCan(ctx, q, me)
+		if err != nil {
+			return Page{}, err
+		}
+		res := &docResolver{ctx: ctx, q: q, people: who, can: can}
 		p := views.DescVersionProps{Key: d.Key, Summary: d.Summary, Version: v, At: ver.At, Actor: who[ver.Actor], Now: time.Now(), First: ver.Before == nil}
 		for _, e := range ver.Editors {
 			if e != ver.Actor {

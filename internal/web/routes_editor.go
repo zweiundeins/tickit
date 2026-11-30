@@ -83,7 +83,11 @@ func (s *Server) editorPage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		chips, err := chipsJSON(ctx, q, h.Doc)
+		can, err := actorCan(ctx, q, me)
+		if err != nil {
+			return Page{}, err
+		}
+		chips, err := chipsJSON(ctx, q, h.Doc, can)
 		if err != nil {
 			return Page{}, err
 		}
@@ -91,7 +95,7 @@ func (s *Server) editorPage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		if props.Inline, err = s.inlineItems(ctx, q, p.ID); err != nil {
+		if props.Inline, err = s.inlineItems(ctx, q, p.ID, can); err != nil {
 			return Page{}, err
 		}
 		host := views.EditorHost{
@@ -143,9 +147,9 @@ var imagesJSON = sync.OnceValue(func() string {
 
 // chipsJSON is the editor's chips attribute: what the document's issue
 // chips, mentions and page links show now (editor/README.md).
-func chipsJSON(ctx context.Context, q sqlite.Querier, d prosemirror.Doc) (string, error) {
+func chipsJSON(ctx context.Context, q sqlite.Querier, d prosemirror.Doc, can func(string) bool) (string, error) {
 	refs := docnodes.References(d)
-	res, err := wiki.Resolve(ctx, q, refs)
+	res, err := wiki.Resolve(ctx, q, refs, can)
 	if err != nil {
 		return "", err
 	}
@@ -155,6 +159,8 @@ func chipsJSON(ctx context.Context, q sqlite.Querier, d prosemirror.Doc) (string
 		switch {
 		case !ok:
 			out[k] = map[string]string{"state": "unknown"}
+		case c.Restricted:
+			out[k] = map[string]string{"state": "restricted"}
 		case c.Deleted:
 			out[k] = map[string]string{"state": "deleted"}
 		default:
@@ -418,15 +424,20 @@ func editorHost(ctx context.Context, q sqlite.Querier, actor people.Person, page
 }
 
 // editorChipsView is what the chips, mentions and page links of a page's
-// head show, shared by its editors as the signal $_edchips, which each
-// host's chips attribute follows: one render a commit for every tab.
+// head show, shared by its editors of the same rights as the signal
+// $_edchips, which each host's chips attribute follows: one render a
+// commit for every tab.
 func (s *Server) editorChipsView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
 	p, _, err := readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
+	rt, err := readerRights(ctx, q, actor)
+	if err != nil {
+		return live.View{}, err
+	}
 	return live.View{
-		Key:    "editchips:" + p.ID,
+		Key:    "editchips:" + p.ID + ":" + rt.key(),
 		Topics: []string{wiki.DocTopic(p.ID), wiki.ChipsTopic(p.ID), people.Topic},
 		Render: timed(EditorRenders, func(ctx context.Context, tx *sql.Tx) (any, error) {
 			q := querier(ctx, tx)
@@ -434,14 +445,18 @@ func (s *Server) editorChipsView(ctx context.Context, q sqlite.Querier, actor pe
 			if err != nil {
 				return nil, nil
 			}
-			return chipsSignal(ctx, q, h.Doc)
+			can, err := rt.can(ctx, q)
+			if err != nil {
+				return nil, err
+			}
+			return chipsSignal(ctx, q, h.Doc, can)
 		}),
 	}, nil
 }
 
 // chipsSignal is the signal $_edchips of a head document's chips.
-func chipsSignal(ctx context.Context, q sqlite.Querier, d prosemirror.Doc) ([]byte, error) {
-	chips, err := chipsJSON(ctx, q, d)
+func chipsSignal(ctx context.Context, q sqlite.Querier, d prosemirror.Doc, can func(string) bool) ([]byte, error) {
+	chips, err := chipsJSON(ctx, q, d, can)
 	if err != nil {
 		return nil, err
 	}

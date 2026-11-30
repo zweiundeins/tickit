@@ -48,6 +48,7 @@ The tests are in `internal/web` unless the table says otherwise. "The suite" is 
 | What a moderator hid stays hidden: only staff restore a page or show a comment a moderator hid; the hidden page answers 404 to everyone else (DM-07.1) | `wiki.RestorePage`, `tracker.HideComment`, `routes_wiki.go` `readable` | `TestModeratorHideHolds` |
 | An account whose first password must change gets 403 from every action, view, watch, commit and caret until it changes it (FR-141.1) | `mustChange` | `TestMustChangeEverywhere`, the `must` person of `TestEveryActionRefused` |
 | No edit from before a reset applies after it: every commit names the epoch, which each reset bumps (MP-13.2) | `wiki.Commit` | `TestCommitAnswers`, `internal/wiki` |
+| A chip in a page, a description, a comment, an issue's links or the editor shows an issue's summary and status only to a reader of its project; to anyone else its key alone, marked "restricted", with the link to its key and nothing more. Issue lists on pages and a label's page leave such issues out. The views that render them are keyed by the reader's rights (the closed projects they read), so a render goes only to readers of the same rights (NFR-01, FR-100) | `wiki.Resolve`, `docResolver`, `routes_embed.go`, `rights.go` | `TestChipsRestricted` (a page's body and linked issues, a description, the documents as loaded, the editor's chips; two outsiders share one render and two members another), `TestIssueListOnPage` |
 
 ## Running the suite
 
@@ -112,6 +113,7 @@ The review covered the authorization of every action and view, the edge (CSRF, h
 | Low | A closed project's issue keys showed through `/ticket/{id}` (a 301 to the key) and through the refusals of a link or a parent by key | `internal/web/routes_tracker.go:145`, `:968` (`readableRef`) | Fixed. `TestClosedKeysStayUnknown` |
 | Low | Typing on, and linking from, an issue of a closed project answered 204 to an outsider, the typing after a write the command then refused | `internal/web/routes_tracker.go:677`, `:941` | Fixed: the read right first, 404. `TestClosedIssueTypingAndLink` |
 | Low (NFR-16) | A commit on a version beyond the page's head answered 500 | `internal/wiki/pagedoc.go:426` | Fixed: 409, the editor starts again. `TestCommitBeyondHead` |
+| Medium (lith review, November 2026) | Chips in pages, descriptions and comments showed the summary and status of issues in projects the reader may not read, in views keyed by the page alone; a label's page listed them too | `internal/wiki/queries.go` (`Resolve`), `internal/web/routes_wiki.go` (`readerView`, `labelPage`), `routes_tracker.go` (`docResolver`) | Fixed: the key alone, marked restricted, and views keyed by the reader's rights; an issue's links to another project's issues likewise. `TestChipsRestricted` |
 
 ### Accepted, with the reason
 

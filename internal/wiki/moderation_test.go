@@ -69,7 +69,7 @@ func TestHideImage(t *testing.T) {
 	render := func() string {
 		var html string
 		e.View(t, func(tx *sql.Tx) error {
-			res, err := Resolve(context.Background(), tx, docnodes.References(d))
+			res, err := Resolve(context.Background(), tx, docnodes.References(d), func(string) bool { return true })
 			html = docnodes.RenderHTML(d, res)
 			return err
 		})

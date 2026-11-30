@@ -438,20 +438,26 @@ func LinkedIssues(ctx context.Context, q sqlite.Querier, page string) ([]string,
 
 // Resolve is what a document's chips, mentions and page links show now
 // (docs/editor.md): the issues by key from the tracker's tables, people's
-// names, pages' titles.
-func Resolve(ctx context.Context, q sqlite.Querier, refs docnodes.Refs) (docnodes.StaticResolver, error) {
+// names, pages' titles. An issue of a project for which can is false
+// resolves as restricted, its key alone.
+func Resolve(ctx context.Context, q sqlite.Querier, refs docnodes.Refs, can func(project string) bool) (docnodes.StaticResolver, error) {
 	r := docnodes.StaticResolver{Issues: map[string]docnodes.Chip{}, People: map[string]string{}, Pages: map[string]string{}}
 	for _, k := range refs.Issues {
 		var c docnodes.Chip
 		var deleted bool
-		err := q.QueryRowContext(ctx, `SELECT i.summary, coalesce(s.name, i.status), i.status_category, i.type, i.deleted_at IS NOT NULL OR i.hidden_at IS NOT NULL
+		var project string
+		err := q.QueryRowContext(ctx, `SELECT i.summary, coalesce(s.name, i.status), i.status_category, i.type, i.deleted_at IS NOT NULL OR i.hidden_at IS NOT NULL, i.project_id
 			FROM issue_keys k JOIN issues i ON i.id = k.issue_id LEFT JOIN statuses s ON s.project_id = i.project_id AND s.id = i.status
-			WHERE k.key = ?`, k).Scan(&c.Summary, &c.Status, &c.Category, &c.Type, &deleted)
+			WHERE k.key = ?`, k).Scan(&c.Summary, &c.Status, &c.Category, &c.Type, &deleted, &project)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			continue
 		case err != nil:
 			return r, err
+		}
+		if !can(project) {
+			r.Issues[k] = docnodes.Chip{Restricted: true}
+			continue
 		}
 		c.Deleted = deleted
 		if c.Category == "inprogress" { // the tracker's name; documents say "progress"

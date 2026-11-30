@@ -416,7 +416,7 @@ func (s *Server) watch(w http.ResponseWriter, r *http.Request) {
 	id := streamID(actor, req.Tab)
 	for _, key := range dropped {
 		s.hub.Unwatch(id, key)
-		s.hub.Unwatch(id, presenceKey(key))
+		s.hub.Unwatch(id, s.presenceOfKey(key))
 	}
 	for _, v := range vs {
 		s.hub.Watch(id, v)
@@ -450,7 +450,7 @@ func (s *Server) unwatch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.hub.Unwatch(streamID(actor, req.Tab), watched.Key)
-		s.hub.Unwatch(streamID(actor, req.Tab), presenceKey(watched.Key))
+		s.hub.Unwatch(streamID(actor, req.Tab), s.presenceOfKey(watched.Key))
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -478,6 +478,16 @@ func (s *Server) decodeWatch(w http.ResponseWriter, r *http.Request) (watchReque
 
 // presenceKey is the key of the presence view of the view with key.
 func presenceKey(key string) string { return "presence:" + key }
+
+// presenceOfKey is the key of the presence row a view of key joins, as
+// its kind names it (RegisterWithPresenceOf).
+func (s *Server) presenceOfKey(key string) string {
+	kind, _, _ := strings.Cut(key, ":")
+	if k, ok := s.views.kinds[kind]; ok && k.presenceOf != nil {
+		return presenceKey(k.presenceOf(key))
+	}
+	return presenceKey(key)
+}
 
 // MaxPresent is how many people a presence row lists at most; it shows
 // views.Shown of them and counts the rest.

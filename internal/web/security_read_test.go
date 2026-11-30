@@ -230,7 +230,7 @@ func TestForgedTabs(t *testing.T) {
 	webtest.Next(t, forged, `id="spaces`)
 	webtest.Silent(t, events, `id="spaces`, 300*time.Millisecond)
 	f.post(wGuest, "/cmd/unwatch", map[string]any{"tab": tab, "view": "issue:" + issue})
-	if !slices.Contains(f.e.Hub.Watchers("issue:"+issue), f.p[wMember].ID+"."+tab) {
+	if !slices.Contains(watchersOf(f.e, "issue:"+issue+":"), f.p[wMember].ID+"."+tab) {
 		t.Error("a forged unwatch took the victim's view")
 	}
 	f.post(wGuest, "/cmd/pages/"+opage+"/open", map[string]any{"tab": tab, "op": "forger-open", "base": 0, "client": "bbbbbbbbbbbb"})
@@ -265,4 +265,16 @@ func toString(v any) string {
 		return string(b)
 	}
 	return fmt.Sprint(v)
+}
+
+// watchersOf are the streams that watch a view whose key starts with
+// prefix: views keyed by their readers' rights too.
+func watchersOf(e *webtest.Env, prefix string) []string {
+	var out []string
+	for key := range e.Hub.Stats().RendersByKey {
+		if strings.HasPrefix(key, prefix) {
+			out = append(out, e.Hub.Watchers(key)...)
+		}
+	}
+	return out
 }

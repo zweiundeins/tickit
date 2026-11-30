@@ -492,7 +492,7 @@ func TestEraseAccount(t *testing.T) {
 	}
 	// A mention keeps the name it was made with in its document; pages
 	// name the erased account as deleted.
-	res, err := wiki.Resolve(context.Background(), e.DB.R, docnodes.Refs{People: []string{bob}})
+	res, err := wiki.Resolve(context.Background(), e.DB.R, docnodes.Refs{People: []string{bob}}, func(string) bool { return true })
 	if name, _ := res.Person(bob); err != nil || name != people.DeletedName {
 		t.Errorf("a mention of the erased account: %q %v", name, err)
 	}
