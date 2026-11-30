@@ -343,3 +343,47 @@ func TestCreateIssue(t *testing.T) {
 		t.Errorf("WEB-4: %+v", d.Issue)
 	}
 }
+
+// FR-29: "Move to project…" offers the projects the person may change
+// issues in; a move into a workflow without the issue's status is refused
+// until a status of the target's is picked (FR-29.2); the answer sends the
+// page to the new key, and the old key keeps opening the issue (FR-29.1,
+// FR-12).
+func TestMoveIssue(t *testing.T) {
+	e := newIssueEnv(t)
+	ada := people.Seeded[0]
+	qa := tracker.NewID()
+	e.Do(t, tracker.CreateProject{By: byOf(ada, "qa"), ID: qa, Key: "QA", Name: "Quality", Open: true})
+	e.Do(t, tracker.RemoveStatus{By: byOf(ada, "qa-rm"), Project: qa, Status: tracker.StatusInReview, MoveTo: tracker.StatusToDo})
+	e.Do(t, tracker.CreateProject{By: byOf(ada, "shut"), Key: "SHUT", Name: "Closed", Open: false})
+	_, page := webtest.Get(t, e.c, e.URL+"/WEB-1")
+	if !strings.Contains(page, `id="issue-move"`) || !strings.Contains(page, `value="QA"`) || !strings.Contains(page, `value="APP"`) || strings.Contains(page, `value="SHUT"`) {
+		t.Fatal("the move dialog does not offer QA and APP alone")
+	}
+	if status, op := e.post(t, "status", fmt.Sprintf(`,"seen":%d,"value":"inreview"`, e.detail(t).Version)); status != http.StatusNoContent || !strings.Contains(e.outcome(t, op), `"ok":true`) {
+		t.Fatal("status")
+	}
+	status, op := e.post(t, "project", `,"value":"QA","ref":""`)
+	if o := e.outcome(t, op); status != http.StatusNoContent || !strings.Contains(o, "Pick a status of Quality's workflow.") {
+		t.Fatalf("without a status: %d %s", status, o)
+	}
+	if status, _ := e.post(t, "project", `,"value":"SHUT","ref":"todo"`); status != http.StatusNotFound {
+		t.Errorf("a project the guest may not read: %d", status)
+	}
+	e.n++
+	code, body := webtest.Post(t, e.c, e.URL+"/cmd/issues/"+web.ProbeIssue+"/project", fmt.Sprintf(`{"tab":"tab1","op":"op%d","value":"QA","ref":"todo"}`, e.n))
+	if code != http.StatusOK || !strings.Contains(body, `"_goto":"/QA-1"`) {
+		t.Fatalf("the move: %d %s", code, body)
+	}
+	if d := e.detail(t); d.Key != "QA-1" || d.Status != tracker.StatusToDo {
+		t.Errorf("moved: %s in %s", d.Key, d.Status)
+	}
+	res, err := e.c.Get(e.URL + "/WEB-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusMovedPermanently || res.Header.Get("Location") != "/QA-1" {
+		t.Errorf("the old key answers %d to %q", res.StatusCode, res.Header.Get("Location"))
+	}
+}

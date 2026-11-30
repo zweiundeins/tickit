@@ -286,6 +286,29 @@ type Deletes struct {
 	Projects []string
 }
 
+// MoveProject is a project an issue may move to (FR-29), with its
+// workflow for the status the move asks for.
+type MoveProject struct {
+	Key, Name string
+	Statuses  []tracker.WorkflowStatus
+}
+
+func moveProjectOptions(to []MoveProject) []ui.Option {
+	out := []ui.Option{{Value: "", Label: "Choose a project", Selected: true, Disabled: true}}
+	for _, p := range to {
+		out = append(out, ui.Option{Value: p.Key, Label: p.Key + " · " + p.Name})
+	}
+	return out
+}
+
+func moveStatusOptions(p MoveProject) []ui.Option {
+	out := []ui.Option{{Value: "", Label: "Pick a status", Selected: true}}
+	for _, s := range p.Statuses {
+		out = append(out, ui.Option{Value: s.ID, Label: s.Name})
+	}
+	return out
+}
+
 // descVersionURL compares the description an issue's version made with
 // the one before (FR-68).
 func descVersionURL(issue string, version int64) string {

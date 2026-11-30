@@ -31,24 +31,26 @@ templ WorkflowRegion(w WorkflowLive) {
 							</td>
 							<td>
 								@ui.Select(ui.SelectProps{ID: "wf-cat-" + st.ID, Size: ui.SizeSM, Options: categoryOptions(st.Category),
-									Attrs: merge(templ.Attributes{"aria-label": "Category of " + st.Name, "data-on:change": wfCategory, "data-saved": string(st.Category), "data-effect": Revert("_wf.op")}, OffKeepFocus("false", Pending("_wf.op")))})
+									Disabled: w.ReadOnly, Attrs: merge(templ.Attributes{"aria-label": "Category of " + st.Name, "data-on:change": wfCategory, "data-saved": string(st.Category), "data-effect": Revert("_wf.op")}, OffKeepFocus("false", Pending("_wf.op")))})
 							</td>
 							<td class="tk-wf__follows">{ followsText(w, st) }</td>
 							<td>
 								@ui.Select(ui.SelectProps{ID: "wf-col-" + st.ID, Size: ui.SizeSM, Options: columnOptions(w.Columns, st.Column),
-									Attrs: merge(templ.Attributes{"aria-label": "Board column of " + st.Name, "data-on:change": wfMap, "data-saved": st.Column, "data-effect": Revert("_wf.op")}, OffKeepFocus("false", Pending("_wf.op")))})
+									Disabled: w.ReadOnly, Attrs: merge(templ.Attributes{"aria-label": "Board column of " + st.Name, "data-on:change": wfMap, "data-saved": st.Column, "data-effect": Revert("_wf.op")}, OffKeepFocus("false", Pending("_wf.op")))})
 							</td>
 							<td class="tk-num">{ itoa(w.Held[st.ID]) }</td>
 							<td>
-								<span class="tk-wf__actions">
-									@ui.Button(ui.ButtonProps{Label: "Move " + st.Name + " up", Icon: "arrow-up", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Disabled: i == 0,
-										Attrs: map[string]any{"data-earlier": "1", "data-on:click": wfMove, "data-attr:aria-busy": Busy("_wf.op")}})
-									@ui.Button(ui.ButtonProps{Label: "Move " + st.Name + " down", Icon: "arrow-down", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Disabled: i == len(w.Statuses)-1,
-										Attrs: map[string]any{"data-on:click": wfMove, "data-attr:aria-busy": Busy("_wf.op")}})
-									@ui.Button(ui.ButtonProps{Label: "Rename " + st.Name, Icon: "edit", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: map[string]any{"data-on:click": wfRenameOpen}})
-									@ui.Button(ui.ButtonProps{Label: "Which statuses " + st.Name + " may follow", Icon: "filter", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: map[string]any{"data-on:click": wfRuleOpen}})
-									@ui.Button(ui.ButtonProps{Label: "Remove " + st.Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Disabled: len(w.Statuses) == 1, Attrs: merge(removes("status"), templ.Attributes{"data-on:click": wfRemoveOpen})})
-								</span>
+								if !w.ReadOnly {
+									<span class="tk-wf__actions">
+										@ui.Button(ui.ButtonProps{Label: "Move " + st.Name + " up", Icon: "arrow-up", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Disabled: i == 0,
+											Attrs: map[string]any{"data-earlier": "1", "data-on:click": wfMove, "data-attr:aria-busy": Busy("_wf.op")}})
+										@ui.Button(ui.ButtonProps{Label: "Move " + st.Name + " down", Icon: "arrow-down", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Disabled: i == len(w.Statuses)-1,
+											Attrs: map[string]any{"data-on:click": wfMove, "data-attr:aria-busy": Busy("_wf.op")}})
+										@ui.Button(ui.ButtonProps{Label: "Rename " + st.Name, Icon: "edit", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: map[string]any{"data-on:click": wfRenameOpen}})
+										@ui.Button(ui.ButtonProps{Label: "Which statuses " + st.Name + " may follow", Icon: "filter", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: map[string]any{"data-on:click": wfRuleOpen}})
+										@ui.Button(ui.ButtonProps{Label: "Remove " + st.Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Disabled: len(w.Statuses) == 1, Attrs: merge(removes("status"), templ.Attributes{"data-on:click": wfRemoveOpen})})
+									</span>
+								}
 							</td>
 						</tr>
 					}
@@ -73,15 +75,17 @@ templ WorkflowRegion(w WorkflowLive) {
 								}
 							</td>
 							<td>
-								<span class="tk-wf__actions">
-									@ui.Button(ui.ButtonProps{Label: "Move " + c.Name + " left", Icon: "arrow-left", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Disabled: i == 0,
-										Attrs: map[string]any{"data-earlier": "1", "data-on:click": wfColMove, "data-attr:aria-busy": Busy("_wf.op")}})
-									@ui.Button(ui.ButtonProps{Label: "Move " + c.Name + " right", Icon: "arrow-right", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Disabled: i == len(w.Columns)-1,
-										Attrs: map[string]any{"data-on:click": wfColMove, "data-attr:aria-busy": Busy("_wf.op")}})
-									@ui.Button(ui.ButtonProps{Label: "Edit " + c.Name, Icon: "edit", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: map[string]any{"data-on:click": wfColumnOpen}})
-									@ui.Button(ui.ButtonProps{Label: "Remove " + c.Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Disabled: len(w.Columns) == 1,
-										Attrs: merge(removes("column"), templ.Attributes{"data-on:click": wfColRemove, "data-attr:aria-busy": Busy("_wf.op")})})
-								</span>
+								if !w.ReadOnly {
+									<span class="tk-wf__actions">
+										@ui.Button(ui.ButtonProps{Label: "Move " + c.Name + " left", Icon: "arrow-left", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Disabled: i == 0,
+											Attrs: map[string]any{"data-earlier": "1", "data-on:click": wfColMove, "data-attr:aria-busy": Busy("_wf.op")}})
+										@ui.Button(ui.ButtonProps{Label: "Move " + c.Name + " right", Icon: "arrow-right", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Disabled: i == len(w.Columns)-1,
+											Attrs: map[string]any{"data-on:click": wfColMove, "data-attr:aria-busy": Busy("_wf.op")}})
+										@ui.Button(ui.ButtonProps{Label: "Edit " + c.Name, Icon: "edit", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: map[string]any{"data-on:click": wfColumnOpen}})
+										@ui.Button(ui.ButtonProps{Label: "Remove " + c.Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Disabled: len(w.Columns) == 1,
+											Attrs: merge(removes("column"), templ.Attributes{"data-on:click": wfColRemove, "data-attr:aria-busy": Busy("_wf.op")})})
+									</span>
+								}
 							</td>
 						</tr>
 					}

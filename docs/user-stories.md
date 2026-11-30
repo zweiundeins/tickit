@@ -248,14 +248,8 @@ These are not things a person does in the interface: operation, security and per
 
 Found in the walk (docs/ux-review.md): the requirement has code or nothing, and the interface offers no path.
 
-- **FR-29** Move an issue to another project (US-29): no action, no control.
-- **FR-58.1**, the delete half (US-55): the bulk bar has no Delete.
-- **FR-77** Space settings and archive (US-75): `wiki.EditSpace` and `wiki.ArchiveSpace` exist; no route or page calls them.
-- **FR-92**, the second half (US-79): nothing creates a template from a page.
-- **FR-121**, the colour (US-125): the name changes, the colour does not.
-- **FR-152**, the Markdown half (US-101): `docnodes.Markdown` exists; no route serves a page as Markdown. The CSV half works.
 - **FR-126** to **FR-128** Register, verify, reset (US-132): not built, as Q14 and Q16 decided; `/register` and `/forgot-password` answer 404.
 
 ## Top 10 changes
 
-The ten changes with the most effect for the least work, from the walk of these stories, close docs/ux-review.md; those for the components close docs/ui-review.md. For the requirement gaps above, the decision comes first: build FR-58.1's bulk delete and FR-77's space settings, which are small and expected, and mark FR-29, FR-92's templates from a page and FR-152's Markdown export as Won't for now unless someone asks.
+The ten changes with the most effect for the least work, from the walk of these stories, close docs/ux-review.md; those for the components close docs/ui-review.md. The requirement gaps this walk found besides FR-126 to FR-128 are built since: moving an issue (FR-29), bulk delete (FR-58.1, which the walk missed because a guest who administers no project is not offered it), space settings (FR-77), templates from a page (FR-92), the colour (FR-121) and a page's Markdown (FR-152).

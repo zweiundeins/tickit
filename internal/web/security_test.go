@@ -105,6 +105,8 @@ var secCases = []secCase{
 	{name: "unwatch", pattern: "POST /cmd/unwatch", need: self, by: wViewer, noop: true, req: at("/cmd/unwatch", "view", "issue:@issue")},
 	{name: "login", pattern: "POST /cmd/login", need: public, by: wGuest, mustOK: true, req: at("/cmd/login", "email", "nobody@example.com", "password", "not the password")},
 	{name: "logout", pattern: "POST /cmd/logout", need: public, by: wViewer, mustOK: true, req: at("/cmd/logout")},
+	{name: "colour", pattern: "POST /cmd/people/colour", need: self, guard: true, outcome: true, by: wGuest, req: at("/cmd/people/colour", "colour", "teal"),
+		setup: func(f *fixture) { f.e.Do(f.t, people.SetColour{Person: f.p[wGuest].ID, Colour: "red"}) }},
 	{name: "rename", pattern: "POST /cmd/people/rename", need: self, guard: true, outcome: true, by: wGuest, req: at("/cmd/people/rename", "name", "Renamed")},
 	{name: "input", pattern: "POST /cmd/input", need: self, guard: true, by: wGuest, req: at("/cmd/input")},
 	{name: "prefs", pattern: "POST /cmd/prefs", need: self, guard: true, outcome: true, by: wGuest, req: at("/cmd/prefs", "key", "theme", "value", "dark")},
@@ -129,6 +131,13 @@ var secCases = []secCase{
 	{name: "projects/column/remove", pattern: "POST /cmd/projects/column/remove", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/projects/column/remove", "project", "@projKey", "column", "blocked")},
 	{name: "projects/member", pattern: "POST /cmd/projects/member", need: admin, guard: true, outcome: true, by: wOwner, targets: []string{"person"}, req: at("/cmd/projects/member", "project", "@projKey", "person", "@victim", "role", "member")},
 	{name: "projects/member/remove", pattern: "POST /cmd/projects/member/remove", need: admin, guard: true, outcome: true, by: wOwner, targets: []string{"person"}, req: at("/cmd/projects/member/remove", "project", "@projKey", "person", "@member")},
+	{name: "pages/template", pattern: "POST /cmd/pages/template", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/pages/template", "page", "@page", "name", "Another plan")},
+	{name: "spaces/template/rename", pattern: "POST /cmd/spaces/template/rename", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/spaces/template/rename", "template", "@template", "name", "The plan, renamed")},
+	{name: "spaces/template/delete", pattern: "POST /cmd/spaces/template/delete", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/spaces/template/delete", "template", "@template")},
+	{name: "spaces/edit", pattern: "POST /cmd/spaces/edit", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/spaces/edit", "space", "@spaceKey", "name", "Renamed", "description", "")},
+	{name: "spaces/archive", pattern: "POST /cmd/spaces/archive", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/spaces/archive", "space", "@spaceKey", "archived", true)},
+	{name: "spaces/member", pattern: "POST /cmd/spaces/member", need: admin, guard: true, outcome: true, by: wOwner, targets: []string{"person"}, req: at("/cmd/spaces/member", "space", "@spaceKey", "person", "@victim", "role", "member")},
+	{name: "spaces/member/remove", pattern: "POST /cmd/spaces/member/remove", need: admin, guard: true, outcome: true, by: wOwner, targets: []string{"person"}, req: at("/cmd/spaces/member/remove", "space", "@spaceKey", "person", "@member")},
 	{name: "board/move", pattern: "POST /cmd/board/move", need: edit, guard: true, outcome: true, by: wMember, req: func(f *fixture, open bool) (string, map[string]any) {
 		return "/cmd/board/move", map[string]any{"issue": f.id("projKey", open) + "-1", "status": "inprogress", "before": "", "after": "", "seen": never}
 	}},
@@ -229,6 +238,7 @@ var secCases = []secCase{
 	issueCase("cdelete", ownComment, wMember, "ref", "@comment"),
 	issueCase("chide", admin, wOwner, "value", "hide", "ref", "@comment"),
 	issueCase("delete", admin, wOwner),
+	issueCase("project", edit, wMember, "value", "OPN"),
 	issueCase("pagelink", edit, wMember, "value", "@page"),
 	func() secCase {
 		c := issueCase("pageunlink", edit, wMember, "value", "@page")
@@ -333,7 +343,7 @@ func epochOf(f *fixture, page string) string {
 // issueFields are the fields of POST /cmd/issues/{id}/{field}
 // (issueCommand and issueTyping): each needs a case.
 var issueFields = []string{"summary", "type", "status", "priority", "assignee", "parent", "due", "points", "estimate",
-	"remaining", "sprint", "labels", "components", "watch", "link", "unlink", "subtask", "comment", "cedit", "cdelete", "chide", "delete", "typing", "pagelink", "pageunlink"}
+	"remaining", "sprint", "labels", "components", "watch", "link", "unlink", "subtask", "comment", "cedit", "cdelete", "chide", "delete", "typing", "pagelink", "pageunlink", "project"}
 
 // lacking is who lacks c's right, and whether they act in the open scope.
 func (c secCase) lacking() []struct {

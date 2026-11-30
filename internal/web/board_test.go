@@ -493,6 +493,15 @@ func TestArchivedProjectSettings(t *testing.T) {
 	if code != http.StatusOK || !strings.Contains(page, `data-archived="false"`) || strings.Contains(page, "Not for you") {
 		t.Fatalf("the archived project's settings: %d %s", code, page[max(strings.Index(page, "<main"), 0):])
 	}
+	// FR-04.1, as an archived space's (FR-77): the whole page, read-only
+	// but for the members.
+	if !strings.Contains(page, `id="project-settings"`) || !strings.Contains(page, `id="project-workflow"`) ||
+		strings.Contains(page, "Add a status") || strings.Contains(page, "Add a component") || strings.Contains(page, `class="tk-wf__actions"`) || !strings.Contains(page, "Add a member") {
+		t.Error("the archived project's settings are not read-only but for the members")
+	}
+	if code, _ := webtest.Post(t, c, e.URL+"/cmd/projects/component", `{"tab":"tab1","op":"comp1","project":"WEB","name":"Late"}`); code != http.StatusForbidden {
+		t.Errorf("a component in an archived project: %d", code)
+	}
 	if _, board := webtest.Get(t, c, e.URL+"/projects/WEB/board"); !strings.Contains(board, `href="/projects/WEB/settings"`) || strings.Contains(board, `data-edit="1"`) {
 		t.Error("the archived board hides its Settings tab or offers to create issues")
 	}

@@ -184,6 +184,10 @@ var (
 	renameSettled = Settle("_rename.op", "$_rename.ok = o.ok, $_rename.msg = o.ok ? 'Saved. Pages show it from their next load.' : o.msg")
 	renameKind    = `$_rename.msg ? ($_rename.ok ? 'ok' : 'refused') : false`
 	renameFailed  = Failed("_rename.op")
+
+	colourPick    = Act("_colour.op", "/cmd/people/colour", "colour: evt.target.value")
+	colourSettled = Settle("_colour.op", "$_colour.ok = o.ok, $_colour.msg = o.ok ? 'Saved.' : o.msg")
+	colourKind    = `$_colour.msg ? ($_colour.ok ? 'ok' : 'refused') : false`
 )
 
 // logout logs out and goes where the answer says.

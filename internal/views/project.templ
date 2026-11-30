@@ -163,21 +163,25 @@ templ SettingsPage(s Settings) {
 			<form class="stack" data-on:submit__prevent={ saveDetails } data-on:datastar-fetch={ Failed("_pd.op") }>
 				{{ name := ui.FieldProps{ID: "pd-name", Label: "Name", Required: true} }}
 				@ui.Field(name) {
-					@ui.Input(ui.InputProps{ID: name.ID, MaxLength: tracker.MaxProjectName, Required: true, Attrs: map[string]any{"data-bind": "_pd.name", "data-attr:readonly": Pending("_pd.op")}})
+					@ui.Input(ui.InputProps{ID: name.ID, MaxLength: tracker.MaxProjectName, Required: true, Disabled: s.Project.Archived, Attrs: map[string]any{"data-bind": "_pd.name", "data-attr:readonly": Pending("_pd.op")}})
 				}
 				{{ desc := ui.FieldProps{ID: "pd-description", Label: "Description", Optional: true} }}
 				@ui.Field(desc) {
-					@ui.Textarea(ui.TextareaProps{ID: desc.ID, Rows: 3, MaxLength: tracker.MaxDescription, Attrs: map[string]any{"data-bind": "_pd.description", "data-attr:readonly": Pending("_pd.op")}})
+					@ui.Textarea(ui.TextareaProps{ID: desc.ID, Rows: 3, MaxLength: tracker.MaxDescription, Disabled: s.Project.Archived, Attrs: map[string]any{"data-bind": "_pd.description", "data-attr:readonly": Pending("_pd.op")}})
 				}
 				<div class="tk-field">
-					@ui.Picker(ui.PickerProps{ID: "pd-lead", Label: "Lead (optional)", Name: "lead", Options: pickPeople(s.Leads), Value: s.Project.Lead, Placeholder: "Nobody", Searchable: true, Clearable: true, Attrs: map[string]any{"data-on:sb-change": "$_pd.lead = evt.detail.value"}})
+					@ui.Picker(ui.PickerProps{ID: "pd-lead", Label: "Lead (optional)", Name: "lead", Options: pickPeople(s.Leads), Value: s.Project.Lead, Placeholder: "Nobody", Searchable: true, Clearable: true, Disabled: s.Project.Archived, Attrs: map[string]any{"data-on:sb-change": "$_pd.lead = evt.detail.value"}})
 					<p class="tk-field__error" aria-live="polite" data-text="$_pd.field === 'lead' ? $_pd.msg : ''"></p>
 				</div>
 				<div class="cluster">
-					@ui.Button(ui.ButtonProps{Label: "Save", Variant: ui.Primary, Type: "submit", Attrs: map[string]any{"data-attr:aria-busy": Busy("_pd.op")}})
+					@ui.Button(ui.ButtonProps{Label: "Save", Variant: ui.Primary, Type: "submit", Disabled: s.Project.Archived, Attrs: map[string]any{"data-attr:aria-busy": Busy("_pd.op")}})
 					<p class="tk-outcome" role="status" data-text="$_pd.field === 'lead' ? '' : $_pd.msg"></p>
 				</div>
-				<p class="muted">The key { s.Project.Key } stays: issue keys and links never change.</p>
+				if s.Project.Archived {
+					<p class="muted">An archived project's settings are read-only but for its members: unarchive it to change the rest.</p>
+				} else {
+					<p class="muted">The key { s.Project.Key } stays: issue keys and links never change.</p>
+				}
 			</form>
 		</section>
 		@SettingsRegion(s.Live)
@@ -191,29 +195,22 @@ templ SettingsPage(s Settings) {
 			</form>
 			<p class="muted">The list offers the project's members and the people who acted in it in the last day. In an open project everyone works as a Member; roles raise someone to Admin.</p>
 		</section>
-		<section class="tk-settings__part" aria-labelledby="set-add-component">
-			<h2 id="set-add-component">Add a component</h2>
-			<form class="cluster" data-on:submit__prevent={ addComponent } data-on:datastar-fetch={ Failed("_cs.op") }>
-				@ui.Input(ui.InputProps{ID: "cs-name", Placeholder: "Name", MaxLength: tracker.MaxComponent, Required: true, Attrs: map[string]any{"data-bind": "_cs.name", "aria-label": "Component name", "data-attr:readonly": Pending("_cs.op")}})
-				@ui.Input(ui.InputProps{ID: "cs-description", Placeholder: "Description (optional)", Attrs: map[string]any{"data-bind": "_cs.description", "aria-label": "Component description", "data-attr:readonly": Pending("_cs.op")}})
-				@ui.Button(ui.ButtonProps{Label: "Add", Type: "submit", Attrs: map[string]any{"data-attr:aria-busy": Busy("_cs.op")}})
-				<p class="tk-outcome" role="status" data-text="$_cs.msg"></p>
-			</form>
-		</section>
+		if !s.Project.Archived {
+			<section class="tk-settings__part" aria-labelledby="set-add-component">
+				<h2 id="set-add-component">Add a component</h2>
+				<form class="cluster" data-on:submit__prevent={ addComponent } data-on:datastar-fetch={ Failed("_cs.op") }>
+					@ui.Input(ui.InputProps{ID: "cs-name", Placeholder: "Name", MaxLength: tracker.MaxComponent, Required: true, Attrs: map[string]any{"data-bind": "_cs.name", "aria-label": "Component name", "data-attr:readonly": Pending("_cs.op")}})
+					@ui.Input(ui.InputProps{ID: "cs-description", Placeholder: "Description (optional)", Attrs: map[string]any{"data-bind": "_cs.description", "aria-label": "Component description", "data-attr:readonly": Pending("_cs.op")}})
+					@ui.Button(ui.ButtonProps{Label: "Add", Type: "submit", Attrs: map[string]any{"data-attr:aria-busy": Busy("_cs.op")}})
+					<p class="tk-outcome" role="status" data-text="$_cs.msg"></p>
+				</form>
+			</section>
+		}
 		@WorkflowRegion(s.Workflow)
-		@workflowForms()
+		if !s.Project.Archived {
+			@workflowForms()
+		}
 		@archivePart(s.Project)
-	</div>
-}
-
-// ArchivedSettingsPage is an archived project's settings: they are
-// read-only like its issues, so only the way out of the archive is left
-// (FR-04.1).
-templ ArchivedSettingsPage(p tracker.Project) {
-	<div class="tk-settings stack" data-project={ p.Key } data-signals="{_ar: {op: '', msg: ''}}">
-		@ProjectHead(p, "settings", true)
-		<span hidden data-effect={ archiveSettled }></span>
-		@archivePart(p)
 	</div>
 }
 
@@ -276,8 +273,10 @@ templ SettingsRegion(l SettingsLive) {
 							if c.Description != "" {
 								<span class="muted">{ c.Description }</span>
 							}
-							@ui.Button(ui.ButtonProps{Label: "Remove " + c.Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
-								Attrs: merge(removes("component"), templ.Attributes{"data-name": c.Name, "data-on:click": removeComponent, "data-attr:aria-busy": Busy("_cx.op"), "data-on:datastar-fetch": Failed("_cx.op")})})
+							if !l.Project.Archived {
+								@ui.Button(ui.ButtonProps{Label: "Remove " + c.Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
+									Attrs: merge(removes("component"), templ.Attributes{"data-name": c.Name, "data-on:click": removeComponent, "data-attr:aria-busy": Busy("_cx.op"), "data-on:datastar-fetch": Failed("_cx.op")})})
+							}
 						</li>
 					}
 				</ul>

@@ -29,7 +29,7 @@ import (
 // there (the controls of a Viewer or of an Admin) comes with the page.
 
 // rescope applies a change of the person's rights in scope (a project's
-// id) to their open streams. Routes that change a membership call it
+// or a space's id) to their open streams. Routes that change a membership call it
 // after the commit.
 func (s *Server) rescope(ctx context.Context, person, scope string) {
 	streams := s.open.of(person)
@@ -127,7 +127,8 @@ func (s *Server) wanted(ctx context.Context, st *openStream) (map[string]live.Vi
 }
 
 // shows reports whether one of the view keys shows the project: its
-// board, board head, backlog, settings or feed, or one of its issues.
+// board, board head, backlog, settings or feed, or one of its issues; or
+// the space: its settings, its tree, one of its pages.
 func (s *Server) shows(ctx context.Context, keys []string, project string) bool {
 	for _, key := range keys {
 		kind, rest, _ := strings.Cut(key, ":")
@@ -137,7 +138,17 @@ func (s *Server) shows(ctx context.Context, keys []string, project string) bool 
 				return true
 			}
 		case "activity":
-			if strings.HasPrefix(rest, "project:"+project+":") {
+			if strings.HasPrefix(rest, "project:"+project+":") || strings.HasPrefix(rest, "space:"+project+":") {
+				return true
+			}
+		case "spacesettings", "tree": // a space's: its settings, a tree of its pages
+			if strings.HasPrefix(rest, project) {
+				return true
+			}
+		case "page", "pagedoc", "pagelists", "pagetitle", "inline":
+			id, _, _ := strings.Cut(rest, ":")
+			var in int
+			if s.db.R.QueryRowContext(ctx, `SELECT 1 FROM pages WHERE id = ? AND space_id = ?`, id, project).Scan(&in) == nil {
 				return true
 			}
 		case "issue", "issue-typing":

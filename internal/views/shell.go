@@ -79,6 +79,19 @@ func UIPerson(p people.Person) ui.Person {
 	return ui.Person{Seed: p.ID, Name: p.Name, Hue: &hue, Deactivated: p.Inactive || p.Kind == people.Deleted}
 }
 
+// colourOptions are the palette's colours as radios, each with the
+// person's face in it, the person's own checked (FR-121).
+func colourOptions(me people.Person) []ui.Option {
+	out := make([]ui.Option, len(people.Colours))
+	for i, c := range people.Colours {
+		p := me
+		p.Hue = c.Hue
+		out[i] = ui.Option{Value: strings.ToLower(c.Name), Label: c.Name, Selected: c.Hue == me.Hue,
+			Icon: ui.Avatar(ui.AvatarProps{Person: UIPerson(p), Size: ui.SizeXS, Decorative: true})}
+	}
+	return out
+}
+
 // UIPrefs are the preferences as <html> carries them.
 func UIPrefs(p tabs.Prefs) ui.Prefs {
 	p = p.Normal()

@@ -1,0 +1,166 @@
+package views
+
+import (
+	"github.com/zweiundeins/tickit/internal/access"
+	"github.com/zweiundeins/tickit/internal/ui"
+	"github.com/zweiundeins/tickit/internal/wiki"
+)
+
+// SpaceSettingsPage is a space's settings, for its Admins (FR-77): name
+// and description, members and roles, archive. Forms keep what the person
+// types; the region below them shows the members as they are now. In an
+// archived space only the members and Unarchive change anything.
+templ SpaceSettingsPage(s SpaceSettings) {
+	<div
+		class="tk-settings stack"
+		data-space={ s.Space.Key }
+		data-signals={ `{_sd: {op: '', msg: '', name: ` + jsString(s.Space.Name) + `, description: ` + jsString(s.Space.Description) + `}, _sa: {op: '', msg: ''}, _sm: {op: '', msg: '', person: '', role: 'member'}, _st: {op: '', msg: '', id: '', name: ''}}` }
+	>
+		<div class="tk-pagehead">
+			<div class="tk-bdhead__title">
+				<p class="tk-eyebrow">{ s.Space.Key } · Settings</p>
+				<h1>{ s.Space.Name }</h1>
+			</div>
+			if s.Space.Archived {
+				@ui.StatusLozenge("Archived", ui.Done)
+			}
+		</div>
+		<span hidden data-effect={ spaceDetailsSettled }></span>
+		<span hidden data-effect={ spaceArchiveSettled }></span>
+		<span hidden data-effect={ spaceMembersSettled }></span>
+		<span hidden data-effect={ templateRenameSettled }></span>
+		<section class="tk-settings__part" aria-labelledby="sp-details">
+			<h2 id="sp-details">Details</h2>
+			<form class="stack" data-on:submit__prevent={ spaceSaveDetails } data-on:datastar-fetch={ Failed("_sd.op") }>
+				{{ name := ui.FieldProps{ID: "sd-name", Label: "Name", Required: true} }}
+				@ui.Field(name) {
+					@ui.Input(ui.InputProps{ID: name.ID, MaxLength: wiki.MaxSpaceName, Required: true, Disabled: s.Space.Archived, Attrs: map[string]any{"data-bind": "_sd.name", "data-attr:readonly": Pending("_sd.op")}})
+				}
+				{{ desc := ui.FieldProps{ID: "sd-description", Label: "Description", Optional: true} }}
+				@ui.Field(desc) {
+					@ui.Textarea(ui.TextareaProps{ID: desc.ID, Rows: 3, MaxLength: wiki.MaxDescription, Disabled: s.Space.Archived, Attrs: map[string]any{"data-bind": "_sd.description", "data-attr:readonly": Pending("_sd.op")}})
+				}
+				<div class="cluster">
+					@ui.Button(ui.ButtonProps{Label: "Save", Variant: ui.Primary, Type: "submit", Disabled: s.Space.Archived, Attrs: map[string]any{"data-attr:aria-busy": Busy("_sd.op")}})
+					<p class="tk-outcome" role="status" data-text="$_sd.msg"></p>
+				</div>
+				if s.Space.Archived {
+					<p class="muted">An archived space is read-only: unarchive it to change its name or description.</p>
+				} else {
+					<p class="muted">The key { s.Space.Key } stays: page links never change.</p>
+				}
+			</form>
+		</section>
+		@SpaceSettingsRegion(s.Live)
+		<section class="tk-settings__part" aria-labelledby="sp-add-member">
+			<h2 id="sp-add-member">Add a member</h2>
+			<form class="cluster" data-on:submit__prevent={ spaceAddMember } data-on:datastar-fetch={ Failed("_sm.op") }>
+				@ui.Picker(ui.PickerProps{ID: "sm-person", Label: "Person", HideLabel: true, Name: "person", Options: pickPeople(s.Candidates), Placeholder: "Choose a person", Searchable: true, Class: "tk-settings__person", Attrs: map[string]any{"data-on:sb-change": "$_sm.person = evt.detail.value"}})
+				@ui.Select(ui.SelectProps{ID: "sm-role", Options: roleOptions(access.Member), Attrs: map[string]any{"data-bind": "_sm.role", "aria-label": "Role"}})
+				@ui.Button(ui.ButtonProps{Label: "Add", Type: "submit", Attrs: map[string]any{"data-attr:aria-busy": Busy("_sm.op")}})
+				<p class="tk-outcome" role="status" data-text="$_sm.msg"></p>
+			</form>
+			<p class="muted">The list offers the space's members and the people who created or edited its pages. In an open space everyone works as a Member; roles raise someone to Admin.</p>
+		</section>
+		@SpaceTemplatesRegion(s.Live)
+		@ui.Dialog(ui.DialogProps{ID: "template-rename", Title: "Rename the template", Size: ui.SizeSM, Footer: templateRenameFooter()}) {
+			<form id="template-rename-form" class="stack" data-on:submit__prevent={ templateRename } data-on:datastar-fetch={ Failed("_st.op") }>
+				{{ f := ui.FieldProps{ID: "template-new-name", Label: "Name", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_st.msg"}} }}
+				@ui.Field(f) {
+					@ui.Input(ui.InputProps{ID: f.ID, Required: true, MaxLength: wiki.MaxTemplateName, Autocomplete: "off", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_st.name", "data-attr:readonly": Pending("_st.op"), "autofocus": true}})
+				}
+			</form>
+		}
+		<section class="tk-settings__part" aria-labelledby="sp-archive">
+			<h2 id="sp-archive">Archive</h2>
+			if s.Space.Archived {
+				<p>This space is archived: its pages are read-only. It stays reachable by its address, and its admins keep these settings.</p>
+				@ui.Button(ui.ButtonProps{Label: "Unarchive", Attrs: map[string]any{"data-archived": "false", "data-on:click": spaceArchive, "data-attr:aria-busy": Busy("_sa.op"), "data-on:datastar-fetch": Failed("_sa.op")}})
+			} else {
+				<p>An archived space's pages are read-only: nobody edits, comments on, creates or moves them until it is unarchived.</p>
+				@ui.Button(ui.ButtonProps{Label: "Archive space", Variant: ui.Danger, Attrs: map[string]any{"data-archived": "true", "data-on:click": spaceArchive, "data-attr:aria-busy": Busy("_sa.op"), "data-on:datastar-fetch": Failed("_sa.op")}})
+			}
+			<p class="tk-outcome" role="status" data-text="$_sa.msg"></p>
+		</section>
+	</div>
+}
+
+// SpaceSettingsRegion is the settings' shared region: the members with
+// their roles.
+templ SpaceSettingsRegion(l SpaceSettingsLive) {
+	<div id={ SpaceSettingsID } class="stack">
+		<section class="tk-settings__part" aria-labelledby="sp-members">
+			<h2 id="sp-members">Members</h2>
+			@ui.Table(ui.TableProps{Caption: "Members", HideCaption: true}) {
+				<thead><tr><th scope="col" class="tk-grow">Person</th><th scope="col">Role</th><th scope="col">Since</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+				<tbody>
+					for _, m := range l.Members {
+						<tr>
+							<td class="tk-grow">
+								<span class="tk-cell">
+									@ui.Avatar(ui.AvatarProps{Person: UIPerson(l.People[m.Person]), Size: ui.SizeXS, Decorative: true})
+									{ l.People[m.Person].Name }
+								</span>
+							</td>
+							<td>
+								@ui.Select(ui.SelectProps{ID: "sp-role-" + m.Person, Size: ui.SizeSM, Options: roleOptions(m.Role),
+									Attrs: merge(templ.Attributes{"aria-label": "Role of " + l.People[m.Person].Name, "data-person": m.Person, "data-on:change": spaceSetRole}, OffKeepFocus("false", Pending("_sm.op")))})
+							</td>
+							<td class="muted">{ since(m.AddedAt) }</td>
+							<td>
+								@ui.Button(ui.ButtonProps{Label: "Remove " + l.People[m.Person].Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
+									Attrs: map[string]any{"data-person": m.Person, "data-on:click": spaceRemoveMember, "data-attr:aria-busy": Busy("_sm.op"), "data-on:datastar-fetch": Failed("_sm.op")}})
+							</td>
+						</tr>
+					}
+				</tbody>
+			}
+		</section>
+	</div>
+}
+
+// SpaceTemplatesRegion is the settings' list of the space's own
+// templates (FR-92), which the view patches too.
+templ SpaceTemplatesRegion(l SpaceSettingsLive) {
+	<div id={ SpaceTemplatesID }>
+		<section class="tk-settings__part" aria-labelledby="sp-templates">
+			<h2 id="sp-templates">Templates</h2>
+			if len(l.Templates) == 0 {
+				<p class="muted">No templates of this space's own yet. "Save as template" on any of its pages adds one; creating a page offers them after the five every space has.</p>
+			} else {
+				<ul class="tk-settings__components" role="list">
+					for _, t := range l.Templates {
+						<li class="cluster">
+							<strong>{ t.Name }</strong>
+							<span class="muted">saved by { l.People[t.CreatedBy].Name } on { since(t.CreatedAt) }</span>
+							if !l.Archived {
+								@ui.Button(ui.ButtonProps{Label: "Rename " + t.Name, Icon: "edit", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
+									Attrs: map[string]any{"data-template": t.ID, "data-name": t.Name, "data-on:click": templateRenameOpen}})
+								@ui.Button(ui.ButtonProps{Label: "Delete " + t.Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
+									Attrs: map[string]any{"data-template": t.ID, "data-on:click": templateDelete, "data-attr:aria-busy": Busy("_st.op"), "data-on:datastar-fetch": Failed("_st.op")}})
+							}
+						</li>
+					}
+				</ul>
+			}
+			<p class="tk-outcome" role="status" data-text="$_st.msg"></p>
+		</section>
+	</div>
+}
+
+templ templateRenameFooter() {
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: "template-rename"})
+	@ui.Button(ui.ButtonProps{Label: "Rename", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"form": "template-rename-form", "data-attr:aria-busy": Busy("_st.op")}})
+}
+
+// SpaceForbidden is a space's settings for someone who may read the
+// space but not change it.
+templ SpaceForbidden(sp wiki.Space, why string) {
+	<div class="tk-pagehead">
+		<div class="tk-bdhead__title">
+			<p class="tk-eyebrow">{ sp.Key }</p>
+			<h1>{ sp.Name }</h1>
+		</div>
+	</div>
+	@ui.EmptyState(ui.EmptyProps{Icon: "lock", Title: "Not for you", Text: why})
+}

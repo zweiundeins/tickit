@@ -156,6 +156,7 @@ func newFixture(t testing.TB) *fixture {
 			return err
 		})
 		e.Do(t, wiki.AddInlineComment{By: by(writer_), ID: nid(scope + "icomment"), Page: f.ids[scope+"page"], Epoch: h.Epoch, Base: h.Version, From: 5, To: 9, Text: "plan", Body: doc("On the plan")})
+		e.Do(t, wiki.SaveTemplate{By: by(admin), ID: nid(scope + "template"), Page: f.ids[scope+"page"], Name: "A plan"}) // FR-92
 	}
 	// A saved filter and a notification of member's.
 	e.Do(t, tracker.SaveFilter{By: by(wMember), ID: nid("filter"), Name: "Mine", Filter: tracker.Filter{Projects: []string{"SEC"}}})

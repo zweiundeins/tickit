@@ -28,7 +28,10 @@ type IssueFrameProps struct {
 	// Deletes is where the viewer may delete issues: elsewhere the
 	// document hides "Delete issue" (FR-28.1).
 	Deletes Deletes
-	Panel   bool
+	// MoveTo are the projects the viewer may move the issue to (FR-29):
+	// those they may edit in, but its own. The panel offers none.
+	MoveTo []MoveProject
+	Panel  bool
 }
 
 // IssuePage is the issue's page.
@@ -109,6 +112,9 @@ templ issueFrame(p IssueFrameProps) {
 			@region(p, "issue-side", "aside")
 		</div>
 		@issueDeleteDialog()
+		if !p.Panel && len(p.MoveTo) > 0 {
+			@issueMoveDialog(p.MoveTo)
+		}
 	</article>
 }
 
@@ -194,7 +200,7 @@ templ anywayButton(f string) {
 }
 
 templ issueMain(m Issue) {
-	<div id="issue-main" class="tk-issue__main" data-v={ i64(m.Version) } data-key={ m.Key } data-issue={ m.ID } data-pid={ m.ProjectID }>
+	<div id="issue-main" class="tk-issue__main" data-v={ i64(m.Version) } data-key={ m.Key } data-issue={ m.ID } data-pid={ m.ProjectID } data-status={ m.Status }>
 		@ui.Breadcrumbs(crumbs(m))
 		if m.Hidden {
 			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Icon: "lock", Title: "This issue is hidden"}) {
@@ -247,6 +253,7 @@ templ issueMain(m Issue) {
 				}
 				@ui.MenuItem(ui.MenuItemProps{Label: "Link issue", Icon: "link", Attrs: templ.Attributes{"data-on:click": "el.closest('[popover]').hidePopover(), document.getElementById('issue-link-key')?.focus()"}})
 				@ui.MenuItem(ui.MenuItemProps{Label: "Link page", Icon: "page", Attrs: templ.Attributes{"data-on:click": "el.closest('[popover]').hidePopover(), document.getElementById('issue-page-q')?.focus()"}})
+				@ui.MenuItem(ui.MenuItemProps{Label: "Move to project…", Icon: "folder", Attrs: templ.Attributes{"data-move": true, "data-on:click": issueMoveOpen}})
 				@ui.MenuSeparator()
 				@ui.MenuItem(ui.MenuItemProps{Label: "Report issue", Icon: "warning", Attrs: ReportAttrs("issue", m.ID)})
 				@ui.MenuItem(ui.MenuItemProps{Label: "Delete issue", Icon: "trash", Danger: true, Attrs: templ.Attributes{"data-del": true, "data-on:click": "el.closest('[popover]').hidePopover(), document.getElementById('issue-delete').showModal()"}})
@@ -976,6 +983,34 @@ templ issueDeleteDialog() {
 		<p>It leaves every board, list and search. Its key and history stay, and the key says it was deleted.</p>
 		@issueNote("delete")
 	}
+}
+
+// issueMoveDialog moves the issue to another project (FR-29): it gets the
+// next number there. A status of the target's workflow is asked for only
+// when that workflow lacks the issue's status (FR-29.2).
+templ issueMoveDialog(to []MoveProject) {
+	@ui.Dialog(ui.DialogProps{ID: "issue-move", Title: "Move to another project", Description: "It gets the next number there; its old key keeps opening it.", Footer: moveIssueFooter()}) {
+		<form id="issue-move-form" class="stack" data-signals="{_mv: {project: '', status: '', lacks: false}}" data-on:submit__prevent={ issueMove }>
+			{{ pf := ui.FieldProps{ID: "issue-move-project", Label: "Project", Required: true} }}
+			@ui.Field(pf) {
+				@ui.Select(ui.SelectProps{ID: pf.ID, Required: true, Options: moveProjectOptions(to), Attrs: templ.Attributes{"data-on:change": issueMoveProject}})
+			}
+			for _, mp := range to {
+				<div class="tk-field" data-key={ mp.Key } hidden data-attr:hidden="!($_mv.lacks && $_mv.project === el.dataset.key)">
+					<label class="tk-field__label" for={ "issue-move-status-" + mp.Key }>Status in { mp.Name }</label>
+					@ui.Select(ui.SelectProps{ID: "issue-move-status-" + mp.Key, Options: moveStatusOptions(mp), Attrs: templ.Attributes{"data-key": mp.Key, "data-on:change": "$_mv.status = el.value"}})
+					<p class="tk-field__hint">Its workflow has no status of this issue's: pick where it lands.</p>
+				</div>
+			}
+			<p class="muted">It leaves its epic, components and sprint behind.</p>
+			@issueNote("project")
+		</form>
+	}
+}
+
+templ moveIssueFooter() {
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "issue-move"})
+	@ui.Button(ui.ButtonProps{Label: "Move", Variant: ui.Primary, Type: "submit", Attrs: merge(pending("project"), templ.Attributes{"form": "issue-move-form", "data-field": "project"})})
 }
 
 templ deleteFooter() {

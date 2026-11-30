@@ -18,6 +18,11 @@ templ WikiPage(p PageProps) {
 			@PageHeadRegion(p.Head)
 			@ui.PresenceRow(ui.PresenceProps{ID: PagePresenceID(p.Page.ID), Label: "People on this page", Shared: true})
 		</div>
+		if p.Space.Archived {
+			@ui.Notice(ui.NoticeProps{Tone: ui.ToneInfo, Icon: "lock", Title: "This space is archived"}) {
+				<p>Its pages are read-only until its admin unarchives it.</p>
+			}
+		}
 		if p.Trashed != nil {
 			@ui.Notice(ui.NoticeProps{Tone: ui.ToneOK, Icon: "trash", Title: "“" + p.Trashed.Title + "” is in the trash", Live: true, Dismissible: true, Class: "wk-trashed",
 				Action: ui.Button(ui.ButtonProps{Label: "Open trash", Icon: "trash", Size: ui.SizeSM, Href: "/spaces/" + p.Space.Key + "/trash"}),
@@ -54,7 +59,10 @@ templ WikiPage(p PageProps) {
 				@p.Activity
 			</section>
 		}
-		@createPageDialog(p.Space.ID, p.Templates)
+		@createPageDialog(p.Space.ID, p.Templates, p.SpaceTemplates)
+		if p.CanConfigure && p.Page.State == wiki.Current {
+			@saveTemplateDialog(p)
+		}
 		if p.CanEdit && !p.Page.Home {
 			@moveDialog(p)
 		}
@@ -113,6 +121,7 @@ templ pageActions(p PageProps) {
 		@ui.Button(ui.ButtonProps{Label: "Watch", Icon: "watch", Size: ui.SizeSM, Pressed: boolText(p.Watching), Attrs: templ.Attributes{"data-page": p.Page.ID, "data-watch": "", "data-on:click": watchPage, "data-effect": watchSettled, "data-attr:aria-busy": Busy("_wk.watch.op")}})
 		@ui.Button(ui.ButtonProps{Label: "History", Icon: "history", Size: ui.SizeSM, Variant: ui.Ghost, Href: p.Head.History})
 		@ui.CopyButton(ui.CopyProps{Label: "Copy link to this page", Path: p.URL, Copied: "Link copied"})
+		@ui.Button(ui.ButtonProps{Label: "Download Markdown", Icon: "page", Size: ui.SizeSM, Variant: ui.Ghost, Href: "/pages/" + p.Page.ID + "/markdown", Attrs: templ.Attributes{"download": true}})
 		@ui.Button(ui.ButtonProps{Label: "Report", Icon: "warning", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: ReportAttrs("page", p.Page.ID)})
 		if p.CanEdit && p.Page.State == wiki.Current {
 			<form class="wk-addlabel" data-page={ p.Page.ID } data-on:submit__prevent={ addLabel } data-effect={ labelSettled } data-on:datastar-fetch={ labelFailed }>
@@ -123,6 +132,11 @@ templ pageActions(p PageProps) {
 		}
 		if p.CanEdit && !p.Page.Home && p.Page.State == wiki.Current {
 			@ui.Button(ui.ButtonProps{Label: "Move", Icon: "drag", Size: ui.SizeSM, Variant: ui.Ghost, Command: "show-modal", CommandFor: "move"})
+		}
+		if p.CanConfigure && p.Page.State == wiki.Current {
+			@ui.Button(ui.ButtonProps{Label: "Save as template", Icon: "document", Size: ui.SizeSM, Variant: ui.Ghost, Command: "show-modal", CommandFor: "save-template",
+				Attrs: templ.Attributes{"data-signals": `{_tp: {op: '', msg: '', ok: false, name: ` + jsString(p.Page.Title) + `}}`, "data-on:click": "$_tp.msg = ''"}})
+			<span class="tk-outcome" data-kind="ok" role="status" data-text="$_tp.ok ? $_tp.msg : ''"></span>
 		}
 		if p.CanTrash && !p.Page.Home && p.Page.State == wiki.Current {
 			@ui.Button(ui.ButtonProps{Label: "Move to trash", Icon: "trash", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-page": p.Page.ID, "data-on:click": trashPage, "data-effect": trashSettled, "data-on:datastar-fetch": trashFailed, "data-attr:aria-busy": Busy("_wk.trash.op")}})
@@ -314,7 +328,7 @@ templ commentEditFooter() {
 
 // createPageDialog creates a page in the space, blank or from a template
 // (FR-81, FR-92); the parent comes from the button that opened it.
-templ createPageDialog(space string, templates []wiki.Template) {
+templ createPageDialog(space string, templates []wiki.Template, own []wiki.SpaceTemplate) {
 	@ui.Dialog(ui.DialogProps{ID: "create-page", Title: "Create a page", Footer: createPageFooter()}) {
 		<form id="create-page-form" class="stack" data-space={ space } data-on:submit__prevent={ createPage } data-effect={ createPageSettled } data-on:datastar-fetch={ createPageFailed }>
 			{{ f := ui.FieldProps{ID: "page-new-title", Label: "Title", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_wk.create.msg"}} }}
@@ -323,7 +337,7 @@ templ createPageDialog(space string, templates []wiki.Template) {
 			}
 			{{ t := ui.FieldProps{ID: "create-template", Label: "Start from"} }}
 			@ui.Field(t) {
-				@ui.Select(ui.SelectProps{ID: t.ID, Options: templateOptions(templates), Attrs: templ.Attributes{"data-bind": "_wk.create.template"}})
+				@TemplateChoice(templates, own)
 			}
 		</form>
 	}
@@ -334,12 +348,44 @@ templ createPageFooter() {
 	@ui.Button(ui.ButtonProps{Label: "Create", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"form": "create-page-form", "data-attr:aria-busy": Busy("_wk.create.op")}})
 }
 
-func templateOptions(list []wiki.Template) []ui.Option {
+// TemplateChoice is the create dialog's choice of a template, which
+// GET /pages/{id}/templates sends again as the dialog opens, so a
+// template saved since the page loaded is offered too.
+templ TemplateChoice(templates []wiki.Template, own []wiki.SpaceTemplate) {
+	<div id="create-template-choice">
+		@ui.Select(ui.SelectProps{ID: "create-template", Options: templateOptions(templates, own), Attrs: templ.Attributes{"data-bind": "_wk.create.template"}})
+	</div>
+}
+
+// templateOptions are the seeded templates by name, then the space's own
+// as "space:<id>" (FR-92).
+func templateOptions(list []wiki.Template, own []wiki.SpaceTemplate) []ui.Option {
 	opts := []ui.Option{{Value: "", Label: "A blank page", Selected: true}}
 	for _, t := range list {
 		opts = append(opts, ui.Option{Value: t.Name, Label: t.Name})
 	}
+	for _, t := range own {
+		opts = append(opts, ui.Option{Value: SpaceTemplateValue(t.ID), Label: t.Name + " (this space's)"})
+	}
 	return opts
+}
+
+// saveTemplateDialog saves the page's document as a template of its space
+// (FR-92.1), named as the page unless the Admin names it otherwise.
+templ saveTemplateDialog(p PageProps) {
+	@ui.Dialog(ui.DialogProps{ID: "save-template", Title: "Save as template", Description: "Creating a page in " + p.Space.Name + " then offers this page's text as it is now.", Footer: saveTemplateFooter()}) {
+		<form id="save-template-form" class="stack" data-page={ p.Page.ID } data-on:submit__prevent={ saveTemplate } data-effect={ saveTemplateSettled } data-on:datastar-fetch={ Failed("_tp.op") }>
+			{{ f := ui.FieldProps{ID: "template-name", Label: "Name", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_tp.ok ? '' : $_tp.msg"}} }}
+			@ui.Field(f) {
+				@ui.Input(ui.InputProps{ID: f.ID, Required: true, MaxLength: wiki.MaxTemplateName, Autocomplete: "off", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_tp.name", "data-attr:readonly": Pending("_tp.op"), "autofocus": true}})
+			}
+		</form>
+	}
+}
+
+templ saveTemplateFooter() {
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: "save-template"})
+	@ui.Button(ui.ButtonProps{Label: "Save", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"form": "save-template-form", "data-attr:aria-busy": Busy("_tp.op")}})
 }
 
 // moveDialog moves the page under another one, in this space or another
