@@ -572,7 +572,7 @@
 		align-items: start;
 	}
 
-	@container page (width >= 64rem) {
+	@container page (width >= 58rem) {
 		.wk-docgrid {
 			grid-template-columns: minmax(0, 1fr) 18rem;
 		}

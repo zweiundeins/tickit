@@ -243,3 +243,16 @@ func TestLinkHostOnFocus(t *testing.T) {
 		t.Errorf("a focused link shows %s after it", got)
 	}
 }
+
+// US-111: at 1280 px a page's inline comments sit beside its text, not
+// under it.
+func TestInlineBesideText(t *testing.T) {
+	s, ids := uxSeeded(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1280, 900)
+	p.Navigate(t, s.URL+"/pages/"+ids.deploy)
+	p.Wait(t, `document.querySelector('.wk-ic-panel')`, 10*time.Second)
+	if !evalBool(t, p, `(() => { const b = document.getElementById('page-body').getBoundingClientRect(), c = document.querySelector('.wk-ic-panel').getBoundingClientRect(); return c.left >= b.right && c.top < b.bottom })()`) {
+		t.Error("the inline comments are not beside the text at 1280 px")
+	}
+}
