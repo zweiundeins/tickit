@@ -23,7 +23,7 @@ import (
 var IssueFields = []string{
 	"summary", "type", "status", "priority", "assignee", "parent", "due", "points",
 	"estimate", "remaining", "sprint", "labels", "components", "watch", "link", "unlink", "subtask",
-	"comment", "cedit", "cdelete", "chide", "delete", "pagelink", "pageunlink",
+	"comment", "cedit", "cdelete", "chide", "delete", "pagelink", "pageunlink", "project",
 }
 
 // issueSignals are the page's state of the issue it shows. The issue's id,
@@ -184,6 +184,7 @@ const issueSettle = `Object.keys($_is.ops).forEach(f => {
 		if (f === 'pagelink') { $_is.pq = ''; document.getElementById('` + PagePickID + `')?.replaceChildren() }
 		if (f === 'cedit') $_is.cedit = ''
 		if (f === 'delete') document.getElementById('issue-delete')?.close()
+		if (f === 'project') document.getElementById('issue-move')?.close()
 	} else if (o.failed) {
 		// It ran nowhere (tabs.Notice): Retry sends it again as a new op.
 		$_is.last[f] = ` + newOp + `
@@ -250,6 +251,15 @@ const (
 const commentEditing = `$_is.cedit === el.dataset.comment`
 
 const issueDelete = issueSendFn + `('delete', '', 0, '')`
+
+// Moving to another project (FR-29): the project's key as the value, the
+// status as the ref when its workflow lacks the issue's. The answer's
+// $_goto opens the issue at its new key.
+const (
+	issueMoveOpen    = `el.closest('[popover]').hidePopover(), document.getElementById('issue-move')?.showModal()`
+	issueMoveProject = `$_mv.project = el.value; $_mv.status = ''; el.form.querySelectorAll('select[data-key]').forEach((s) => s.value = ''); $_mv.lacks = ((s, cur) => !!s && ![...s.options].some((o) => o.value === cur))(el.form.querySelector('select[data-key="' + CSS.escape(el.value) + '"]'), document.getElementById('issue-main')?.dataset.status)`
+	issueMove        = `$_mv.project && ` + issueSendFn + `('project', $_mv.project, 0, $_mv.lacks ? $_mv.status : '')`
+)
 
 // PagePickID is the list of pages that "Link page" offers for its search
 // (FR-102), which GET /issues/link-page patches; pagePick asks for it.

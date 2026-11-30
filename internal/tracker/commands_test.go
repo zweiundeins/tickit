@@ -778,3 +778,35 @@ func TestTopics(t *testing.T) {
 		t.Errorf("a renamed status touched %v", got)
 	}
 }
+
+// FR-29: a move needs the right to change issues in both projects, and
+// into a workflow without the issue's status it asks for one of the
+// target's (FR-29.2); the issue takes the next number there (FR-29.1).
+func TestMoveToProjectRightsAndStatus(t *testing.T) {
+	e := newEnv(t)
+	from, to := e.project("SRC", false), e.project("DST", false)
+	e.must(writer.Func(func(tx *writer.Tx) error {
+		return access.SetMember(tx, access.ProjectScope(to), member.ID, access.Viewer, admin.ID, t0)
+	}))
+	a := e.issue(member, CreateIssue{Project: from})
+	if err := e.do(MoveToProject{By: e.by(member), Issue: a, Project: to}); !isDenied(err) || refusal(t, err) != "Only members of this project can change its issues." {
+		t.Errorf("a Viewer of the target: %v", err)
+	}
+	if err := e.do(MoveToProject{By: e.by(viewer), Issue: a, Project: e.project("OPN", true)}); !isDenied(err) {
+		t.Errorf("a Viewer of the source: %v", err)
+	}
+	qa := e.project("QA", true)
+	e.must(RemoveStatus{By: e.by(admin), Project: qa, Status: StatusInReview, MoveTo: StatusToDo})
+	e.issue(admin, CreateIssue{Project: qa})
+	e.must(SetStatus{By: e.by(member), Issue: a, Seen: e.state(a).Version, Status: StatusInReview})
+	if got := refusal(t, e.do(MoveToProject{By: e.by(member), Issue: a, Project: qa})); got != "Pick a status of QA project's workflow." {
+		t.Errorf("without a status: %q", got)
+	}
+	if e.state(a).Project != from {
+		t.Fatal("a refused move moved the issue")
+	}
+	res := e.result(MoveToProject{By: e.by(member), Issue: a, Project: qa, Status: StatusInProgress})
+	if s := e.state(a); res["key"] != "QA-2" || s.Status != StatusInProgress || s.Project != qa {
+		t.Errorf("moved: %v, %+v", res, s)
+	}
+}

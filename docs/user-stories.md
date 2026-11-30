@@ -248,7 +248,6 @@ These are not things a person does in the interface: operation, security and per
 
 Found in the walk (docs/ux-review.md): the requirement has code or nothing, and the interface offers no path.
 
-- **FR-29** Move an issue to another project (US-29): no action, no control.
 - **FR-58.1**, the delete half (US-55): the bulk bar has no Delete.
 - **FR-77** Space settings and archive (US-75): `wiki.EditSpace` and `wiki.ArchiveSpace` exist; no route or page calls them.
 - **FR-92**, the second half (US-79): nothing creates a template from a page.

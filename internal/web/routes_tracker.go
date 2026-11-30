@@ -165,6 +165,12 @@ func (s *Server) issuePage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
+		var moveTo []views.MoveProject
+		if edit && !m.Project.Archived && m.Deleted.IsZero() {
+			if moveTo, err = projectMoves(ctx, q, actor, m.ProjectID); err != nil {
+				return Page{}, err
+			}
+		}
 		return Page{
 			Title:      m.Key + " " + m.Summary,
 			Nav:        "projects",
@@ -175,7 +181,7 @@ func (s *Server) issuePage(w http.ResponseWriter, r *http.Request) {
 			Body: templ.Join(views.IssuePage(views.IssueFrameProps{
 				Issue: &m, ID: m.ID, Key: m.Key, Me: actor.ID,
 				ReadOnly: !edit || m.Project.Archived || !m.Deleted.IsZero(), Moderates: hide,
-				Deletes: deletes(ctx, q, actor, []string{m.ProjectID}),
+				Deletes: deletes(ctx, q, actor, []string{m.ProjectID}), MoveTo: moveTo,
 			}), views.Viewed(recent.Issue, m.ID)),
 		}, nil
 	})
@@ -627,6 +633,10 @@ func (s *Server) issueAction(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad issue id", http.StatusBadRequest)
 		return
 	}
+	if field == "project" {
+		s.moveIssue(w, r, a, id, req)
+		return
+	}
 	cmd, err := s.issueCommand(r.Context(), a, id, field, req)
 	if errors.Is(err, errField) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -637,6 +647,50 @@ func (s *Server) issueAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.act(w, r, a, cmd)
+}
+
+// moveIssue moves an issue to the project whose key is the value (FR-29),
+// with the status of the target's workflow in ref when it lacks the
+// issue's, and sends the page to the issue's new key.
+func (s *Server) moveIssue(w http.ResponseWriter, r *http.Request, a action, id string, req issueRequest) {
+	if req.Ref != "" && !statusPattern.MatchString(req.Ref) {
+		http.Error(w, "bad status", http.StatusBadRequest)
+		return
+	}
+	project, ok := s.projectID(w, r, req.Value)
+	if !ok {
+		return
+	}
+	s.actResult(w, r, a, tracker.MoveToProject{By: a.By, Issue: id, Project: project, Status: req.Ref}, func(res []byte) string {
+		var m map[string]string
+		json.Unmarshal(res, &m)
+		return "/" + m["key"]
+	})
+}
+
+// projectMoves are the projects actor may move an issue of project to
+// (FR-29): open ones they may edit issues in, but its own.
+func projectMoves(ctx context.Context, q sqlite.Querier, actor people.Person, project string) ([]views.MoveProject, error) {
+	ids, err := tracker.Readable(ctx, q, actor)
+	if err != nil {
+		return nil, err
+	}
+	ps, err := tracker.Projects(ctx, q, ids)
+	if err != nil {
+		return nil, err
+	}
+	var out []views.MoveProject
+	for _, p := range ps {
+		if p.ID == project || p.Archived || !can(ctx, q, actor, access.EditIssues, p.ID) {
+			continue
+		}
+		st, err := tracker.Statuses(ctx, q, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, views.MoveProject{Key: p.Key, Name: p.Name, Statuses: st})
+	}
+	return out, nil
 }
 
 // errField is an action on a field the page has not.

@@ -82,6 +82,11 @@
 		display: none;
 	}
 
+	/* "Move to project…" where the document holds its dialog (FR-29). */
+	.tk-issue:not(:has(#issue-move)) [data-move] {
+		display: none;
+	}
+
 	.tk-issue__note {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
