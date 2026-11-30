@@ -246,6 +246,7 @@
 
 	.wk-comment__actions {
 		display: flex;
+		flex-wrap: wrap;
 		gap: var(--tk-space-1);
 		padding-inline-start: calc(1.5rem + var(--tk-space-1));
 	}
@@ -752,12 +753,6 @@
 
 	.wk-ic__resolved {
 		font-size: var(--tk-text-sm);
-	}
-
-	.wk-ic__actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--tk-space-1);
 	}
 
 	/* The highlights, in the reader and in the editor (wiki/inline.js

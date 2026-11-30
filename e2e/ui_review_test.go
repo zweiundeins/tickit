@@ -164,3 +164,25 @@ func TestHistoryComparePair(t *testing.T) {
 	p.Eval(t, `(document.querySelector('#page-history input[name=from][value="1"]').click(), true)`, nil)
 	p.Wait(t, `document.getElementById('page-history-pair').textContent.startsWith('Version 1 against version ')`, 2*time.Second)
 }
+
+// UI review, Comment box; US-110: a page comment goes with Ctrl Enter and
+// its box says so; an inline comment's Reply, Resolve and Report sit in
+// one row.
+func TestPageCommentBox(t *testing.T) {
+	s, ids := uxSeeded(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1280, 900)
+	p.Navigate(t, s.URL+"/pages/"+ids.deploy)
+	p.Wait(t, `document.getElementById('comment-body') && document.getElementById('stream')`, 10*time.Second)
+	if got := evalString(t, p, `document.querySelector('.wk-comment-form .tk-field__hint').textContent`); got != "@ mentions someone. Ctrl Enter sends." {
+		t.Errorf("the hint says %q", got)
+	}
+	p.Eval(t, `((t) => { t.focus(); t.value = 'Sent with the keys'; t.dispatchEvent(new Event('input', {bubbles: true})); t.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', ctrlKey: true, bubbles: true})); return true })(document.getElementById('comment-body'))`, nil)
+	p.Wait(t, `[...document.querySelectorAll('.wk-comment__body')].some((b) => b.textContent.includes('Sent with the keys'))`, 5*time.Second)
+
+	commentOn(t, p, "#page-body", "canary", "One row")
+	p.Wait(t, `[...document.querySelectorAll('.wk-ic')].some((c) => c.textContent.includes('One row'))`, 5*time.Second)
+	if !evalBool(t, p, `(() => { const c = [...document.querySelectorAll('.wk-ic')].find((c) => c.textContent.includes('One row')); const bs = [...c.querySelectorAll(':scope > .wk-comment__actions > button')].filter((b) => getComputedStyle(b).display !== 'none'); const tops = new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top))); return bs.some((b) => b.textContent.trim() === 'Resolve') && tops.size === 1 })()`) {
+		t.Error("the inline comment's actions do not sit in one row")
+	}
+}

@@ -400,6 +400,8 @@ var (
 	createPage        = Act("_wk.create.op", "/cmd/pages/create", "space: el.dataset.space, parent: $_wk.create.parent, title: $_wk.create.title, template: $_wk.create.template")
 	createPageSettled = Settle("_wk.create.op", "$_wk.create.msg = o.ok ? '' : o.msg")
 	createPageFailed  = Failed("_wk.create.op")
+	// ctrlEnterSends sends a comment box's form with Ctrl Enter.
+	ctrlEnterSends = `(evt.ctrlKey || evt.metaKey) && evt.key === 'Enter' && (evt.preventDefault(), el.form.requestSubmit())`
 	// childOf sets the new page's parent from the button.
 	childOf = `$_wk.create.parent = el.dataset.parent, $_wk.create.title = '', $_wk.create.template = '', $_wk.create.msg = '', @get('/pages/' + el.dataset.parent + '/templates', {requestCancellation: 'auto'})`
 

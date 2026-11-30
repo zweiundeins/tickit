@@ -242,6 +242,12 @@ templ CommentsRegion(list []CommentItem, now time.Time) {
 }
 
 templ commentBody(c CommentItem, now time.Time, top bool) {
+	@commentBodyWith(c, now, top, nil)
+}
+
+// commentBodyWith is a comment with lead before its own actions, in one
+// row: an inline comment's Reply and Resolve.
+templ commentBodyWith(c CommentItem, now time.Time, top bool, lead templ.Component) {
 	<div class="wk-comment__head">
 		@ui.Avatar(ui.AvatarProps{Person: UIPerson(c.Author), Size: ui.SizeSM, Decorative: true})
 		<b>{ c.Author.Name }</b>
@@ -263,6 +269,9 @@ templ commentBody(c CommentItem, now time.Time, top bool) {
 	}
 	if !c.Deleted {
 		<div class="wk-comment__actions">
+			if lead != nil {
+				@lead
+			}
 			if top {
 				<button class="tk-btn tk-btn--ghost tk-btn--sm" type="button" data-comment={ c.ID } data-name={ c.Author.Name } data-on:click={ replyTo }>Reply</button>
 			}
@@ -293,10 +302,10 @@ templ pageCommentForm(p PageProps) {
 		{{ f := ui.FieldProps{ID: "comment-body", Label: "Add a comment", HideLabel: true, ErrorAttrs: templ.Attributes{"data-text": "$_wk.comment.msg"}} }}
 		@ui.Field(f) {
 			@ui.Textarea(ui.TextareaProps{ID: f.ID, Placeholder: "Add a comment", Rows: 3, MaxLength: 10000, DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_wk.comment.body", "data-attr:readonly": Pending("_wk.comment.op"),
-				"aria-controls": pageMentions.List, "data-on:input": pageMentions.Input(), "data-on:keydown": pageMentions.Keys() + " || " + pageMentions.Escape()}})
+				"aria-controls": pageMentions.List, "data-on:input": pageMentions.Input(), "data-on:keydown": pageMentions.Keys() + " || " + pageMentions.Escape() + " || " + ctrlEnterSends}})
 		}
 		@MentionList(pageMentions, p.Mentionable, nil, templ.Attributes{"data-on:click": pageMentionPick})
-		<p class="tk-field__hint">{ "@ to mention someone." }</p>
+		<p class="tk-field__hint">{ "@ mentions someone. Ctrl Enter sends." }</p>
 		@ui.Button(ui.ButtonProps{Label: "Comment", Type: "submit", Size: ui.SizeSM, Variant: ui.Primary, Attrs: templ.Attributes{"data-attr:aria-busy": Busy("_wk.comment.op")}})
 	</form>
 }
