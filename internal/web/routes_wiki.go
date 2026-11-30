@@ -500,7 +500,7 @@ func moveTargets(ctx context.Context, q sqlite.Querier, me people.Person, page s
 		if sp.Archived || !canIn(ctx, q, me, access.EditIssues, sp.ID) {
 			continue
 		}
-		out = append(out, views.MoveTarget{Value: "space:" + sp.ID, Label: sp.Name + " (top)"})
+		out = append(out, views.MoveTarget{Value: "space:" + sp.ID, Label: "Top level of " + sp.Name})
 		nodes, err := wiki.Tree(ctx, q, sp.ID)
 		if err != nil {
 			return nil, err
