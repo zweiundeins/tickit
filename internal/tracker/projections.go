@@ -373,13 +373,32 @@ func finish(tx *writer.Tx, id string, version, at int64, updated bool) error {
 func refreshEpics(tx *writer.Tx, id string) error {
 	const epicOf = `epic_id = CASE WHEN parent_id = '' THEN '' ELSE coalesce((SELECT CASE WHEN p.type = 'epic' THEN p.id ELSE p.epic_id END
 		FROM issues p WHERE p.id = issues.parent_id), '') END`
+	if _, err := tx.Exec(`UPDATE issues SET `+epicOf+` WHERE id = ?`, id); err != nil {
+		return err
+	}
 	for _, q := range []string{
-		`UPDATE issues SET ` + epicOf + ` WHERE id = ?`,
-		`UPDATE issues SET ` + epicOf + ` WHERE parent_id = ?`,
-		`UPDATE issues SET ` + epicOf + ` WHERE parent_id IN (SELECT id FROM issues WHERE parent_id = ?)`,
+		`UPDATE issues SET ` + epicOf + ` WHERE parent_id = ? RETURNING id`,
+		`UPDATE issues SET ` + epicOf + ` WHERE parent_id IN (SELECT id FROM issues WHERE parent_id = ?) RETURNING id`,
 	} {
-		if _, err := tx.Exec(q, id); err != nil {
+		changed, err := tx.Query(q, id)
+		if err != nil {
 			return err
+		}
+		var ids []string
+		for changed.Next() {
+			var c string
+			if err := changed.Scan(&c); err != nil {
+				changed.Close()
+				return err
+			}
+			ids = append(ids, c)
+		}
+		changed.Close()
+		if err := changed.Err(); err != nil {
+			return err
+		}
+		for _, c := range ids {
+			tx.Touch(IssueTopic(c)) // its page shows the epic
 		}
 	}
 	return nil

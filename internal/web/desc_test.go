@@ -13,6 +13,7 @@ import (
 
 	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/people"
+	"github.com/zweiundeins/tickit/internal/tabs"
 	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/web"
 	"github.com/zweiundeins/tickit/internal/web/webtest"
@@ -217,4 +218,37 @@ func TestDescriptionHostHoldsNoMarkup(t *testing.T) {
 	if !strings.Contains(frame, `state="reset"`) {
 		t.Errorf("NFR-02.3: another person's view of the tab's editor: %.400s", frame)
 	}
+}
+
+// FR-101, MP-03: a chip in a description follows its issue: a change of
+// the other issue's summary renders every reader's description again.
+func TestDescriptionChipsLive(t *testing.T) {
+	e := webtest.Start(t)
+	seedProbes(t, e)
+	id := web.ProbeIssue
+	g := people.GuestOf("session-chips")
+	other := guestIssue(t, e, g, "Before the rename")
+	var key string
+	if err := e.DB.R.QueryRow(`SELECT key FROM issues WHERE id = ?`, other).Scan(&key); err != nil {
+		t.Fatal(err)
+	}
+	editor, reader := webtest.Client(t), webtest.Client(t)
+	webtest.Get(t, editor, e.URL+"/WEB-1")
+	webtest.Get(t, reader, e.URL+"/WEB-1")
+	read := webtest.Listen(t, reader, e.URL+"/stream?tab=rtab&v=issue-desc:"+id, nil)
+	webtest.Next(t, read, `id="issue-desc-body"`)
+	edit := webtest.Listen(t, editor, e.URL+"/stream?tab=etab&v=issue:"+id, nil)
+	webtest.Next(t, edit, `"_outcomes"`)
+	h := descHead(t, e, id)
+	if code, _ := act(t, e, editor, "/cmd/issues/"+id+"/description/open", "etab", map[string]any{"base": h.Version, "client": "0123456789ab"}); code != http.StatusNoContent {
+		t.Fatalf("open: %d", code)
+	}
+	code, _ := webtest.Post(t, editor, e.URL+"/cmd/issues/"+id+"/description/commit",
+		fmt.Sprintf(`{"tab":"etab","epoch":%q,"base":%d,"ref":"k1","client":"0123456789ab","steps":[{"stepType":"replace","from":1,"to":1,"slice":{"content":[{"type":"issue_chip","attrs":{"key":%q}}]}}]}`, h.Epoch, h.Version, key))
+	if code != http.StatusNoContent {
+		t.Fatalf("commit: %d", code)
+	}
+	webtest.Next(t, read, `Before the rename`)
+	e.Do(t, tracker.SetSummary{By: tabs.By{Actor: g, Op: "rename-chip", At: time.Now()}, Issue: other, Summary: "After the rename"})
+	webtest.Next(t, read, `After the rename`)
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zweiundeins/lith/live"
 	"github.com/zweiundeins/lith/writer"
 
 	"github.com/zweiundeins/tickit/internal/access"
@@ -761,5 +762,19 @@ func TestTopics(t *testing.T) {
 	e.must(DefineComponent{By: e.by(admin), Project: p, Name: "Search"})
 	if got := e.Touched(); !slices.Contains(got, ProjectTopic(p)) || !slices.Contains(got, ProjectsTopic) {
 		t.Errorf("a component touched %v", got)
+	}
+	// FR-20: a new parent moves the epic of the children's children too,
+	// which their pages show.
+	story := e.issue(sunny, CreateIssue{Project: p, Type: Story})
+	sub := e.issue(sunny, CreateIssue{Project: p, Type: Subtask, Parent: story})
+	e.Touched()
+	e.must(SetParent{By: e.by(sunny), Issue: story, Seen: 1 << 40, Parent: epic})
+	if got := e.Touched(); !slices.Contains(got, IssueTopic(sub)) {
+		t.Errorf("a parent's new epic touched %v, not its child's issue", got)
+	}
+	// FR-36: a renamed status renames the chips that show it.
+	e.must(RenameStatus{By: e.by(admin), Project: p, Status: StatusDone, Name: "Shipped"})
+	if got := e.Touched(); !slices.Contains(got, live.Below("chips")) || !slices.Contains(got, live.Below("issue")) {
+		t.Errorf("a renamed status touched %v", got)
 	}
 }

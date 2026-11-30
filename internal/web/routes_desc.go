@@ -20,10 +20,12 @@ import (
 	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/docnodes"
+	"github.com/zweiundeins/tickit/internal/images"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tabs"
 	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/views"
+	"github.com/zweiundeins/tickit/internal/wiki"
 )
 
 // routesDescription registers the co-edited issue description (FR-15,
@@ -380,6 +382,7 @@ func (s *Server) descChipsView(ctx context.Context, q sqlite.Querier, actor peop
 			if err != nil {
 				return nil, nil
 			}
+			dependOnRefs(ctx, q, docnodes.References(h.Doc))
 			return chipsSignal(ctx, q, h.Doc)
 		}),
 	}, nil
@@ -416,7 +419,7 @@ func (s *Server) descReaderView(ctx context.Context, q sqlite.Querier, actor peo
 	}
 	return live.View{
 		Key:    "issue-desc:" + arg,
-		Topics: []string{tracker.DescTopic(arg), tracker.IssueTopic(arg), people.Topic},
+		Topics: []string{tracker.DescTopic(arg), tracker.IssueTopic(arg), people.Topic, images.Topic},
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
 			q := querier(ctx, tx)
 			d, err := tracker.IssueDetail(ctx, q, arg)
@@ -476,4 +479,17 @@ func (s *Server) descVersion(w http.ResponseWriter, r *http.Request) {
 		return Page{Title: d.Key + " description, version " + strconv.FormatInt(v, 10), Nav: "projects", Project: d.ProjectID, Width: "prose",
 			Body: views.DescVersion(p)}, nil
 	})
+}
+
+// dependOnRefs declares, in a render, the topics of the issues and pages
+// a document's chips and links show, so that their changes render it.
+func dependOnRefs(ctx context.Context, q sqlite.Querier, refs docnodes.Refs) {
+	for _, k := range refs.Issues {
+		if l, err := tracker.IssueByKey(ctx, q, k); err == nil {
+			live.Depends(ctx, tracker.IssueTopic(l.Issue))
+		}
+	}
+	for _, p := range refs.Pages {
+		live.Depends(ctx, wiki.PageTopic(p))
+	}
 }

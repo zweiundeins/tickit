@@ -362,6 +362,7 @@ func loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time) 
 		live.Depends(ctx, wiki.PageTopic(p.ID)) // a linked page's title
 	}
 	project := d.ProjectID
+	live.Depends(ctx, tracker.ProjectTopic(project)) // the project it is in now, after a move
 	if m.Statuses, err = tracker.Statuses(ctx, q, project); err != nil {
 		return m, err
 	}
@@ -505,6 +506,7 @@ func (r *docResolver) Issue(key string) (docnodes.Chip, bool) {
 	if err != nil || ref == nil {
 		return docnodes.Chip{}, false
 	}
+	live.Depends(r.ctx, tracker.IssueTopic(ref.ID)) // in a render: the chip follows its issue
 	cat := string(ref.Category)
 	if ref.Category == tracker.InProgress {
 		cat = "progress"
@@ -538,6 +540,7 @@ func (r *docResolver) Face(id string) string {
 // Page is a linked page's title while it is current; one in the trash or
 // deleted shows as removed.
 func (r *docResolver) Page(id string) (string, bool) {
+	live.Depends(r.ctx, wiki.PageTopic(id))
 	var title string
 	if err := r.q.QueryRowContext(r.ctx, `SELECT title FROM pages WHERE id = ? AND state = 'current'`, id).Scan(&title); err != nil {
 		return "", false

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/zweiundeins/lith/events"
+	"github.com/zweiundeins/lith/live"
 	"github.com/zweiundeins/lith/writer"
 
 	"github.com/zweiundeins/tickit/internal/access"
@@ -990,10 +991,11 @@ var workflowHandlers = []events.Handler[string, ProjectEvent]{
 }
 
 // touchWorkflow touches what a status's change shows on: the project's
-// pages and the lists, which name and sort by statuses.
+// pages, the lists, which name and sort by statuses, and the chips that
+// name an issue's status in descriptions and pages (wiki.ChipsTopic).
 func touchWorkflow(tx *writer.Tx, project string) {
 	touchProject(tx, project)
-	tx.Touch(IssuesTopic)
+	tx.Touch(IssuesTopic, live.Below("issue"), live.Below("chips"))
 }
 
 func followsJSON(from []string) string {
