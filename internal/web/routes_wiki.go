@@ -334,6 +334,10 @@ func (s *Server) pageProps(ctx context.Context, q sqlite.Querier, me people.Pers
 		CanEdit:   canIn(ctx, q, me, access.EditIssues, sp.ID),
 		CanAdmin:  canIn(ctx, q, me, access.TrashPage, sp.ID),
 		Templates: wiki.Templates(), Now: time.Now(),
+		CanConfigure: canIn(ctx, q, me, access.Configure, sp.ID),
+	}
+	if props.SpaceTemplates, err = wiki.SpaceTemplates(ctx, q, sp.ID); err != nil {
+		return props, err
 	}
 	props.CanTrash = props.CanAdmin || p.CreatedBy == me.ID && canIn(ctx, q, me, access.TrashOwnPage, sp.ID)
 	if props.CanEdit && p.State == wiki.Current {
@@ -1212,7 +1216,21 @@ func (s *Server) createPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cmd := wiki.CreatePage{By: a.By, Space: req.Space, Parent: req.Parent, Title: req.Title}
-	if req.Template != "" {
+	if id, own := strings.CutPrefix(req.Template, views.SpaceTemplateValue("")); own {
+		// The space's own (FR-92), which must be the space's.
+		err := s.db.View(r.Context(), func(tx *sql.Tx) (err error) {
+			cmd.Template, cmd.Doc, err = wiki.SpaceTemplateDoc(r.Context(), tx, req.Space, id)
+			return err
+		})
+		switch {
+		case errors.Is(err, access.ErrNotFound):
+			http.Error(w, "no such template", http.StatusNotFound)
+			return
+		case err != nil:
+			s.failOp(w, r, a, err)
+			return
+		}
+	} else if req.Template != "" {
 		for _, t := range wiki.Templates() {
 			if t.Name == req.Template {
 				cmd.Doc, cmd.Template = t.Doc, t.Name

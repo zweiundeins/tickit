@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -97,4 +98,65 @@ func spaceOf(t *testing.T, e *webtest.Env, key string) wiki.Space {
 		return err
 	})
 	return sp
+}
+
+// FR-92: creating a page offers the seeded templates and the space's own;
+// the space's Admin saves a page as a template, which the settings list,
+// and a page made from it starts with its text. A template of another
+// space is not offered or taken.
+func TestPageTemplates(t *testing.T) {
+	e := startWiki(t)
+	admin, other := webtest.Client(t), webtest.Client(t)
+	webtest.Get(t, admin, e.URL+"/")
+	webtest.Get(t, other, e.URL+"/")
+	space, home := wikiSpace(t, e, admin, "ENG")
+	ops, opsHome := wikiSpace(t, e, other, "OPS")
+	page := wikiPage(t, e, admin, space, home, "Weekly sync")
+	events := webtest.Listen(t, admin, e.URL+"/stream?tab=tab1&v=spacesettings:ENG", nil)
+	webtest.Listen(t, other, e.URL+"/stream?tab=tab2", nil)
+	url := wiki.PageURL("ENG", page, "Weekly sync")
+
+	_, view := webtest.Get(t, admin, e.URL+url)
+	for _, seeded := range []string{"Meeting notes", "Decision log", "How-to", "Retrospective", "Product requirements"} {
+		if !strings.Contains(view, `<option value="`+seeded+`"`) {
+			t.Errorf("the create dialog lacks %q", seeded)
+		}
+	}
+	if !strings.Contains(view, `id="save-template"`) {
+		t.Error("the Admin has no Save as template")
+	}
+	if _, v := webtest.Get(t, other, e.URL+url); strings.Contains(v, `id="save-template"`) {
+		t.Error("a Member is offered Save as template")
+	}
+	if code, _ := act(t, e, other, "/cmd/pages/template", "tab2", map[string]any{"page": page, "name": "Mine"}); code != http.StatusForbidden {
+		t.Errorf("a Member's save: %d", code)
+	}
+	if code, _ := act(t, e, admin, "/cmd/pages/template", "tab1", map[string]any{"page": page, "name": "Sync notes", "op": "tp1"}); code != http.StatusNoContent {
+		t.Fatalf("save: %d", code)
+	}
+	webtest.Next(t, events, `Sync notes`)
+	var id string
+	e.DB.R.QueryRow(`SELECT id FROM space_templates WHERE space_id = ?`, space).Scan(&id)
+	if _, v := webtest.Get(t, other, e.URL+url); !strings.Contains(v, `<option value="space:`+id+`">Sync notes (this space&#39;s)</option>`) {
+		t.Error("the create dialog does not offer the space's template")
+	}
+	code, body := act(t, e, other, "/cmd/pages/create", "tab2", map[string]any{"space": space, "parent": home, "title": "Sync 2", "template": "space:" + id})
+	m := regexp.MustCompile(`"_goto":"/pages/([^/]+)/edit"`).FindStringSubmatch(body)
+	if code != http.StatusOK || m == nil {
+		t.Fatalf("a page from the template: %d %s", code, body)
+	}
+	if _, v := webtest.Get(t, other, e.URL+wiki.PageURL("ENG", m[1], "Sync 2")); !strings.Contains(v, "Attendees") {
+		t.Error("the page from the space's template lacks its text")
+	}
+	if code, _ := act(t, e, other, "/cmd/pages/create", "tab2", map[string]any{"space": ops, "parent": opsHome, "title": "Borrowed", "template": "space:" + id}); code != http.StatusNotFound {
+		t.Errorf("another space's template: %d", code)
+	}
+	if code, _ := act(t, e, admin, "/cmd/spaces/template/rename", "tab1", map[string]any{"template": id, "name": "Sync", "op": "tp2"}); code != http.StatusNoContent {
+		t.Errorf("rename: %d", code)
+	}
+	webtest.Next(t, events, `data-name="Sync"`)
+	if code, _ := act(t, e, admin, "/cmd/spaces/template/delete", "tab1", map[string]any{"template": id, "op": "tp3"}); code != http.StatusNoContent {
+		t.Errorf("delete: %d", code)
+	}
+	webtest.Next(t, events, `No templates of this space`)
 }

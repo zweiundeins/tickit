@@ -20,10 +20,12 @@ type SpaceSettings struct {
 	Candidates []people.Person // whom the members' picker offers
 }
 
-// SpaceSettingsLive is the settings' shared region: the members.
+// SpaceSettingsLive is the settings' shared region: the members and the
+// space's own templates.
 type SpaceSettingsLive struct {
-	Members []wiki.Member
-	People  map[string]people.Person
+	Members   []wiki.Member
+	People    map[string]people.Person // the members and who saved the templates
+	Templates []wiki.SpaceTemplate
 }
 
 const spaceSettingsKey = `el.closest('.tk-settings').dataset.space`
@@ -39,4 +41,19 @@ var (
 	spaceRemoveMember   = Act("_sm.op", "/cmd/spaces/member/remove", "space: "+spaceSettingsKey+", person: el.dataset.person")
 	spaceAddMember      = `$_sm.person && ` + Act("_sm.op", "/cmd/spaces/member", "space: "+spaceSettingsKey+", person: $_sm.person, role: $_sm.role")
 	spaceMembersSettled = Settle("_sm.op", "$_sm.msg = o.ok ? 'Saved.' : o.msg")
+)
+
+// SpaceTemplateValue is a space's template as the create dialog's choice.
+func SpaceTemplateValue(id string) string { return "space:" + id }
+
+// Templates of a space (FR-92): "Save as template" on a page, rename and
+// delete in the space's settings.
+var (
+	saveTemplate        = Act("_tp.op", "/cmd/pages/template", "page: el.dataset.page, name: $_tp.name")
+	saveTemplateSettled = Settle("_tp.op", "$_tp.ok = o.ok, $_tp.msg = o.ok ? 'Saved as a template of this space.' : o.msg, o.ok && document.getElementById('save-template')?.close()")
+
+	templateRenameOpen    = `$_st.id = el.dataset.template, $_st.name = el.dataset.name, $_st.msg = '', document.getElementById('template-rename').showModal()`
+	templateRename        = Act("_st.op", "/cmd/spaces/template/rename", "template: $_st.id, name: $_st.name")
+	templateRenameSettled = Settle("_st.op", "$_st.msg = o.ok ? '' : o.msg, o.ok && document.getElementById('template-rename')?.close()")
+	templateDelete        = Ask("Delete this template? Pages made from it keep their text.", "Delete", Act("_st.op", "/cmd/spaces/template/delete", "template: el.dataset.template"))
 )

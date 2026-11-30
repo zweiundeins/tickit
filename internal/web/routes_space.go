@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/zweiundeins/lith/live"
 	"github.com/zweiundeins/lith/sqlite"
+	"github.com/zweiundeins/lith/sse"
 
 	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/people"
@@ -26,6 +28,12 @@ import (
 //	POST /cmd/spaces/member {space, person, role}
 //	POST /cmd/spaces/member/remove {space, person}
 //
+// and a space's own templates (FR-92), which its settings list:
+//
+//	POST /cmd/pages/template {page, name}        "Save as template"
+//	POST /cmd/spaces/template/rename {template, name}
+//	POST /cmd/spaces/template/delete {template}
+//
 // The page answers to whoever may manage the space's members, which an
 // archive does not take away, so its Admins reach an archived space's
 // settings and unarchive it.
@@ -35,6 +43,10 @@ func (s *Server) routesSpace() {
 	s.post("POST /cmd/spaces/archive", s.archiveSpace)
 	s.post("POST /cmd/spaces/member", s.setSpaceMember)
 	s.post("POST /cmd/spaces/member/remove", s.removeSpaceMember)
+	s.get("GET /pages/{id}/templates", http.HandlerFunc(s.templateChoice), "/pages/0192d000-0000-7000-8000-000000000001/templates")
+	s.post("POST /cmd/pages/template", s.saveTemplate)
+	s.post("POST /cmd/spaces/template/rename", s.renameTemplate)
+	s.post("POST /cmd/spaces/template/delete", s.deleteTemplate)
 	s.views.Register("spacesettings", s.spaceSettingsView)
 }
 
@@ -94,9 +106,15 @@ func readSpaceSettings(ctx context.Context, q sqlite.Querier, space string) (vie
 	if l.Members, err = wiki.Members(ctx, q, space); err != nil {
 		return l, err
 	}
-	ids := make([]string, len(l.Members))
-	for i, m := range l.Members {
-		ids[i] = m.Person
+	if l.Templates, err = wiki.SpaceTemplates(ctx, q, space); err != nil {
+		return l, err
+	}
+	ids := make([]string, 0, len(l.Members)+len(l.Templates))
+	for _, m := range l.Members {
+		ids = append(ids, m.Person)
+	}
+	for _, t := range l.Templates {
+		ids = append(ids, t.CreatedBy)
 	}
 	l.People, err = people.Lookup(ctx, q, ids...)
 	return l, err
@@ -113,7 +131,7 @@ func (s *Server) spaceSettingsView(ctx context.Context, q sqlite.Querier, actor 
 	}
 	return live.View{
 		Key:    "spacesettings:" + sp.ID,
-		Topics: []string{wiki.SpaceTopic(sp.ID), people.Topic},
+		Topics: []string{wiki.SpaceTopic(sp.ID), wiki.TemplatesTopic(sp.ID), people.Topic},
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
 			l, err := readSpaceSettings(ctx, querier(ctx, tx), sp.ID)
 			if err != nil {
@@ -203,4 +221,75 @@ func (s *Server) removeSpaceMember(w http.ResponseWriter, r *http.Request) {
 	if id, ok := s.spaceID(w, r, req.Space); ok {
 		s.actMember(w, r, a, id, req.Person, wiki.RemoveSpaceMember{By: a.By, Space: id, Person: req.Person})
 	}
+}
+
+// saveTemplate saves a page's document as a template of its space (FR-92).
+func (s *Server) saveTemplate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Payload
+		Page string `json:"page"`
+		Name string `json:"name"`
+	}
+	a, ok := s.decode(w, r, classCreate, &req)
+	if !ok {
+		return
+	}
+	s.act(w, r, a, wiki.SaveTemplate{By: a.By, Page: req.Page, Name: req.Name})
+}
+
+type templateRequest struct {
+	Payload
+	Template string `json:"template"`
+	Name     string `json:"name"`
+}
+
+func (s *Server) renameTemplate(w http.ResponseWriter, r *http.Request) {
+	var req templateRequest
+	a, ok := s.decode(w, r, classField, &req)
+	if !ok {
+		return
+	}
+	s.act(w, r, a, wiki.RenameTemplate{By: a.By, Template: req.Template, Name: req.Name})
+}
+
+func (s *Server) deleteTemplate(w http.ResponseWriter, r *http.Request) {
+	var req templateRequest
+	a, ok := s.decode(w, r, classField, &req)
+	if !ok {
+		return
+	}
+	s.act(w, r, a, wiki.DeleteTemplate{By: a.By, Template: req.Template})
+}
+
+// templateChoice is the create dialog's choice of a template for a page's
+// space, as the dialog opens: the seeded ones and the space's own now.
+func (s *Server) templateChoice(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	me := people.Actor(ctx)
+	var own []wiki.SpaceTemplate
+	err := s.db.View(ctx, func(tx *sql.Tx) error {
+		_, sp, err := readable(ctx, tx, me, r.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		own, err = wiki.SpaceTemplates(ctx, tx, sp.ID)
+		return err
+	})
+	if errors.Is(err, access.ErrNotFound) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var buf bytes.Buffer
+	if err := views.TemplateChoice(wiki.Templates(), own).Render(ctx, &buf); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-store")
+	w.Write(sse.PatchElements(buf.Bytes()))
 }

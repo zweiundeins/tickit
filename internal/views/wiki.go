@@ -68,6 +68,11 @@ type PageProps struct {
 	Spaces    []wiki.Space
 	Targets   []MoveTarget
 	Templates []wiki.Template
+	// SpaceTemplates are the space's own templates, which creating a page
+	// offers after the seeded ones (FR-92).
+	SpaceTemplates []wiki.SpaceTemplate
+	// CanConfigure is the space's Admin's: "Save as template" (FR-92).
+	CanConfigure bool
 	// Activity is the space's feed, on its home page (FR-69).
 	Activity templ.Component
 	// Issue is "Create issue" on a selection (FR-105), for those who may
@@ -374,7 +379,7 @@ var (
 	createPageSettled = Settle("_wk.create.op", "$_wk.create.msg = o.ok ? '' : o.msg")
 	createPageFailed  = Failed("_wk.create.op")
 	// childOf sets the new page's parent from the button.
-	childOf = `$_wk.create.parent = el.dataset.parent, $_wk.create.title = '', $_wk.create.msg = ''`
+	childOf = `$_wk.create.parent = el.dataset.parent, $_wk.create.title = '', $_wk.create.template = '', $_wk.create.msg = '', @get('/pages/' + el.dataset.parent + '/templates', {requestCancellation: 'auto'})`
 
 	movePage        = Act("_wk.move.op", "/cmd/pages/move", "page: el.dataset.page, target: $_wk.move.target, place: $_wk.move.place")
 	movePageSettled = Settle("_wk.move.op", "o.ok ? document.getElementById('move').close() : ($_wk.move.msg = o.msg)")

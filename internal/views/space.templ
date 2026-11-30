@@ -14,7 +14,7 @@ templ SpaceSettingsPage(s SpaceSettings) {
 	<div
 		class="tk-settings stack"
 		data-space={ s.Space.Key }
-		data-signals={ `{_sd: {op: '', msg: '', name: ` + jsString(s.Space.Name) + `, description: ` + jsString(s.Space.Description) + `}, _sa: {op: '', msg: ''}, _sm: {op: '', msg: '', person: '', role: 'member'}}` }
+		data-signals={ `{_sd: {op: '', msg: '', name: ` + jsString(s.Space.Name) + `, description: ` + jsString(s.Space.Description) + `}, _sa: {op: '', msg: ''}, _sm: {op: '', msg: '', person: '', role: 'member'}, _st: {op: '', msg: '', id: '', name: ''}}` }
 	>
 		<div class="tk-pagehead">
 			<div class="tk-bdhead__title">
@@ -28,6 +28,7 @@ templ SpaceSettingsPage(s SpaceSettings) {
 		<span hidden data-effect={ spaceDetailsSettled }></span>
 		<span hidden data-effect={ spaceArchiveSettled }></span>
 		<span hidden data-effect={ spaceMembersSettled }></span>
+		<span hidden data-effect={ templateRenameSettled }></span>
 		<section class="tk-settings__part" aria-labelledby="sp-details">
 			<h2 id="sp-details">Details</h2>
 			<form class="stack" data-on:submit__prevent={ spaceSaveDetails } data-on:datastar-fetch={ Failed("_sd.op") }>
@@ -61,6 +62,14 @@ templ SpaceSettingsPage(s SpaceSettings) {
 			</form>
 			<p class="muted">The list offers the space's members and the people who created or edited its pages. In an open space everyone works as a Member; roles raise someone to Admin.</p>
 		</section>
+		@ui.Dialog(ui.DialogProps{ID: "template-rename", Title: "Rename the template", Size: ui.SizeSM, Footer: templateRenameFooter()}) {
+			<form id="template-rename-form" class="stack" data-on:submit__prevent={ templateRename } data-on:datastar-fetch={ Failed("_st.op") }>
+				{{ f := ui.FieldProps{ID: "template-new-name", Label: "Name", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_st.msg"}} }}
+				@ui.Field(f) {
+					@ui.Input(ui.InputProps{ID: f.ID, Required: true, MaxLength: wiki.MaxTemplateName, Autocomplete: "off", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_st.name", "data-attr:readonly": Pending("_st.op"), "autofocus": true}})
+				}
+			</form>
+		}
 		<section class="tk-settings__part" aria-labelledby="sp-archive">
 			<h2 id="sp-archive">Archive</h2>
 			if s.Space.Archived {
@@ -106,7 +115,32 @@ templ SpaceSettingsRegion(l SpaceSettingsLive) {
 				</tbody>
 			}
 		</section>
+		<section class="tk-settings__part" aria-labelledby="sp-templates">
+			<h2 id="sp-templates">Templates</h2>
+			if len(l.Templates) == 0 {
+				<p class="muted">No templates of this space's own yet. "Save as template" on any of its pages adds one; creating a page offers them after the five every space has.</p>
+			} else {
+				<ul class="tk-settings__components" role="list">
+					for _, t := range l.Templates {
+						<li class="cluster">
+							<strong>{ t.Name }</strong>
+							<span class="muted">saved by { l.People[t.CreatedBy].Name } on { since(t.CreatedAt) }</span>
+							@ui.Button(ui.ButtonProps{Label: "Rename " + t.Name, Icon: "edit", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
+								Attrs: map[string]any{"data-template": t.ID, "data-name": t.Name, "data-on:click": templateRenameOpen}})
+							@ui.Button(ui.ButtonProps{Label: "Delete " + t.Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
+								Attrs: map[string]any{"data-template": t.ID, "data-on:click": templateDelete, "data-attr:aria-busy": Busy("_st.op"), "data-on:datastar-fetch": Failed("_st.op")}})
+						</li>
+					}
+				</ul>
+			}
+			<p class="tk-outcome" role="status" data-text="$_st.msg"></p>
+		</section>
 	</div>
+}
+
+templ templateRenameFooter() {
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: "template-rename"})
+	@ui.Button(ui.ButtonProps{Label: "Rename", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"form": "template-rename-form", "data-attr:aria-busy": Busy("_st.op")}})
 }
 
 // SpaceForbidden is a space's settings for someone who may read the
