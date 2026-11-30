@@ -84,7 +84,7 @@ func (s *Server) spaceSettingsPage(w http.ResponseWriter, r *http.Request) {
 		if !spaceAdmin(ctx, q, me, sp.ID) {
 			return Page{Title: sp.Name + " settings", Nav: "spaces", Body: views.SpaceForbidden(sp, "Only admins of this space can change its settings.")}, nil
 		}
-		live, err := readSpaceSettings(ctx, q, sp.ID)
+		live, err := readSpaceSettings(ctx, q, sp)
 		if err != nil {
 			return Page{}, err
 		}
@@ -102,8 +102,9 @@ func (s *Server) spaceSettingsPage(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func readSpaceSettings(ctx context.Context, q sqlite.Querier, space string) (views.SpaceSettingsLive, error) {
-	var l views.SpaceSettingsLive
+func readSpaceSettings(ctx context.Context, q sqlite.Querier, sp wiki.Space) (views.SpaceSettingsLive, error) {
+	l := views.SpaceSettingsLive{Archived: sp.Archived}
+	space := sp.ID
 	var err error
 	if l.Members, err = wiki.Members(ctx, q, space); err != nil {
 		return l, err
@@ -135,7 +136,12 @@ func (s *Server) spaceSettingsView(ctx context.Context, q sqlite.Querier, actor 
 		Key:    "spacesettings:" + sp.ID,
 		Topics: []string{wiki.SpaceTopic(sp.ID), wiki.TemplatesTopic(sp.ID), people.Topic},
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
-			l, err := readSpaceSettings(ctx, querier(ctx, tx), sp.ID)
+			q := querier(ctx, tx)
+			now, err := wiki.SpaceByID(ctx, q, sp.ID)
+			if err != nil {
+				return nil, err
+			}
+			l, err := readSpaceSettings(ctx, q, now)
 			if err != nil {
 				return nil, err
 			}

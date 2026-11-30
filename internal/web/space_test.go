@@ -63,7 +63,10 @@ func TestSpaceSettings(t *testing.T) {
 	}
 	webtest.Next(t, events, `"m3":{"ok":true`)
 
-	// The archive: read-only for everyone, its settings still the admin's.
+	// The archive: read-only for everyone, its settings still the admin's,
+	// its templates' Rename and Delete gone.
+	act(t, e, admin, "/cmd/pages/template", "tab1", map[string]any{"page": home, "name": "Kept", "op": "t1"})
+	webtest.Next(t, events, `Rename Kept`)
 	if code, _ := act(t, e, admin, "/cmd/spaces/archive", "tab1", map[string]any{"space": "ENG", "archived": true, "op": "a1"}); code != http.StatusNoContent {
 		t.Fatalf("archive: %d", code)
 	}
@@ -75,7 +78,7 @@ func TestSpaceSettings(t *testing.T) {
 		t.Errorf("an archived space's edit: %d", code)
 	}
 	webtest.Next(t, events, `"ed2":{"ok":false,"msg":"This space is archived."`)
-	if code, page := webtest.Get(t, admin, e.URL+"/spaces/ENG/settings"); code != http.StatusOK || !strings.Contains(page, "Unarchive") {
+	if code, page := webtest.Get(t, admin, e.URL+"/spaces/ENG/settings"); code != http.StatusOK || !strings.Contains(page, "Unarchive") || strings.Contains(page, "Rename Kept") || !strings.Contains(page, "Kept") {
 		t.Errorf("an archived space's settings: %d", code)
 	}
 	if code, page := webtest.Get(t, other, e.URL+"/spaces/ENG"); code != http.StatusOK || !strings.Contains(page, "This space is archived") || strings.Contains(page, "Create child page") {

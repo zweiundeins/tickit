@@ -30,6 +30,8 @@ type SpaceSettingsLive struct {
 	Members   []wiki.Member
 	People    map[string]people.Person // the members and who saved the templates
 	Templates []wiki.SpaceTemplate
+	// Archived: the templates are read-only (FR-77).
+	Archived bool
 }
 
 const spaceSettingsKey = `el.closest('.tk-settings').dataset.space`

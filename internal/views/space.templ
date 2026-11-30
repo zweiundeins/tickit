@@ -133,10 +133,12 @@ templ SpaceTemplatesRegion(l SpaceSettingsLive) {
 						<li class="cluster">
 							<strong>{ t.Name }</strong>
 							<span class="muted">saved by { l.People[t.CreatedBy].Name } on { since(t.CreatedAt) }</span>
-							@ui.Button(ui.ButtonProps{Label: "Rename " + t.Name, Icon: "edit", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
-								Attrs: map[string]any{"data-template": t.ID, "data-name": t.Name, "data-on:click": templateRenameOpen}})
-							@ui.Button(ui.ButtonProps{Label: "Delete " + t.Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
-								Attrs: map[string]any{"data-template": t.ID, "data-on:click": templateDelete, "data-attr:aria-busy": Busy("_st.op"), "data-on:datastar-fetch": Failed("_st.op")}})
+							if !l.Archived {
+								@ui.Button(ui.ButtonProps{Label: "Rename " + t.Name, Icon: "edit", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
+									Attrs: map[string]any{"data-template": t.ID, "data-name": t.Name, "data-on:click": templateRenameOpen}})
+								@ui.Button(ui.ButtonProps{Label: "Delete " + t.Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
+									Attrs: map[string]any{"data-template": t.ID, "data-on:click": templateDelete, "data-attr:aria-busy": Busy("_st.op"), "data-on:datastar-fetch": Failed("_st.op")}})
+							}
 						</li>
 					}
 				</ul>
