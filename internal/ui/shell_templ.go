@@ -1127,7 +1127,7 @@ var displayGroups = []struct {
 	choices []choice
 }{
 	{"Theme", []choice{{"theme", "dark", "Dark", "moon"}, {"theme", "light", "Light", "sun"}, {"theme", "system", "System", "system"}}},
-	{"Corners", []choice{{"style", "pixel", "8-bit", "pixel"}, {"style", "smooth", "Smooth", "smooth"}}},
+	{"Corners", []choice{{"style", "pixel", "Square", "pixel"}, {"style", "smooth", "Rounded", "smooth"}}},
 	{"Density", []choice{{"density", "comfortable", "Roomy", "list"}, {"density", "compact", "Compact", "menu"}}},
 }
 

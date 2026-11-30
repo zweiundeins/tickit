@@ -186,3 +186,15 @@ func TestPageCommentBox(t *testing.T) {
 		t.Error("the inline comment's actions do not sit in one row")
 	}
 }
+
+// US-126: the display menu names the corner styles in plain words.
+func TestDisplayCornerWords(t *testing.T) {
+	s, _ := uxSeeded(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1280, 900)
+	p.Navigate(t, s.URL+"/")
+	p.Wait(t, `document.getElementById('tk-display')`, 10*time.Second)
+	if got := evalString(t, p, `[...document.querySelectorAll('#tk-display button[data-pref=style]')].map((b) => b.textContent.trim()).join('|')`); got != "Square|Rounded" {
+		t.Errorf("the corner choices are %q", got)
+	}
+}
