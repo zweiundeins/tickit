@@ -234,7 +234,7 @@ func (s *Server) Actions() []string { return slices.Clone(s.actions) }
 // everyone a shared cache gives it to. /healthz and /readyz stay outside
 // it (cmd/tickit).
 func (s *Server) Handler() http.Handler {
-	h := people.Middleware(s.db, s.log)(s.mux)
+	h := people.Middleware(s.db, s.log)(s.recoverPages(s.mux)) // with the actor: the error page's shell is theirs
 	h = s.sessions.Handler(h) // inside CSRF: a refused request gets no cookie
 	h = edge.CSRF{Datastar: []string{"POST /cmd/", "POST /pace", "POST /ack", "POST /alive"}}.Handler(h)
 	h = edge.SecurityHeaders{CSP: edge.DefaultCSP(), HSTS: s.secure}.Handler(h)

@@ -102,3 +102,21 @@ templ Gone() {
 		</div>
 	</section>
 }
+
+// ServerError is the page of a request whose handler failed (a panic):
+// what to do, and the request's id, which the log's line of the failure
+// names.
+templ ServerError(requestID string) {
+	<section class="tk-error" aria-labelledby="error-title">
+		<div class="tk-empty">
+			<div class="tk-empty__art">
+				@ui.IconSized("warning", "xl")
+			</div>
+			<p class="tk-eyebrow">500</p>
+			<h1 class="tk-empty__title" id="error-title">Something went wrong</h1>
+			<p class="tk-empty__text">tickit could not show this page. Try again in a moment, or go to the home page.</p>
+			<p class="tk-empty__text">Request <code>{ requestID }</code></p>
+			@ui.Button(ui.ButtonProps{Label: "Go to the home page", Icon: "home", Href: "/"})
+		</div>
+	</section>
+}

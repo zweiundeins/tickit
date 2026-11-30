@@ -1,6 +1,10 @@
 package web
 
-import "github.com/zweiundeins/lith/edge"
+import (
+	"net/http"
+
+	"github.com/zweiundeins/lith/edge"
+)
 
 // Unlimited lifts the rate limits of actions, sign-ins and streams, for
 // the security tests that send every action as every kind of person: a
@@ -13,3 +17,6 @@ func Unlimited(s *Server) {
 	}
 	s.limits, s.signIn, s.streams = l, free(), &streamLimits{opens: free()}
 }
+
+// HandleForTest adds a route to the server, for a test's own handler.
+func (s *Server) HandleForTest(pattern string, h http.HandlerFunc) { s.mux.HandleFunc(pattern, h) }
