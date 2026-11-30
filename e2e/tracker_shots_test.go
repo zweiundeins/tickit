@@ -37,7 +37,7 @@ func TestTrackerUIShots(t *testing.T) {
 		{name: "board", path: "/projects/WEB/board"},
 		{name: "list", path: "/issues?project=WEB&status=todo"},
 		{name: "list-selected", path: "/issues?project=WEB", then: `document.querySelector('#issue-list tbody input[type=checkbox]')?.click()`},
-		{name: "list-more", path: "/issues?project=WEB", then: `document.querySelector('[data-more-filters]')?.click()`},
+		{name: "list-more", path: "/issues?project=WEB", then: `[...document.querySelectorAll('[data-only=more], [data-only=all]')].find((b) => b.checkVisibility())?.click()`},
 		{name: "backlog", path: "/projects/WEB/backlog", full: true},
 		{name: "settings", path: "/projects/WEB/settings", admin: true, full: true},
 		{name: "workflow", path: "/projects/WEB/settings/workflow", admin: true, full: true},

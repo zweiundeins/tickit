@@ -197,27 +197,27 @@ func TestListPickers(t *testing.T) {
 	p.Navigate(t, e.URL+"/issues")
 	p.Wait(t, `customElements.get('sb-select') && document.querySelectorAll('#issue-list tbody tr').length === 5`, 5*time.Second)
 
-	p.Eval(t, `(document.querySelector('[popovertarget=list-f-assignee]').click(), true)`, nil)
+	p.Eval(t, `(document.querySelector('[data-only=assignee]').click(), true)`, nil)
 	focusIn(t, p, "list-f-assignee-pick", "input")
 	typeKeys(t, p, "pri")
 	enter(t, p)
-	p.Wait(t, `location.search === '?assignee=s-priya' && document.querySelector('[data-count=assignee]').textContent === '1'`, 3*time.Second)
+	p.Wait(t, `location.search === '?assignee=s-priya' && document.querySelector('[data-only=assignee] .tk-count').textContent === '1'`, 3*time.Second)
 	p.Wait(t, rowKeys+`.join() === 'WEB-2'`, 3*time.Second)
 	key(t, p, "Escape") // the list
 	key(t, p, "Escape") // the popover
-	p.Wait(t, `!document.getElementById('list-f-assignee').matches(':popover-open')`, time.Second)
+	p.Wait(t, `!document.getElementById('list-f-sheet').matches(':popover-open')`, time.Second)
 
 	today := time.Now().Format(time.DateOnly)
-	p.Eval(t, `(document.querySelector('[popovertarget=list-f-created]').click(), true)`, nil)
+	p.Eval(t, `(document.querySelector('[data-only=more]').click(), true)`, nil)
 	focusIn(t, p, "list-f-created-from", "[part~=button]")
 	enter(t, p)
 	p.Wait(t, `document.getElementById('list-f-created-from').shadowRoot.activeElement?.localName === 'td'`, 2*time.Second)
 	enter(t, p)
-	p.Wait(t, `location.search === '?assignee=s-priya&created_from=`+today+`' && document.querySelector('[data-count=created]').textContent === '1'`, 3*time.Second)
+	p.Wait(t, `location.search === '?assignee=s-priya&created_from=`+today+`' && document.querySelector('[data-only=more] .tk-count').textContent === '1'`, 3*time.Second)
 
 	p.Eval(t, `(history.back(), true)`, nil)
-	p.Wait(t, `location.search === '?assignee=s-priya' && document.getElementById('list-f-created-from').value === '' && JSON.stringify(document.getElementById('list-f-assignee-pick').value) === '["s-priya"]' && document.querySelector('[data-count=created]').hidden`, 3*time.Second)
-	p.Eval(t, `([...document.querySelectorAll('#list-filter button')].find((b) => b.textContent.trim() === 'Clear').click(), true)`, nil)
+	p.Wait(t, `location.search === '?assignee=s-priya' && document.getElementById('list-f-created-from').value === '' && JSON.stringify(document.getElementById('list-f-assignee-pick').value) === '["s-priya"]' && document.querySelector('[data-only=more] .tk-count').hidden`, 3*time.Second)
+	p.Eval(t, `(document.querySelector('.list-chips__clear').click(), true)`, nil)
 	p.Wait(t, `location.search === '' && JSON.stringify(document.getElementById('list-f-assignee-pick').value) === '[]'`, 3*time.Second)
 	noErrors(t, p)
 }

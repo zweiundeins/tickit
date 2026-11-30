@@ -29,7 +29,7 @@ const (
 	// cannot merge it after a long gap (MP-05.6), and keeps it in the tab
 	// (sessionStorage) for the page loaded again. The HTML is the editor's
 	// own document as its schema writes it; data-ignore keeps Datastar out.
-	keepCopy = `evt.detail.state === 'gap' && evt.detail.unsaved > 0 && ((html) => { try { sessionStorage.setItem('tickit-copy:' + el.getAttribute('page'), html) } catch (e) {} document.getElementById('` + CopyID + `-body').innerHTML = html; document.getElementById('` + CopyID + `').hidden = false })(el.html())`
+	keepCopy    = `evt.detail.state === 'gap' && evt.detail.unsaved > 0 && ((html) => { try { sessionStorage.setItem('tickit-copy:' + el.getAttribute('page'), html) } catch (e) {} document.getElementById('` + CopyID + `-body').innerHTML = html; document.getElementById('` + CopyID + `').hidden = false })(el.html())`
 	copyRestore = `((html) => html && (document.getElementById('` + CopyID + `-body').innerHTML = html, el.hidden = false))((() => { try { return sessionStorage.getItem('tickit-copy:' + el.dataset.page) } catch (e) { return null } })())`
 	copyDismiss = `(() => { try { sessionStorage.removeItem('tickit-copy:' + document.getElementById('` + CopyID + `').dataset.page) } catch (e) {} })(), document.getElementById('` + CopyID + `').hidden = true`
 	copyText    = `navigator.clipboard?.writeText(document.getElementById('` + CopyID + `-body').innerText).catch(() => {})`

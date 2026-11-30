@@ -26,10 +26,10 @@ templ IssueListBody(p ListPage) {
 		if p.Unwatched {
 			<div hidden data-init={ listInit }></div>
 		}
-		@bulkBar(p)
 		<div class="list-live" data-on:click={ listClick } data-on:datastar-fetch={ listFailed } data-init={ bulkInit } data-on:change={ bulkPick } data-effect={ bulkSync }>
 			@IssueListRegion(p.List)
 		</div>
+		@bulkBar(p)
 		@saveDialog()
 		@IssuePanel(p.Me, p.Moderates, p.Deletes)
 	</div>
@@ -44,7 +44,7 @@ func csvHref(query string) string {
 
 // savedMenu lists the saved filters, starred ones first (FR-56.1).
 templ savedMenu(saved []tracker.SavedFilter) {
-	@ui.Menu(ui.MenuProps{ID: "list-saved", Label: "Filters", Icon: "filter", Caret: true, Variant: ui.Secondary}) {
+	@ui.Menu(ui.MenuProps{ID: "list-saved", Label: "Saved filters", Icon: "filter", Caret: true, Variant: ui.Secondary}) {
 		if len(saved) == 0 {
 			@ui.MenuLabel("No saved filters yet")
 		}
@@ -65,8 +65,11 @@ func starIcon(starred bool) string {
 	return ""
 }
 
-// listForm is the filter form: the text, a menu of values per filter, the
-// date ranges and the sort. It works as a plain GET form too.
+// listForm is the filter form: the text, Project, Status, Assignee and
+// Type, then "More filters" for the rest, every filter a section of one
+// popover that shows the section of the button that opened it (all of
+// them on a phone, as a sheet), and the sort. It works as a plain GET
+// form too. The active filters show as chips under it (static/list.js).
 templ listForm(p ListPage) {
 	<form
 		id={ ListFormID }
@@ -83,20 +86,48 @@ templ listForm(p ListPage) {
 	>
 		<label class="visually-hidden" for="list-q">Text in key, summary, description or comments</label>
 		@ui.Input(ui.InputProps{ID: "list-q", Name: "q", Type: "search", Icon: "search", Placeholder: "Search issues", Value: p.Filter.Text, Autocomplete: "off", MaxLength: tracker.MaxFilterText, Class: "list-filters__q"})
-		for _, g := range p.groups() {
-			@filterMenu(g)
+		{{ gs := p.groups() }}
+		for _, g := range mainGroups(gs) {
+			@sheetButton(g.Label, g.Name, g.Name, g.count(), "list-filters__button")
 		}
-		@rangeMenu("list-f-due", "Due", "due", p.Filter.DueFrom, p.Filter.DueTo)
-		@rangeMenu("list-f-created", "Created", "created", p.Filter.CreatedFrom, p.Filter.CreatedTo)
-		@rangeMenu("list-f-resolved", "Resolved", "resolved", p.Filter.ResolvedFrom, p.Filter.ResolvedTo)
+		@sheetButton("More filters", "more", moreNames(gs), moreCount(p, gs), "list-filters__button list-filters__more")
+		@sheetButton("Filters", "all", allNames(gs), allCount(p, gs), "list-filters__all")
+		<div id={ ListSheetID } class="tk-menu list-filters__menu list-filters__sheet" popover data-only="all" aria-label="Filters" data-on:toggle={ sheetToggle }>
+			<div class="list-filters__sheethead">
+				<h2 class="tk-eyebrow">Filters</h2>
+				<button type="button" class="tk-btn tk-btn--sm tk-btn--secondary" popovertarget={ ListSheetID } popovertargetaction="hide"><span class="tk-btn__label">Done</span></button>
+			</div>
+			for _, g := range gs {
+				@filterSection(g)
+			}
+			@rangeSection("list-f-due", "Due", "due", p.Filter.DueFrom, p.Filter.DueTo)
+			@rangeSection("list-f-created", "Created", "created", p.Filter.CreatedFrom, p.Filter.CreatedTo)
+			@rangeSection("list-f-resolved", "Resolved", "resolved", p.Filter.ResolvedFrom, p.Filter.ResolvedTo)
+		</div>
 		<input type="hidden" name="sort" value={ sortBy(p.Sort) }/>
 		<input type="hidden" name="dir" value={ sortDir(p.Sort) }/>
 		<input type="hidden" name="page" value={ pageValue(p.Page) }/>
-		@ui.Button(ui.ButtonProps{Label: "Clear", Icon: "close", Variant: ui.Ghost, Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": listClear}})
 		<noscript>
 			@ui.Button(ui.ButtonProps{Label: "Apply", Type: "submit", Size: ui.SizeSM})
 		</noscript>
 	</form>
+	<div id="list-chips" class="list-chips" role="group" aria-label="Active filters" hidden>
+		<ul class="list-chips__list" role="list"></ul>
+		<template>
+			@ui.Icon("close")
+		</template>
+		@ui.Button(ui.ButtonProps{Label: "Clear filters", Icon: "close", Variant: ui.Ghost, Size: ui.SizeSM, Class: "list-chips__clear", Attrs: templ.Attributes{"data-on:click": listClear}})
+	</div>
+}
+
+// sheetButton opens the filters' popover on the sections only names
+// ("more": those after the first four, "all": every one), with the count
+// of the values the filters of names hold.
+templ sheetButton(label, only, names string, n int, class string) {
+	@ui.Button(ui.ButtonProps{Label: label, IconEnd: "chevron-down", Size: ui.SizeSM, PopoverTarget: ListSheetID, Class: class,
+		Attrs: templ.Attributes{"data-only": only, "data-on:click": sheetOnly}}) {
+		<span class="tk-count" data-count={ names } hidden?={ n == 0 }>{ countText(n) }</span>
+	}
 }
 
 func sortBy(s tracker.Sort) string { return s.Values().Get("sort") }
@@ -110,43 +141,34 @@ func pageValue(n int) string {
 	return strconv.Itoa(n)
 }
 
-// filterMenu is a filter's button and its popover of checkboxes: values
-// within one filter combine with OR (FR-51.1).
-templ filterMenu(g filterGroup) {
-	@ui.Button(ui.ButtonProps{Label: g.Label, IconEnd: "chevron-down", Size: ui.SizeSM, PopoverTarget: g.ID, Class: "list-filters__button"}) {
-		<span class="tk-count" data-count={ g.Name } hidden?={ g.count() == 0 }>{ countText(g.count()) }</span>
+// filterSection is a filter's values: checkboxes, or a picker of people;
+// values within one filter combine with OR (FR-51.1).
+templ filterSection(g filterGroup) {
+	if g.People {
+		<div class="list-filters__set list-filters__people" data-sec={ g.Name } data-label={ g.Label } data-main?={ g.Main }>
+			<p class="tk-eyebrow" aria-hidden="true">{ g.Label }</p>
+			@ui.Picker(ui.PickerProps{ID: g.ID + "-pick", Label: g.Label, HideLabel: true, Name: g.Name, Options: g.pickerOptions(), Value: g.pickerValue(), Placeholder: "Type a name", Multiple: true, Searchable: true, Clearable: true, Size: ui.SizeSM, Attrs: templ.Attributes{"data-in": g.Name}})
+		</div>
+	} else {
+		<fieldset class="list-filters__set" data-sec={ g.Name } data-label={ g.Label } data-main?={ g.Main }>
+			<legend class="tk-eyebrow">{ g.Label }</legend>
+			if len(g.Options) == 0 {
+				<p class="muted">None yet</p>
+			}
+			for _, o := range g.Options {
+				@ui.Checkbox(ui.CheckboxProps{Name: g.Name, Value: o.Value, Label: o.Label, Checked: o.Checked, Attrs: templ.Attributes{"data-in": g.Name}})
+			}
+		</fieldset>
 	}
-	<div id={ g.ID } class="tk-menu list-filters__menu" popover data-on:toggle={ listToggle }>
-		if g.People {
-			<div class="list-filters__set list-filters__people">
-				@ui.Picker(ui.PickerProps{ID: g.ID + "-pick", Label: g.Label, Name: g.Name, Options: g.pickerOptions(), Value: g.pickerValue(), Placeholder: "Type a name", Multiple: true, Searchable: true, Clearable: true, Size: ui.SizeSM, Attrs: templ.Attributes{"data-in": g.Name}})
-			</div>
-		} else {
-			<fieldset class="list-filters__set">
-				<legend class="tk-eyebrow">{ g.Label }</legend>
-				if len(g.Options) == 0 {
-					<p class="muted">None yet</p>
-				}
-				for _, o := range g.Options {
-					@ui.Checkbox(ui.CheckboxProps{Name: g.Name, Value: o.Value, Label: o.Label, Checked: o.Checked, Attrs: templ.Attributes{"data-in": g.Name}})
-				}
-			</fieldset>
-		}
-	</div>
 }
 
-// rangeMenu is a date range, both ends included.
-templ rangeMenu(id, label, name, from, to string) {
-	@ui.Button(ui.ButtonProps{Label: label, IconEnd: "chevron-down", Size: ui.SizeSM, PopoverTarget: id, Class: "list-filters__button"}) {
-		<span class="tk-count" data-count={ name } hidden?={ rangeCount(from, to) == 0 }>{ countText(rangeCount(from, to)) }</span>
-	}
-	<div id={ id } class="tk-menu list-filters__menu" popover data-on:toggle={ listToggle }>
-		<fieldset class="list-filters__set list-filters__range">
-			<legend class="tk-eyebrow">{ label }</legend>
-			@ui.DatePicker(ui.DatePickerProps{ID: id + "-from", Label: "From", Name: name + "_from", Value: from, Size: ui.SizeSM, Attrs: templ.Attributes{"data-in": name}})
-			@ui.DatePicker(ui.DatePickerProps{ID: id + "-to", Label: "To", Name: name + "_to", Value: to, Size: ui.SizeSM, Attrs: templ.Attributes{"data-in": name}})
-		</fieldset>
-	</div>
+// rangeSection is a date range, both ends included.
+templ rangeSection(id, label, name, from, to string) {
+	<fieldset class="list-filters__set list-filters__range" data-sec={ name } data-label={ label }>
+		<legend class="tk-eyebrow">{ label }</legend>
+		@ui.DatePicker(ui.DatePickerProps{ID: id + "-from", Label: "From", Name: name + "_from", Value: from, Size: ui.SizeSM, Attrs: templ.Attributes{"data-in": name}})
+		@ui.DatePicker(ui.DatePickerProps{ID: id + "-to", Label: "To", Name: name + "_to", Value: to, Size: ui.SizeSM, Attrs: templ.Attributes{"data-in": name}})
+	</fieldset>
 }
 
 // IssueListRegion is the list's shared view: the count, the table with
@@ -167,7 +189,7 @@ templ IssueListRegion(l IssueList) {
 					<tr>
 						<th class="list-select" scope="col"><input class="tk-check__box list-check-all" type="checkbox" aria-label="Select the issues on this page"/></th>
 						for _, c := range listColumns {
-							@ui.SortHeader(ui.SortProps{Label: c.Label, Dir: l.dir(c.By), Align: c.Align, Attrs: templ.Attributes{"data-sort": c.By}})
+							@ui.SortHeader(ui.SortProps{Label: c.Label, Dir: l.dir(c.By), Align: c.Align, Attrs: sortAttrs(c)})
 						}
 					</tr>
 				</thead>

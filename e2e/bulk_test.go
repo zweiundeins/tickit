@@ -66,12 +66,14 @@ func TestBulkStatusLive(t *testing.T) {
 	p.Wait(t, rowKeys+`.join() === 'SEC-1,WEB-2,WEB-1'`, 5*time.Second)
 	waitStreams(t, e, 2)
 
+	// The bar hides until an issue is selected (UI review, Bulk bar).
+	p.Wait(t, `document.getElementById('list-bulk').hidden`, time.Second)
 	// A Space on the focused box selects it; two clicks select the others.
 	p.Eval(t, `(`+rowOf("WEB-1")+`.querySelector('.list-check').focus(), true)`, nil)
 	for _, typ := range []string{"keyDown", "keyUp"} {
 		p.Call(t, "Input.dispatchKeyEvent", map[string]any{"type": typ, "key": " ", "code": "Space", "windowsVirtualKeyCode": 32, "text": " "})
 	}
-	p.Wait(t, `document.querySelector('.list-bulk__count').textContent === '1 issue selected'`, 5*time.Second)
+	p.Wait(t, `document.querySelector('.list-bulk__count').textContent === '1 issue selected' && !document.getElementById('list-bulk').hidden`, 5*time.Second)
 	p.Eval(t, `(`+rowOf("WEB-2")+`.querySelector('.list-check').click(), `+rowOf("SEC-1")+`.querySelector('.list-check').click(), true)`, nil)
 	p.Wait(t, `document.querySelector('.list-bulk__count').textContent === '3 issues selected' && document.querySelector('.list-check-all').checked`, 5*time.Second)
 
@@ -146,16 +148,16 @@ func TestBulkAssignByTyping(t *testing.T) {
 	if left != "" {
 		t.Errorf("the picker kept %q", left)
 	}
-	// Nothing is selected any more and the bar's buttons are disabled: the
-	// focus is on the page's box, not lost to the document (NFR-47).
-	p.Wait(t, `document.activeElement?.classList.contains('list-check-all')`, time.Second)
+	// Nothing is selected any more and the bar hides: the focus is on the
+	// page's box, not lost to the document (NFR-47).
+	p.Wait(t, `document.activeElement?.classList.contains('list-check-all') && document.getElementById('list-bulk').hidden`, time.Second)
 
 	// So it is after Clear selection by keyboard.
 	p.Eval(t, `(`+rowOf(keys[0])+`.querySelector('.list-check').click(), true)`, nil)
 	p.Wait(t, `document.querySelector('.list-bulk__count').textContent === '1 issue selected'`, 5*time.Second)
 	p.Eval(t, `(document.querySelector('[data-bulk-clear]').focus(), true)`, nil)
 	enter(t, p)
-	p.Wait(t, `document.querySelector('.list-bulk__count').textContent === 'Select issues to change several at once.' && document.activeElement?.classList.contains('list-check-all')`, time.Second)
+	p.Wait(t, `document.getElementById('list-bulk').hidden && document.activeElement?.classList.contains('list-check-all')`, time.Second)
 	noErrors(t, p)
 }
 

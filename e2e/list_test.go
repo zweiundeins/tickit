@@ -127,21 +127,21 @@ func TestListTypingAndHistory(t *testing.T) {
 	t.Logf("checkout: %v", keys)
 
 	// A status filter, then a sort: each a new entry in the history.
-	p.Eval(t, `(() => { document.querySelector('[popovertarget=list-f-category]').click(); document.querySelector('#list-f-category input[value=done]').click(); return true })()`, nil)
-	p.Wait(t, `location.search === '?q=checkout&category=done' && document.querySelector('[data-count=category]').textContent === '1'`, 5*time.Second)
+	p.Eval(t, `(() => { document.querySelector('[data-only=more]').click(); document.querySelector('[data-sec=category] input[value=done]').click(); return true })()`, nil)
+	p.Wait(t, `location.search === '?q=checkout&category=done' && document.querySelector('[data-only=more] .tk-count').textContent === '1'`, 5*time.Second)
 	var done []string
 	p.Wait(t, rowKeys+`.length < `+fmt.Sprint(len(keys)), 5*time.Second)
 	p.Eval(t, rowKeys, &done)
-	p.Eval(t, `(document.getElementById('list-f-category').hidePopover(), document.querySelector('th [data-sort=key]').click(), true)`, nil)
+	p.Eval(t, `(document.getElementById('list-f-sheet').hidePopover(), document.querySelector('th [data-sort=key]').click(), true)`, nil)
 	p.Wait(t, `location.search === '?q=checkout&category=done&sort=key&dir=asc' && document.querySelector('th[aria-sort=ascending] [data-sort=key]') !== null`, 5*time.Second)
 
 	p.Eval(t, `(history.back(), true)`, nil)
 	p.Wait(t, `location.search === '?q=checkout&category=done' && document.querySelector('[name=sort]').value === '' && document.querySelector('th[aria-sort] [data-sort=created]') !== null`, 5*time.Second)
 	p.Eval(t, `(history.back(), true)`, nil)
-	p.Wait(t, `location.search === '?q=checkout' && !document.querySelector('#list-f-category input[value=done]').checked && document.querySelector('[data-count=category]').hidden`, 5*time.Second)
+	p.Wait(t, `location.search === '?q=checkout' && !document.querySelector('[data-sec=category] input[value=done]').checked && document.querySelector('[data-only=more] .tk-count').hidden`, 5*time.Second)
 	p.Wait(t, rowKeys+`.join() === `+jsQuote(strings.Join(keys, ",")), 5*time.Second)
 	p.Eval(t, `(history.forward(), true)`, nil)
-	p.Wait(t, `location.search === '?q=checkout&category=done' && document.querySelector('#list-f-category input[value=done]').checked`, 5*time.Second)
+	p.Wait(t, `location.search === '?q=checkout&category=done' && document.querySelector('[data-sec=category] input[value=done]').checked`, 5*time.Second)
 	p.Wait(t, rowKeys+`.join() === `+jsQuote(strings.Join(done, ",")), 5*time.Second)
 
 	var same string
@@ -154,9 +154,71 @@ func TestListTypingAndHistory(t *testing.T) {
 	}
 	// FR-55.2: back to /issues, the list is the one the tab showed last.
 	p.Navigate(t, e.URL+"/issues")
-	p.Wait(t, `location.search === '?category=done&q=checkout' && document.querySelector('#list-f-category input[value=done]').checked`, 5*time.Second)
+	p.Wait(t, `location.search === '?category=done&q=checkout' && document.querySelector('[data-sec=category] input[value=done]').checked`, 5*time.Second)
 	if errs := p.Errors(); len(errs) > 0 {
 		t.Errorf("the page reported: %q", errs)
+	}
+}
+
+// FR-51 (UI review, Filter bar; US-49): the bar shows Project, Status,
+// Assignee and Type and "More filters" for the rest; the filters in use
+// show as chips under it, the text of a list reopened from the tab's last
+// visit too; a chip's button removes its filter and hands the focus to
+// the next chip. On a phone one "Filters" button opens every filter.
+func TestListFilterChips(t *testing.T) {
+	e := seeded(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1280, 900)
+	p.Navigate(t, e.URL+"/issues?q=checkout&category=todo&category=inprogress")
+	waitStreams(t, e, 1)
+	p.Wait(t, rowKeys+`.length > 0`, 5*time.Second)
+	var buttons []string
+	p.Eval(t, `[...document.querySelectorAll('#list-filter > button')].filter((b) => b.checkVisibility()).map((b) => b.textContent.trim())`, &buttons)
+	if got := strings.Join(buttons, "|"); got != "Project|Status|Assignee|Type|More filters2" {
+		t.Errorf("the bar: %q", got)
+	}
+	chips := `[...document.querySelectorAll('#list-chips .list-chip')].map((c) => c.textContent.trim()).join('|')`
+	p.Wait(t, chips+` === 'Text: “checkout”|Category: To Do|Category: In Progress'`, 5*time.Second)
+	p.Wait(t, `document.querySelector('[popovertarget=list-saved]').textContent.trim() === 'Saved filters'`, time.Second)
+
+	// "More filters" shows only the filters after the first four.
+	p.Eval(t, `(document.querySelector('[data-only=more]').click(), true)`, nil)
+	var shown []string
+	p.Eval(t, `[...document.querySelectorAll('#list-f-sheet [data-sec]')].filter((s) => s.checkVisibility()).map((s) => s.dataset.sec)`, &shown)
+	if got := strings.Join(shown, " "); got != "category priority reporter label component sprint due created resolved" {
+		t.Errorf("More filters shows %q", got)
+	}
+	p.Eval(t, `(document.getElementById('list-f-sheet').hidePopover(), true)`, nil)
+
+	p.Eval(t, `(document.querySelectorAll('#list-chips .list-chip__x')[1].focus(), document.querySelectorAll('#list-chips .list-chip__x')[1].click(), true)`, nil)
+	p.Wait(t, `location.search === '?q=checkout&category=inprogress' && `+chips+` === 'Text: “checkout”|Category: In Progress'`, 5*time.Second)
+	p.Wait(t, `document.activeElement === document.querySelectorAll('#list-chips .list-chip__x')[1] && document.activeElement.getAttribute('aria-label') === 'Remove the filter Category: In Progress'`, time.Second)
+	p.Eval(t, `(document.querySelector('.list-chips__clear').click(), true)`, nil)
+	p.Wait(t, `location.search === '' && document.getElementById('list-chips').hidden && document.activeElement?.id === 'list-q'`, 5*time.Second)
+	// US-52: a first click on Priority puts Critical first.
+	p.Eval(t, `(document.querySelector('th [data-sort=priority]').click(), true)`, nil)
+	p.Wait(t, `location.search === '?sort=priority&dir=desc' && document.querySelector('th[aria-sort=descending] [data-sort=priority]')`, 5*time.Second)
+	// UI review, Tables: a summary keeps its line, its labels go under it.
+	p.Wait(t, `[...document.querySelectorAll('.list-summary')].every((s) => s.querySelector('.truncate').getBoundingClientRect().bottom <= s.querySelector('.tk-label').getBoundingClientRect().top + 1)`, 2*time.Second)
+
+	phone := b.NewPage(t, 390, 844)
+	phone.Navigate(t, e.URL+"/issues?status=todo")
+	phone.Wait(t, `document.getElementById('reconnecting')?.hidden`, 5*time.Second)
+	phone.Eval(t, `[...document.querySelectorAll('#list-filter > button')].filter((b) => b.checkVisibility()).map((b) => b.textContent.trim())`, &buttons)
+	if got := strings.Join(buttons, "|"); got != "Filters1" {
+		t.Errorf("the phone's bar: %q", got)
+	}
+	phone.Eval(t, `(document.querySelector('[data-only=all]').click(), true)`, nil)
+	phone.Wait(t, `document.getElementById('list-f-sheet').matches(':popover-open') && [...document.querySelectorAll('#list-f-sheet [data-sec]')].every((s) => s.checkVisibility()) && Math.abs(document.getElementById('list-f-sheet').getBoundingClientRect().bottom - innerHeight) < 2`, 2*time.Second)
+	var wide bool
+	phone.Eval(t, `document.documentElement.scrollWidth > innerWidth`, &wide)
+	if wide {
+		t.Errorf("the phone's list scrolls sideways")
+	}
+	for _, pg := range []*browsertest.Page{p, phone} {
+		if errs := pg.Errors(); len(errs) > 0 {
+			t.Errorf("the page reported: %q", errs)
+		}
 	}
 }
 
@@ -218,7 +280,7 @@ func TestListShots(t *testing.T) {
 					p.Wait(t, `document.querySelectorAll('#search-suggest .search-suggest__item').length > 0`, 5*time.Second)
 				}
 				if name == "issues" && w == 1440 {
-					p.Eval(t, `(document.querySelector('[popovertarget=list-f-status]').click(), true)`, nil)
+					p.Eval(t, `(document.querySelector('[data-only=status]').click(), true)`, nil)
 				}
 				time.Sleep(200 * time.Millisecond)
 				p.Screenshot(t, filepath.Join(dir, fmt.Sprintf("list-%s-%s-%d.png", name, theme, w)), name != "suggest")

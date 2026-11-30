@@ -32,7 +32,7 @@ templ PersonRegion(p PersonPage) {
 						<a href={ templ.SafeURL(p.assignedHref()) }>All { issueTotal(p.Assigned.Total) }</a>
 					}
 				</header>
-				@IssueWorklist(p.Assigned.Issues, PersonShown, p.Now, "No open issues are assigned to " + p.Person.Name + ".")
+				@IssueWorklist(p.Assigned.Issues, PersonShown, p.Now, "No open issues are assigned to "+p.Person.Name+".")
 			</section>
 			<section class="tk-box tk-home__wide" aria-labelledby="person-reported">
 				<header>
@@ -41,7 +41,7 @@ templ PersonRegion(p PersonPage) {
 						<a href={ templ.SafeURL(p.reportedHref()) }>All { issueTotal(p.Reported.Total) }</a>
 					}
 				</header>
-				@IssueWorklist(p.Reported.Issues, PersonShown, p.Now, p.Person.Name + " has not reported an issue you can see.")
+				@IssueWorklist(p.Reported.Issues, PersonShown, p.Now, p.Person.Name+" has not reported an issue you can see.")
 			</section>
 		</div>
 		<section class="tk-box tk-home__activity" aria-labelledby="person-activity">

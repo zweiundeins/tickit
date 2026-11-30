@@ -936,22 +936,9 @@
 		gap: var(--tk-space-4);
 	}
 
-	.tk-bl__bar {
-		position: sticky;
-		inset-block-start: 0;
-		z-index: var(--tk-z-sticky);
+	.tk-bl__tools {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--tk-space-2);
-		padding: var(--tk-space-2) 0;
-		background: var(--tk-bg);
-	}
-
-	.tk-bl__count {
-		flex: 1 1 12rem;
-		color: var(--tk-text-2);
-		font-size: var(--tk-text-sm);
+		justify-content: flex-end;
 	}
 
 	.tk-bl__sections {

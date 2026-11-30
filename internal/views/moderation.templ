@@ -35,78 +35,78 @@ templ ModerationPage(m Moderation) {
 templ ModerationRegion(m Moderation) {
 	<div id={ ModerationID } class="tk-admin__grid">
 		<div class="stack">
-		if len(m.Reports) > 0 {
-			<section class="tk-box" aria-labelledby="mod-reports">
-				<header><h2 class="tk-eyebrow" id="mod-reports">Open reports</h2></header>
-				<ul class="tk-modlist" role="list" { RowsAttrs("mod-newest")... }>
-					for _, rp := range m.Reports {
-						<li class="tk-modlist__item" { RowAttrs("report", strconv.FormatInt(rp.ID, 10), "The report on "+rp.Label)... }>
-							<div class="tk-modlist__head">
-								<span class="tk-modlist__kind">{ m.Names[rp.Kind] }</span>
-								<span class="tk-key mono">{ rp.Label }</span>
-							</div>
-							<p class="tk-modlist__text">{ rp.Reason }</p>
-							<div class="tk-modlist__foot">
-								@ui.Byline(ui.BylineProps{Person: UIPerson(personOr(m.People, rp.By)), At: rp.At, Now: m.Now})
-								<div class="cluster tk-modlist__actions">
-									@ui.Button(ui.ButtonProps{Label: "Hide", Icon: "eye", Size: ui.SizeSM, Attrs: merge(removes("hide"), modAttrs(demo.Target{Kind: rp.Kind, ID: rp.Target}, demo.ActHide, modAct))})
-									@ui.Button(ui.ButtonProps{Label: "Dismiss", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-report": strconv.FormatInt(rp.ID, 10), "data-on:click": modDismiss, "data-on:datastar-fetch": modFailed, "data-attr:aria-busy": modBusy, "data-removes": "dismiss"}})
+			if len(m.Reports) > 0 {
+				<section class="tk-box" aria-labelledby="mod-reports">
+					<header><h2 class="tk-eyebrow" id="mod-reports">Open reports</h2></header>
+					<ul class="tk-modlist" role="list" { RowsAttrs("mod-newest")... }>
+						for _, rp := range m.Reports {
+							<li class="tk-modlist__item" { RowAttrs("report", strconv.FormatInt(rp.ID, 10), "The report on "+rp.Label)... }>
+								<div class="tk-modlist__head">
+									<span class="tk-modlist__kind">{ m.Names[rp.Kind] }</span>
+									<span class="tk-key mono">{ rp.Label }</span>
 								</div>
-							</div>
-						</li>
-					}
-				</ul>
-			</section>
-		}
-		<section class="tk-box" aria-labelledby="mod-newest">
-			<header><h2 class="tk-eyebrow" id="mod-newest">Newest from visitors</h2></header>
-			if len(m.Items) == 0 {
-				<p class="muted">Nothing yet. What guests and staff write shows here, newest first.</p>
-			} else {
-				<ul class="tk-modlist" role="list">
-					for _, t := range m.Items {
-						<li
-							class="tk-modlist__item"
-							if t.Hidden {
-								data-hidden
-							}
-						>
-							<div class="tk-modlist__head">
-								<span class="tk-modlist__kind">{ m.Names[t.Kind] }</span>
-								if t.Href != "" && !(t.Kind == "issue" && t.Hidden) {
-									<a class="tk-key mono" href={ templ.SafeURL(t.Href) }>{ t.Label }</a>
-								} else {
-									<span class="tk-key mono">{ t.Label }</span>
-								}
-								if t.Hidden {
-									<span class="tk-admin__status tk-admin__status--warn">Hidden</span>
-								}
-							</div>
-							<p class="tk-modlist__text">{ t.Text }</p>
-							if t.Kind == "upload" && !t.Hidden {
-								<img class="tk-modlist__thumb" src={ t.Href } alt="" loading="lazy"/>
-							}
-							<div class="tk-modlist__foot">
-								@ui.Byline(ui.BylineProps{Person: UIPerson(personOr(m.People, t.Author)), At: t.At, Now: m.Now})
-								<div class="cluster tk-modlist__actions">
-									if t.Hidden {
-										@ui.Button(ui.ButtonProps{Label: "Restore", Icon: "restore", Size: ui.SizeSM, Attrs: modAttrs(t, demo.ActRestore, modAct)})
-									} else {
-										@ui.Button(ui.ButtonProps{Label: "Hide", Icon: "eye", Size: ui.SizeSM, Attrs: modAttrs(t, demo.ActHide, modAct)})
-									}
-									if m.Delete[t.Kind] {
-										@ui.Button(ui.ButtonProps{Label: "Delete", Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: modAttrs(t, demo.ActDelete, modDelete)})
-									}
-									if isGuest(t.Author) {
-										@ui.Button(ui.ButtonProps{Label: "Block " + personOr(m.People, t.Author).Name + " for 24 hours", Icon: "lock", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: templ.Attributes{"data-person": t.Author, "data-on:click": modBlock, "data-on:datastar-fetch": modFailed, "data-attr:aria-busy": modBusy}})
-									}
+								<p class="tk-modlist__text">{ rp.Reason }</p>
+								<div class="tk-modlist__foot">
+									@ui.Byline(ui.BylineProps{Person: UIPerson(personOr(m.People, rp.By)), At: rp.At, Now: m.Now})
+									<div class="cluster tk-modlist__actions">
+										@ui.Button(ui.ButtonProps{Label: "Hide", Icon: "eye", Size: ui.SizeSM, Attrs: merge(removes("hide"), modAttrs(demo.Target{Kind: rp.Kind, ID: rp.Target}, demo.ActHide, modAct))})
+										@ui.Button(ui.ButtonProps{Label: "Dismiss", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-report": strconv.FormatInt(rp.ID, 10), "data-on:click": modDismiss, "data-on:datastar-fetch": modFailed, "data-attr:aria-busy": modBusy, "data-removes": "dismiss"}})
+									</div>
 								</div>
-							</div>
-						</li>
-					}
-				</ul>
+							</li>
+						}
+					</ul>
+				</section>
 			}
-		</section>
+			<section class="tk-box" aria-labelledby="mod-newest">
+				<header><h2 class="tk-eyebrow" id="mod-newest">Newest from visitors</h2></header>
+				if len(m.Items) == 0 {
+					<p class="muted">Nothing yet. What guests and staff write shows here, newest first.</p>
+				} else {
+					<ul class="tk-modlist" role="list">
+						for _, t := range m.Items {
+							<li
+								class="tk-modlist__item"
+								if t.Hidden {
+									data-hidden
+								}
+							>
+								<div class="tk-modlist__head">
+									<span class="tk-modlist__kind">{ m.Names[t.Kind] }</span>
+									if t.Href != "" && !(t.Kind == "issue" && t.Hidden) {
+										<a class="tk-key mono" href={ templ.SafeURL(t.Href) }>{ t.Label }</a>
+									} else {
+										<span class="tk-key mono">{ t.Label }</span>
+									}
+									if t.Hidden {
+										<span class="tk-admin__status tk-admin__status--warn">Hidden</span>
+									}
+								</div>
+								<p class="tk-modlist__text">{ t.Text }</p>
+								if t.Kind == "upload" && !t.Hidden {
+									<img class="tk-modlist__thumb" src={ t.Href } alt="" loading="lazy"/>
+								}
+								<div class="tk-modlist__foot">
+									@ui.Byline(ui.BylineProps{Person: UIPerson(personOr(m.People, t.Author)), At: t.At, Now: m.Now})
+									<div class="cluster tk-modlist__actions">
+										if t.Hidden {
+											@ui.Button(ui.ButtonProps{Label: "Restore", Icon: "restore", Size: ui.SizeSM, Attrs: modAttrs(t, demo.ActRestore, modAct)})
+										} else {
+											@ui.Button(ui.ButtonProps{Label: "Hide", Icon: "eye", Size: ui.SizeSM, Attrs: modAttrs(t, demo.ActHide, modAct)})
+										}
+										if m.Delete[t.Kind] {
+											@ui.Button(ui.ButtonProps{Label: "Delete", Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: modAttrs(t, demo.ActDelete, modDelete)})
+										}
+										if isGuest(t.Author) {
+											@ui.Button(ui.ButtonProps{Label: "Block " + personOr(m.People, t.Author).Name + " for 24 hours", Icon: "lock", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: templ.Attributes{"data-person": t.Author, "data-on:click": modBlock, "data-on:datastar-fetch": modFailed, "data-attr:aria-busy": modBusy}})
+										}
+									</div>
+								</div>
+							</li>
+						}
+					</ul>
+				}
+			</section>
 		</div>
 		<div class="stack">
 			<section class="tk-box" aria-labelledby="mod-blocks">

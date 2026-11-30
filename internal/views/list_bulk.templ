@@ -5,72 +5,77 @@ import (
 	"github.com/zweiundeins/tickit/internal/ui"
 )
 
-// bulkBar is the bulk edit's bar above the list (FR-58.1): how many
-// issues the tab selected, and what to change for all of them. Its one
+// bulkBar is the bulk edit's bar (FR-58.1), at the bottom of the screen
+// once an issue is selected: how many the tab selected, and what to
+// change for all of them; what the change did shows above it. Its one
 // delegated handler sends each choice (data-bulk, data-value, data-to).
 templ bulkBar(p ListPage) {
-	<div
-		id={ BulkID }
-		class="list-bulk"
-		role="group"
-		aria-label="Change the selected issues"
-		data-signals={ bulkSignals }
-		data-on:click={ bulkClick }
-		data-on:datastar-fetch={ bulkFailed }
-		data-effect={ bulkSettle }
-	>
-		<p class="list-bulk__count" tabindex="-1" aria-live="polite" data-text={ bulkCount } data-attr:aria-busy={ Busy("_bulk.op") }>{ bulkNone }</p>
-		@ui.Menu(ui.MenuProps{ID: "bulk-status", Label: "Set status", Caret: true, Size: ui.SizeSM, Variant: ui.Secondary, Attrs: bulkOff()}) {
-			for i, s := range p.Options.Statuses {
-				@ui.MenuItem(ui.MenuItemProps{Label: s.Name, Autofocus: i == 0, Attrs: bulkChoice(tracker.FieldStatus, s.ID)})
-			}
-		}
-		@ui.Button(ui.ButtonProps{Label: "Assign", IconEnd: "chevron-down", Size: ui.SizeSM, Variant: ui.Secondary, PopoverTarget: "bulk-assign", Attrs: bulkOff()})
-		<div id="bulk-assign" class="tk-menu list-bulk__labels" popover data-on:toggle={ bulkAssignToggle }>
-			<div class="list-filters__set">
-				@ui.Picker(ui.PickerProps{ID: "bulk-assignee", Label: "Assign to", Name: "assignee", Options: bulkPeople(p), Placeholder: "Type a name", Searchable: true, Size: ui.SizeSM,
-					Attrs: templ.Attributes{"data-on:sb-change": bulkAssign}})
-				<button id="bulk-assign-go" type="button" hidden { bulkChoice(tracker.FieldAssignee, "")... }></button>
-			</div>
-		</div>
-		@ui.Menu(ui.MenuProps{ID: "bulk-priority", Label: "Set priority", Caret: true, Size: ui.SizeSM, Variant: ui.Secondary, Attrs: bulkOff()}) {
-			for i := len(tracker.Priorities) - 1; i >= 0; i-- {
-				@ui.MenuItem(ui.MenuItemProps{Label: tracker.Priorities[i].Name(), Autofocus: i == len(tracker.Priorities)-1, Attrs: bulkChoice(tracker.FieldPriority, string(tracker.Priorities[i]))})
-			}
-		}
-		@ui.Button(ui.ButtonProps{Label: "Labels", IconEnd: "chevron-down", Size: ui.SizeSM, Variant: ui.Secondary, PopoverTarget: "bulk-labels", Attrs: bulkOff()})
-		<div id="bulk-labels" class="tk-menu list-bulk__labels" popover data-on:toggle={ listToggle }>
-			<div class="list-filters__set">
-				<label class="tk-eyebrow" for="bulk-label">Label</label>
-				<input id="bulk-label" class="tk-input tk-input--sm" list="bulk-label-options" maxlength="50" autocomplete="off" placeholder="A label" data-on:keydown={ bulkLabelEnter }/>
-				<datalist id="bulk-label-options">
-					for _, l := range p.Options.Labels {
-						<option value={ l }></option>
-					}
-				</datalist>
-				<div class="cluster">
-					@ui.Button(ui.ButtonProps{Label: "Add", Size: ui.SizeSM, Variant: ui.Primary, Attrs: bulkLabel("add")})
-					@ui.Button(ui.ButtonProps{Label: "Remove", Size: ui.SizeSM, Attrs: bulkLabel("remove")})
-				</div>
-			</div>
-		</div>
-		@ui.Menu(ui.MenuProps{ID: "bulk-sprint", Label: "Set sprint", Caret: true, Size: ui.SizeSM, Variant: ui.Secondary, Attrs: bulkOff()}) {
-			@ui.MenuItem(ui.MenuItemProps{Label: "No sprint", Autofocus: true, Attrs: bulkChoice(tracker.FieldSprint, "")})
-			for _, s := range p.Options.Sprints {
-				if s.State != tracker.SprintClosed {
-					@ui.MenuItem(ui.MenuItemProps{Label: sprintOption(s), Attrs: bulkChoice(tracker.FieldSprint, s.ID)})
+	<div class="tk-selbar__dock">
+		<p class="tk-outcome list-bulk__msg" role="status" data-attr:data-kind="$_bulk.ok ? 'ok' : 'refused'" data-text="$_bulk.msg"></p>
+		<div
+			id={ BulkID }
+			class="list-bulk tk-selbar"
+			role="group"
+			aria-label="Change the selected issues"
+			hidden
+			data-attr:hidden={ bulkHidden }
+			data-on:click={ bulkClick }
+			data-on:datastar-fetch={ bulkFailed }
+			data-effect={ bulkSettle }
+		>
+			<p class="list-bulk__count tk-selbar__count" tabindex="-1" data-text={ bulkCount } data-attr:aria-busy={ Busy("_bulk.op") }></p>
+			@ui.Menu(ui.MenuProps{ID: "bulk-status", Label: "Set status", Caret: true, Size: ui.SizeSM, Variant: ui.Secondary, Attrs: bulkOff()}) {
+				for i, s := range p.Options.Statuses {
+					@ui.MenuItem(ui.MenuItemProps{Label: s.Name, Autofocus: i == 0, Attrs: bulkChoice(tracker.FieldStatus, s.ID)})
 				}
 			}
-		}
-		if p.Deletes.All || len(p.Deletes.Projects) > 0 {
-			@ui.Button(ui.ButtonProps{Label: "Delete", Icon: "trash", Size: ui.SizeSM, Variant: ui.Danger, Command: "show-modal", CommandFor: BulkDeleteID, Attrs: bulkOff()})
-			@ui.Dialog(ui.DialogProps{ID: BulkDeleteID, Title: "Delete the selected issues?", Description: "They leave every list and board. Their keys and history stay.", Size: ui.SizeSM, Footer: bulkDeleteFooter()}) {
-				<p data-text={ bulkDeleteText }></p>
+			@ui.Button(ui.ButtonProps{Label: "Assign", IconEnd: "chevron-down", Size: ui.SizeSM, Variant: ui.Secondary, PopoverTarget: "bulk-assign", Attrs: bulkOff()})
+			<div id="bulk-assign" class="tk-menu list-bulk__labels" popover data-on:toggle={ bulkAssignToggle }>
+				<div class="list-filters__set">
+					@ui.Picker(ui.PickerProps{ID: "bulk-assignee", Label: "Assign to", Name: "assignee", Options: bulkPeople(p), Placeholder: "Type a name", Searchable: true, Size: ui.SizeSM,
+						Attrs: templ.Attributes{"data-on:sb-change": bulkAssign}})
+					<button id="bulk-assign-go" type="button" hidden { bulkChoice(tracker.FieldAssignee, "")... }></button>
+				</div>
+			</div>
+			@ui.Menu(ui.MenuProps{ID: "bulk-priority", Label: "Set priority", Caret: true, Size: ui.SizeSM, Variant: ui.Secondary, Attrs: bulkOff()}) {
+				for i := len(tracker.Priorities) - 1; i >= 0; i-- {
+					@ui.MenuItem(ui.MenuItemProps{Label: tracker.Priorities[i].Name(), Autofocus: i == len(tracker.Priorities)-1, Attrs: bulkChoice(tracker.FieldPriority, string(tracker.Priorities[i]))})
+				}
 			}
-		}
-		@ui.Button(ui.ButtonProps{Label: "Clear selection", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: merge(templ.Attributes{"data-bulk-clear": "1"}, bulkOff())})
+			@ui.Button(ui.ButtonProps{Label: "Labels", IconEnd: "chevron-down", Size: ui.SizeSM, Variant: ui.Secondary, PopoverTarget: "bulk-labels", Attrs: bulkOff()})
+			<div id="bulk-labels" class="tk-menu list-bulk__labels" popover data-on:toggle={ listToggle }>
+				<div class="list-filters__set">
+					<label class="tk-eyebrow" for="bulk-label">Label</label>
+					<input id="bulk-label" class="tk-input tk-input--sm" list="bulk-label-options" maxlength="50" autocomplete="off" placeholder="A label" data-on:keydown={ bulkLabelEnter }/>
+					<datalist id="bulk-label-options">
+						for _, l := range p.Options.Labels {
+							<option value={ l }></option>
+						}
+					</datalist>
+					<div class="cluster">
+						@ui.Button(ui.ButtonProps{Label: "Add", Size: ui.SizeSM, Variant: ui.Primary, Attrs: bulkLabel("add")})
+						@ui.Button(ui.ButtonProps{Label: "Remove", Size: ui.SizeSM, Attrs: bulkLabel("remove")})
+					</div>
+				</div>
+			</div>
+			@ui.Menu(ui.MenuProps{ID: "bulk-sprint", Label: "Set sprint", Caret: true, Size: ui.SizeSM, Variant: ui.Secondary, Attrs: bulkOff()}) {
+				@ui.MenuItem(ui.MenuItemProps{Label: "No sprint", Autofocus: true, Attrs: bulkChoice(tracker.FieldSprint, "")})
+				for _, s := range p.Options.Sprints {
+					if s.State != tracker.SprintClosed {
+						@ui.MenuItem(ui.MenuItemProps{Label: sprintOption(s), Attrs: bulkChoice(tracker.FieldSprint, s.ID)})
+					}
+				}
+			}
+			if p.Deletes.All || len(p.Deletes.Projects) > 0 {
+				@ui.Button(ui.ButtonProps{Label: "Delete", Icon: "trash", Size: ui.SizeSM, Variant: ui.Danger, Command: "show-modal", CommandFor: BulkDeleteID, Attrs: bulkOff()})
+				@ui.Dialog(ui.DialogProps{ID: BulkDeleteID, Title: "Delete the selected issues?", Description: "They leave every list and board. Their keys and history stay.", Size: ui.SizeSM, Footer: bulkDeleteFooter()}) {
+					<p data-text={ bulkDeleteText }></p>
+				}
+			}
+			@ui.Button(ui.ButtonProps{Label: "Clear selection", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: merge(templ.Attributes{"data-bulk-clear": "1"}, bulkOff())})
+		</div>
 	</div>
-	<p class="tk-outcome list-bulk__msg" role="status" data-attr:data-kind="$_bulk.ok ? 'ok' : 'refused'" data-text="$_bulk.msg"></p>
+	<p class="visually-hidden" aria-live="polite" data-text={ bulkSay }></p>
 }
 
 templ bulkDeleteFooter() {

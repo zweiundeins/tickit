@@ -74,18 +74,23 @@ templ Backlog(p BacklogPage) {
 			@Presence(PresenceID(BacklogKey(p.Project.ID)), nil)
 		</div>
 		@ui.TabNav("Project", ProjectTabs(p.Project.Key, "backlog", p.Admin))
-		<div class="tk-bl__bar">
-			<p class="tk-bl__count" aria-live="polite" data-text="$_bl.n ? $_bl.n + ' selected' : 'Check issues to move several at once.'">Check issues to move several at once.</p>
-			@ui.Button(ui.ButtonProps{Label: "Top", Icon: "arrow-up", Size: ui.SizeSM, Attrs: map[string]any{"data-bulk": "top", "data-attr:disabled": "!$_bl.n"}})
-			@ui.Button(ui.ButtonProps{Label: "Bottom", Icon: "arrow-down", Size: ui.SizeSM, Attrs: map[string]any{"data-bulk": "bottom", "data-attr:disabled": "!$_bl.n"}})
-			@ui.Menu(ui.MenuProps{ID: "bl-sprint", Label: "Move to sprint", Icon: "sprint", Caret: true, Size: ui.SizeSM, Variant: ui.Secondary, Attrs: map[string]any{"data-attr:disabled": "!$_bl.n"}}) {
-				@BacklogSprints(p.Data.View)
-			}
+		<div class="tk-bl__tools">
 			@ui.Button(ui.ButtonProps{Label: "Create sprint", Icon: "plus", Size: ui.SizeSM, Command: "show-modal", CommandFor: "create-sprint"})
 		</div>
-		<p class="tk-outcome tk-bl__msg" data-kind="refused" role="status" data-text="$_bl.msg"></p>
 		<p class="tk-outcome tk-bl__msg" data-kind="refused" role="status" data-text="$_ss.msg"></p>
 		@BacklogRegion(p.Data)
+		<div class="tk-selbar__dock">
+			<p class="tk-outcome tk-bl__msg" data-kind="refused" role="status" data-text="$_bl.msg"></p>
+			<div class="tk-bl__bar tk-selbar" role="group" aria-label="Move the selected issues" hidden data-attr:hidden="!$_bl.n && $_bl.op === ''">
+				<p class="tk-bl__count tk-selbar__count" data-text={ Selected("$_bl.n") }></p>
+				@ui.Button(ui.ButtonProps{Label: "Top", Icon: "arrow-up", Size: ui.SizeSM, Attrs: map[string]any{"data-bulk": "top", "data-attr:disabled": "!$_bl.n"}})
+				@ui.Button(ui.ButtonProps{Label: "Bottom", Icon: "arrow-down", Size: ui.SizeSM, Attrs: map[string]any{"data-bulk": "bottom", "data-attr:disabled": "!$_bl.n"}})
+				@ui.Menu(ui.MenuProps{ID: "bl-sprint", Label: "Move to sprint", Icon: "sprint", Caret: true, Size: ui.SizeSM, Variant: ui.Secondary, Attrs: map[string]any{"data-attr:disabled": "!$_bl.n"}}) {
+					@BacklogSprints(p.Data.View)
+				}
+			</div>
+		</div>
+		<p class="visually-hidden" aria-live="polite" data-text={ "$_bl.n ? " + Selected("$_bl.n") + " : ''" }></p>
 		<div class="tk-bd__ghost" hidden aria-hidden="true" inert></div>
 		<p class="visually-hidden" aria-live="assertive" data-text="$_bl.say"></p>
 		@createSprint()

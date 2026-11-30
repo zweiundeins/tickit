@@ -954,6 +954,45 @@
 		position-area: block-end span-inline-start;
 	}
 
+	/* A bar of actions for the rows a page has selected (the issue list's
+	 * bulk edit, the backlog's moves): hidden until a row is, then at the
+	 * bottom of the screen with the count; what an action did shows above
+	 * it. */
+	.tk-selbar__dock {
+		position: sticky;
+		inset-block-end: 0;
+		z-index: var(--tk-z-sticky);
+		display: grid;
+		gap: var(--tk-space-2);
+
+		& > .tk-outcome:not(:empty) {
+			padding: var(--tk-space-2) var(--tk-space-3);
+			background: var(--tk-surface-overlay);
+		}
+	}
+
+	.tk-selbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--tk-space-2);
+		padding: var(--tk-space-2) var(--tk-space-3);
+		border-block-start: 1px solid var(--tk-border-strong);
+		background: var(--tk-surface-overlay);
+		box-shadow: var(--tk-shadow-overlay);
+
+		&[hidden] {
+			display: none;
+		}
+	}
+
+	.tk-selbar__count {
+		flex: 1 1 10rem;
+		color: var(--tk-text-1);
+		font-size: var(--tk-text-sm);
+		font-weight: var(--tk-weight-semibold);
+	}
+
 	.tk-menu__item {
 		display: flex;
 		align-items: center;

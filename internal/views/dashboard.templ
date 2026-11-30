@@ -174,7 +174,7 @@ templ gadget(g Gadget, now time.Time, first, last bool) {
 		if g.Note != "" {
 			<p class="tk-gadget__note">{ g.Note }</p>
 		}
-		switch {
+		switch  {
 			case g.Missing != "":
 				<p class="muted">{ g.Missing }</p>
 			case g.Kind == dashboards.Filter:

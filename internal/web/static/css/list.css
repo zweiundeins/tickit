@@ -78,20 +78,123 @@
 		gap: var(--tk-space-3);
 	}
 
-	/* On a phone the filters are one row that scrolls sideways. */
-	@media (max-width: 40rem) {
-		.list-filters {
-			flex-wrap: nowrap;
-			overflow-x: auto;
-			padding-block-end: var(--tk-space-1);
+	/* One popover holds every filter and shows the section of the button
+	 * that opened it: one of the first four, the rest ("more"), or all. */
+	.list-filters__sheet {
+		min-inline-size: 16rem;
 
-			& > .tk-input-wrap {
-				flex: 0 0 12rem;
-			}
+		&[data-only="project"] > [data-sec]:not([data-sec="project"]),
+		&[data-only="status"] > [data-sec]:not([data-sec="status"]),
+		&[data-only="assignee"] > [data-sec]:not([data-sec="assignee"]),
+		&[data-only="type"] > [data-sec]:not([data-sec="type"]),
+		&[data-only="more"] > [data-main],
+		&:not([data-only="all"]) > .list-filters__sheethead {
+			display: none;
+		}
 
-			& > * {
-				flex: none;
-			}
+		& > [data-sec] + [data-sec] {
+			border-block-start: 1px solid var(--tk-border-subtle);
+		}
+	}
+
+	.list-filters__sheethead {
+		position: sticky;
+		inset-block-start: calc(-1 * var(--tk-space-1));
+		z-index: 1;
+		background: var(--tk-surface-overlay);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: var(--tk-space-1) var(--tk-space-3);
+	}
+
+	.list-filters__all {
+		display: none;
+	}
+
+	/* On a phone one button opens every filter, as a sheet from the
+	 * bottom of the screen. */
+	@media (max-width: 48rem) {
+		.list-filters__button {
+			display: none;
+		}
+
+		.list-filters__all {
+			display: inline-flex;
+		}
+
+		.list-filters > .tk-input-wrap {
+			flex: 1 1 10rem;
+			max-inline-size: none;
+		}
+
+		.list-filters__sheet:popover-open {
+			position: fixed;
+			position-area: none;
+			inset: auto 0 0;
+			inline-size: 100%;
+			max-inline-size: none;
+			max-block-size: 85dvh;
+			margin: 0;
+		}
+	}
+
+	/* The active filters, each removable (FR-51). */
+	.list-chips {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--tk-space-2);
+		margin-block: calc(-1 * var(--tk-space-2)) var(--tk-space-4);
+
+		&[hidden] {
+			display: none;
+		}
+	}
+
+	.list-chips__list {
+		display: contents;
+		list-style: none;
+	}
+
+	.list-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--tk-space-0_5);
+		max-inline-size: 100%;
+		padding-inline: var(--tk-space-2) var(--tk-space-0_5);
+		border: 1px solid var(--tk-accent-edge);
+		border-radius: calc(var(--tk-radius-sm) * (1 - var(--tk-notch)));
+		background: var(--tk-accent-subtle);
+		color: var(--tk-text-1);
+		font-size: var(--tk-text-sm);
+
+		& > span {
+			min-inline-size: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+	}
+
+	.list-chip__x {
+		display: grid;
+		place-items: center;
+		inline-size: var(--tk-control-sm);
+		block-size: var(--tk-control-sm);
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--tk-text-2);
+		cursor: pointer;
+
+		&:hover {
+			color: var(--tk-text-1);
+		}
+
+		& .tk-icon {
+			inline-size: 0.875rem;
+			block-size: 0.875rem;
 		}
 	}
 
@@ -103,15 +206,17 @@
 		min-inline-size: 16rem;
 	}
 
-	/* A summary with its labels (FR-23.2): the summary gives way, the
-	 * labels stay whole. */
+	/* A summary with its labels (FR-23.2): the summary takes its line, the
+	 * labels the line under it. */
 	.list-summary {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--tk-space-1);
+		gap: var(--tk-space-0_5) var(--tk-space-1);
 		min-inline-size: 0;
 
 		& > .truncate {
+			flex: 1 0 100%;
 			min-inline-size: 0;
 		}
 
@@ -126,20 +231,6 @@
 	}
 
 	/* ── Bulk edit (FR-58) ─────────────────────────────────────────── */
-	.list-bulk {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--tk-space-2);
-		margin-block-end: var(--tk-space-3);
-	}
-
-	.list-bulk__count {
-		flex: 1 1 12rem;
-		color: var(--tk-text-2);
-		font-size: var(--tk-text-sm);
-	}
-
 	.list-bulk__labels {
 		min-inline-size: 16rem;
 	}

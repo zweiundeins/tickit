@@ -22,15 +22,26 @@ const (
 	BulkDeleteID = "bulk-delete"
 )
 
-const bulkNone = "Select issues to change several at once."
-
 var (
-	bulkSignals = `{_bulk: {ids: [], op: '', msg: '', ok: true, field: '', value: '', ref: ''}}`
-	bulkCount   = `$_bulk.ids.length === 0 ? '` + bulkNone + `' : $_bulk.ids.length === 1 ? '1 issue selected' : $_bulk.ids.length + ' issues selected'`
-	bulkNoIDs   = `$_bulk.ids.length === 0`
+	// bulkSignal is the selection's signal, declared with the list's.
+	bulkSignal = `_bulk: {ids: [], op: '', msg: '', ok: true, field: '', value: '', ref: ''}`
+	bulkCount  = Selected("$_bulk.ids.length")
+	// bulkSay says the count where it is on the page from the start: the
+	// bar's own count shows with the bar.
+	bulkSay   = `$_bulk.ids.length ? ` + bulkCount + ` : ''`
+	bulkNoIDs = `$_bulk.ids.length === 0`
+	// bulkHidden hides the bar while nothing is selected, once no change
+	// is on its way.
+	bulkHidden = bulkNoIDs + ` && $_bulk.op === ''`
 	// bulkDeleteText is the delete dialog's question.
 	bulkDeleteText = `$_bulk.ids.length === 1 ? 'The selected issue will be deleted.' : $_bulk.ids.length + ' issues will be deleted.'`
 )
+
+// Selected is how many issues a bar has selected, in the same words on
+// the list and the backlog: n is the expression of the number.
+func Selected(n string) string {
+	return `(` + n + ` === 1 ? '1 issue selected' : ` + n + ` + ' issues selected')`
+}
 
 func bulkOff() templ.Attributes { return OffKeepFocus(bulkNoIDs, Pending("_bulk.op")) }
 
@@ -121,8 +132,8 @@ $_bulk.op = ` + newOp + `
 tkOps.send($_bulk.op, @post('/cmd/issues/bulk', {headers: {'Tab-Id': $_tab, 'Op-Id': $_bulk.op}, payload: {tab: $_tab, op: $_bulk.op, issues: $_bulk.ids, field: $_bulk.field, value: $_bulk.value, ref: $_bulk.ref}, requestCancellation: 'disabled'}))`
 
 // bulkRefocus moves the focus out of the bar once nothing is selected and
-// its controls turn disabled: to the page's box, else to the count.
-const bulkRefocus = `(document.querySelector('.list-check-all') || document.querySelector('.list-bulk__count')).focus()`
+// it hides: to the page's box, else to the search.
+const bulkRefocus = `(document.querySelector('.list-check-all') || document.getElementById('list-q')).focus()`
 
 // bulkLabelEnter adds the typed label on Enter.
 const bulkLabelEnter = `evt.key === 'Enter' && (evt.preventDefault(), el.closest('[popover]').querySelector('[data-to="add"]').click())`

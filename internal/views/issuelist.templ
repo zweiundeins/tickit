@@ -15,7 +15,7 @@ templ IssueListEmbed(l EmbeddedList) {
 	if l.Note != "" {
 		<p class="issue-list__note">{ l.Note }</p>
 	}
-	switch {
+	switch  {
 		case l.Missing != "":
 			<p class="issue-list__empty">{ l.Missing }</p>
 		case len(l.Results.Issues) == 0:

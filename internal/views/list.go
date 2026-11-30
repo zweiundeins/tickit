@@ -3,8 +3,12 @@ package views
 import (
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
+
+	"github.com/a-h/templ"
 
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tracker"
@@ -20,6 +24,73 @@ const IssueListID = "issue-list"
 
 // ListFormID is the id of the list's filter form.
 const ListFormID = "list-filter"
+
+// ListScript draws the list's active filters as chips.
+const ListScript = "list.js"
+
+// ListSheetID is the id of the popover that holds every filter.
+const ListSheetID = "list-f-sheet"
+
+// mainFilters are the filters with a button of their own; the others are
+// under "More filters".
+var mainFilters = []string{"project", "status", "assignee", "type"}
+
+// dateFilters are the date ranges, under "More filters".
+var dateFilters = []string{"due", "created", "resolved"}
+
+// mainGroups are the filters with a button, in mainFilters' order.
+func mainGroups(gs []filterGroup) []filterGroup {
+	var out []filterGroup
+	for _, name := range mainFilters {
+		for _, g := range gs {
+			if g.Name == name {
+				out = append(out, g)
+			}
+		}
+	}
+	return out
+}
+
+func moreNames(gs []filterGroup) string {
+	var out []string
+	for _, g := range gs {
+		if !g.Main {
+			out = append(out, g.Name)
+		}
+	}
+	return strings.Join(append(out, dateFilters...), " ")
+}
+
+func allNames(gs []filterGroup) string {
+	out := make([]string, len(gs))
+	for i, g := range gs {
+		out[i] = g.Name
+	}
+	return strings.Join(append(out, dateFilters...), " ")
+}
+
+func (p ListPage) dateCount() int {
+	f := p.Filter
+	return rangeCount(f.DueFrom, f.DueTo) + rangeCount(f.CreatedFrom, f.CreatedTo) + rangeCount(f.ResolvedFrom, f.ResolvedTo)
+}
+
+func moreCount(p ListPage, gs []filterGroup) int {
+	n := p.dateCount()
+	for _, g := range gs {
+		if !g.Main {
+			n += g.count()
+		}
+	}
+	return n
+}
+
+func allCount(p ListPage, gs []filterGroup) int {
+	n := p.dateCount()
+	for _, g := range gs {
+		n += g.count()
+	}
+	return n
+}
 
 // IssueList is a page of a list as its shared view renders it: nothing
 // about the viewer.
@@ -100,6 +171,18 @@ var listColumns = []sortColumn{
 	{"Resolved", tracker.SortResolved, "end"},
 }
 
+// firstDesc are the columns a first click sorts descending: Priority puts
+// Critical first (US-52).
+var firstDesc = []string{tracker.SortPriority}
+
+func sortAttrs(c sortColumn) templ.Attributes {
+	a := templ.Attributes{"data-sort": c.By}
+	if slices.Contains(firstDesc, c.By) {
+		a["data-first"] = "desc"
+	}
+	return a
+}
+
 // LabelHref is the issue list of the issues with a label (FR-23.2).
 func LabelHref(label string) string { return "/issues?label=" + url.QueryEscape(label) }
 
@@ -157,6 +240,7 @@ type filterOption struct {
 // filterGroup is a filter of the form: its name in the URL and its values.
 type filterGroup struct {
 	ID, Label, Name string
+	Main            bool // a button of its own (mainFilters)
 	Options         []filterOption
 	// People is a filter of people (assignee, reporter): a picker to
 	// type a name in, since the list of people is long.
@@ -210,7 +294,7 @@ func (p ListPage) groups() []filterGroup {
 		for i := range opts {
 			opts[i].Checked = checked(sel, opts[i].Value)
 		}
-		g = append(g, filterGroup{ID: "list-f-" + id, Label: label, Name: name, Options: opts})
+		g = append(g, filterGroup{ID: "list-f-" + id, Label: label, Name: name, Options: opts, Main: slices.Contains(mainFilters, name)})
 	}
 	var o []filterOption
 	for _, pr := range p.Options.Projects {
@@ -317,15 +401,16 @@ func listSend(push string) string {
 		`@post('/cmd/list/view', {headers: {'Tab-Id': $_tab}, payload: {tab: $_tab, view: $_views, query: $_list.query}}))`
 }
 
-// listCounts writes how many values each filter has on its button.
-const listCounts = `document.getElementById('` + ListFormID + `').querySelectorAll('[data-count]').forEach(c => { const n = [...document.querySelectorAll('[data-in="' + c.dataset.count + '"]')].reduce((n, i) => n + (i.type === 'checkbox' ? +i.checked : Array.isArray(i.value) ? i.value.length : i.value ? 1 : 0), 0); c.textContent = n || ''; c.hidden = !n })`
+// listCounts writes how many values the filters a button opens have on
+// it (data-count names them).
+const listCounts = `document.getElementById('` + ListFormID + `').querySelectorAll('[data-count]').forEach(c => { const n = c.dataset.count.split(' ').flatMap(k => [...document.querySelectorAll('[data-in="' + k + '"]')]).reduce((n, i) => n + (i.type === 'checkbox' ? +i.checked : Array.isArray(i.value) ? i.value.length : i.value ? 1 : 0), 0); c.textContent = n || ''; c.hidden = !n })`
 
 // listPickers are the form's Starbase pickers, which are no form elements:
 // set each from p, a URLSearchParams.
 const listPickers = `el.querySelectorAll('sb-select[name], sb-date-picker[name]').forEach(c => c.value = c.hasAttribute('multiple') ? p.getAll(c.getAttribute('name')) : (p.get(c.getAttribute('name')) ?? ''))`
 
 var (
-	listSignals = `{_list: {query: ''}, _save: {op: '', name: '', msg: ''}, _toasts: []}`
+	listSignals = `{_list: {query: ''}, _save: {op: '', name: '', msg: ''}, _toasts: [], ` + bulkSignal + `}`
 	// listInput: a changed filter shows its first page (FR-51.3); typing
 	// replaces the history entry, other changes add one.
 	listInput  = `(evt.target.name !== 'page' && (el.elements.page.value = ''), ` + listCounts + `, ` + listSend(`evt.target.type !== 'search'`) + `)`
@@ -334,15 +419,16 @@ var (
 	listPop = `location.pathname === '/issues' && (((f, p) => { for (const i of f.elements) { if (!i.name) continue; if (i.type === 'checkbox') i.checked = p.getAll(i.name).includes(i.value); else i.value = p.get(i.name) ?? '' } ` + listPickers + ` })(el, new URLSearchParams(location.search)), ` + listCounts + `, ` + listSend(`false`) + `)`
 	// listClear empties the filters, the sort kept.
 	listClear = `(((f, el, p) => { for (const i of f.elements) { if (i.type === 'checkbox') i.checked = false; else if (i.name && i.name !== 'sort' && i.name !== 'dir') i.value = '' } ` + listPickers + ` })(document.getElementById('` + ListFormID + `'), document.getElementById('` + ListFormID + `'), new URLSearchParams()), ` + listCounts + `, ` + listSend(`true`) + `)`
-	// listClick, on the list's container: a sort header cycles ascending,
-	// descending and the default, created newest first (FR-53.1); a page
+	// listClick, on the list's container: a sort header cycles ascending
+	// (descending for data-first="desc"), the other way and the default,
+	// created newest first (FR-53.1); a page
 	// link shows that page; a click on a row opens its issue.
 	listClick = `((t, f) => {
 	const s = t.closest('[data-sort]'), a = t.closest('.tk-pages a[href]'), row = t.closest('tr[data-href]')
 	if (s) {
-		const col = s.dataset.sort, cs = f.elements.sort.value, ec = cs || 'created', ed = cs ? (f.elements.dir.value || 'asc') : 'desc'
-		let ns = col, nd = 'asc'
-		if (ec === col && ed === 'asc') nd = 'desc'
+		const col = s.dataset.sort, first = s.dataset.first || 'asc', cs = f.elements.sort.value, ec = cs || 'created', ed = cs ? (f.elements.dir.value || 'asc') : 'desc'
+		let ns = col, nd = first
+		if (ec === col && ed === first) nd = first === 'asc' ? 'desc' : 'asc'
 		else if (ec === col && cs) ns = nd = ''
 		if (ns === 'created' && nd === 'desc') ns = nd = ''
 		f.elements.sort.value = ns; f.elements.dir.value = nd; f.elements.page.value = ''
@@ -362,6 +448,11 @@ var (
 	listInit = listSend(`false`)
 	// syncExpanded keeps a filter button's aria-expanded with its popover.
 	listToggle = `document.querySelectorAll('[popovertarget="' + el.id + '"]').forEach(b => b.setAttribute('aria-expanded', evt.newState === 'open'))`
+	// sheetOnly makes the filters' popover show what its button names, as
+	// the click comes before the popover opens.
+	sheetOnly = `document.getElementById('` + ListSheetID + `').dataset.only = el.dataset.only`
+	// sheetToggle marks the button that opened the filters expanded.
+	sheetToggle = `document.querySelectorAll('[popovertarget="' + el.id + '"][data-only]').forEach(b => b.setAttribute('aria-expanded', evt.newState === 'open' && b.dataset.only === el.dataset.only))`
 )
 
 // Saving the list's filter (FR-56.1).
