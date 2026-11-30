@@ -182,7 +182,7 @@ templ ReportDialog() {
 			{{ f := ui.FieldProps{ID: "report-reason", Label: "Reason", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_report.ok ? '' : $_report.msg"}} }}
 			<div data-show="!$_report.ok">
 				@ui.Field(f) {
-					@ui.Input(ui.InputProps{ID: f.ID, MaxLength: 200, Required: true, Placeholder: "What is wrong with it?", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_report.reason", "data-attr:readonly": Pending("_report.op"), "autofocus": true}})
+					@ui.Input(ui.InputProps{ID: f.ID, MaxLength: 200, Placeholder: "What is wrong with it?", DescribedBy: f.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_report.reason", "data-attr:readonly": Pending("_report.op"), "autofocus": true}, required)})
 				}
 			</div>
 			<p role="status" data-text="$_report.ok ? $_report.msg : ''"></p>

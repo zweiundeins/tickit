@@ -99,7 +99,7 @@ func Login() templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: email.ID, Type: "email", Autocomplete: "username", Required: true, DescribedBy: email.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_login.email", "autofocus": true}, invalidIf("_login", "email"))}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: email.ID, Type: "email", Autocomplete: "username", DescribedBy: email.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_login.email", "autofocus": true}, invalidIf("_login", "email")), required)}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -122,7 +122,7 @@ func Login() templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: password.ID, Type: "password", Autocomplete: "current-password", Required: true, DescribedBy: password.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_login.password"}, invalidIf("_login", "password"))}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: password.ID, Type: "password", Autocomplete: "current-password", DescribedBy: password.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_login.password"}, invalidIf("_login", "password")), required)}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -123,7 +123,7 @@ func Account(a AccountPage) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: cur.ID, Type: "password", Autocomplete: "current-password", Required: true, MaxLength: 128, DescribedBy: cur.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_pw.current"}, invalidIf("_pw", "current"))}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: cur.ID, Type: "password", Autocomplete: "current-password", MaxLength: 128, DescribedBy: cur.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_pw.current"}, invalidIf("_pw", "current")), required)}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -146,7 +146,7 @@ func Account(a AccountPage) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: pw.ID, Type: "password", Autocomplete: "new-password", Required: true, MaxLength: 128, DescribedBy: pw.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_pw.password"}, invalidIf("_pw", "password"))}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: pw.ID, Type: "password", Autocomplete: "new-password", MaxLength: 128, DescribedBy: pw.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_pw.password"}, invalidIf("_pw", "password")), required)}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -169,7 +169,7 @@ func Account(a AccountPage) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: again.ID, Type: "password", Autocomplete: "new-password", Required: true, MaxLength: 128, DescribedBy: again.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_pw.again"}, invalidIf("_pw", "again"))}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: again.ID, Type: "password", Autocomplete: "new-password", MaxLength: 128, DescribedBy: again.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_pw.again"}, invalidIf("_pw", "again")), required)}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

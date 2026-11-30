@@ -840,7 +840,7 @@ func ReportDialog() templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: f.ID, MaxLength: 200, Required: true, Placeholder: "What is wrong with it?", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_report.reason", "data-attr:readonly": Pending("_report.op"), "autofocus": true}}).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: f.ID, MaxLength: 200, Placeholder: "What is wrong with it?", DescribedBy: f.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_report.reason", "data-attr:readonly": Pending("_report.op"), "autofocus": true}, required)}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

@@ -308,6 +308,11 @@ func fieldMsg(group, msg, field string) templ.Attributes {
 	return templ.Attributes{"data-text": `$` + group + `.field === '` + field + `' ? $` + group + `.` + msg + ` : ''`}
 }
 
+// required marks a control of a novalidate form as required for
+// assistive technology, without :user-invalid styling the browser would
+// put on it before tickit's refusal names it.
+var required = templ.Attributes{"aria-required": "true"}
+
 // invalidIf marks a control invalid while the group's refusal names it.
 func invalidIf(group, field string) templ.Attributes {
 	return templ.Attributes{"data-attr:aria-invalid": `$` + group + `.field === '` + field + `' ? 'true' : false`}

@@ -22,15 +22,15 @@ templ Account(a AccountPage) {
 				<form class="stack" novalidate data-on:submit__prevent={ pwChange } data-on:datastar-fetch={ pwFailed }>
 					{{ cur := ui.FieldProps{ID: "pw-current", Label: "Current password", Required: true, ErrorAttrs: FieldError("_pw", "current")} }}
 					@ui.Field(cur) {
-						@ui.Input(ui.InputProps{ID: cur.ID, Type: "password", Autocomplete: "current-password", Required: true, MaxLength: 128, DescribedBy: cur.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_pw.current"}, invalidIf("_pw", "current"))})
+						@ui.Input(ui.InputProps{ID: cur.ID, Type: "password", Autocomplete: "current-password", MaxLength: 128, DescribedBy: cur.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_pw.current"}, invalidIf("_pw", "current")), required)})
 					}
 					{{ pw := ui.FieldProps{ID: "pw-new", Label: "New password", Required: true, Hint: "8 to 128 characters; every one counts.", ErrorAttrs: FieldError("_pw", "password")} }}
 					@ui.Field(pw) {
-						@ui.Input(ui.InputProps{ID: pw.ID, Type: "password", Autocomplete: "new-password", Required: true, MaxLength: 128, DescribedBy: pw.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_pw.password"}, invalidIf("_pw", "password"))})
+						@ui.Input(ui.InputProps{ID: pw.ID, Type: "password", Autocomplete: "new-password", MaxLength: 128, DescribedBy: pw.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_pw.password"}, invalidIf("_pw", "password")), required)})
 					}
 					{{ again := ui.FieldProps{ID: "pw-again", Label: "New password again", Required: true, ErrorAttrs: FieldError("_pw", "again")} }}
 					@ui.Field(again) {
-						@ui.Input(ui.InputProps{ID: again.ID, Type: "password", Autocomplete: "new-password", Required: true, MaxLength: 128, DescribedBy: again.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_pw.again"}, invalidIf("_pw", "again"))})
+						@ui.Input(ui.InputProps{ID: again.ID, Type: "password", Autocomplete: "new-password", MaxLength: 128, DescribedBy: again.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_pw.again"}, invalidIf("_pw", "again")), required)})
 					}
 					@ui.Outcome(ui.OutcomeProps{ID: "pw-outcome", Attrs: templ.Attributes{"data-text": "$_pw.field ? '' : $_pw.msg", "data-attr:data-kind": pwKind}})
 					@ui.Button(ui.ButtonProps{Label: "Change password", Icon: "lock", Type: "submit", Variant: ui.Primary, Attrs: templ.Attributes{"data-attr:aria-busy": pwBusy}})

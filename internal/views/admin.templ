@@ -177,11 +177,11 @@ templ adminCreateForm() {
 		<form class="stack" novalidate data-on:submit__prevent={ adminCreate } data-on:datastar-fetch={ adminFailed }>
 			{{ email := ui.FieldProps{ID: "new-email", Label: "Email", Required: true, ErrorAttrs: FieldError("_admin", "email")} }}
 			@ui.Field(email) {
-				@ui.Input(ui.InputProps{ID: email.ID, Type: "email", Autocomplete: "off", Required: true, MaxLength: 254, Size: ui.SizeSM, DescribedBy: email.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_admin.email"}, invalidIf("_admin", "email"))})
+				@ui.Input(ui.InputProps{ID: email.ID, Type: "email", Autocomplete: "off", MaxLength: 254, Size: ui.SizeSM, DescribedBy: email.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_admin.email"}, invalidIf("_admin", "email")), required)})
 			}
 			{{ username := ui.FieldProps{ID: "new-username", Label: "Username", Required: true, Hint: "2 to 50 letters, digits, . - _", ErrorAttrs: FieldError("_admin", "username")} }}
 			@ui.Field(username) {
-				@ui.Input(ui.InputProps{ID: username.ID, Autocomplete: "off", Required: true, MaxLength: 50, Size: ui.SizeSM, DescribedBy: username.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_admin.username"}, invalidIf("_admin", "username"))})
+				@ui.Input(ui.InputProps{ID: username.ID, Autocomplete: "off", MaxLength: 50, Size: ui.SizeSM, DescribedBy: username.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_admin.username"}, invalidIf("_admin", "username")), required)})
 			}
 			{{ name := ui.FieldProps{ID: "new-name", Label: "Full name", Optional: true, ErrorAttrs: FieldError("_admin", "name")} }}
 			@ui.Field(name) {
@@ -197,7 +197,7 @@ templ adminCreateForm() {
 			}
 			{{ pw := ui.FieldProps{ID: "new-password", Label: "First password", Required: true, Hint: "8 to 128 characters. They change it when they first log in.", ErrorAttrs: FieldError("_admin", "password")} }}
 			@ui.Field(pw) {
-				@ui.Input(ui.InputProps{ID: pw.ID, Type: "password", Autocomplete: "new-password", Required: true, MaxLength: 128, Size: ui.SizeSM, DescribedBy: pw.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_admin.password"}, invalidIf("_admin", "password"))})
+				@ui.Input(ui.InputProps{ID: pw.ID, Type: "password", Autocomplete: "new-password", MaxLength: 128, Size: ui.SizeSM, DescribedBy: pw.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_admin.password"}, invalidIf("_admin", "password")), required)})
 			}
 			@ui.Button(ui.ButtonProps{Label: "Create account", Icon: "plus", Type: "submit", Variant: ui.Primary, Size: ui.SizeSM, Attrs: templ.Attributes{"data-attr:aria-busy": adminBusy}})
 		</form>
