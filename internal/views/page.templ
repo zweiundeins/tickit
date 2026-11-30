@@ -341,7 +341,7 @@ func templateOptions(list []wiki.Template) []ui.Option {
 // moveDialog moves the page under another one, in this space or another
 // (FR-79.1): its child pages come along.
 templ moveDialog(p PageProps) {
-	@ui.Dialog(ui.DialogProps{ID: "move", Title: "Move " + p.Page.Title, Description: "Its child pages move with it.", Footer: moveFooter()}) {
+	@ui.Dialog(ui.DialogProps{ID: "move", Title: "Move " + p.Page.Title, Description: "Its child pages move with it.", Footer: moveFooter(), Attrs: templ.Attributes{"data-on:toggle": moveOpened}}) {
 		<form id="move-form" class="stack" data-page={ p.Page.ID } data-on:submit__prevent={ movePage } data-effect={ movePageSettled } data-on:datastar-fetch={ movePageFailed }>
 			{{ f := ui.FieldProps{ID: "move-target", Label: "Under", ErrorAttrs: templ.Attributes{"data-text": "$_wk.move.msg"}} }}
 			@ui.Field(f) {

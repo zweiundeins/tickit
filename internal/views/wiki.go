@@ -382,6 +382,9 @@ var (
 	movePage        = Act("_wk.move.op", "/cmd/pages/move", "page: el.dataset.page, target: $_wk.move.target, place: $_wk.move.place")
 	movePageSettled = Settle("_wk.move.op", "o.ok ? document.getElementById('move').close() : ($_wk.move.msg = o.msg)")
 	movePageFailed  = Failed("_wk.move.op")
+	// moveOpened puts the focus on where the page is now: the dialog's own
+	// focus takes the tree's first row.
+	moveOpened = `evt.newState === 'open' && document.getElementById('move-target')?.shadowRoot?.querySelector('[aria-selected=true]')?.focus()`
 
 	addLabel       = `$_wk.label.name.trim() && ` + Act("_wk.label.op", "/cmd/pages/labels", "page: el.dataset.page, add: [$_wk.label.name]")
 	removeLabel    = Act("_wk.label.op", "/cmd/pages/labels", "page: el.closest('[data-page]').dataset.page, remove: [el.dataset.label]")
