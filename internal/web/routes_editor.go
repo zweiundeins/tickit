@@ -206,15 +206,20 @@ func (s *Server) openEditor(w http.ResponseWriter, r *http.Request) {
 	case res.Denied:
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
+	case !res.OK:
+		w.WriteHeader(http.StatusNoContent) // the refusal is in the tab's row
+		return
 	}
 	ctx := r.Context()
 	vs, err := s.db.ViewValue(ctx, func(tx *sql.Tx) ([]live.View, error) {
 		return s.resolve(ctx, tx, a.By.Actor, wiki.EditorView(page, a.Tab))
 	})
-	if err == nil {
-		for _, v := range vs {
-			s.hub.Watch(streamID(a.By.Actor, a.Tab), v)
-		}
+	if err != nil {
+		s.failOp(w, r, a, err)
+		return
+	}
+	for _, v := range vs {
+		s.hub.Watch(streamID(a.By.Actor, a.Tab), v)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

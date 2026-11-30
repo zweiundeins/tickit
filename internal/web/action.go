@@ -333,9 +333,11 @@ func (s *Server) signals(w http.ResponseWriter, v any) {
 // failAction answers an action that reached no outcome, with the status
 // alone: 400 for a command that Validate refused (no page of ours sends
 // one), 404 for an id that names nothing the actor may see, 503 while the
-// server stops or the demo resets, 500 for the rest (logged).
+// server stops or the demo resets, 500 for the rest (logged). A 5xx
+// notices the tab and op the Tab-Id and Op-Id headers name, if any.
 func (s *Server) failAction(w http.ResponseWriter, r *http.Request, err error) {
-	s.failOp(w, r, action{}, err)
+	tab, op := ids(r)
+	s.failOp(w, r, action{Tab: tab, By: tabs.By{Op: op}}, err)
 }
 
 // failOp is failAction for action a, whose tab hears why in a notice that

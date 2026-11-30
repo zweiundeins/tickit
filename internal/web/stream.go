@@ -171,7 +171,7 @@ func (s *Server) failView(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &denial) && denial.Denied():
 		http.Error(w, "forbidden", http.StatusForbidden)
 	default:
-		s.fail(w, r, err)
+		s.failAction(w, r, err)
 	}
 }
 
@@ -432,9 +432,12 @@ func (s *Server) unwatch(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	actor, sid := people.Actor(ctx), edge.SessionID(ctx)
+	if !s.connected(w, r, actor, req.Tab) {
+		return
+	}
 	st, err := s.db.ViewValue(ctx, func(tx *sql.Tx) (tabs.State, error) { return tabs.Get(ctx, tx, sid, req.Tab) })
 	if err != nil {
-		s.fail(w, r, err)
+		s.failAction(w, r, err)
 		return
 	}
 	for _, watched := range st.Watched {

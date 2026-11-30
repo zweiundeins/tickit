@@ -305,7 +305,7 @@ func (s *Server) listChange(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		s.fail(w, r, err)
+		s.failAction(w, r, err)
 		return
 	}
 	id, now := streamID(actor, req.Tab), time.Now()

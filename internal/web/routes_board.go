@@ -209,7 +209,7 @@ func (s *Server) projectID(w http.ResponseWriter, r *http.Request, key string) (
 		http.Error(w, "not found", http.StatusNotFound)
 		return "", false
 	case err != nil:
-		s.fail(w, r, err)
+		s.failAction(w, r, err)
 		return "", false
 	}
 	return p.ID, true
@@ -787,7 +787,7 @@ func (s *Server) startSprint(w http.ResponseWriter, r *http.Request) {
 	cmd := tracker.StartSprint{By: a.By, Project: id, Sprint: req.Sprint}
 	sprints, err := s.db.ViewValue(r.Context(), func(tx *sql.Tx) ([]tracker.Sprint, error) { return tracker.Sprints(r.Context(), tx, id) })
 	if err != nil {
-		s.fail(w, r, err)
+		s.failOp(w, r, a, err)
 		return
 	}
 	for _, sp := range sprints {

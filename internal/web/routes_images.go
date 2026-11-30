@@ -167,7 +167,8 @@ func (s *Server) uploadImage(subject string) http.HandlerFunc {
 			w.refuse(http.StatusUnprocessableEntity, ref.Msg)
 			return
 		case err != nil:
-			s.fail(w, r, err)
+			s.log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+			w.WriteHeader(http.StatusInternalServerError) // finish sends its notice
 			return
 		}
 		res, ok := s.run(w, r, a, images.Upload{By: a.By, ID: images.NewID(), Subject: subject, On: id, Image: img, Gate: uploadGate(subject, a.By, id)})

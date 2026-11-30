@@ -542,6 +542,9 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a := action{Session: edge.SessionID(ctx), Tab: tab, By: tabs.By{Actor: me, Op: op, At: now}, Addr: edge.ClientKey(r)}
+	if !s.connected(w, r, me, tab) { // before the hash's work
+		return
+	}
 	var cmd writer.Command
 	// NFR-09.2: a session cannot guess its account's password either.
 	key := people.LockoutKey(me.ID, a.Addr)
@@ -555,14 +558,14 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		s.lockout.Fail(key, now)
 		cmd = refuse("current", "The current password is wrong.")
 	case err != nil:
-		s.fail(w, r, err)
+		s.failOp(w, r, a, err)
 		return
 	case people.CheckPolicy(req.Password) != nil:
 		cmd = refuse("password", "A password has 8 to 128 characters.")
 	default:
 		h, err := people.HashPassword(req.Password)
 		if err != nil {
-			s.fail(w, r, err)
+			s.failOp(w, r, a, err)
 			return
 		}
 		cmd = people.ChangePassword{Current: cur, Session: a.Session, NewHash: h, At: now}

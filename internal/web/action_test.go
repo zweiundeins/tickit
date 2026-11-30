@@ -87,6 +87,22 @@ func TestRateLimits(t *testing.T) {
 	}
 }
 
+// lith v0.5.12's review: every 5xx an action answers sends its tab a
+// notice that ends the op, also from the shared failAction (DM-04.2).
+func TestFailedActionNotices(t *testing.T) {
+	e := webtest.Start(t)
+	ada := webtest.Client(t)
+	webtest.Get(t, ada, e.URL+"/")
+	stream := webtest.Listen(t, ada, e.URL+"/stream?tab=tabF&v=", nil)
+	webtest.Next(t, stream, `"_outcomes"`)
+	release := e.Server.Demo().Hold()
+	defer release()
+	if code, _ := webtest.Post(t, ada, e.URL+"/cmd/input", `{"tab":"tabF","op":"fail1"}`); code != http.StatusServiceUnavailable {
+		t.Fatalf("an action during a reset: %d", code)
+	}
+	webtest.Next(t, stream, `"fail1":{"ok":false,"msg":"`)
+}
+
 // NFR-03: a cross-site POST answers 403 and changes nothing, as does a
 // POST to /cmd/ without Datastar's header.
 func TestCrossSite(t *testing.T) {

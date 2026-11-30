@@ -88,7 +88,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	creds, err := people.Verify(ctx, s.db.R, req.Email, req.Password)
 	if err != nil && !errors.Is(err, people.ErrWrongLogin) && !errors.Is(err, people.ErrPending) && !errors.Is(err, people.ErrInactive) {
-		s.fail(w, r, err)
+		s.failAction(w, r, err)
 		return
 	}
 	if err != nil {
