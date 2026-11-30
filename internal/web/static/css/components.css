@@ -190,7 +190,7 @@
 
 	/* Tips at the inline end of a bar or a table row open towards the
 	 * start, so a hidden bubble never widens a scrolling region. */
-	:is(.tk-header__end, .tk-demo, .tk-panel__actions, .tk-dialog__head, .tk-notice, .tk-card__who, .tk-lane__head, .tk-presence__item, .tk-issue__refs li) > .tk-tip > .tk-tip__bubble,
+	:is(.tk-header__end, .tk-demo, .tk-panel__actions, .tk-dialog__close, .tk-notice, .tk-card__who, .tk-lane__head, .tk-presence__item, .tk-issue__refs li) > .tk-tip > .tk-tip__bubble,
 	.tk-tip--end > .tk-tip__bubble,
 	.tk-table td:last-child .tk-tip > .tk-tip__bubble {
 		inset-inline: auto 0;
@@ -202,14 +202,14 @@
 		}
 	}
 
-	:is(.tk-header__end, .tk-demo, .tk-panel__actions, .tk-dialog__head, .tk-notice, .tk-card__who, .tk-lane__head, .tk-presence__item, .tk-issue__refs li) > .tk-tip:is(:hover, :focus-visible, :has(:focus-visible)) > .tk-tip__bubble,
+	:is(.tk-header__end, .tk-demo, .tk-panel__actions, .tk-dialog__close, .tk-notice, .tk-card__who, .tk-lane__head, .tk-presence__item, .tk-issue__refs li) > .tk-tip:is(:hover, :focus-visible, :has(:focus-visible)) > .tk-tip__bubble,
 	.tk-tip--end:is(:hover, :focus-visible, :has(:focus-visible)) > .tk-tip__bubble,
 	.tk-table td:last-child .tk-tip:is(:hover, :focus-visible, :has(:focus-visible)) > .tk-tip__bubble {
 		translate: 0 0;
 	}
 
 	/* Tips in the header and in a layer's head open downwards. */
-	:is(.tk-header, .tk-dialog__head, .tk-panel__head) .tk-tip__bubble {
+	:is(.tk-header, .tk-dialog__close, .tk-panel__actions) .tk-tip__bubble {
 		inset-block: calc(100% + 6px) auto;
 
 		&::after {
@@ -989,6 +989,12 @@
 			color: var(--tk-accent-text);
 		}
 
+		&[role="option"][aria-selected="true"] {
+			background: var(--tk-surface-selected);
+			outline: 2px solid var(--tk-focus);
+			outline-offset: -2px;
+		}
+
 		&:disabled {
 			color: var(--tk-text-muted);
 			cursor: not-allowed;
@@ -1205,8 +1211,8 @@
 		transition: opacity var(--tk-dur-2) var(--tk-ease-zoom), scale var(--tk-dur-2) var(--tk-ease-zoom), display var(--tk-dur-2) allow-discrete, overlay var(--tk-dur-2) allow-discrete;
 
 		&[open] {
-			display: flex;
-			flex-direction: column;
+			display: grid;
+			grid-template: "head close" auto "body body" minmax(0, 1fr) "foot foot" auto / minmax(0, 1fr) auto;
 			opacity: 1;
 			scale: 1;
 
@@ -1229,22 +1235,41 @@
 		--_w: 48rem;
 	}
 
+	/* Close (and a panel's actions) come last in the markup, so the
+	 * dialog opens on its first field, and sit at the head's end. */
 	.tk-dialog__head,
 	.tk-panel__head {
+		grid-area: head;
 		display: flex;
 		align-items: start;
 		gap: var(--tk-space-3);
-		padding: var(--tk-space-4) var(--tk-space-4) var(--tk-space-3) var(--tk-space-5);
+		padding: var(--tk-space-4) 0 var(--tk-space-3) var(--tk-space-5);
 		border-block-end: 1px solid var(--tk-border-subtle);
 
 		& > div:first-child {
 			flex: 1;
 			min-inline-size: 0;
 		}
+	}
 
-		& > .tk-tip:last-child {
-			margin-inline-start: auto;
-		}
+	.tk-dialog__close,
+	.tk-panel__actions {
+		grid-area: close;
+		display: flex;
+		align-items: start;
+		gap: var(--tk-space-1);
+		padding: var(--tk-space-4) var(--tk-space-4) var(--tk-space-3) var(--tk-space-3);
+		border-block-end: 1px solid var(--tk-border-subtle);
+	}
+
+	.tk-dialog__body,
+	.tk-panel__body {
+		grid-area: body;
+	}
+
+	.tk-dialog__foot,
+	.tk-panel__foot {
+		grid-area: foot;
 	}
 
 	.tk-dialog__title,
@@ -1294,8 +1319,8 @@
 		transition: translate var(--tk-dur-3) var(--tk-ease-glide), display var(--tk-dur-3) allow-discrete, overlay var(--tk-dur-3) allow-discrete;
 
 		&[open] {
-			display: flex;
-			flex-direction: column;
+			display: grid;
+			grid-template: "head close" auto "body body" minmax(0, 1fr) "foot foot" auto / minmax(0, 1fr) auto;
 			translate: 0 0;
 
 			@starting-style {
@@ -1324,7 +1349,7 @@
 
 	.tk-panel__head {
 		align-items: center;
-		padding-inline: var(--tk-space-4);
+		padding-inline: var(--tk-space-4) 0;
 	}
 
 	.tk-panel__lead {
@@ -1346,8 +1371,8 @@
 	}
 
 	.tk-panel__actions {
-		display: flex;
-		gap: var(--tk-space-1);
+		align-items: center;
+		padding-inline-start: var(--tk-space-3);
 	}
 
 	/* The panel's body is a page of its own: what it holds lays out by

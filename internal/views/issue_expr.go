@@ -127,7 +127,7 @@ const issueClick = `((t) => {
 	case 'cedit': $_is.cedit = t.dataset.comment; $_is.ctext = (document.getElementById('comment-src-' + t.dataset.comment)?.textContent ?? '').trim(); setTimeout(() => document.getElementById('comment-edit-' + t.dataset.comment)?.focus()); break
 	case 'csave': $_is.ctext.trim() !== '' && ` + issueSendFn + `('cedit', $_is.ctext, 0, t.dataset.comment); break
 	case 'ccancel': $_is.cedit = ''; $_is.msg.cedit = ''; break
-	case 'mention': { const c = document.getElementById('issue-comment'), pos = c.selectionStart, before = c.value.slice(0, pos).replace(/@[^\s@]*$/, '@' + t.dataset.name + ' '); $_is.draft = before + c.value.slice(pos); $_is.mq = false; c.focus(); setTimeout(() => c.setSelectionRange(before.length, before.length)); break }
+	case 'mention': { const c = document.getElementById('issue-comment'), pos = c.selectionStart, before = c.value.slice(0, pos).replace(/@[^\s@]*$/, '@' + t.dataset.name + ' '); $_is.draft = before + c.value.slice(pos); $_is.mq = false; ` + mentionReset + `; c.focus(); setTimeout(() => c.setSelectionRange(before.length, before.length)); break }
 	}
 })(evt.target.closest?.('[data-act]'))`
 
@@ -240,11 +240,27 @@ const (
 // tab across a reconnect and a reload (sessionStorage is per tab).
 const (
 	commentSend   = `$_is.draft.trim() !== '' && ` + issueSendFn + `('comment', $_is.draft, 0, '')`
-	commentKeys   = `(evt.ctrlKey || evt.metaKey) && evt.key === 'Enter' ? (evt.preventDefault(), ` + commentSend + `) : evt.key === 'Escape' && $_is.mq !== false && (evt.preventDefault(), $_is.mq = false)`
-	commentInput  = `(m => $_is.mq = m ? m[1] : false)(/(?:^|\s)@([^\s@]{0,20})$/.exec(el.value.slice(0, el.selectionStart))); try { sessionStorage.setItem('tickit-draft:' + $_is.id, el.value) } catch (e) {}`
+	commentKeys   = mentionKeys + ` || ((evt.ctrlKey || evt.metaKey) && evt.key === 'Enter' ? (evt.preventDefault(), ` + commentSend + `) : evt.key === 'Escape' && $_is.mq !== false && (evt.preventDefault(), $_is.mq = false, ` + mentionReset + `))`
+	commentInput  = mentionReset + `; (m => $_is.mq = m ? m[1] : false)(/(?:^|\s)@([^\s@]{0,20})$/.exec(el.value.slice(0, el.selectionStart))); try { sessionStorage.setItem('tickit-draft:' + $_is.id, el.value) } catch (e) {}`
 	commentInit   = `(() => { try { $_is.draft = sessionStorage.getItem('tickit-draft:' + $_is.id) || $_is.draft } catch (e) {} })()`
 	mentionShow   = `$_is.mq !== false && el.dataset.name.toLowerCase().includes($_is.mq.toLowerCase())`
 	mentionsShown = `$_is.mq !== false`
+
+	// mentionKeys: while "@" lists people, Down and Up move through the
+	// ones shown (aria-activedescendant, so the typing goes on) and Enter
+	// puts the highlighted one, or the first, into the text (FR-67.1).
+	mentionKeys = `((opts) => {
+	if ($_is.mq === false || !opts.length || evt.ctrlKey || evt.metaKey || evt.altKey || evt.shiftKey || !['ArrowDown', 'ArrowUp', 'Enter'].includes(evt.key)) return false
+	evt.preventDefault()
+	let i = opts.findIndex((o) => o.getAttribute('aria-selected') === 'true')
+	if (evt.key === 'Enter') return ((opts[i] ?? opts[0]).click(), true)
+	i = evt.key === 'ArrowDown' ? (i + 1) % opts.length : (i <= 0 ? opts.length : i) - 1
+	opts.forEach((o, k) => o.setAttribute('aria-selected', String(k === i)))
+	el.setAttribute('aria-activedescendant', opts[i].id)
+	opts[i].scrollIntoView({block: 'nearest'})
+	return true
+})([...document.querySelectorAll('#issue-mentions [role=option]')].filter((o) => !o.hidden))`
+	mentionReset = `(document.querySelectorAll('#issue-mentions [aria-selected=true]').forEach((o) => o.setAttribute('aria-selected', 'false')), document.getElementById('issue-comment')?.removeAttribute('aria-activedescendant'))`
 )
 
 // A comment being edited shows its editor (FR-66.1).
