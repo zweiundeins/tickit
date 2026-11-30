@@ -142,7 +142,8 @@ func init() {
 		Label: func(tx *writer.Tx, id string) (string, error) {
 			var body sql.NullString
 			var key string
-			err := tx.QueryRow(`SELECT c.body, coalesce(i.key, '') FROM comments c LEFT JOIN issues i ON c.subject = 'issue' AND i.id = c.subject_id WHERE c.id = ?`, id).Scan(&body, &key)
+			err := tx.QueryRow(`SELECT c.body, coalesce(i.key, p.title, '') FROM comments c LEFT JOIN issues i ON c.subject = 'issue' AND i.id = c.subject_id
+				LEFT JOIN pages p ON c.subject = 'page' AND p.id = c.subject_id WHERE c.id = ?`, id).Scan(&body, &key)
 			if errors.Is(err, sql.ErrNoRows) {
 				return "", fmt.Errorf("comment %s: %w", id, access.ErrNotFound)
 			}
@@ -197,10 +198,16 @@ func newestIssues(ctx context.Context, q sqlite.Querier, limit int) ([]Target, e
 	return out, rows.Err()
 }
 
+// newestComments lists comments on issues and pages, inline ones too
+// (US-134).
 func newestComments(ctx context.Context, q sqlite.Querier, limit int) ([]Target, error) {
-	rows, err := q.QueryContext(ctx, `SELECT c.id, coalesce(c.body, ''), c.author, c.created_at, c.hidden_at IS NOT NULL, c.project_id, coalesce(i.key, '')
-		FROM comments c LEFT JOIN issues i ON i.id = c.subject_id
-		WHERE c.subject = 'issue' AND c.author`+visitor+` AND c.deleted_at IS NULL ORDER BY c.created_at DESC LIMIT ?`, limit)
+	rows, err := q.QueryContext(ctx, `SELECT c.id, coalesce(c.body, ''), c.author, c.created_at, c.hidden_at IS NOT NULL, c.subject, c.project_id,
+			coalesce(i.key, ''), coalesce(p.id, ''), coalesce(p.title, ''), coalesce(p.space_id, ''), pi.comment_id IS NOT NULL
+		FROM comments c
+		LEFT JOIN issues i ON c.subject = 'issue' AND i.id = c.subject_id
+		LEFT JOIN pages p ON c.subject = 'page' AND p.id = c.subject_id
+		LEFT JOIN page_inline pi ON pi.comment_id = c.id
+		WHERE c.subject IN ('issue', 'page') AND c.author`+visitor+` AND c.deleted_at IS NULL ORDER BY c.created_at DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -209,12 +216,20 @@ func newestComments(ctx context.Context, q sqlite.Querier, limit int) ([]Target,
 	for rows.Next() {
 		t := Target{Kind: "comment"}
 		var at int64
-		var body, project, key string
-		if err := rows.Scan(&t.ID, &body, &t.Author, &at, &t.Hidden, &project, &key); err != nil {
+		var body, subject, project, key, page, title, space string
+		var inline bool
+		if err := rows.Scan(&t.ID, &body, &t.Author, &at, &t.Hidden, &subject, &project, &key, &page, &title, &space, &inline); err != nil {
 			return nil, err
 		}
-		t.At, t.Text, t.Label, t.Scope = time.UnixMilli(at), excerpt(body, 140), key, access.ProjectScope(project)
-		t.Href, t.Context = "/"+key, "on "+key
+		t.At, t.Text = time.UnixMilli(at), excerpt(body, 140)
+		if subject == "page" {
+			t.Label, t.Href, t.Scope, t.Context = title, "/pages/"+page, access.SpaceScope(space), "on "+title
+			if inline {
+				t.Context = "inline, on " + title
+			}
+		} else {
+			t.Label, t.Href, t.Scope, t.Context = key, "/"+key, access.ProjectScope(project), "on "+key
+		}
 		out = append(out, t)
 	}
 	return out, rows.Err()
@@ -299,7 +314,7 @@ func logModeration(tx *writer.Tx, by tabs.By, action, kind, id, label, reason st
 	}
 	tx.Touch(ModerationTopic)
 	return people.LogSecurity{Kind: people.EventModeration, Outcome: people.OutcomeOK, Person: by.Actor.ID, Actor: by.Actor.ID,
-		Detail: action + " " + kind + " " + id, At: at}.Apply(tx)
+		Detail: action + " " + kind + ": " + clip(label, 80), At: at}.Apply(tx)
 }
 
 // Block pauses a guest's changes for BlockFor, and those from the client

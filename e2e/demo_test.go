@@ -74,8 +74,10 @@ func seededDemo(t *testing.T) (*webtest.Env, map[string]string) {
 	return e, ids
 }
 
-// DM-07.1, DM-07.3: a moderator hides a visitor's comment with one click
-// on the moderation page, which then shows it as hidden.
+// DM-07.1, DM-07.3, US-134, US-136: a moderator hides a visitor's
+// comment on the moderation page: Hide asks for the reason in a dialog
+// that opens on it, the reason goes into the log with the hide, and the
+// list then shows the comment as hidden. A block asks first too.
 func TestModerationHide(t *testing.T) {
 	e, _ := seededDemo(t)
 	b := browsertest.Start(t)
@@ -85,12 +87,60 @@ func TestModerationHide(t *testing.T) {
 	p.Eval(t, `(() => {
 		const b = document.querySelector('#moderation [data-kind=comment][data-action=hide]')
 		window.e2eID = b.dataset.id
+		b.focus()
 		b.click()
 		return true
 	})()`, nil)
-	p.Wait(t, `document.querySelector('#moderation [data-id="' + window.e2eID + '"][data-action=restore]') !== null && document.getElementById('mod-outcome').textContent === 'Done.'`, 5*time.Second)
-	if errs := p.Errors(); len(errs) > 0 {
-		t.Errorf("the page reported: %q", errs)
+	p.Wait(t, `document.getElementById('mod-ask').open && document.activeElement?.id === 'mod-reason'`, 2*time.Second)
+	var title string
+	p.Eval(t, `document.getElementById('mod-ask-title').textContent`, &title)
+	if title != "Hide the comment on WEB-3?" {
+		t.Errorf("the dialog asks %q", title)
+	}
+	staffAxe(t, p)
+	typeKeys(t, p, "Advertising")
+	enter(t, p)
+	p.Wait(t, `!document.getElementById('mod-ask').open && document.querySelector('#moderation [data-id="' + window.e2eID + '"][data-action=restore]') !== null && document.getElementById('mod-outcome').textContent === 'Done.'`, 5*time.Second)
+	var id, reason string
+	p.Eval(t, `window.e2eID`, &id)
+	if err := e.DB.R.QueryRow(`SELECT reason FROM moderation_log WHERE target_id = ? AND action = 'hide'`, id).Scan(&reason); err != nil || reason != "Advertising" {
+		t.Errorf("the log has the reason %q (%v)", reason, err)
+	}
+
+	// A block asks, with the last reason in the field; Cancel blocks no one.
+	p.Eval(t, `(document.querySelector('#moderation [data-action=block]').click(), true)`, nil)
+	p.Wait(t, `document.getElementById('mod-ask').open && document.getElementById('mod-ask-title').textContent.startsWith('Block ') && document.getElementById('mod-reason').value === 'Advertising'`, 2*time.Second)
+	var blocks int
+	e.DB.R.QueryRow(`SELECT count(*) FROM moderation_log WHERE action = 'block'`).Scan(&blocks)
+	p.Press(t, "Escape")
+	p.Wait(t, `!document.getElementById('mod-ask').open`, 2*time.Second)
+	var after int
+	e.DB.R.QueryRow(`SELECT count(*) FROM moderation_log WHERE action = 'block'`).Scan(&after)
+	if after != blocks {
+		t.Error("a cancelled block went through")
+	}
+	noErrors(t, p)
+}
+
+// staffAxe runs axe-core (TICKIT_AXE) on the page and fails on a serious
+// or critical violation.
+func staffAxe(t *testing.T, p *browsertest.Page) {
+	t.Helper()
+	src := os.Getenv("TICKIT_AXE")
+	if src == "" {
+		return
+	}
+	axe, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Eval(t, string(axe)+";true", nil)
+	var res []struct{ ID, Impact, Help string }
+	p.Eval(t, `axe.run(document, {resultTypes: ['violations']}).then(r => r.violations.map(v => ({id: v.id, impact: v.impact, help: v.help})))`, &res)
+	for _, v := range res {
+		if v.Impact == "serious" || v.Impact == "critical" {
+			t.Errorf("axe: %s (%s): %s", v.ID, v.Impact, v.Help)
+		}
 	}
 }
 

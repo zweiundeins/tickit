@@ -8,9 +8,9 @@ import (
 	"github.com/zweiundeins/tickit/internal/ui"
 )
 
-// ModerationPage is the moderation page (DM-07.3): a reason for the next
-// action, then the live region of what visitors wrote, the blocks and the
-// log.
+// ModerationPage is the moderation page (DM-07.3): the live region of
+// what visitors wrote, the blocks and the log. Hide, Delete and Block ask
+// for their reason in a dialog of their own (modAsk).
 templ ModerationPage(m Moderation) {
 	<div class="tk-admin tk-moderation" data-signals={ modSignals } data-effect={ modSettled }>
 		<header class="tk-pagehead">
@@ -18,16 +18,37 @@ templ ModerationPage(m Moderation) {
 				<p class="tk-eyebrow">Moderators and site admins</p>
 				<h1>Moderation</h1>
 			</div>
-			<div class="tk-moderation__reason cluster">
-				{{ reason := ui.FieldProps{ID: "mod-reason", Label: "Reason", Optional: true, Hint: "Goes with the next action into the log."} }}
-				@ui.Field(reason) {
-					@ui.Input(ui.InputProps{ID: reason.ID, MaxLength: 200, Size: ui.SizeSM, Placeholder: "Spam, abuse, personal data", DescribedBy: reason.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_mod.reason"}})
-				}
-			</div>
+			@ui.Outcome(ui.OutcomeProps{ID: "mod-outcome", Attrs: templ.Attributes{"data-text": "$_mod.field ? '' : $_mod.msg", "data-attr:data-kind": modKind}})
 		</header>
-		@ui.Outcome(ui.OutcomeProps{ID: "mod-outcome", Attrs: templ.Attributes{"data-text": "$_mod.msg", "data-attr:data-kind": modKind}})
 		@ModerationRegion(m)
+		@modAsk()
 	</div>
+}
+
+// modAsk confirms a hide, a delete or a block and takes its reason for
+// the log, the last one typed already in the field.
+templ modAsk() {
+	@ui.Dialog(ui.DialogProps{ID: ModAskID, Title: "Moderate", TitleAttrs: templ.Attributes{"data-text": modAskTitle}, Size: ui.SizeSM, Footer: modAskFooter()}) {
+		<form id="mod-ask-form" class="stack" novalidate data-on:submit__prevent={ modSend } data-on:datastar-fetch={ modFailed }>
+			<p data-text={ modAskText }></p>
+			{{ f := ui.FieldProps{ID: "mod-reason", Label: "Reason", Optional: true, Hint: "Goes into the moderation log with this action.", ErrorAttrs: templ.Attributes{"data-text": "$_mod.field === 'reason' ? $_mod.msg : ''"}} }}
+			@ui.Field(f) {
+				@ui.Input(ui.InputProps{ID: f.ID, MaxLength: 200, DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_mod.reason", "autofocus": true, "autocomplete": "off"}})
+			}
+		</form>
+	}
+}
+
+templ modAskFooter() {
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: ModAskID})
+	<button
+		type="submit"
+		form="mod-ask-form"
+		class="tk-btn tk-btn--primary"
+		data-class:tk-btn--danger="$_mod.action !== 'hide'"
+		data-class:tk-btn--primary="$_mod.action === 'hide'"
+		data-attr:aria-busy={ modBusy }
+	><span class="tk-btn__label" data-text={ modAskLabel }>Hide</span></button>
 }
 
 // ModerationRegion is what the moderation view renders again whenever
@@ -49,8 +70,8 @@ templ ModerationRegion(m Moderation) {
 							<div class="tk-modlist__foot">
 								@ui.Byline(ui.BylineProps{Person: UIPerson(personOr(m.People, rp.By)), At: rp.At, Now: m.Now})
 								<div class="cluster tk-modlist__actions">
-									@ui.Button(ui.ButtonProps{Label: "Hide", Icon: "eye", Size: ui.SizeSM, Attrs: merge(removes("hide"), modAttrs(demo.Target{Kind: rp.Kind, ID: rp.Target}, demo.ActHide, modAct))})
-									@ui.Button(ui.ButtonProps{Label: "Dismiss", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-report": strconv.FormatInt(rp.ID, 10), "data-on:click": modDismiss, "data-on:datastar-fetch": modFailed, "data-attr:aria-busy": modBusy, "data-removes": "dismiss"}})
+									@ui.Button(ui.ButtonProps{Label: "Hide", Name: "Hide " + itemName(demo.Target{Kind: rp.Kind, Label: rp.Label}, m.Names), Icon: "eye", Size: ui.SizeSM, Attrs: merge(removes("hide"), modAsks(demo.Target{Kind: rp.Kind, ID: rp.Target, Label: rp.Label}, m.Names, demo.ActHide), templ.Attributes{"data-reason": rp.Reason})})
+									@ui.Button(ui.ButtonProps{Label: "Dismiss", Name: "Dismiss the report on " + rp.Label, Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-report": strconv.FormatInt(rp.ID, 10), "data-on:click": modDismiss, "data-on:datastar-fetch": modFailed, "data-attr:aria-busy": modBusy, "data-removes": "dismiss"}})
 								</div>
 							</div>
 						</li>
@@ -72,7 +93,7 @@ templ ModerationRegion(m Moderation) {
 							}
 						>
 							<div class="tk-modlist__head">
-								<span class="tk-modlist__kind">{ m.Names[t.Kind] }</span>
+								<span class="tk-modlist__kind">{ kindName(t, m.Names) }</span>
 								if t.Href != "" && !(t.Kind == "issue" && t.Hidden) {
 									<a class="tk-key mono" href={ templ.SafeURL(t.Href) }>{ t.Label }</a>
 								} else {
@@ -90,15 +111,15 @@ templ ModerationRegion(m Moderation) {
 								@ui.Byline(ui.BylineProps{Person: UIPerson(personOr(m.People, t.Author)), At: t.At, Now: m.Now})
 								<div class="cluster tk-modlist__actions">
 									if t.Hidden {
-										@ui.Button(ui.ButtonProps{Label: "Restore", Icon: "restore", Size: ui.SizeSM, Attrs: modAttrs(t, demo.ActRestore, modAct)})
+										@ui.Button(ui.ButtonProps{Label: "Restore", Name: "Restore " + itemName(t, m.Names), Icon: "restore", Size: ui.SizeSM, Attrs: modAttrs(t, demo.ActRestore, modAct)})
 									} else {
-										@ui.Button(ui.ButtonProps{Label: "Hide", Icon: "eye", Size: ui.SizeSM, Attrs: modAttrs(t, demo.ActHide, modAct)})
+										@ui.Button(ui.ButtonProps{Label: "Hide", Name: "Hide " + itemName(t, m.Names), Icon: "eye", Size: ui.SizeSM, Attrs: modAsks(t, m.Names, demo.ActHide)})
 									}
 									if m.Delete[t.Kind] {
-										@ui.Button(ui.ButtonProps{Label: "Delete", Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: modAttrs(t, demo.ActDelete, modDelete)})
+										@ui.Button(ui.ButtonProps{Label: "Delete", Name: "Delete " + itemName(t, m.Names), Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: modAsks(t, m.Names, demo.ActDelete)})
 									}
 									if isGuest(t.Author) {
-										@ui.Button(ui.ButtonProps{Label: "Block " + personOr(m.People, t.Author).Name + " for 24 hours", Icon: "lock", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: templ.Attributes{"data-person": t.Author, "data-on:click": modBlock, "data-on:datastar-fetch": modFailed, "data-attr:aria-busy": modBusy}})
+										@ui.Button(ui.ButtonProps{Label: "Block for 24 hours", Name: "Block " + personOr(m.People, t.Author).Name + " for 24 hours", Icon: "lock", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: templ.Attributes{"data-action": demo.ActBlock, "data-person": t.Author, "data-label": personOr(m.People, t.Author).Name, "data-on:click": modOpen}})
 									}
 								</div>
 							</div>
@@ -120,7 +141,7 @@ templ ModerationRegion(m Moderation) {
 								@ui.Avatar(ui.AvatarProps{Person: UIPerson(personOr(m.People, b.Person)), Size: ui.SizeXS, Decorative: true})
 								<span class="truncate">{ personOr(m.People, b.Person).Name }</span>
 								<span class="muted">until { b.Until.In(zurich).Format("Mon 15:04") }</span>
-								@ui.Button(ui.ButtonProps{Label: "Unblock", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-person": b.Person, "data-on:click": modUnblock, "data-on:datastar-fetch": modFailed}})
+								@ui.Button(ui.ButtonProps{Label: "Unblock", Name: "Unblock " + personOr(m.People, b.Person).Name, Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-person": b.Person, "data-on:click": modUnblock, "data-on:datastar-fetch": modFailed}})
 							</li>
 						}
 					</ul>
@@ -176,6 +197,36 @@ templ reportFooter() {
 
 func modAttrs(t demo.Target, action, expr string) templ.Attributes {
 	return templ.Attributes{"data-action": action, "data-kind": t.Kind, "data-id": t.ID, "data-on:click": expr, "data-on:datastar-fetch": modFailed, "data-attr:aria-busy": modBusy}
+}
+
+// modAsks are the attributes of a button that asks for its action's
+// reason first (modAsk).
+func modAsks(t demo.Target, names map[string]string, action string) templ.Attributes {
+	a := templ.Attributes{"data-action": action, "data-kind": t.Kind, "data-id": t.ID, "data-label": itemName(t, names), "data-on:click": modOpen}
+	return a
+}
+
+// itemName names a thing on the moderation page for a button and its
+// dialog: "WEB-12", "the comment on WEB-12".
+func itemName(t demo.Target, names map[string]string) string {
+	switch {
+	case t.Kind == "issue":
+		return t.Label
+	case t.Kind == "comment" && t.Label != "":
+		return "the comment on " + t.Label
+	case t.Label != "":
+		return "the " + strings.ToLower(names[t.Kind]) + " " + t.Label
+	}
+	return "this " + strings.ToLower(names[t.Kind])
+}
+
+// kindName is a thing's kind as the list says it: an inline comment is
+// a page comment made on a piece of text.
+func kindName(t demo.Target, names map[string]string) string {
+	if t.Kind == "comment" && strings.HasPrefix(t.Context, "inline") {
+		return "Inline comment"
+	}
+	return names[t.Kind]
 }
 
 func isGuest(id string) bool { return len(id) > 2 && id[:2] == "g-" }

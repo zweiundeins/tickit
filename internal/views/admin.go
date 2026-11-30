@@ -171,6 +171,9 @@ func ReportAttrs(kind, id string) templ.Attributes {
 // ModerationID is the id of the moderation page's live region.
 const ModerationID = "moderation"
 
+// ModAskID is the id of the dialog that asks for a moderation's reason.
+const ModAskID = "mod-ask"
+
 // siteRoleName is a site role as pages say it.
 func siteRoleName(r people.SiteRole) string {
 	switch r {
@@ -258,16 +261,23 @@ var (
 		` : a === 'erase' && ((b) => (b.dataset.account = id, b.click()))(document.getElementById('` + AdminMenuID + `-erase')))(evt.detail.action, evt.detail.contextId)`
 	adminErase = Ask("Erase this account? Its email, username, name and sessions are deleted for good, and what it did shows as by \"Deleted person\".", "Erase", Act("_admin.op", "/cmd/admin/erase", "account: el.dataset.account"))
 	adminReset = Ask("Reset the demo now? Every visitor's changes are deleted, and every open page shows the fresh demo.", "Reset now", Act("_admin.op", "/cmd/admin/reset", ""))
-	modSignals = `{_mod: {op: '', ok: false, msg: '', reason: ''}}`
-	modSettled = Settle("_mod.op", "$_mod.ok = o.ok, $_mod.msg = o.ok ? 'Done.' : o.msg")
+	modSignals = `{_mod: {op: '', ok: false, msg: '', field: '', reason: '', action: '', kind: '', id: '', person: '', label: ''}}`
+	modSettled = Settle("_mod.op", "$_mod.ok = o.ok, $_mod.msg = o.ok ? 'Done.' : o.msg, $_mod.field = o.ok ? '' : (o.field || ''), $_mod.field === 'reason' || document.getElementById('"+ModAskID+"').close()")
 	modFailed  = Failed("_mod.op")
 	modBusy    = Busy("_mod.op")
 	modKind    = `$_mod.msg ? ($_mod.ok ? 'ok' : 'refused') : false`
-	modAct     = Act("_mod.op", "/cmd/moderation/act", "action: el.dataset.action, kind: el.dataset.kind, id: el.dataset.id, reason: $_mod.reason")
-	modDelete  = Ask("Delete this for good? It cannot be restored.", "Delete for good", modAct)
-	modBlock   = Act("_mod.op", "/cmd/moderation/block", "person: el.dataset.person, reason: $_mod.reason")
-	modUnblock = Act("_mod.op", "/cmd/moderation/unblock", "person: el.dataset.person")
-	modDismiss = Act("_mod.op", "/cmd/moderation/dismiss", "report: +el.dataset.report")
+	modAct     = Act("_mod.op", "/cmd/moderation/act", "action: el.dataset.action, kind: el.dataset.kind, id: el.dataset.id, reason: ''")
+	// modOpen asks for the reason of a hide, a delete or a block; the
+	// reason a report gave, or the last one typed, is already there.
+	modOpen = `$_mod.action = el.dataset.action, $_mod.kind = el.dataset.kind || '', $_mod.id = el.dataset.id || '', $_mod.person = el.dataset.person || '', ` +
+		`$_mod.label = el.dataset.label || '', $_mod.field = '', $_mod.msg = '', el.dataset.reason && ($_mod.reason = el.dataset.reason), document.getElementById('` + ModAskID + `').showModal()`
+	modSend = `$_mod.action === 'block' ? ` + Act("_mod.op", "/cmd/moderation/block", "person: $_mod.person, reason: $_mod.reason") +
+		` : ` + Act("_mod.op", "/cmd/moderation/act", "action: $_mod.action, kind: $_mod.kind, id: $_mod.id, reason: $_mod.reason")
+	modAskTitle = `($_mod.action === 'delete' ? 'Delete ' + $_mod.label + ' for good?' : $_mod.action === 'block' ? 'Block ' + $_mod.label + ' for 24 hours?' : 'Hide ' + $_mod.label + '?')`
+	modAskText  = `({hide: 'Visitors no longer see it. You can restore it from this page.', delete: 'It cannot be restored.', block: 'Their changes, and those from the address they last used, pause for 24 hours. They can still read.'})[$_mod.action] || ''`
+	modAskLabel = `({hide: 'Hide', delete: 'Delete for good', block: 'Block for 24 hours'})[$_mod.action] || 'Hide'`
+	modUnblock  = Act("_mod.op", "/cmd/moderation/unblock", "person: el.dataset.person")
+	modDismiss  = Act("_mod.op", "/cmd/moderation/dismiss", "report: +el.dataset.report")
 	// The report dialog (DM-08), which a Report button opens with its
 	// thing's kind and id in data-report-kind and data-report-id.
 	reportSignals = `{_report: {op: '', kind: '', id: '', reason: '', msg: '', ok: false}}`
