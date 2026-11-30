@@ -16,7 +16,7 @@ import (
 
 // bulkBar is the bulk edit's bar above the list (FR-58.1): how many
 // issues the tab selected, and what to change for all of them. Its one
-// delegated handler sends each choice (data-bulk, data-value, data-ref).
+// delegated handler sends each choice (data-bulk, data-value, data-to).
 func bulkBar(p ListPage) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

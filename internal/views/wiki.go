@@ -78,6 +78,8 @@ type PageProps struct {
 	// Issue is "Create issue" on a selection (FR-105), for those who may
 	// edit the page.
 	Issue PageIssueProps
+	// Mentionable are the people "@" offers in the comment box (FR-67.1).
+	Mentionable []people.Person
 	// Trashed is the page the viewer's tab just moved to the trash, from
 	// the parent it went to (FR-94.1).
 	Trashed *wiki.Page
@@ -366,13 +368,20 @@ func ownStyle(me people.Person, moderates, edits bool) templ.Component {
 	})
 }
 
+// pageMentions is a page's comment box's "@" list (FR-67.1), as the
+// issue's.
+var pageMentions = Mentions{List: "page-mentions", Area: "comment-body", Query: "$_wk.comment.mq", Draft: "$_wk.comment.body"}
+
+// pageMentionPick picks the person clicked in the list.
+var pageMentionPick = `((t) => t && ` + pageMentions.Pick("t") + `)(evt.target.closest('[data-act=mention]'))`
+
 // The wiki's Datastar expressions: constants, or built from constants;
 // ids reach them through data attributes, never inside an expression
 // (NFR-13).
 var (
 	wikiSignals = `{_wk: {create: {op: '', title: '', template: '', parent: '', msg: ''}, space: {op: '', key: '', name: '', description: '', msg: ''},` +
 		` move: {op: '', target: '', place: 'last', msg: ''}, label: {op: '', name: '', msg: ''}, watch: {op: ''}, trash: {op: '', msg: ''},` +
-		` comment: {op: '', body: '', to: '', toName: '', msg: ''}, cmod: {op: '', msg: ''}, chide: {op: '', id: '', hidden: true, reason: '', msg: ''}, cedit: {op: '', id: '', body: '', msg: ''}, version: {op: '', message: '', msg: ''}, restore: {op: '', msg: ''}}}`
+		` comment: {op: '', body: '', to: '', toName: '', msg: '', mq: false}, cmod: {op: '', msg: ''}, chide: {op: '', id: '', hidden: true, reason: '', msg: ''}, cedit: {op: '', id: '', body: '', msg: ''}, version: {op: '', message: '', msg: ''}, restore: {op: '', msg: ''}}}`
 
 	createSpace        = Act("_wk.space.op", "/cmd/spaces/create", "key: $_wk.space.key, name: $_wk.space.name, description: $_wk.space.description")
 	createSpaceSettled = Settle("_wk.space.op", "$_wk.space.msg = o.ok ? '' : o.msg")
@@ -405,7 +414,7 @@ var (
 	// dropTrashed takes ?trashed= out of the address, so a reload or a
 	// link copied from it does not say it again.
 	dropTrashed    = `history.replaceState(history.state, '', location.pathname + location.hash)`
-	addComment     = `$_wk.comment.body.trim() && ` + Act("_wk.comment.op", "/cmd/pages/comment", "page: el.dataset.page, parent: $_wk.comment.to, body: $_wk.comment.body")
+	addComment     = `$_wk.comment.body.trim() && ` + Act("_wk.comment.op", "/cmd/pages/comment", "page: el.dataset.page, parent: $_wk.comment.to, body: "+pageMentions.IDs()+"($_wk.comment.body)")
 	commentSettled = Settle("_wk.comment.op", "o.ok ? ($_wk.comment.body = '', $_wk.comment.to = '', $_wk.comment.msg = '') : ($_wk.comment.msg = o.msg)")
 	commentFailed  = Failed("_wk.comment.op")
 	replyTo        = `$_wk.comment.to = el.dataset.comment, $_wk.comment.toName = el.dataset.name, document.getElementById('comment-body').focus()`
@@ -417,7 +426,7 @@ var (
 	chideSettled    = Settle("_wk.chide.op", "o.ok ? document.getElementById('comment-hide').close() : ($_wk.chide.msg = o.msg)")
 	chideFailed     = Failed("_wk.chide.op")
 	editComment     = `$_wk.cedit.id = el.dataset.comment, $_wk.cedit.body = el.dataset.body, $_wk.cedit.msg = ''`
-	saveComment     = `$_wk.cedit.body.trim() && ` + Act("_wk.cedit.op", "/cmd/pages/comment/edit", "comment: $_wk.cedit.id, body: $_wk.cedit.body")
+	saveComment     = `$_wk.cedit.body.trim() && ` + Act("_wk.cedit.op", "/cmd/pages/comment/edit", "comment: $_wk.cedit.id, body: "+pageMentions.IDs()+"($_wk.cedit.body)")
 	ceditSettled    = Settle("_wk.cedit.op", "o.ok ? document.getElementById('comment-edit').close() : ($_wk.cedit.msg = o.msg)")
 	ceditFailed     = Failed("_wk.cedit.op")
 	cmodSettled     = Settle("_wk.cmod.op", "$_wk.cmod.msg = o.ok ? '' : o.msg")

@@ -599,6 +599,8 @@ type issueRequest struct {
 	Seen  int64  `json:"seen"`
 	Value string `json:"value"`
 	Ref   string `json:"ref"`
+	// Reason is a moderator's reason for hiding a comment (DM-07.4).
+	Reason string `json:"reason"`
 }
 
 // typingRequest is the payload of POST /cmd/issues/{id}/typing.
@@ -793,7 +795,14 @@ func (s *Server) issueCommand(ctx context.Context, a action, id, field string, r
 		case "cdelete":
 			return tracker.DeleteComment{By: by, Comment: req.Ref}, nil
 		case "chide":
-			return tracker.HideComment{By: by, Comment: req.Ref, Hidden: v != "show"}, nil
+			if access.SiteCan(by.Actor, access.Moderate) { // logged as on the moderation page (DM-07.4)
+				action := demo.ActHide
+				if v == "show" {
+					action = demo.ActRestore
+				}
+				return demo.Moderate{By: by, Action: action, Kind: "comment", ID: req.Ref, Reason: req.Reason}, nil
+			}
+			return tracker.HideComment{By: by, Comment: req.Ref, Hidden: v != "show", Reason: req.Reason}, nil
 		}
 		body, err := s.parseText(ctx, v, markup.Comment)
 		if err != nil {

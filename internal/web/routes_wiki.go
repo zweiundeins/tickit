@@ -299,6 +299,9 @@ func (s *Server) pageView(ctx context.Context, q sqlite.Querier, me people.Perso
 	if props.Comments, err = comments(ctx, q, p.ID); err != nil {
 		return Page{}, err
 	}
+	if props.Mentionable, err = wiki.Mentionable(ctx, q, sp.ID, time.Now()); err != nil {
+		return Page{}, err
+	}
 	sidebar, err := s.sidebar(ctx, q, sp, p.ID, section)
 	if err != nil {
 		return Page{}, err
@@ -1428,7 +1431,7 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	body := tracker.PlainDoc(req.Body)
+	body := s.plainDoc(r.Context(), req.Body)
 	if body == nil {
 		body = json.RawMessage(`{"type":"doc","content":[{"type":"paragraph"}]}`)
 	}
@@ -1444,7 +1447,7 @@ func (s *Server) editComment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	body := tracker.PlainDoc(req.Body)
+	body := s.plainDoc(r.Context(), req.Body)
 	if body == nil {
 		body = json.RawMessage(`{"type":"doc","content":[{"type":"paragraph"}]}`)
 	}

@@ -343,6 +343,25 @@ templ descEditor(p IssueFrameProps) {
 		<div id={ DescEditorID } class="tk-issue__descmount" data-typing="description"></div>
 	</div>
 	@pickDialog()
+	@issueHideDialog()
+}
+
+// issueHideDialog asks for the reason before a comment is hidden or shown
+// again (DM-07.4), as the moderation page does.
+templ issueHideDialog() {
+	@ui.Dialog(ui.DialogProps{ID: "issue-chide", Title: "Moderate a comment", Description: "Say why: the reason goes into the moderation log.", Size: ui.SizeSM, Footer: issueHideFooter()}) {
+		<form id="issue-chide-form" data-on:submit__prevent={ chideSend }>
+			{{ f := ui.FieldProps{ID: "issue-chide-reason", Label: "Reason", Optional: true} }}
+			@ui.Field(f) {
+				@ui.Input(ui.InputProps{ID: f.ID, MaxLength: 200, Placeholder: "Spam, abuse, personal data", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_is.reason"}})
+			}
+		</form>
+	}
+}
+
+templ issueHideFooter() {
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "issue-chide"})
+	<button class="tk-btn tk-btn--primary" type="submit" form="issue-chide-form"><span class="tk-btn__label" data-text="$_is.hide.value === 'show' ? 'Show' : 'Hide'">Hide</span></button>
 }
 
 templ issueRelated(m Issue) {
@@ -612,7 +631,6 @@ templ componentsTrigger(m Issue) {
 	}
 }
 
-
 templ sprintTrigger(m Issue) {
 	if m.Sprint == "" {
 		<span class="muted">Backlog</span>
@@ -620,7 +638,6 @@ templ sprintTrigger(m Issue) {
 		<span>{ m.sprintName(m.Sprint) }</span>
 	}
 }
-
 
 templ textDisplay(s string) {
 	if s == "" {
@@ -696,24 +713,25 @@ templ commentItem(m Issue, c Comment) {
 				if !c.IsDeleted() && !c.IsHidden() {
 					<span class="tk-comment__own">
 						<button type="button" class="tk-btn tk-btn--sm tk-btn--ghost" data-act="cedit" data-comment={ c.ID }><span class="tk-btn__label">Edit</span></button>
-						<button type="button" class="tk-btn tk-btn--sm tk-btn--ghost" data-act="choose" data-field="cdelete" data-ref={ c.ID } { pending("cdelete")... }><span class="tk-btn__label">Delete</span></button>
+						<button type="button" class="tk-btn tk-btn--sm tk-btn--ghost" data-act="choose" data-field="cdelete" data-to={ c.ID } { pending("cdelete")... }><span class="tk-btn__label">Delete</span></button>
 					</span>
 				}
 				if !c.IsDeleted() {
 					<span class="tk-comment__mod" { showIf("$_is.mod")... }>
 						if c.IsHidden() {
-							<button type="button" class="tk-btn tk-btn--sm tk-btn--ghost" data-act="choose" data-field="chide" data-value="show" data-ref={ c.ID }><span class="tk-btn__label">Show</span></button>
+							<button type="button" class="tk-btn tk-btn--sm tk-btn--ghost" data-act="chide" data-field="chide" data-value="show" data-to={ c.ID }><span class="tk-btn__label">Show</span></button>
 						} else {
-							<button type="button" class="tk-btn tk-btn--sm tk-btn--ghost" data-act="choose" data-field="chide" data-value="hide" data-ref={ c.ID }><span class="tk-btn__label">Hide</span></button>
+							<button type="button" class="tk-btn tk-btn--sm tk-btn--ghost" data-act="chide" data-field="chide" data-value="hide" data-to={ c.ID }><span class="tk-btn__label">Hide</span></button>
 						}
 					</span>
 				}
 			</p>
-			switch {
+			switch  {
 				case c.IsDeleted():
 					<p class="muted tk-comment__gone">Comment deleted</p>
 				case c.IsHidden():
 					<p class="muted tk-comment__gone">Comment hidden by a moderator</p>
+					@HiddenText(c.ID, templ.Attributes{"data-act": "reveal"})
 				default:
 					<div class="prose prose--small" { showIf("$_is.cedit !== '" + c.ID + "'")... }>
 						@templ.Raw(c.HTML)
@@ -785,17 +803,7 @@ templ PagePicks(list []wiki.PageRef, searched bool) {
 
 // issueMentions are the people "@" offers in the comment box (FR-67.1).
 templ issueMentions(m Issue) {
-	<div class="tk-issue__mentions tk-menu" id="issue-mentions" role="listbox" aria-label="Mention a person" { showIf(mentionsShown)... }>
-		for _, p := range m.Assignable {
-			<button type="button" class="tk-menu__item" role="option" id={ "mention-" + p.ID } aria-selected="false" tabindex="-1" data-id={ p.ID } data-name={ p.Name } data-act="mention" { showIf(mentionShow)... }>
-				@ui.Avatar(ui.AvatarProps{Person: UIPerson(p), Size: ui.SizeXS, Decorative: true})
-				<span>{ p.Name }</span>
-			</button>
-		}
-		for _, p := range m.Mentioned {
-			<span hidden data-id={ p.ID } data-name={ p.Name }></span>
-		}
-	</div>
+	@MentionList(issueMentionsBox, m.Assignable, m.Mentioned, nil)
 }
 
 templ issueHistory(m Issue) {

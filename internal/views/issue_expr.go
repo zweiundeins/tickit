@@ -41,7 +41,7 @@ func issueSignals(id, key, me string, readOnly, moderates bool) string {
 		"edit": "", "val": "", "orig": "", "seen": 0, "ref": "", "desc": false,
 		"ops": per(""), "last": per(""), "msg": per(""), "fail": per(""), "conflict": per(false), "want": per(""), "sent": per(0), "refs": per(""),
 		"lq": "", "pq": "", "mseen": 0, "sub": "", "link": map[string]any{"type": "blocks", "key": ""},
-		"draft": "", "mq": false, "cedit": "", "ctext": "",
+		"draft": "", "mq": false, "cedit": "", "ctext": "", "reason": "", "hide": map[string]any{"ref": "", "value": ""},
 		"tab": "comments", "at": 0, "max": 1, "back": "", "pop": false,
 	}})
 	return string(b)
@@ -53,20 +53,21 @@ const curVersion = `+(document.getElementById('issue-main')?.dataset.v || 0)`
 
 // issueSendFn sends field f with value v, seen s and ref r, unless f is
 // pending: a new op id in ops[f], the value kept in want[f] for a retry.
-const issueSendFn = `((f, v, s, r) => (v = ['comment', 'cedit'].includes(f) ? ` + mentionIDs + `(v) : v, !$_is.ro || f === 'comment' || f === 'cedit' || f === 'cdelete') && $_is.ops[f] === '' && ($_is.msg[f] = '', $_is.fail[f] = '', $_is.conflict[f] = false, $_is.want[f] = v, $_is.sent[f] = s, $_is.refs[f] = r, $_is.ops[f] = ` + newOp + `, ` + issuePost + `))`
+const issueSendFn = `((f, v, s, r) => (v = ['comment', 'cedit'].includes(f) ? ` + mentionIDs + `(v) : v, !$_is.ro || f === 'comment' || f === 'cedit' || f === 'cdelete' || f === 'chide') && $_is.ops[f] === '' && ($_is.msg[f] = '', $_is.fail[f] = '', $_is.conflict[f] = false, $_is.want[f] = v, $_is.sent[f] = s, $_is.refs[f] = r, $_is.ops[f] = ` + newOp + `, ` + issuePost + `))`
 
 // issuePost sends field f's pending op.
-const issuePost = `tkOps.send($_is.ops[f], @post('/cmd/issues/' + $_is.id + '/' + f, {headers: {'Tab-Id': $_tab, 'Op-Id': $_is.ops[f]}, payload: {tab: $_tab, op: $_is.ops[f], seen: $_is.sent[f], value: $_is.want[f], ref: $_is.refs[f]}, requestCancellation: 'disabled', retryMaxCount: 2}))`
+const issuePost = `tkOps.send($_is.ops[f], @post('/cmd/issues/' + $_is.id + '/' + f, {headers: {'Tab-Id': $_tab, 'Op-Id': $_is.ops[f]}, payload: {tab: $_tab, op: $_is.ops[f], seen: $_is.sent[f], value: $_is.want[f], ref: $_is.refs[f], reason: f === 'chide' ? $_is.reason : ''}, requestCancellation: 'disabled', retryMaxCount: 2}))`
 
 // menuOpened keeps the version a menu showed when it opened: a choice in
 // it sends that version, so a change someone made while the menu was open
 // is a conflict, not overwritten (MP-08.2). On a menu's button.
 const menuOpened = `$_is.mseen = ` + curVersion
 
-// mentionIDs turns the names of mentions in a text ("@Ada Lovelace", as
-// the comment box and the editors show them) back into the ids the markup
-// holds ("@s-ada"): the names of the people the picker offers and the
-// texts mention, longest first (FR-67.2).
+// issueMentionsBox is the comment box's "@" list (FR-67.1).
+var issueMentionsBox = Mentions{List: "issue-mentions", Area: "issue-comment", Query: "$_is.mq", Draft: "$_is.draft"}
+
+// mentionIDs is issueMentionsBox.IDs(), as a constant for the constant
+// expressions that send a comment (TestMentionIDs keeps them the same).
 const mentionIDs = `((s) => { const m = new Map(); document.querySelectorAll('#issue-mentions [data-id]').forEach((e) => m.has(e.dataset.name) || m.set(e.dataset.name, e.dataset.id)); for (const n of [...m.keys()].sort((a, b) => b.length - a.length)) s = s.split('@' + n).join('@' + m.get(n)); return s })`
 
 // issuePick sends what a Starbase picker of the side column (assignee,
@@ -107,14 +108,14 @@ const issueCancel = `$_is.edit !== '' && $_is.ops[$_is.edit] === '' && (` + issu
 const issueAddFn = `((f) => { const v = (f === 'labels' ? $_is.lq : f === 'subtask' ? $_is.sub : $_is.link.key).trim(); v && ` + issueSendFn + `(f, v, 0, f === 'labels' ? 'add' : f === 'link' ? $_is.link.type : '') })`
 
 // The frame's delegated handlers: every control of the regions names what
-// it does in data-act (and data-field, data-value, data-ref), so the
+// it does in data-act (and data-field, data-value, data-to), so the
 // stream's frames carry attributes, not expressions, and each handler
 // compiles once (the lith rule for repeated elements).
-const issueClick = `((t) => {
+var issueClick = `((t) => {
 	if (!t || t.disabled || t.getAttribute('aria-disabled') === 'true') return
 	const f = t.dataset.field
 	switch (t.dataset.act) {
-	case 'choose': { const m = t.closest('[popover]'); m?.hidePopover(); ` + issueSendFn + `(f, t.dataset.value ?? '', (m && $_is.mseen) || ` + curVersion + `, t.dataset.ref ?? ''); break }
+	case 'choose': { const m = t.closest('[popover]'); m?.hidePopover(); ` + issueSendFn + `(f, t.dataset.value ?? '', (m && $_is.mseen) || ` + curVersion + `, t.dataset.to ?? ''); break }
 	case 'edit': ` + issueEditFn + `(t); break
 	case 'desc-edit': ` + descEditFn + `; break
 	case 'desc-done': ` + descDone + `; break
@@ -127,7 +128,9 @@ const issueClick = `((t) => {
 	case 'cedit': $_is.cedit = t.dataset.comment; $_is.ctext = (document.getElementById('comment-src-' + t.dataset.comment)?.textContent ?? '').trim(); setTimeout(() => document.getElementById('comment-edit-' + t.dataset.comment)?.focus()); break
 	case 'csave': $_is.ctext.trim() !== '' && ` + issueSendFn + `('cedit', $_is.ctext, 0, t.dataset.comment); break
 	case 'ccancel': $_is.cedit = ''; $_is.msg.cedit = ''; break
-	case 'mention': { const c = document.getElementById('issue-comment'), pos = c.selectionStart, before = c.value.slice(0, pos).replace(/@[^\s@]*$/, '@' + t.dataset.name + ' '); $_is.draft = before + c.value.slice(pos); $_is.mq = false; ` + mentionReset + `; c.focus(); setTimeout(() => c.setSelectionRange(before.length, before.length)); break }
+	case 'reveal': ` + revealHidden + `(t); break
+	case 'chide': $_is.hide.ref = t.dataset.to; $_is.hide.value = t.dataset.value; $_is.reason = ''; document.getElementById('issue-chide').showModal(); break
+	case 'mention': ` + issueMentionsBox.Pick("t") + `; break
 	}
 })(evt.target.closest?.('[data-act]'))`
 
@@ -236,31 +239,17 @@ const (
 		`@post('/cmd/issues/' + $_is.id + '/typing', {headers: {'Tab-Id': $_tab, 'Op-Id': ` + newOp + `}, payload: {tab: $_tab, field: 'description', stop: true}, requestCancellation: 'disabled', retryMaxCount: 0})))`
 )
 
+// chideSend hides or shows the comment the dialog asked about, with the
+// reason the moderation log keeps (DM-07.4).
+const chideSend = issueSendFn + `('chide', $_is.hide.value, 0, $_is.hide.ref); document.getElementById('issue-chide').close()`
+
 // The comment box (FR-65): Ctrl or Cmd Enter sends; the draft stays in the
 // tab across a reconnect and a reload (sessionStorage is per tab).
-const (
-	commentSend   = `$_is.draft.trim() !== '' && ` + issueSendFn + `('comment', $_is.draft, 0, '')`
-	commentKeys   = mentionKeys + ` || ((evt.ctrlKey || evt.metaKey) && evt.key === 'Enter' ? (evt.preventDefault(), ` + commentSend + `) : evt.key === 'Escape' && $_is.mq !== false && (evt.preventDefault(), $_is.mq = false, ` + mentionReset + `))`
-	commentInput  = mentionReset + `; (m => $_is.mq = m ? m[1] : false)(/(?:^|\s)@([^\s@]{0,20})$/.exec(el.value.slice(0, el.selectionStart))); try { sessionStorage.setItem('tickit-draft:' + $_is.id, el.value) } catch (e) {}`
-	commentInit   = `(() => { try { $_is.draft = sessionStorage.getItem('tickit-draft:' + $_is.id) || $_is.draft } catch (e) {} })()`
-	mentionShow   = `$_is.mq !== false && el.dataset.name.toLowerCase().includes($_is.mq.toLowerCase())`
-	mentionsShown = `$_is.mq !== false`
-
-	// mentionKeys: while "@" lists people, Down and Up move through the
-	// ones shown (aria-activedescendant, so the typing goes on) and Enter
-	// puts the highlighted one, or the first, into the text (FR-67.1).
-	mentionKeys = `((opts) => {
-	if ($_is.mq === false || !opts.length || evt.ctrlKey || evt.metaKey || evt.altKey || evt.shiftKey || !['ArrowDown', 'ArrowUp', 'Enter'].includes(evt.key)) return false
-	evt.preventDefault()
-	let i = opts.findIndex((o) => o.getAttribute('aria-selected') === 'true')
-	if (evt.key === 'Enter') return ((opts[i] ?? opts[0]).click(), true)
-	i = evt.key === 'ArrowDown' ? (i + 1) % opts.length : (i <= 0 ? opts.length : i) - 1
-	opts.forEach((o, k) => o.setAttribute('aria-selected', String(k === i)))
-	el.setAttribute('aria-activedescendant', opts[i].id)
-	opts[i].scrollIntoView({block: 'nearest'})
-	return true
-})([...document.querySelectorAll('#issue-mentions [role=option]')].filter((o) => !o.hidden))`
-	mentionReset = `(document.querySelectorAll('#issue-mentions [aria-selected=true]').forEach((o) => o.setAttribute('aria-selected', 'false')), document.getElementById('issue-comment')?.removeAttribute('aria-activedescendant'))`
+var (
+	commentSend  = `$_is.draft.trim() !== '' && ` + issueSendFn + `('comment', $_is.draft, 0, '')`
+	commentKeys  = issueMentionsBox.Keys() + ` || ` + issueMentionsBox.Escape() + ` || (evt.ctrlKey || evt.metaKey) && evt.key === 'Enter' && (evt.preventDefault(), ` + commentSend + `)`
+	commentInput = issueMentionsBox.Input() + `; try { sessionStorage.setItem('tickit-draft:' + $_is.id, el.value) } catch (e) {}`
+	commentInit  = `(() => { try { $_is.draft = sessionStorage.getItem('tickit-draft:' + $_is.id) || $_is.draft } catch (e) {} })()`
 )
 
 // A comment being edited shows its editor (FR-66.1).
