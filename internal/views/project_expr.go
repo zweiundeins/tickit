@@ -20,7 +20,9 @@ var (
 	archive        = Act("_ar.op", "/cmd/projects/archive", "project: "+settingsProject+", archived: el.dataset.archived === 'true'")
 	archiveSettled = Settle("_ar.op", "o.ok ? location.reload() : ($_ar.msg = o.msg)")
 
-	setRole        = Act("_ms.op", "/cmd/projects/member", "project: "+settingsProject+", person: el.dataset.person, role: el.value")
+	// A role's change has its op and outcome slot apart from the add form's.
+	setRole        = Act("_mr.op", "/cmd/projects/member", "project: "+settingsProject+", person: el.dataset.person, role: el.value")
+	roleSettled    = Settle("_mr.op", "$_mr.msg = o.ok ? 'Saved.' : o.msg")
 	removeMember   = Act("_ms.op", "/cmd/projects/member/remove", "project: "+settingsProject+", person: el.dataset.person")
 	addMember      = `$_ms.person && ` + Act("_ms.op", "/cmd/projects/member", "project: "+settingsProject+", person: $_ms.person, role: $_ms.role")
 	membersSettled = Settle("_ms.op", "$_ms.msg = o.ok ? 'Saved.' : o.msg")

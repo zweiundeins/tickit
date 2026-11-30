@@ -134,6 +134,13 @@ func Send(op, post string) string { return `tkOps.send(` + op + `, ` + post + `)
 // Pending is true from the click until the stream brings the outcome.
 func Pending(op string) string { return `$` + op + ` !== ''` }
 
+// Revert, a data-effect on a native select that saves itself, puts back
+// the value the frame rendered (data-saved) at every outcome and once its
+// op ends: a select keeps the value picked through a morph, which changes
+// only its options' attributes, so a refused, failed or dropped change
+// would show as saved.
+func Revert(op string) string { return `$_outcomes, $` + op + ` || (el.value = el.dataset.saved)` }
+
 // OffKeepFocus disables a control while off holds, and while pending
 // holds unless it has the focus: that one is aria-disabled instead, since
 // Chromium drops the focus of an element that turns disabled.
