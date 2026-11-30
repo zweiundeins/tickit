@@ -170,7 +170,11 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 
 ## Import, export and API
 
-No Must or Should requirements.
+No Must or Should requirements; of the Coulds:
+
+| ID | Title | Priority | Status | Tests | Note |
+| --- | --- | --- | --- | --- | --- |
+| FR-152 | Export issues and pages | Could | done | internal/web/list_test.go: TestListCSV; internal/web/export_test.go: TestPageMarkdown; e2e/export_test.go: TestPageMarkdownDownload (Chromium) | The issue list's "Export CSV" exports its whole result (`GET /issues.csv?<query>`). A page's "Download Markdown", among its actions, is `GET /pages/{id}/markdown`: its document as it is now, CommonMark with GitHub's tables and task lists (`docnodes.Markdown`) under its title as a heading, for whoever may read the page (404 for anyone else), saved as `<slug>.md`; it writes nothing. |
 
 ## Audit
 
