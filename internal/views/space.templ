@@ -62,6 +62,7 @@ templ SpaceSettingsPage(s SpaceSettings) {
 			</form>
 			<p class="muted">The list offers the space's members and the people who created or edited its pages. In an open space everyone works as a Member; roles raise someone to Admin.</p>
 		</section>
+		@SpaceTemplatesRegion(s.Live)
 		@ui.Dialog(ui.DialogProps{ID: "template-rename", Title: "Rename the template", Size: ui.SizeSM, Footer: templateRenameFooter()}) {
 			<form id="template-rename-form" class="stack" data-on:submit__prevent={ templateRename } data-on:datastar-fetch={ Failed("_st.op") }>
 				{{ f := ui.FieldProps{ID: "template-new-name", Label: "Name", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_st.msg"}} }}
@@ -115,6 +116,13 @@ templ SpaceSettingsRegion(l SpaceSettingsLive) {
 				</tbody>
 			}
 		</section>
+	</div>
+}
+
+// SpaceTemplatesRegion is the settings' list of the space's own
+// templates (FR-92), which the view patches too.
+templ SpaceTemplatesRegion(l SpaceSettingsLive) {
+	<div id={ SpaceTemplatesID }>
 		<section class="tk-settings__part" aria-labelledby="sp-templates">
 			<h2 id="sp-templates">Templates</h2>
 			if len(l.Templates) == 0 {

@@ -83,15 +83,15 @@ func TestSpaceTemplateLive(t *testing.T) {
 	p.Wait(t, `location.pathname.endsWith('/edit') && document.getElementById('editor')?.view?.state.doc.textContent.includes('production')`, 10*time.Second)
 
 	p.Navigate(t, e.URL+"/spaces/ENG/settings")
-	p.Wait(t, `document.getElementById('reconnecting')?.hidden && document.querySelector('#space-settings [data-name=Runbook]') !== null`, 10*time.Second)
-	p.Eval(t, `(document.querySelector('#space-settings [data-name=Runbook]').click(), true)`, nil)
+	p.Wait(t, `document.getElementById('reconnecting')?.hidden && document.querySelector('#space-templates [data-name=Runbook]') !== null`, 10*time.Second)
+	p.Eval(t, `(document.querySelector('#space-templates [data-name=Runbook]').click(), true)`, nil)
 	p.Wait(t, `document.getElementById('template-rename').open && document.getElementById('template-new-name').value === 'Runbook'`, 5*time.Second)
 	p.Eval(t, `(() => { const i = document.getElementById('template-new-name'); i.value = 'Release runbook'; i.dispatchEvent(new Event('input', {bubbles: true})); i.form.requestSubmit(); return true })()`, nil)
-	p.Wait(t, `!document.getElementById('template-rename').open && document.querySelector('#space-settings [data-name="Release runbook"]') !== null`, 5*time.Second)
-	p.Eval(t, `(document.querySelector('#space-settings [aria-label="Delete Release runbook"], #space-settings button[data-template]:not([data-name])').click(), true)`, nil)
+	p.Wait(t, `!document.getElementById('template-rename').open && document.querySelector('#space-templates [data-name="Release runbook"]') !== null`, 5*time.Second)
+	p.Eval(t, `(document.querySelector('#space-templates [aria-label="Delete Release runbook"]').click(), true)`, nil)
 	p.Wait(t, `document.getElementById('tk-confirm').open`, 5*time.Second)
 	p.Eval(t, `(document.querySelector('#tk-confirm [data-confirm]').click(), true)`, nil)
-	p.Wait(t, `document.getElementById('space-settings').textContent.includes('No templates of this space')`, 5*time.Second)
+	p.Wait(t, `document.getElementById('space-templates').textContent.includes('No templates of this space')`, 5*time.Second)
 	for _, err := range p.Errors() {
 		t.Errorf("the page reported: %q", err)
 	}

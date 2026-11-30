@@ -137,7 +137,7 @@ func (s *Server) spaceSettingsView(ctx context.Context, q sqlite.Querier, actor 
 			if err != nil {
 				return nil, err
 			}
-			return patch(ctx, views.SpaceSettingsRegion(l))
+			return patches(ctx, views.SpaceSettingsRegion(l), views.SpaceTemplatesRegion(l))
 		},
 	}, nil
 }

@@ -10,8 +10,12 @@ import (
 // the space's Admins, an archived space's too; the view
 // spacesettings:<KEY> (key spacesettings:<spaceID>) patches the members.
 
-// SpaceSettingsID is the id of the settings' shared region.
-const SpaceSettingsID = "space-settings"
+// SpaceSettingsID and SpaceTemplatesID are the ids of the settings'
+// shared regions: the members, the space's own templates.
+const (
+	SpaceSettingsID  = "space-settings"
+	SpaceTemplatesID = "space-templates"
+)
 
 // SpaceSettings is a space's settings page.
 type SpaceSettings struct {
