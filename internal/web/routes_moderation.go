@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"net/http"
@@ -8,9 +9,11 @@ import (
 
 	"github.com/zweiundeins/lith/live"
 	"github.com/zweiundeins/lith/sqlite"
+	"github.com/zweiundeins/lith/sse"
 
 	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/demo"
+	"github.com/zweiundeins/tickit/internal/docnodes"
 	"github.com/zweiundeins/tickit/internal/images"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tabs"
@@ -30,6 +33,7 @@ func (s *Server) routesModeration() {
 	s.post("POST /cmd/moderation/unblock", s.block(false))
 	s.post("POST /cmd/moderation/dismiss", s.dismissReport)
 	s.post("POST /cmd/report", s.report)
+	s.get("GET /comments/{id}/hidden", http.HandlerFunc(s.hiddenText), "/comments/nope/hidden")
 	s.views.Register("moderation", s.moderationView)
 }
 
@@ -187,4 +191,37 @@ func (s *Server) moderated(w http.ResponseWriter, res tabs.Result, ok bool, acti
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// hiddenText is a hidden comment's text for a moderator or a site admin
+// (DM-07.1), into the comment's box in the tab that asked; to anyone
+// else, and for a comment that is not hidden, 404.
+func (s *Server) hiddenText(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !access.SiteCan(people.Actor(r.Context()), access.Moderate) || !tracker.ValidID(id) {
+		s.notFound(w, r)
+		return
+	}
+	var body []byte
+	err := s.db.View(r.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(r.Context(), `SELECT body FROM comments WHERE id = ? AND hidden_at IS NOT NULL AND body IS NOT NULL`, id).Scan(&body)
+	})
+	if err != nil {
+		s.notFound(w, r)
+		return
+	}
+	d, err := docnodes.ParseDoc(body)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var buf bytes.Buffer
+	if err := views.HiddenBody(docnodes.Text(d)).Render(r.Context(), &buf); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-store")
+	w.Write(sse.PatchElements(buf.Bytes(), sse.Patch{Selector: "#hidden-" + id, Mode: sse.Append}))
 }

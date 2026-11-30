@@ -624,7 +624,6 @@ templ componentsTrigger(m Issue) {
 	}
 }
 
-
 templ sprintTrigger(m Issue) {
 	if m.Sprint == "" {
 		<span class="muted">Backlog</span>
@@ -632,7 +631,6 @@ templ sprintTrigger(m Issue) {
 		<span>{ m.sprintName(m.Sprint) }</span>
 	}
 }
-
 
 templ textDisplay(s string) {
 	if s == "" {
@@ -721,11 +719,12 @@ templ commentItem(m Issue, c Comment) {
 					</span>
 				}
 			</p>
-			switch {
+			switch  {
 				case c.IsDeleted():
 					<p class="muted tk-comment__gone">Comment deleted</p>
 				case c.IsHidden():
 					<p class="muted tk-comment__gone">Comment hidden by a moderator</p>
+					@HiddenText(c.ID, templ.Attributes{"data-act": "reveal"})
 				default:
 					<div class="prose prose--small" { showIf("$_is.cedit !== '" + c.ID + "'")... }>
 						@templ.Raw(c.HTML)

@@ -2,6 +2,7 @@ package views
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/ui"
@@ -190,4 +191,29 @@ func actionVerb(a string) string {
 		return "unblocked"
 	}
 	return a
+}
+
+// HiddenText lets moderators and site admins read a hidden comment in
+// their own tab (DM-07.1): the button shows to staff alone (the
+// document's data-staff), and GET /comments/{id}/hidden answers them
+// alone. A shared view renders it the same for everyone; attrs carry
+// the click, as the region's handlers do.
+templ HiddenText(id string, attrs templ.Attributes) {
+	<button type="button" class="tk-btn tk-btn--sm tk-btn--ghost tk-staff tk-reveal" data-reveal={ id } aria-expanded="false" aria-controls={ "hidden-" + id } data-preserve-attr="aria-expanded" { attrs... }>
+		<span class="tk-reveal__show">Show the hidden text</span>
+		<span class="tk-reveal__hide">Hide the text again</span>
+	</button>
+	<div id={ "hidden-" + id } class="tk-hidden-text" data-ignore-morph></div>
+}
+
+// HiddenBody is a hidden comment's text as HiddenText opens it: plain
+// text, a paragraph per line.
+templ HiddenBody(text string) {
+	<div class="prose prose--small">
+		for _, line := range strings.Split(text, "\n") {
+			if strings.TrimSpace(line) != "" {
+				<p>{ line }</p>
+			}
+		}
+	</div>
 }

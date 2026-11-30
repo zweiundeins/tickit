@@ -313,3 +313,7 @@ func browserName(ua string) string {
 	}
 	return ua
 }
+
+// revealHidden, called with its button, opens or closes a hidden
+// comment's text in this tab (HiddenText).
+const revealHidden = `((b) => { const box = document.getElementById('hidden-' + b.dataset.reveal); if (!box) return; box.replaceChildren(); if (b.getAttribute('aria-expanded') === 'true') return void b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-expanded', 'true'); @get('/comments/' + b.dataset.reveal + '/hidden', {requestCancellation: 'disabled'}) })`

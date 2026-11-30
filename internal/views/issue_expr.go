@@ -127,6 +127,7 @@ const issueClick = `((t) => {
 	case 'cedit': $_is.cedit = t.dataset.comment; $_is.ctext = (document.getElementById('comment-src-' + t.dataset.comment)?.textContent ?? '').trim(); setTimeout(() => document.getElementById('comment-edit-' + t.dataset.comment)?.focus()); break
 	case 'csave': $_is.ctext.trim() !== '' && ` + issueSendFn + `('cedit', $_is.ctext, 0, t.dataset.comment); break
 	case 'ccancel': $_is.cedit = ''; $_is.msg.cedit = ''; break
+	case 'reveal': ` + revealHidden + `(t); break
 	case 'chide': $_is.hide.ref = t.dataset.to; $_is.hide.value = t.dataset.value; $_is.reason = ''; document.getElementById('issue-chide').showModal(); break
 	case 'mention': { const c = document.getElementById('issue-comment'), pos = c.selectionStart, before = c.value.slice(0, pos).replace(/@[^\s@]*$/, '@' + t.dataset.name + ' '); $_is.draft = before + c.value.slice(pos); $_is.mq = false; ` + mentionReset + `; c.focus(); setTimeout(() => c.setSelectionRange(before.length, before.length)); break }
 	}

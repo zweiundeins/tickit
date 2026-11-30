@@ -230,6 +230,7 @@ templ commentBody(c CommentItem, now time.Time, top bool) {
 			<p class="wk-comment__gone muted">Comment deleted.</p>
 		case c.Hidden:
 			<p class="wk-comment__gone muted">A moderator hid this comment.</p>
+			@HiddenText(c.ID, templ.Attributes{"data-on:click": revealHidden + "(el)"})
 		default:
 			<div class="prose wk-comment__body">
 				@templ.Raw(c.HTML)
