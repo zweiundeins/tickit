@@ -80,11 +80,11 @@ templ PageHeadRegion(h PageHead) {
 				</span>
 			</p>
 			if len(h.Labels) > 0 {
-				<ul class="wk-labels" role="list" aria-label="Labels">
+				<ul class="wk-labels" role="list" aria-label="Labels" { RowsAttrs("label-name")... }>
 					for _, l := range h.Labels {
-						<li class="wk-label">
+						<li class="wk-label" { RowAttrs("page-label", l, "The label "+l)... }>
 							@ui.Label(l, "/labels/"+l)
-							<button class="wk-label__x wk-edit" type="button" data-label={ l } data-on:click={ removeLabel } aria-label={ "Remove the label " + l }>
+							<button class="wk-label__x wk-edit" type="button" data-label={ l } data-on:click={ removeLabel } aria-label={ "Remove the label " + l } data-removes="label">
 								@ui.Icon("close")
 							</button>
 						</li>

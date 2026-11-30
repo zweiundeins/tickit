@@ -91,6 +91,8 @@ templ Layout(s Shell) {
 				<p id="reconnecting-live" class="visually-hidden" role="status" data-text={ reconnectLive }></p>
 				<p id="updated-live" class="visually-hidden" role="status" data-text={ updatedLive }></p>
 				<p id="problem-live" class="visually-hidden" role="alert" data-text="$_problem"></p>
+				// What tkRows (static/ops.js) says of a row the person removed.
+				<p id="rows-live" class="visually-hidden" role="status"></p>
 			</div>
 			if s.Create != nil {
 				@s.Create

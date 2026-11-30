@@ -11,7 +11,7 @@ import (
 templ SavedFiltersBody(d SavedFilters) {
 	<div class="filters-page" data-signals={ filtersSignals } data-effect={ filtersSettled } data-on:datastar-fetch={ filtersFailed }>
 		<div class="tk-pagehead">
-			<h1>Filters</h1>
+			<h1 id="filters-title">Filters</h1>
 			@ui.Button(ui.ButtonProps{Label: "Issues", Icon: "issues", Href: "/issues"})
 		</div>
 		<p class="list-saved" role="status" data-text="$_filters.msg"></p>
@@ -59,9 +59,9 @@ templ SavedFiltersRegion(d SavedFilters) {
 						<th scope="col"><span class="visually-hidden">Actions</span></th>
 					</tr>
 				</thead>
-				<tbody>
+				<tbody { RowsAttrs("filters-title")... }>
 					for _, f := range d.Filters {
-						<tr>
+						<tr { RowAttrs("filter", f.ID, f.Name)... }>
 							<td>
 								@ui.Button(ui.ButtonProps{Label: starLabel(f), Icon: "star", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Pressed: pressed(f.Starred), Class: "filters-star",
 									Attrs: templ.Attributes{"data-act": "star", "data-id": f.ID, "data-name": f.Name, "data-attr:aria-busy": starBusy}})
@@ -76,7 +76,7 @@ templ SavedFiltersRegion(d SavedFilters) {
 								if d.mayChange(f) {
 									<span class="cluster filters-actions">
 										@ui.Button(ui.ButtonProps{Label: "Rename", Icon: "edit", Variant: ui.Ghost, Size: ui.SizeSM, Attrs: templ.Attributes{"data-act": "rename", "data-id": f.ID, "data-name": f.Name}})
-										@ui.Button(ui.ButtonProps{Label: "Delete", Icon: "trash", Variant: ui.Ghost, Size: ui.SizeSM, Attrs: templ.Attributes{"data-act": "delete", "data-id": f.ID, "data-name": f.Name}})
+										@ui.Button(ui.ButtonProps{Label: "Delete", Icon: "trash", Variant: ui.Ghost, Size: ui.SizeSM, Attrs: templ.Attributes{"data-act": "delete", "data-id": f.ID, "data-name": f.Name, "data-removes": "filter"}})
 									</span>
 								}
 							</td>

@@ -148,13 +148,15 @@ templ SettingsPage(s Settings) {
 	<div
 		class="tk-settings stack"
 		data-project={ s.Project.Key }
-		data-signals={ `{_pd: {op: '', msg: '', field: '', name: ` + jsString(s.Project.Name) + `, description: ` + jsString(s.Project.Description) + `, lead: ` + jsString(s.Project.Lead) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member'}, _mr: {op: '', msg: ''}, _cs: {op: '', msg: '', name: '', description: ''}}` }
+		data-signals={ `{_pd: {op: '', msg: '', field: '', name: ` + jsString(s.Project.Name) + `, description: ` + jsString(s.Project.Description) + `, lead: ` + jsString(s.Project.Lead) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member'}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: '', name: '', description: ''}, _cx: {op: '', msg: ''}}` }
 	>
 		@ProjectHead(s.Project, "settings", true)
 		<span hidden data-effect={ detailsSettled }></span>
 		<span hidden data-effect={ archiveSettled }></span>
 		<span hidden data-effect={ membersSettled }></span>
 		<span hidden data-effect={ roleSettled }></span>
+		<span hidden data-effect={ memberRemoved }></span>
+		<span hidden data-effect={ componentRemoved }></span>
 		<span hidden data-effect={ componentsSettled }></span>
 		<section class="tk-settings__part" aria-labelledby="set-details">
 			<h2 id="set-details">Details</h2>
@@ -222,9 +224,9 @@ templ SettingsRegion(l SettingsLive) {
 			<h2 id="set-members">Members</h2>
 			@ui.Table(ui.TableProps{Caption: "Members", HideCaption: true}) {
 				<thead><tr><th scope="col" class="tk-grow">Person</th><th scope="col">Role</th><th scope="col">Since</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
-				<tbody>
+				<tbody { RowsAttrs("ms-person")... }>
 					for _, m := range l.Members {
-						<tr>
+						<tr { RowAttrs("member", m.Person, l.People[m.Person].Name)... }>
 							<td class="tk-grow">
 								<span class="tk-cell">
 									@ui.Avatar(ui.AvatarProps{Person: UIPerson(l.People[m.Person]), Size: ui.SizeXS, Decorative: true})
@@ -239,7 +241,7 @@ templ SettingsRegion(l SettingsLive) {
 							<td class="muted">{ since(m.AddedAt) }</td>
 							<td>
 								@ui.Button(ui.ButtonProps{Label: "Remove " + l.People[m.Person].Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
-									Attrs: map[string]any{"data-person": m.Person, "data-on:click": removeMember, "data-attr:aria-busy": Busy("_ms.op"), "data-on:datastar-fetch": Failed("_ms.op")}})
+									Attrs: merge(removes("member"), templ.Attributes{"data-person": m.Person, "data-on:click": removeMember, "data-attr:aria-busy": Busy("_mx.op"), "data-on:datastar-fetch": Failed("_mx.op")})})
 							</td>
 						</tr>
 					}
@@ -252,19 +254,20 @@ templ SettingsRegion(l SettingsLive) {
 			if len(l.Components) == 0 {
 				<p class="muted">No components yet.</p>
 			} else {
-				<ul class="tk-settings__components" role="list">
+				<ul class="tk-settings__components" role="list" { RowsAttrs("cs-name")... }>
 					for _, c := range l.Components {
-						<li class="cluster">
+						<li class="cluster" { RowAttrs("component", c.Name, c.Name)... }>
 							<strong>{ c.Name }</strong>
 							if c.Description != "" {
 								<span class="muted">{ c.Description }</span>
 							}
 							@ui.Button(ui.ButtonProps{Label: "Remove " + c.Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
-								Attrs: map[string]any{"data-name": c.Name, "data-on:click": removeComponent, "data-attr:aria-busy": Busy("_cs.op"), "data-on:datastar-fetch": Failed("_cs.op")}})
+								Attrs: merge(removes("component"), templ.Attributes{"data-name": c.Name, "data-on:click": removeComponent, "data-attr:aria-busy": Busy("_cx.op"), "data-on:datastar-fetch": Failed("_cx.op")})})
 						</li>
 					}
 				</ul>
 			}
+			<p class="tk-outcome" role="status" data-ignore-morph data-text="$_cx.msg"></p>
 		</section>
 	</div>
 }

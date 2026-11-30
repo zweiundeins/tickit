@@ -66,3 +66,65 @@ window.tkOps = (() => {
 		},
 	}
 })()
+
+// tkRows keeps the focus and says what left when a row the person removed
+// leaves its list (lith's "The focus after a frame"). A list that loses
+// rows carries data-rows, and in data-rows-empty the id of what takes the
+// focus once it is empty (its add field, else its heading); each row an
+// id and data-row, the name the removal names; the control that removes it
+// data-removes. When a frame takes that row out, the focus, if the row
+// held it, goes to the same control of the next row that has one, else of
+// the previous, else to any control of the rows around, else to the
+// element of data-rows-empty, and "<name> removed." goes into
+// #rows-live, a live region on the page and empty from the start. A dialog
+// open then gets its turn: the move waits until it closes.
+window.tkRows = (() => {
+	let pending = null // the row the person last asked to remove
+	const ids = (rows) => rows.filter((r) => r.id).map((r) => r.id)
+	document.addEventListener('click', (e) => {
+		const b = e.target.closest?.('[data-removes]')
+		const row = b?.closest('[data-row]')
+		const list = row?.closest('[data-rows]')
+		if (!list) return
+		const rows = [...list.querySelectorAll('[data-row]')]
+		const i = rows.indexOf(row)
+		pending = {
+			id: row.id, name: row.dataset.row, empty: list.dataset.rowsEmpty,
+			control: b.dataset.removes, next: ids(rows.slice(i + 1)), prev: ids(rows.slice(0, i)).reverse(),
+		}
+	}, true)
+	// lost: the focus is nowhere a person can see, as on a control of a
+	// dialog that just closed, before the browser moves it to <body>.
+	const lost = () => {
+		const a = document.activeElement
+		return !a || a === document.body || !a.isConnected || !!a.closest('dialog:not([open])')
+	}
+	const target = (p) => {
+		for (const sel of [`[data-removes="${CSS.escape(p.control)}"]:not([disabled])`, 'button:not([disabled]), a[href], select, input']) {
+			for (const id of [...p.next, ...p.prev]) {
+				const c = document.getElementById(id)?.querySelector(sel)
+				if (c) return c
+			}
+		}
+		const e = p.empty && document.getElementById(p.empty)
+		if (e && !e.matches('button, a[href], input, select, textarea, [tabindex]')) e.tabIndex = -1
+		return e
+	}
+	const settle = (p) => {
+		if (lost()) target(p)?.focus()
+		const live = document.getElementById('rows-live')
+		if (live) {
+			live.textContent = ''
+			requestAnimationFrame(() => { live.textContent = p.name + ' removed.' })
+		}
+	}
+	new MutationObserver(() => {
+		const p = pending
+		if (!p || document.getElementById(p.id)) return
+		pending = null
+		const dialog = document.activeElement?.closest?.('dialog[open]')
+		if (dialog) dialog.addEventListener('close', () => setTimeout(() => settle(p)), { once: true })
+		else settle(p)
+	}).observe(document.documentElement, { childList: true, subtree: true })
+	return { pending: () => pending }
+})()

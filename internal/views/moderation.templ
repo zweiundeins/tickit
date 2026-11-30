@@ -37,9 +37,9 @@ templ ModerationRegion(m Moderation) {
 		if len(m.Reports) > 0 {
 			<section class="tk-box" aria-labelledby="mod-reports">
 				<header><h2 class="tk-eyebrow" id="mod-reports">Open reports</h2></header>
-				<ul class="tk-modlist" role="list">
+				<ul class="tk-modlist" role="list" { RowsAttrs("mod-newest")... }>
 					for _, rp := range m.Reports {
-						<li class="tk-modlist__item">
+						<li class="tk-modlist__item" { RowAttrs("report", strconv.FormatInt(rp.ID, 10), "The report on "+rp.Label)... }>
 							<div class="tk-modlist__head">
 								<span class="tk-modlist__kind">{ m.Names[rp.Kind] }</span>
 								<span class="tk-key mono">{ rp.Label }</span>
@@ -48,8 +48,8 @@ templ ModerationRegion(m Moderation) {
 							<div class="tk-modlist__foot">
 								@ui.Byline(ui.BylineProps{Person: UIPerson(personOr(m.People, rp.By)), At: rp.At, Now: m.Now})
 								<div class="cluster tk-modlist__actions">
-									@ui.Button(ui.ButtonProps{Label: "Hide", Icon: "eye", Size: ui.SizeSM, Attrs: modAttrs(demo.Target{Kind: rp.Kind, ID: rp.Target}, demo.ActHide, modAct)})
-									@ui.Button(ui.ButtonProps{Label: "Dismiss", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-report": strconv.FormatInt(rp.ID, 10), "data-on:click": modDismiss, "data-on:datastar-fetch": modFailed, "data-attr:aria-busy": modBusy}})
+									@ui.Button(ui.ButtonProps{Label: "Hide", Icon: "eye", Size: ui.SizeSM, Attrs: merge(removes("hide"), modAttrs(demo.Target{Kind: rp.Kind, ID: rp.Target}, demo.ActHide, modAct))})
+									@ui.Button(ui.ButtonProps{Label: "Dismiss", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-report": strconv.FormatInt(rp.ID, 10), "data-on:click": modDismiss, "data-on:datastar-fetch": modFailed, "data-attr:aria-busy": modBusy, "data-removes": "dismiss"}})
 								</div>
 							</div>
 						</li>

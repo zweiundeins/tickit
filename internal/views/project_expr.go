@@ -23,11 +23,13 @@ var (
 	// A role's change has its op and outcome slot apart from the add form's.
 	setRole        = Act("_mr.op", "/cmd/projects/member", "project: "+settingsProject+", person: el.dataset.person, role: el.value")
 	roleSettled    = Settle("_mr.op", "$_mr.msg = o.ok ? 'Saved.' : o.msg")
-	removeMember   = Act("_ms.op", "/cmd/projects/member/remove", "project: "+settingsProject+", person: el.dataset.person")
+	removeMember   = Act("_mx.op", "/cmd/projects/member/remove", "project: "+settingsProject+", person: el.dataset.person")
+	memberRemoved  = Settle("_mx.op", "$_mr.msg = o.ok ? '' : o.msg") // tkRows says what left
 	addMember      = `$_ms.person && ` + Act("_ms.op", "/cmd/projects/member", "project: "+settingsProject+", person: $_ms.person, role: $_ms.role")
 	membersSettled = Settle("_ms.op", "$_ms.msg = o.ok ? 'Saved.' : o.msg")
 
 	addComponent      = `$_cs.name.trim() && ` + Act("_cs.op", "/cmd/projects/component", "project: "+settingsProject+", name: $_cs.name, description: $_cs.description")
-	removeComponent   = Act("_cs.op", "/cmd/projects/component/remove", "project: "+settingsProject+", name: el.dataset.name")
+	removeComponent   = Act("_cx.op", "/cmd/projects/component/remove", "project: "+settingsProject+", name: el.dataset.name")
+	componentRemoved  = Settle("_cx.op", "$_cx.msg = o.ok ? '' : o.msg")
 	componentsSettled = Settle("_cs.op", "o.ok ? ($_cs.msg = 'Saved.', $_cs.name = '', $_cs.description = '') : ($_cs.msg = o.msg)")
 )

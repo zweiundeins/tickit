@@ -14,9 +14,10 @@ templ WorkflowRegion(w WorkflowLive) {
 			<p class="muted">Menus, lists and the board show statuses in this order. Issues keep a status by its id, so a rename changes none of them.</p>
 			@ui.Table(ui.TableProps{Caption: "Statuses", HideCaption: true}) {
 				<thead><tr><th scope="col" class="tk-grow">Status</th><th scope="col">Category</th><th scope="col">May follow</th><th scope="col">Board column</th><th scope="col" class="tk-num">Issues</th><th scope="col"><span class="visually-hidden">Change</span></th></tr></thead>
-				<tbody id="wf-statuses">
+				<tbody id="wf-statuses" { RowsAttrs("wf-sname")... }>
 					for i, st := range w.Statuses {
 						<tr
+							{ RowAttrs("status", st.ID, st.Name)... }
 							data-status={ st.ID }
 							data-name={ st.Name }
 							data-held={ itoa(w.Held[st.ID]) }
@@ -46,7 +47,7 @@ templ WorkflowRegion(w WorkflowLive) {
 										Attrs: map[string]any{"data-on:click": wfMove, "data-attr:aria-busy": Busy("_wf.op")}})
 									@ui.Button(ui.ButtonProps{Label: "Rename " + st.Name, Icon: "edit", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: map[string]any{"data-on:click": wfRenameOpen}})
 									@ui.Button(ui.ButtonProps{Label: "Which statuses " + st.Name + " may follow", Icon: "filter", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: map[string]any{"data-on:click": wfRuleOpen}})
-									@ui.Button(ui.ButtonProps{Label: "Remove " + st.Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Disabled: len(w.Statuses) == 1, Attrs: map[string]any{"data-on:click": wfRemoveOpen}})
+									@ui.Button(ui.ButtonProps{Label: "Remove " + st.Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Disabled: len(w.Statuses) == 1, Attrs: merge(removes("status"), templ.Attributes{"data-on:click": wfRemoveOpen})})
 								</span>
 							</td>
 						</tr>
@@ -59,9 +60,9 @@ templ WorkflowRegion(w WorkflowLive) {
 			<p class="muted">A column shows one or more statuses; a card dropped in it takes the first of them its rules allow. A column over its limit shows it in colour and words; nothing stops a move.</p>
 			@ui.Table(ui.TableProps{Caption: "Board columns", HideCaption: true}) {
 				<thead><tr><th scope="col" class="tk-grow">Column</th><th scope="col">Statuses</th><th scope="col" class="tk-num">Limit</th><th scope="col"><span class="visually-hidden">Change</span></th></tr></thead>
-				<tbody id="wf-columns">
+				<tbody id="wf-columns" { RowsAttrs("wf-cname")... }>
 					for i, c := range w.Columns {
-						<tr data-column={ c.ID } data-name={ c.Name } data-limit={ itoa(c.WIP) }>
+						<tr { RowAttrs("column", c.ID, c.Name)... } data-column={ c.ID } data-name={ c.Name } data-limit={ itoa(c.WIP) }>
 							<td class="tk-grow"><strong>{ c.Name }</strong></td>
 							<td class="tk-wf__follows">{ columnStatuses(c) }</td>
 							<td class="tk-num">
@@ -79,7 +80,7 @@ templ WorkflowRegion(w WorkflowLive) {
 										Attrs: map[string]any{"data-on:click": wfColMove, "data-attr:aria-busy": Busy("_wf.op")}})
 									@ui.Button(ui.ButtonProps{Label: "Edit " + c.Name, Icon: "edit", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: map[string]any{"data-on:click": wfColumnOpen}})
 									@ui.Button(ui.ButtonProps{Label: "Remove " + c.Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Disabled: len(w.Columns) == 1,
-										Attrs: map[string]any{"data-on:click": wfColRemove, "data-attr:aria-busy": Busy("_wf.op")}})
+										Attrs: merge(removes("column"), templ.Attributes{"data-on:click": wfColRemove, "data-attr:aria-busy": Busy("_wf.op")})})
 								</span>
 							</td>
 						</tr>

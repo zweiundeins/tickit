@@ -480,11 +480,11 @@ templ issueSide(m Issue) {
 				@issueNote("type")
 			}
 			@prop("Labels") {
-				<div class="tk-issue__chips">
+				<div class="tk-issue__chips" { RowsAttrs("issue-label")... }>
 					for _, l := range m.Detail.Labels {
-						<span class="tk-issue__label">
+						<span class="tk-issue__label" { RowAttrs("issue-label", l, "The label "+l)... }>
 							@ui.Label(l, LabelHref(l))
-							<button type="button" class="tk-issue__x" aria-label={ "Remove the label " + l } { merge(locked, choice("labels", l, "remove"))... }>
+							<button type="button" class="tk-issue__x" aria-label={ "Remove the label " + l } { merge(locked, choice("labels", l, "remove"), removes("label"))... }>
 								@ui.Icon("close")
 							</button>
 						</span>
@@ -554,7 +554,7 @@ templ issueSide(m Issue) {
 			@prop("Watchers") {
 				<ul class="tk-issue__faces" role="list" aria-label={ counted(len(m.Watchers), "watcher", "watchers") }>
 					for _, w := range m.watching() {
-						<li data-watcher={ w.ID }>
+						<li id={ RowID("watcher", w.ID) } data-watcher={ w.ID }>
 							@ui.Tip(w.Name) {
 								@ui.Avatar(ui.AvatarProps{Person: UIPerson(w), Size: ui.SizeXS})
 							}

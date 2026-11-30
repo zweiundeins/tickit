@@ -95,7 +95,7 @@ templ createSpaceFooter() {
 templ Trash(p TrashProps) {
 	<div class="wk-trash" data-signals={ wikiSignals }>
 		<div class="tk-pagehead">
-			<h1>Trash</h1>
+			<h1 id="trash-title">Trash</h1>
 		</div>
 		<p class="muted">Pages moved to the trash, the latest first. The space's admin restores a page to its old place or deletes it for good.</p>
 		<p class="wk-problem" role="status" data-text="$_wk.trash.msg" data-effect={ trashSettled }></p>
@@ -113,9 +113,9 @@ templ TrashRegion(p TrashProps) {
 				<thead>
 					<tr><th scope="col">Page</th><th scope="col">Trashed by</th><th scope="col">When</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
 				</thead>
-				<tbody>
+				<tbody { RowsAttrs("trash-title")... }>
 					for _, t := range p.Pages {
-						<tr>
+						<tr { RowAttrs("trash", t.ID, t.Title)... }>
 							<td><a href={ templ.SafeURL(wiki.PageURL(p.Space.Key, t.ID, t.Title)) }>{ t.Title }</a></td>
 							<td>
 								@ui.Byline(ui.BylineProps{Person: UIPerson(t.By)})
@@ -125,8 +125,8 @@ templ TrashRegion(p TrashProps) {
 							</td>
 							<td class="wk-row-actions">
 								if p.CanAdmin {
-									@ui.Button(ui.ButtonProps{Label: "Restore", Icon: "restore", Size: ui.SizeSM, Attrs: templ.Attributes{"data-page": t.ID, "data-on:click": restoreTrashed, "data-on:datastar-fetch": trashFailed}})
-									@ui.Button(ui.ButtonProps{Label: "Delete for good", Icon: "trash", Size: ui.SizeSM, Variant: ui.Danger, Attrs: templ.Attributes{"data-page": t.ID, "data-on:click": deleteTrashed, "data-on:datastar-fetch": trashFailed}})
+									@ui.Button(ui.ButtonProps{Label: "Restore", Icon: "restore", Size: ui.SizeSM, Attrs: templ.Attributes{"data-page": t.ID, "data-on:click": restoreTrashed, "data-on:datastar-fetch": trashFailed, "data-removes": "restore"}})
+									@ui.Button(ui.ButtonProps{Label: "Delete for good", Icon: "trash", Size: ui.SizeSM, Variant: ui.Danger, Attrs: templ.Attributes{"data-page": t.ID, "data-on:click": deleteTrashed, "data-on:datastar-fetch": trashFailed, "data-removes": "delete"}})
 								}
 							</td>
 						</tr>
