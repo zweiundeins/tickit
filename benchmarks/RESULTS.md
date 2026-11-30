@@ -210,7 +210,7 @@ Every action of both builds answered 204 (no 400 for a missing header), and the 
 
 ## Issue history as a projection (FR-68)
 
-30 November 2026, the development machine (13th Gen Intel i5-13500, 20 threads), Go 1.27, shared with other agents' builds and browsers: the load average was 12 to 39 throughout, so each number is a median of interleaved runs and moves by a third between runs. Before is master at `57fc443`, which replayed the issue's stream for the history and again for the Activity tab on every render of `issue:<id>`; after is `rw/decisions`, which reads `issue_history` (migration 091, projector `tracker_history`) once and interleaves the comments it read already.
+30 November 2026, the development machine (13th Gen Intel i5-13500, 20 threads), Go 1.27, shared with other agents' builds and browsers: the load average was 12 to 39 throughout, so each number is a median of interleaved runs and moves by a third between runs. Before is master at `57fc443`, which replayed the issue's stream for the history and again for the Activity tab on every render of `issue:<id>`; after is `rw/decisions`, which reads `issue_history` (migration 092, projector `tracker_history`) once and interleaves the comments it read already.
 
 `BenchmarkIssueView` renders the view's regions as its Render does (`loadIssue` and the patch, in one read transaction); `BenchmarkIssueHistory` reads the history alone (`tracker.History`). In process, an issue with 150 events (50 summary and 100 priority changes); on the load test's base (`tickit-load gen`, 10,000 issues, 1,000,000 events) the issue with the most events (136), read only (`TICKIT_BENCH_DB`):
 
