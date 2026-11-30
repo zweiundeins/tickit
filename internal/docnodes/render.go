@@ -167,12 +167,12 @@ func outlineOf(r Resolver) *outline {
 	return nil
 }
 
-// DateText is a date as documents show it, Nov 13, 2026: the same at
+// DateText is a date as documents show it, 13 Nov 2026: the same at
 // every render, as the block cache keeps it; the stored ISO date when it
 // is not one.
 func DateText(iso string) string {
 	if t, ok := ISODate(iso); ok {
-		return t.Format("Jan 2, 2006")
+		return t.Format("2 Jan 2006")
 	}
 	return iso
 }

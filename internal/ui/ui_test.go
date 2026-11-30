@@ -38,8 +38,8 @@ func TestAgo(t *testing.T) {
 		{3 * time.Hour, "3 hours ago"},
 		{22 * time.Hour, "yesterday"},
 		{3 * 24 * time.Hour, "3 days ago"},
-		{20 * 24 * time.Hour, "Sep 26"},
-		{400 * 24 * time.Hour, "Sep 11, 2025"},
+		{20 * 24 * time.Hour, "26 Sep 2026"},
+		{400 * 24 * time.Hour, "11 Sep 2025"},
 		{-5 * time.Minute, "in 5 minutes"},
 		{-26 * time.Hour, "tomorrow"},
 	} {

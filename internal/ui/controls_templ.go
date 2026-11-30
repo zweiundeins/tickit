@@ -2387,7 +2387,9 @@ type DatePickerProps struct {
 	Attrs     templ.Attributes
 }
 
-// DatePicker is sb-date-picker in English.
+// DatePicker is sb-date-picker in British English: weeks start on
+// Monday, typed numbers go day, month, year. static/date.js shows the date
+// as Date writes it, "27 Nov 2026", and reads it typed so.
 func DatePicker(p DatePickerProps) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -2406,17 +2408,19 @@ func DatePicker(p DatePickerProps) templ.Component {
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
 		templ_7745c5c3_Err = sb.DatePicker(sb.DatePickerProps{
-			ID:       p.ID,
-			Class:    classes("tk-date", when(p.HideLabel, "tk-picker--bare"), when(p.Size == SizeSM, "tk-picker--sm"), p.Class),
-			Label:    p.Label,
-			Lang:     "en",
-			Name:     p.Name,
-			Value:    sb.Str(p.Value),
-			Min:      p.Min,
-			Max:      p.Max,
-			Confirm:  p.Confirm,
-			Disabled: p.Disabled,
-			Attrs:    p.Attrs,
+			ID:          p.ID,
+			Class:       classes("tk-date", when(p.HideLabel, "tk-picker--bare"), when(p.Size == SizeSM, "tk-picker--sm"), p.Class),
+			Label:       p.Label,
+			Lang:        "en-GB",
+			Placeholder: "e.g. 27 Nov 2026",
+			Error:       "Type a date such as 27 Nov 2026.",
+			Name:        p.Name,
+			Value:       sb.Str(p.Value),
+			Min:         p.Min,
+			Max:         p.Max,
+			Confirm:     p.Confirm,
+			Disabled:    p.Disabled,
+			Attrs:       p.Attrs,
 		}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err

@@ -89,7 +89,7 @@ func pickPeople(list []people.Person) []ui.Option {
 	return out
 }
 
-func since(t time.Time) string { return t.Format("2 Jan 2006") }
+func since(t time.Time) string { return t.Format(ui.DateLayout) }
 
 // projectsSignals are the create dialog's: the fields, each one's
 // refusal, and the op in flight.

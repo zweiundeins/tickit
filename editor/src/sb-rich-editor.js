@@ -77,7 +77,7 @@ const MARKUP = `<div class="toolbar" part="toolbar" role="toolbar" aria-label="F
 <div class="actions"><button value="apply">Apply</button><button value="remove">Remove status</button><button value="cancel">Cancel</button></div>
 </form>
 <form class="dialog" id="date-dialog" part="dialog" role="dialog" aria-label="Date" hidden>
-<sb-date-picker id="date-pick" class="tk-date" label="Date" lang="en"></sb-date-picker><label for="date-input" hidden>Date</label><input id="date-input" name="date" type="date" hidden>
+<sb-date-picker id="date-pick" class="tk-date" label="Date" lang="en-GB" placeholder="e.g. 27 Nov 2026" error="Type a date such as 27 Nov 2026."></sb-date-picker><label for="date-input" hidden>Date</label><input id="date-input" name="date" type="date" hidden>
 <p class="error" id="date-error" aria-live="polite"></p>
 <div class="actions"><button value="apply">Apply</button><button value="remove">Remove date</button><button value="cancel">Cancel</button></div>
 </form>

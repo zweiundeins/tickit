@@ -144,7 +144,7 @@ export function isoDate(raw) {
 }
 export function dateText(iso) {
 	const m = ISO_DATE.exec(isoDate(iso))
-	return m ? `${MONTHS[+m[2] - 1]} ${+m[3]}, ${+m[1]}` : String(iso ?? '')
+	return m ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${+m[1]}` : String(iso ?? '')
 }
 // A section's summary as the rules take it: one line, at most
 // detailsSummary characters.

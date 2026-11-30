@@ -104,17 +104,17 @@ func TestDateAndDetails(t *testing.T) {
 		`{"type":"details","attrs":{"summary":"Why <so>?","open":true},"content":[`+para+`]}`,
 		`{"type":"details","content":[`+para+`]}`,
 	))
-	want := `<p>due <time class="doc-date" datetime="2026-11-13">Nov 13, 2026</time></p>` +
+	want := `<p>due <time class="doc-date" datetime="2026-11-13">13 Nov 2026</time></p>` +
 		`<details class="doc-details" open=""><summary>Why &lt;so&gt;?</summary><div class="doc-details__body"><p>hi</p></div></details>` +
 		`<details class="doc-details"><summary>Details</summary><div class="doc-details__body"><p>hi</p></div></details>`
 	if got := RenderHTML(d, nil); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
-	md := "due Nov 13, 2026\n\n<details open>\n<summary>Why &lt;so&gt;?</summary>\n\nhi\n\n</details>\n\n<details>\n<summary>Details</summary>\n\nhi\n\n</details>\n"
+	md := "due 13 Nov 2026\n\n<details open>\n<summary>Why &lt;so&gt;?</summary>\n\nhi\n\n</details>\n\n<details>\n<summary>Details</summary>\n\nhi\n\n</details>\n"
 	if got := Markdown(d, nil); got != md {
 		t.Errorf("markdown:\n%q\nwant\n%q", got, md)
 	}
-	if got := Text(d); got != "due Nov 13, 2026\nhi\nhi\nWhy <so>?" {
+	if got := Text(d); got != "due 13 Nov 2026\nhi\nhi\nWhy <so>?" {
 		t.Errorf("Text: %q", got)
 	}
 	for doc, msg := range map[string]string{

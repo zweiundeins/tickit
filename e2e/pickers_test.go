@@ -131,6 +131,37 @@ func TestDueDateByKeyboard(t *testing.T) {
 	noErrors(t, a, b)
 }
 
+// FR-25: the due date's field shows the date as every date in tickit
+// reads, "27 Nov 2026", and takes one typed so (or as 27.11.2026); the
+// other page shows the new date the same way.
+func TestDueDateFormat(t *testing.T) {
+	e := webtest.Start(t)
+	issueData(t, e)
+	a := openIssue(t, e, 1280, 900)
+	b := openIssue(t, e, 1280, 900)
+	due := time.Now().AddDate(0, 0, 4)
+	field := `document.getElementById('issue-due').shadowRoot.querySelector('[part~=input]')`
+	a.Wait(t, `customElements.get('sb-date-picker') && `+field+`.value === '`+due.Format("2 Jan 2006")+`'`, 3*time.Second)
+	a.Wait(t, field+`.placeholder === 'e.g. 27 Nov 2026'`, time.Second)
+
+	next := due.AddDate(0, 1, 0)
+	focusIn(t, a, "issue-due", "[part~=input]")
+	a.Eval(t, `(`+field+`.select(), true)`, nil)
+	typeKeys(t, a, next.Format("2 Jan 2006"))
+	enter(t, a)
+	b.Wait(t, `document.getElementById('issue-due').getAttribute('value') === '`+next.Format(time.DateOnly)+`'`, 3*time.Second)
+	b.Wait(t, `document.getElementById('issue-due').shadowRoot.querySelector('[part~=input]').value === '`+next.Format("2 Jan 2006")+`'`, 3*time.Second)
+	a.Wait(t, field+`.value === '`+next.Format("2 Jan 2006")+`' && !document.getElementById('issue-due').matches(':state(pending)')`, 3*time.Second)
+
+	later := due.AddDate(0, 0, 1)
+	a.Eval(t, `(`+field+`.select(), true)`, nil)
+	typeKeys(t, a, later.Format("2.1.2006"))
+	enter(t, a)
+	b.Wait(t, `document.getElementById('issue-due').getAttribute('value') === '`+later.Format(time.DateOnly)+`'`, 3*time.Second)
+	a.Wait(t, field+`.value === '`+later.Format("2 Jan 2006")+`'`, 3*time.Second)
+	noErrors(t, a, b)
+}
+
 // FR-12: "Copy link" on the issue page and on a page in view copies the
 // address with sb-copy-button, by keyboard, and says so beside itself.
 func TestCopyLink(t *testing.T) {

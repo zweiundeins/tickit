@@ -73,7 +73,7 @@ func TestEditorNewNodes(t *testing.T) {
 			b.querySelector('span.tk-lozenge.doc-status[data-color=green]')?.textContent === 'Done' &&
 			b.querySelector('p[role=heading][aria-level="7"][id$="-sixth"]') && b.querySelector('h6[id$="-fifth"]') &&
 			toc === [...b.querySelectorAll('[id^="h-p-"]')].map((h) => '#' + h.id).join() &&
-			b.querySelector('time.doc-date[datetime="2026-11-13"]')?.textContent === 'Nov 13, 2026' &&
+			b.querySelector('time.doc-date[datetime="2026-11-13"]')?.textContent === '13 Nov 2026' &&
 			b.querySelector('details.doc-details[open] > summary')?.textContent === 'Background' && b.querySelector('details.doc-details > .doc-details__body > p')?.textContent === 'Hidden words'
 	})()`, 10*time.Second)
 	// The palette's tokens reach them: the colour, the panel's wash and icon.

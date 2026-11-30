@@ -132,13 +132,13 @@ func Minutes(m int) string {
 	return fmt.Sprintf("%dh %dm", h, r)
 }
 
-// Date shows a date YYYY-MM-DD as "21 October 2026".
+// Date shows a date YYYY-MM-DD as "21 Oct 2026".
 func Date(d string) string {
 	t, err := time.Parse(time.DateOnly, d)
 	if err != nil {
 		return d
 	}
-	return t.Format("2 January 2006")
+	return t.Format("2 Jan 2006")
 }
 
 func intString(p *int) string {

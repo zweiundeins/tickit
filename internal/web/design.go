@@ -131,6 +131,7 @@ func (s *Server) designRoutes() {
 	if err != nil {
 		panic(err)
 	}
+	scripts = append(scripts, PickerScript, DateScript)
 	s.get("GET /design", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.design(w, r, scripts) }))
 }
 

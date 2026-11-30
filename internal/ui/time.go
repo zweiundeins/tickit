@@ -6,9 +6,8 @@ import (
 )
 
 // Ago says when t was, seen from now, in English (NFR-51): "just now",
-// "5 minutes ago", "yesterday", "3 days ago", then the date ("Oct 2", with
-// the year when it is not now's). Future times read "in 5 minutes",
-// "tomorrow". Days count calendar dates in t's location.
+// "5 minutes ago", "yesterday", "3 days ago", then the date ("2 Oct
+// 2026"). Future times read "in 5 minutes", "tomorrow". Days count calendar dates in t's location.
 func Ago(t, now time.Time) string {
 	d := now.Sub(t)
 	future := d < 0
@@ -55,13 +54,12 @@ func Ago(t, now time.Time) string {
 	return Date(t, now)
 }
 
-// Date is a short date: "Oct 2", or "Oct 2, 2025" outside now's year.
-func Date(t, now time.Time) string {
-	if t.Year() == now.In(t.Location()).Year() {
-		return t.Format("Jan 2")
-	}
-	return t.Format("Jan 2, 2006")
-}
+// Date is an absolute date as tickit writes it everywhere: "27 Nov 2026".
+// now is kept for the callers that pass it.
+func Date(t, _ time.Time) string { return t.Format(DateLayout) }
+
+// DateLayout is the layout of Date, for a date without a time.Time.
+const DateLayout = "2 Jan 2006"
 
 // Absolute is the full date and time with its zone, for a title: "Friday,
 // 16 October 2026, 13:24 CEST".
