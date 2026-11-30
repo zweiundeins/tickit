@@ -120,7 +120,11 @@ templ pageActions(p PageProps) {
 			@ui.Button(ui.ButtonProps{Label: "Edit", Icon: "edit", Variant: ui.Primary, Size: ui.SizeSM, Href: wiki.EditURL(p.Space.Key, p.Page.ID), Shortcut: "E"})
 			@ui.Button(ui.ButtonProps{Label: "Create child page", Icon: "plus", Size: ui.SizeSM, Command: "show-modal", CommandFor: "create-page", Attrs: templ.Attributes{"data-parent": p.Page.ID, "data-on:click": childOf}})
 		}
-		@ui.Button(ui.ButtonProps{Label: "Watch", Icon: "watch", Size: ui.SizeSM, Pressed: boolText(p.Watching), Attrs: templ.Attributes{"data-page": p.Page.ID, "data-watch": "", "data-on:click": watchPage, "data-effect": watchSettled, "data-attr:aria-busy": Busy("_wk.watch.op")}})
+		@ui.Button(ui.ButtonProps{Icon: "watch", Size: ui.SizeSM, Pressed: boolText(p.Watching), Class: "wk-watch", Attrs: templ.Attributes{"data-page": p.Page.ID, "data-watch": "", "data-on:click": watchPage, "data-effect": watchSettled, "data-attr:aria-busy": Busy("_wk.watch.op")}}) {
+			<span class="tk-btn__label wk-watch__off">Watch</span>
+			<span class="tk-btn__label wk-watch__on">Watching</span>
+			<span class="tk-count">{ itoa(p.Watchers) }</span>
+		}
 		@ui.Button(ui.ButtonProps{Label: "History", Icon: "history", Size: ui.SizeSM, Variant: ui.Ghost, Href: p.Head.History})
 		@ui.CopyButton(ui.CopyProps{Label: "Copy link to this page", Path: p.URL, Copied: "Link copied"})
 		@ui.Button(ui.ButtonProps{Label: "Download Markdown", Icon: "page", Size: ui.SizeSM, Variant: ui.Ghost, Href: "/pages/" + p.Page.ID + "/markdown", Attrs: templ.Attributes{"download": true}})

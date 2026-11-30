@@ -58,3 +58,33 @@ func TestDashboardOwner(t *testing.T) {
 		t.Error("another visitor sees the owner's line or bar")
 	}
 }
+
+// US-95: a page's Watch says Watching while the viewer watches it, with
+// the count of watchers, as an issue's does.
+func TestPageWatchCount(t *testing.T) {
+	s, ids := uxSeeded(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1280, 900)
+	p.Navigate(t, s.URL+"/pages/"+ids.deploy)
+	p.Wait(t, `document.querySelector('[data-watch]') && document.getElementById('stream')`, 10*time.Second)
+	visible := func(sel string) bool {
+		return evalBool(t, p, `getComputedStyle(document.querySelector('[data-watch] `+sel+`')).display !== 'none'`)
+	}
+	n := evalInt(t, p, `+document.querySelector('[data-watch] .tk-count').textContent`)
+	if !visible(".wk-watch__off") || visible(".wk-watch__on") {
+		t.Fatal("an unwatched page's button does not say Watch")
+	}
+	p.Eval(t, `(document.querySelector('[data-watch]').click(), true)`, nil)
+	p.Wait(t, `document.querySelector('[data-watch]').getAttribute('aria-pressed') === 'true'`, 5*time.Second)
+	if !visible(".wk-watch__on") || visible(".wk-watch__off") {
+		t.Error("a watched page's button does not say Watching")
+	}
+	if got := evalInt(t, p, `+document.querySelector('[data-watch] .tk-count').textContent`); got != n+1 {
+		t.Errorf("the count went from %d to %d", n, got)
+	}
+	p.Navigate(t, s.URL+"/pages/"+ids.deploy)
+	p.Wait(t, `document.querySelector('[data-watch]')?.getAttribute('aria-pressed') === 'true'`, 10*time.Second)
+	if got := evalInt(t, p, `+document.querySelector('[data-watch] .tk-count').textContent`); got != n+1 {
+		t.Errorf("after a reload the count is %d, want %d", got, n+1)
+	}
+}

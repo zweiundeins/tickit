@@ -587,6 +587,12 @@
 	/* The page's outline (sb-toc): a bar above the text, sticky under the
 	 * header, until a wide screen gives it a column of its own. It shares
 	 * .wk-doc with the text, so it stays stuck all the way down the text. */
+	/* Watch says Watching while the viewer watches the page. */
+	.wk-watch:not([aria-pressed="true"]) .wk-watch__on,
+	.wk-watch[aria-pressed="true"] .wk-watch__off {
+		display: none;
+	}
+
 	.wk-doc {
 		min-inline-size: 0;
 	}

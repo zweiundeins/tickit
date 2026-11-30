@@ -56,6 +56,8 @@ type PageProps struct {
 	CanTrash bool
 	CanAdmin bool // the space's Admin or a moderator: comments, trash
 	Watching bool
+	// Watchers counts who watches the page as it loaded.
+	Watchers int
 	// Head is the shared head: breadcrumbs, title, labels, byline.
 	Head PageHead
 	// Body is the document's HTML for the first paint.
@@ -400,12 +402,14 @@ var (
 	// focus takes the tree's first row.
 	moveOpened = `evt.newState === 'open' && document.getElementById('move-target')?.shadowRoot?.querySelector('[aria-selected=true]')?.focus()`
 
-	addLabel       = `$_wk.label.name.trim() && ` + Act("_wk.label.op", "/cmd/pages/labels", "page: el.dataset.page, add: [$_wk.label.name]")
-	removeLabel    = Act("_wk.label.op", "/cmd/pages/labels", "page: el.closest('[data-page]').dataset.page, remove: [el.dataset.label]")
-	labelSettled   = Settle("_wk.label.op", "o.ok ? ($_wk.label.name = '', $_wk.label.msg = '') : ($_wk.label.msg = o.msg)")
-	labelFailed    = Failed("_wk.label.op")
-	watchPage      = Act("_wk.watch.op", "/cmd/pages/watch", "page: el.dataset.page, watch: el.getAttribute('aria-pressed') !== 'true'")
-	watchSettled   = Settle("_wk.watch.op", "o.ok && document.querySelectorAll('[data-watch]').forEach(b => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'))")
+	addLabel     = `$_wk.label.name.trim() && ` + Act("_wk.label.op", "/cmd/pages/labels", "page: el.dataset.page, add: [$_wk.label.name]")
+	removeLabel  = Act("_wk.label.op", "/cmd/pages/labels", "page: el.closest('[data-page]').dataset.page, remove: [el.dataset.label]")
+	labelSettled = Settle("_wk.label.op", "o.ok ? ($_wk.label.name = '', $_wk.label.msg = '') : ($_wk.label.msg = o.msg)")
+	labelFailed  = Failed("_wk.label.op")
+	watchPage    = Act("_wk.watch.op", "/cmd/pages/watch", "page: el.dataset.page, watch: el.getAttribute('aria-pressed') !== 'true'")
+	// watchSettled turns the button and moves its count by the viewer's own
+	// change.
+	watchSettled   = Settle("_wk.watch.op", "o.ok && document.querySelectorAll('[data-watch]').forEach(b => { const on = b.getAttribute('aria-pressed') !== 'true', n = b.querySelector('.tk-count'); b.setAttribute('aria-pressed', on ? 'true' : 'false'); n && (n.textContent = Math.max(0, +n.textContent + (on ? 1 : -1))) })")
 	trashPage      = Ask("Move this page to the trash? Its child pages move up to its parent.", "Move to the trash", Act("_wk.trash.op", "/cmd/pages/trash", "page: el.dataset.page"))
 	restoreTrashed = Act("_wk.trash.op", "/cmd/pages/restore", "page: el.dataset.page")
 	deleteTrashed  = Ask("Delete this page for good? This cannot be undone.", "Delete for good", Act("_wk.trash.op", "/cmd/pages/delete", "page: el.dataset.page"))
