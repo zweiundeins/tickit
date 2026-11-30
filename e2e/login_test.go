@@ -10,7 +10,7 @@ import (
 )
 
 // FR-122, FR-123: staff log in on the login page, land where they asked
-// to, and log out as a new guest.
+// to, and log out as a new guest. A field left empty is refused beside it.
 func TestLogin(t *testing.T) {
 	e := webtest.Start(t)
 	e.Account(t, "mod@example.com", "correct horse battery", people.Moderator)
@@ -29,8 +29,13 @@ func TestLogin(t *testing.T) {
 			return true
 		})()`, nil)
 	}
+	// An empty form gets tickit's refusal at the email field, not the
+	// browser's bubble, and the focus goes there.
+	p.Wait(t, `document.getElementById('reconnecting')?.hidden`, 5*time.Second)
+	p.Eval(t, `(document.querySelector('.tk-login button[type=submit]').click(), true)`, nil)
+	p.Wait(t, `document.getElementById('login-email-error').textContent === 'Enter your email address.' && document.activeElement?.id === 'login-email' && document.getElementById('login-email').getAttribute('aria-invalid') === 'true' && document.getElementById('login-problem').textContent === ''`, 5*time.Second)
 	login("wrong horse battery")
-	p.Wait(t, `document.getElementById('login-problem').textContent === 'Email or password is wrong.' && document.getElementById('login-problem').dataset.kind === 'refused'`, 5*time.Second)
+	p.Wait(t, `document.getElementById('login-password-error').textContent === 'Email or password is wrong.' && document.activeElement?.id === 'login-password' && document.getElementById('login-password').value === ''`, 5*time.Second)
 	login("correct horse battery")
 	p.Wait(t, `location.pathname === '/privacy' && document.getElementById('logout') !== null`, 5*time.Second)
 	p.Wait(t, `document.getElementById('tk-me-label').textContent === 'mod'`, 5*time.Second)

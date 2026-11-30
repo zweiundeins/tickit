@@ -8,16 +8,16 @@ templ Login() {
 	<section class="tk-login" aria-labelledby="login-title" data-signals={ loginSignals }>
 		<h1 id="login-title">Log in</h1>
 		<p class="tk-login__lede">Only the staff of zwei und eins gmbh log in, to moderate and to run the demo. Everyone else uses tickit as a guest, without an account.</p>
-		<form class="stack" data-on:submit__prevent={ login } data-on:datastar-fetch={ loginFailed } data-effect={ loginSettled }>
-			{{ email := ui.FieldProps{ID: "login-email", Label: "Email", Required: true} }}
+		<form class="stack" novalidate data-on:submit__prevent={ login } data-on:datastar-fetch={ loginFailed } data-effect={ loginSettled }>
+			{{ email := ui.FieldProps{ID: "login-email", Label: "Email", Required: true, ErrorAttrs: fieldMsg("_login", "problem", "email")} }}
 			@ui.Field(email) {
-				@ui.Input(ui.InputProps{ID: email.ID, Type: "email", Autocomplete: "username", Required: true, DescribedBy: email.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_login.email", "autofocus": true}})
+				@ui.Input(ui.InputProps{ID: email.ID, Type: "email", Autocomplete: "username", Required: true, DescribedBy: email.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_login.email", "autofocus": true}, invalidIf("_login", "email"))})
 			}
-			{{ password := ui.FieldProps{ID: "login-password", Label: "Password", Required: true} }}
+			{{ password := ui.FieldProps{ID: "login-password", Label: "Password", Required: true, ErrorAttrs: fieldMsg("_login", "problem", "password")} }}
 			@ui.Field(password) {
-				@ui.Input(ui.InputProps{ID: password.ID, Type: "password", Autocomplete: "current-password", Required: true, DescribedBy: password.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_login.password"}})
+				@ui.Input(ui.InputProps{ID: password.ID, Type: "password", Autocomplete: "current-password", Required: true, DescribedBy: password.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_login.password"}, invalidIf("_login", "password"))})
 			}
-			@ui.Outcome(ui.OutcomeProps{ID: "login-problem", Attrs: templ.Attributes{"data-text": "$_login.problem", "data-attr:data-kind": loginKind}})
+			@ui.Outcome(ui.OutcomeProps{ID: "login-problem", Attrs: templ.Attributes{"data-text": "$_login.field ? '' : $_login.problem", "data-attr:data-kind": loginKind}})
 			@ui.Button(ui.ButtonProps{Label: "Log in", Icon: "login", Type: "submit", Variant: ui.Primary, Attrs: templ.Attributes{"data-attr:aria-busy": loginBusy}})
 		</form>
 	</section>

@@ -180,7 +180,10 @@ const problem = `(evt.detail.type === 'retries-failed' ? 'The connection is down
 
 // The rename form of the person menu (FR-121).
 var (
-	rename        = `$_rename.name.trim() && ` + Act("_rename.op", "/cmd/people/rename", "name: $_rename.name")
+	// renameInit puts the person's name in the field as its value, not as
+	// a placeholder that reads as empty.
+	renameInit    = `$_rename.name || ($_rename.name = el.dataset.name)`
+	rename        = Act("_rename.op", "/cmd/people/rename", "name: $_rename.name")
 	renameSettled = Settle("_rename.op", "$_rename.ok = o.ok, $_rename.msg = o.ok ? 'Saved. Pages show it from their next load.' : o.msg")
 	renameKind    = `$_rename.msg ? ($_rename.ok ? 'ok' : 'refused') : false`
 	renameFailed  = Failed("_rename.op")
@@ -199,12 +202,12 @@ const logout = `@post('/cmd/logout')`
 // only in the payload; next is the page's own ?next=, which the server
 // checks.
 var (
-	login        = `$_login.problem = '', ` + Act("_login.op", "/cmd/login", "email: $_login.email, password: $_login.password, next: new URLSearchParams(location.search).get('next') || '/'")
-	loginSettled = Settle("_login.op", "o.ok || ($_login.problem = o.msg, $_login.password = '')")
+	login        = `$_login.problem = '', $_login.field = '', ` + Act("_login.op", "/cmd/login", "email: $_login.email, password: $_login.password, next: new URLSearchParams(location.search).get('next') || '/'")
+	loginSettled = Settle("_login.op", "o.ok || ($_login.problem = o.msg, $_login.field = o.field || '', o.field === 'email' || ($_login.password = ''), document.getElementById('login-' + (o.field || 'password')).focus())")
 	loginFailed  = `evt.detail.el === el && ` + Ended + ` && ($_login.op = '', $_login.problem = ` + problem + `)`
 	loginBusy    = Busy("_login.op")
-	loginKind    = `$_login.problem ? 'refused' : false`
-	loginSignals = `{_login: {op: '', email: '', password: '', problem: ''}}`
+	loginKind    = `$_login.problem && !$_login.field ? 'refused' : false`
+	loginSignals = `{_login: {op: '', email: '', password: '', problem: '', field: ''}}`
 )
 
 // The display menu (theme, style, density) posts one preference; the

@@ -184,11 +184,11 @@ templ personMenu(s Shell) {
 		} else {
 			<p class="tk-me__who">You are a guest. Others see this name beside what you do.</p>
 		}
-		<form class="tk-rename" data-on:submit__prevent={ rename } data-on:datastar-fetch={ renameFailed } data-effect={ renameSettled }>
+		<form class="tk-rename" novalidate data-on:submit__prevent={ rename } data-on:datastar-fetch={ renameFailed } data-effect={ renameSettled }>
 			{{ f := ui.FieldProps{ID: "rename-name", Label: "Your name"} }}
 			@ui.Field(f) {
 				<div class="tk-rename__row">
-					@ui.Input(ui.InputProps{ID: f.ID, Placeholder: s.Me.Name, Autocomplete: "nickname", MaxLength: people.MaxName, Size: ui.SizeSM, DescribedBy: f.DescribedBy() + " rename-outcome", Attrs: templ.Attributes{"data-bind": "_rename.name", "minlength": "2", "data-attr:readonly": Pending("_rename.op")}})
+					@ui.Input(ui.InputProps{ID: f.ID, Autocomplete: "nickname", MaxLength: people.MaxName, Size: ui.SizeSM, DescribedBy: f.DescribedBy() + " rename-outcome", Attrs: templ.Attributes{"data-name": s.Me.Name, "data-init": renameInit, "data-bind": "_rename.name", "data-attr:readonly": Pending("_rename.op"), "data-attr:aria-invalid": "$_rename.msg && !$_rename.ok ? 'true' : false"}})
 					@ui.Button(ui.ButtonProps{Label: "Change", Type: "submit", Size: ui.SizeSM, Attrs: templ.Attributes{"data-attr:aria-busy": Busy("_rename.op")}})
 				</div>
 			}

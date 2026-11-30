@@ -283,7 +283,7 @@ var (
 	reportSignals = `{_report: {op: '', kind: '', id: '', reason: '', msg: '', ok: false}}`
 	reportOpen    = `$_report.kind = el.dataset.reportKind, $_report.id = el.dataset.reportId, $_report.reason = '', $_report.msg = '', $_report.ok = false, el.closest('[popover]')?.hidePopover(), document.getElementById('` + ReportID + `').showModal()`
 	reportTitle   = `'Report this ' + ({issue: 'issue', page: 'page', comment: 'comment', image: 'image', upload: 'image', version: 'page version'}[$_report.kind] || 'content')`
-	reportSend    = `$_report.reason.trim() ? ` + Act("_report.op", "/cmd/report", "kind: $_report.kind, id: $_report.id, reason: $_report.reason") + ` : ($_report.ok = false, $_report.msg = 'Say what is wrong with it.', document.getElementById('report-reason').focus())`
+	reportSend    = Act("_report.op", "/cmd/report", "kind: $_report.kind, id: $_report.id, reason: $_report.reason")
 	// A report sent leaves the thanks and Close: the focus goes there.
 	reportSettled  = Settle("_report.op", "$_report.ok = o.ok, $_report.msg = o.ok ? 'Thank you. A moderator will look at it.' : o.msg, o.ok && el.querySelector('.tk-dialog__close [commandfor="+ReportID+"]').focus()")
 	reportFailed   = Failed("_report.op")
@@ -295,6 +295,21 @@ var (
 	pwKind         = `$_pw.msg ? ($_pw.ok ? 'ok' : 'refused') : false`
 	sessionEnd     = Act("_pw.op", "/cmd/account/end-session", "session: el.dataset.session")
 )
+
+// FieldError wires a field's message to the refusal of the group's op
+// that names it ($group.field, $group.msg), as Apply's tabs.Refuse.
+func FieldError(group, field string) templ.Attributes {
+	return fieldMsg(group, "msg", field)
+}
+
+func fieldMsg(group, msg, field string) templ.Attributes {
+	return templ.Attributes{"data-text": `$` + group + `.field === '` + field + `' ? $` + group + `.` + msg + ` : ''`}
+}
+
+// invalidIf marks a control invalid while the group's refusal names it.
+func invalidIf(group, field string) templ.Attributes {
+	return templ.Attributes{"data-attr:aria-invalid": `$` + group + `.field === '` + field + `' ? 'true' : false`}
+}
 
 // zurich is the demo's time zone, for times of day (Q21).
 var zurich = func() *time.Location {
