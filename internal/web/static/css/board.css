@@ -111,6 +111,10 @@
 		margin-inline-start: auto;
 	}
 
+	.tk-bd:not([data-edit]) :is(.tk-lane__add, .tk-tip:has(.tk-lane__add)) {
+		display: none;
+	}
+
 	.tk-lane__head .tk-tip:has(.tk-lane__add) {
 		margin-inline-start: auto;
 	}

@@ -469,3 +469,43 @@ func TestBoardPagesNeverWrite(t *testing.T) {
 		t.Error("a GET wrote")
 	}
 }
+
+// FR-04.1: an archived project's settings stay open to a site admin,
+// who unarchives it there; its board leaves out the create buttons, and
+// a guest still reads it but hears 403 on its settings.
+func TestArchivedProjectSettings(t *testing.T) {
+	e, _ := boardEnv(t, 2)
+	e.Account(t, "ada@example.com", "correct horse battery", people.Admin)
+	c := webtest.Client(t)
+	e.Login(t, c, "ada@example.com", "correct horse battery")
+	events := webtest.Listen(t, c, e.URL+"/stream?tab=tab1&v=boardhead:WEB", nil)
+	webtest.Next(t, events, `"_outcomes"`)
+	archive := func(op string, archived bool) {
+		t.Helper()
+		if code, msg := webtest.Post(t, c, e.URL+"/cmd/projects/archive", fmt.Sprintf(`{"tab":"tab1","op":%q,"project":"WEB","archived":%t}`, op, archived)); code != http.StatusNoContent {
+			t.Fatalf("%s: %d %s", op, code, msg)
+		}
+		webtest.Next(t, events, `"`+op+`":{"ok":true`)
+	}
+	archive("op1", true)
+
+	code, page := webtest.Get(t, c, e.URL+"/projects/WEB/settings")
+	if code != http.StatusOK || !strings.Contains(page, `data-archived="false"`) || strings.Contains(page, "Not for you") {
+		t.Fatalf("the archived project's settings: %d %s", code, page[max(strings.Index(page, "<main"), 0):])
+	}
+	if _, board := webtest.Get(t, c, e.URL+"/projects/WEB/board"); !strings.Contains(board, `href="/projects/WEB/settings"`) || strings.Contains(board, `data-edit="1"`) {
+		t.Error("the archived board hides its Settings tab or offers to create issues")
+	}
+	guest := webtest.Client(t)
+	if code, _ := webtest.Get(t, guest, e.URL+"/projects/WEB/board"); code != http.StatusOK {
+		t.Errorf("a guest's archived board: %d", code)
+	}
+	if code, _ := webtest.Get(t, guest, e.URL+"/projects/WEB/settings"); code != http.StatusForbidden {
+		t.Errorf("a guest's archived settings: %d", code)
+	}
+
+	archive("op2", false)
+	if code, page := webtest.Get(t, c, e.URL+"/projects/WEB/settings"); code != http.StatusOK || !strings.Contains(page, `id="project-settings"`) {
+		t.Errorf("the unarchived settings: %d", code)
+	}
+}

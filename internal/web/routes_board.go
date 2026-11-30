@@ -392,7 +392,7 @@ func (s *Server) boardPage(w http.ResponseWriter, r *http.Request) {
 			Title: p.Name + " board", Nav: "projects", Width: "full", Project: p.ID, Components: issueComponents,
 			Views: []string{"board:" + views.BoardArg(p.Key, quick, savedID, group), "boardhead:" + p.Key},
 			Body: views.Board(views.BoardPage{Project: p, Filter: quick, Saved: saved, Applied: applied, Labels: labels, Lanes: lanes, Head: head,
-				CanEdit: can(ctx, q, me, access.EditIssues, p.ID), Admin: can(ctx, q, me, access.Configure, p.ID), CreateStatus: create, Group: group,
+				CanEdit: can(ctx, q, me, access.EditIssues, p.ID), Admin: can(ctx, q, me, access.ArchiveScope, p.ID), CreateStatus: create, Group: group,
 				Me: me.ID, Moderates: access.SiteCan(me, access.Moderate), Deletes: deletes(ctx, q, me, []string{p.ID})}),
 		}, nil
 	})
@@ -652,7 +652,7 @@ func (s *Server) backlogPage(w http.ResponseWriter, r *http.Request) {
 		}
 		return Page{
 			Title: p.Name + " backlog", Nav: "projects", Project: p.ID, Views: []string{"backlog:" + p.Key}, Components: issueComponents,
-			Body: views.Backlog(views.BacklogPage{Project: p, Data: d, CanEdit: can(ctx, q, me, access.EditIssues, p.ID), Admin: can(ctx, q, me, access.Configure, p.ID),
+			Body: views.Backlog(views.BacklogPage{Project: p, Data: d, CanEdit: can(ctx, q, me, access.EditIssues, p.ID), Admin: can(ctx, q, me, access.ArchiveScope, p.ID),
 				Me: me.ID, Moderates: access.SiteCan(me, access.Moderate), Deletes: deletes(ctx, q, me, []string{p.ID})}),
 		}, nil
 	})
@@ -828,19 +828,20 @@ func (s *Server) activityPage(w http.ResponseWriter, r *http.Request) {
 		}
 		return Page{Title: p.Name + " activity", Nav: "projects", Project: p.ID, Views: []string{views.FeedSpec(feed.Kind, feed.Scope, feed.From)},
 			Components: feedComponents, Scripts: []string{views.FeedScript},
-			Body: views.ProjectActivity(views.ProjectPage{Project: p, Admin: can(ctx, q, me, access.Configure, p.ID), Feed: feed})}, nil
+			Body: views.ProjectActivity(views.ProjectPage{Project: p, Admin: can(ctx, q, me, access.ArchiveScope, p.ID), Feed: feed})}, nil
 	})
 }
 
 // settingsPage is a project's settings, for those who may configure it;
-// anyone else who may read the project hears 403.
+// anyone else who may read the project hears 403. An archived project's
+// settings hold only Unarchive, for those who may archive it (FR-04.1).
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	me := people.Actor(ctx)
 	status := http.StatusOK
 	if allowed, err := s.db.ViewValue(ctx, func(tx *sql.Tx) (bool, error) {
 		p, err := readableProject(ctx, tx, me, r.PathValue("key"))
-		return err != nil || can(ctx, tx, me, access.Configure, p.ID), nil
+		return err != nil || can(ctx, tx, me, access.ArchiveScope, p.ID), nil
 	}); err == nil && !allowed {
 		status = http.StatusForbidden
 	}
@@ -849,8 +850,11 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		if !can(ctx, q, me, access.Configure, p.ID) {
+		switch {
+		case !can(ctx, q, me, access.ArchiveScope, p.ID):
 			return Page{Title: p.Name + " settings", Nav: "projects", Body: views.ProjectForbidden(p, "Only admins of this project can change its settings.")}, nil
+		case p.Archived:
+			return Page{Title: p.Name + " settings", Nav: "projects", Body: views.ArchivedSettingsPage(p)}, nil
 		}
 		live, err := readSettings(ctx, q, p)
 		if err != nil {
