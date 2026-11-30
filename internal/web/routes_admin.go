@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"strconv"
 	"strings"
@@ -358,6 +359,15 @@ func (s *Server) newAccount(a action, email, username, name, role, password stri
 		return nil, errForbidden // before the slow hash
 	}
 	email, username, name = strings.TrimSpace(email), strings.TrimSpace(username), strings.TrimSpace(name)
+	if addr, err := mail.ParseAddress(email); err != nil || addr.Address != email || len(email) > 254 {
+		return nil, tabs.Refuse("email", "Enter an email address, as name@example.com.")
+	}
+	if !people.ValidUsername(username) {
+		return nil, tabs.Refuse("username", "A username has 2 to 50 letters, digits, '.', '-' or '_'.")
+	}
+	if utf8.RuneCountInString(name) > 100 {
+		return nil, tabs.Refuse("name", "A full name has at most 100 characters.")
+	}
 	if err := people.CheckPolicy(password); err != nil {
 		return nil, tabs.Refuse("password", "A password has 8 to 128 characters.")
 	}

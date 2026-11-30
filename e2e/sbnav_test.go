@@ -256,7 +256,8 @@ func TestMoveDialogTree(t *testing.T) {
 // FR-140, FR-142, NFR-47.2: the accounts' rows share one sb-context-menu.
 // A row's button opens it on that account with its role checked and only
 // the actions that apply; the arrow keys move, Escape closes it and gives
-// the focus back, Enter on a role sets it, Erase asks first, and the menu
+// the focus back, Enter on a role sets it, Deactivate and Erase ask
+// first (US-144), and the menu
 // stays inside the window at 320, 768 and 1280 pixels.
 func TestAdminRowMenu(t *testing.T) {
 	e, ids := seededDemo(t)
@@ -317,6 +318,17 @@ func TestAdminRowMenu(t *testing.T) {
 	enter(t, p)
 	p.Wait(t, `document.getElementById('tk-confirm').open && document.querySelector('#tk-confirm .tk-confirm__text').textContent.startsWith('Erase this account?')`, 2*time.Second)
 	p.Eval(t, `(document.getElementById('tk-confirm').close(), true)`, nil)
+
+	// US-144: Deactivate asks too, and then the row says so.
+	p.Eval(t, `(`+bea+`.focus(), true)`, nil)
+	enter(t, p)
+	p.Wait(t, menu+`.matches(':popover-open')`, 2*time.Second)
+	key(t, p, "End")
+	key(t, p, "ArrowUp")
+	enter(t, p)
+	p.Wait(t, `document.getElementById('tk-confirm').open && document.querySelector('#tk-confirm .tk-confirm__text').textContent.startsWith('Deactivate this account?')`, 2*time.Second)
+	p.Eval(t, `(document.querySelector('#tk-confirm [data-confirm]').click(), true)`, nil)
+	p.Wait(t, bea+`.closest('tr').cells[3].textContent.includes('Deactivated')`, 5*time.Second)
 
 	// The admin's own row: roles only, without the separator after them.
 	own := `document.querySelector('[data-menu-for=admin-row-menu][data-context-id="` + ids["ada"] + `"]')`

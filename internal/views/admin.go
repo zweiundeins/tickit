@@ -246,27 +246,29 @@ func adminHidden(r people.AccountRow, me string) string {
 
 // The admin's and the moderator's actions: one pending op each page.
 var (
-	adminSignals = `{_admin: {op: '', ok: false, msg: '', email: '', username: '', name: '', role: 'moderator', password: ''}}`
-	adminSettled = Settle("_admin.op", "$_admin.ok = o.ok, $_admin.msg = o.ok ? 'Done.' : o.msg, o.ok && ($_admin.password = '')")
+	adminSignals = `{_admin: {op: '', ok: false, msg: '', field: '', email: '', username: '', name: '', role: 'none', password: ''}}`
+	adminSettled = Settle("_admin.op", "$_admin.ok = o.ok, $_admin.msg = o.ok ? 'Done.' : o.msg, $_admin.field = o.ok ? '' : (o.field || ''), o.ok && ($_admin.password = '')")
 	adminFailed  = Failed("_admin.op")
 	adminBusy    = Busy("_admin.op")
-	adminKind    = `$_admin.msg ? ($_admin.ok ? 'ok' : 'refused') : false`
+	adminKind    = `$_admin.msg && !$_admin.field ? ($_admin.ok ? 'ok' : 'refused') : false`
 	adminCreate  = Act("_admin.op", "/cmd/admin/create", "email: $_admin.email, username: $_admin.username, name: $_admin.name, role: $_admin.role, password: $_admin.password")
 	adminRole    = Act("_admin.op", "/cmd/admin/role", "account: el.dataset.account, role: el.dataset.role")
 	adminActive  = Act("_admin.op", "/cmd/admin/active", "account: el.dataset.account, active: el.dataset.active === 'true'")
 	// adminMenuAction runs the row menu's action for the account it opened
-	// for; Erase asks first, through the hidden button beside the menu.
+	// for; Deactivate and Erase ask first, through the hidden buttons
+	// beside the menu.
 	adminMenuAction = `((a, id) => a.startsWith('role:') ? ` + Act("_admin.op", "/cmd/admin/role", "account: id, role: a.slice(5)") +
-		` : a === 'reactivate' || a === 'deactivate' ? ` + Act("_admin.op", "/cmd/admin/active", "account: id, active: a === 'reactivate'") +
-		` : a === 'erase' && ((b) => (b.dataset.account = id, b.click()))(document.getElementById('` + AdminMenuID + `-erase')))(evt.detail.action, evt.detail.contextId)`
-	adminErase = Ask("Erase this account? Its email, username, name and sessions are deleted for good, and what it did shows as by \"Deleted person\".", "Erase", Act("_admin.op", "/cmd/admin/erase", "account: el.dataset.account"))
-	adminReset = Ask("Reset the demo now? Every visitor's changes are deleted, and every open page shows the fresh demo.", "Reset now", Act("_admin.op", "/cmd/admin/reset", ""))
-	modSignals = `{_mod: {op: '', ok: false, msg: '', field: '', reason: '', action: '', kind: '', id: '', person: '', label: ''}}`
-	modSettled = Settle("_mod.op", "$_mod.ok = o.ok, $_mod.msg = o.ok ? 'Done.' : o.msg, $_mod.field = o.ok ? '' : (o.field || ''), $_mod.field === 'reason' || document.getElementById('"+ModAskID+"').close()")
-	modFailed  = Failed("_mod.op")
-	modBusy    = Busy("_mod.op")
-	modKind    = `$_mod.msg ? ($_mod.ok ? 'ok' : 'refused') : false`
-	modAct     = Act("_mod.op", "/cmd/moderation/act", "action: el.dataset.action, kind: el.dataset.kind, id: el.dataset.id, reason: ''")
+		` : a === 'reactivate' ? ` + Act("_admin.op", "/cmd/admin/active", "account: id, active: true") +
+		` : (a === 'erase' || a === 'deactivate') && ((b) => (b.dataset.account = id, b.click()))(document.getElementById('` + AdminMenuID + `-' + a)))(evt.detail.action, evt.detail.contextId)`
+	adminDeactivate = Ask("Deactivate this account? It is logged out everywhere and cannot log in until a site admin reactivates it.", "Deactivate", Act("_admin.op", "/cmd/admin/active", "account: el.dataset.account, active: false"))
+	adminErase      = Ask("Erase this account? Its email, username, name and sessions are deleted for good, and what it did shows as by \"Deleted person\".", "Erase", Act("_admin.op", "/cmd/admin/erase", "account: el.dataset.account"))
+	adminReset      = Ask("Reset the demo now? Every visitor's changes are deleted, and every open page shows the fresh demo.", "Reset now", Act("_admin.op", "/cmd/admin/reset", ""))
+	modSignals      = `{_mod: {op: '', ok: false, msg: '', field: '', reason: '', action: '', kind: '', id: '', person: '', label: ''}}`
+	modSettled      = Settle("_mod.op", "$_mod.ok = o.ok, $_mod.msg = o.ok ? 'Done.' : o.msg, $_mod.field = o.ok ? '' : (o.field || ''), $_mod.field === 'reason' || document.getElementById('"+ModAskID+"').close()")
+	modFailed       = Failed("_mod.op")
+	modBusy         = Busy("_mod.op")
+	modKind         = `$_mod.msg ? ($_mod.ok ? 'ok' : 'refused') : false`
+	modAct          = Act("_mod.op", "/cmd/moderation/act", "action: el.dataset.action, kind: el.dataset.kind, id: el.dataset.id, reason: ''")
 	// modOpen asks for the reason of a hide, a delete or a block; the
 	// reason a report gave, or the last one typed, is already there.
 	modOpen = `$_mod.action = el.dataset.action, $_mod.kind = el.dataset.kind || '', $_mod.id = el.dataset.id || '', $_mod.person = el.dataset.person || '', ` +
