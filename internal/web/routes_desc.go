@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -227,8 +228,9 @@ func (s *Server) openDesc(w http.ResponseWriter, r *http.Request) {
 }
 
 // closeDesc ends the tab's editing of the description (Done): its row
-// goes, with its caret, and its two views come off its stream and its
-// row. A tab that edits nothing changes nothing.
+// goes, with its caret, and in the same command its views leave the tab's
+// row; then they come off its stream. A tab that edits nothing changes
+// nothing.
 func (s *Server) closeDesc(w http.ResponseWriter, r *http.Request) {
 	var req Payload
 	a, ok := s.decode(w, r, classView, &req)
@@ -240,7 +242,13 @@ func (s *Server) closeDesc(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	res, ok := s.run(w, r, a, &tracker.CloseDescription{Session: a.Session, Tab: a.Tab})
+	specs := []string{tracker.DescEditorView(issue, a.Tab), tracker.DescCaretsView(issue), descChipsSpec(issue)}
+	row, err := s.db.ViewValue(r.Context(), func(tx *sql.Tx) (tabs.State, error) { return tabs.Get(r.Context(), tx, a.Session, a.Tab) })
+	if err != nil {
+		s.failAction(w, r, err)
+		return
+	}
+	res, ok := s.runUnwatching(w, r, a, &tracker.CloseDescription{Session: a.Session, Tab: a.Tab}, specs)
 	switch {
 	case !ok:
 		return
@@ -248,29 +256,10 @@ func (s *Server) closeDesc(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	vs, err := s.descViews(r.Context(), a.By.Actor, issue, a.Tab)
-	if err != nil {
-		s.failAction(w, r, err)
-		return
-	}
-	var keys []string
-	for _, v := range vs {
-		keys = append(keys, v.Key)
-	}
-	err = s.w.Do(r.Context(), writer.Func(func(tx *writer.Tx) error {
-		for _, k := range keys {
-			if err := tabs.RemoveWatched(tx, a.Session, a.Tab, k, time.Now()); err != nil {
-				return err
-			}
+	for _, v := range row.Watched {
+		if slices.Contains(specs, v.View) {
+			s.hub.Unwatch(streamID(a.By.Actor, a.Tab), v.Key)
 		}
-		return nil
-	}))
-	if err != nil {
-		s.failAction(w, r, err)
-		return
-	}
-	for _, k := range keys {
-		s.hub.Unwatch(streamID(a.By.Actor, a.Tab), k)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

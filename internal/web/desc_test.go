@@ -81,6 +81,12 @@ func TestDescriptionLive(t *testing.T) {
 	if rows != 0 || e.Server.EditingDescription(id) {
 		t.Errorf("after Done: %d rows, editing %v", rows, e.Server.EditingDescription(id))
 	}
+	// In the same command, the tab's row lets go of the three views.
+	var row string
+	e.DB.R.QueryRow(`SELECT data FROM tab_state WHERE tab_id = 'etab'`).Scan(&row)
+	if strings.Contains(row, "desc-") || !strings.Contains(row, `"ok":true`) {
+		t.Errorf("the tab's row after Done: %s", row)
+	}
 	e.Do(t, tracker.CutDescriptions{At: time.Now(), Editing: e.Server.EditingDescription})
 	d, err := tracker.IssueDetail(context.Background(), e.DB.R, id)
 	if err != nil || !strings.Contains(string(d.Description), "Typed live.") {

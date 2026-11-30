@@ -21,7 +21,7 @@ func Middleware(db *sqlite.DB, log *slog.Logger) func(http.Handler) http.Handler
 				if ctx.Err() == nil {
 					log.Error("resolve the actor", "err", err)
 				}
-				http.Error(w, "The server is busy. Try again in a moment.", http.StatusServiceUnavailable)
+				w.WriteHeader(http.StatusServiceUnavailable) // a status carries no words (lith v0.5.0)
 				return
 			}
 			next.ServeHTTP(w, r.WithContext(WithActor(ctx, p)))

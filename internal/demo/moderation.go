@@ -367,6 +367,15 @@ func (c blockCmd) Apply(tx *writer.Tx) error {
 	return logModeration(tx, c.by, action, "guest", c.person, p.Name, reason)
 }
 
+// SweepBlocks deletes the blocks that ended before At: the hourly sweep
+// sends it, so the table keeps the blocks in force alone.
+type SweepBlocks struct{ At time.Time }
+
+func (c SweepBlocks) Apply(tx *writer.Tx) error {
+	_, err := tx.Exec(`DELETE FROM blocks WHERE until <= ?`, c.At.Unix())
+	return err
+}
+
 // Blocked is a guest whose changes are paused.
 type Blocked struct {
 	Person, By, Reason string

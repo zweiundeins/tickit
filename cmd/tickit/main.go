@@ -43,6 +43,7 @@ import (
 	"github.com/zweiundeins/lith/sqlite"
 	"github.com/zweiundeins/lith/writer"
 
+	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/docnodes"
 	"github.com/zweiundeins/tickit/internal/notify"
 	"github.com/zweiundeins/tickit/internal/people"
@@ -342,7 +343,7 @@ func sweep(ctx context.Context, w *writer.Writer, log *slog.Logger) {
 		case <-t.C:
 		}
 		now := time.Now()
-		for _, cmd := range []writer.Command{tabs.Sweep{At: now}, people.Sweep{At: now}, notify.Sweep{At: now}, recent.Sweep{At: now}, writer.PruneOnce(24 * time.Hour)} {
+		for _, cmd := range []writer.Command{tabs.Sweep{At: now}, people.Sweep{At: now}, notify.Sweep{At: now}, recent.Sweep{At: now}, demo.SweepBlocks{At: now}, writer.PruneOnce(24 * time.Hour)} {
 			if err := w.Do(ctx, cmd); err != nil && ctx.Err() == nil {
 				log.Warn("sweep", "err", err)
 			}

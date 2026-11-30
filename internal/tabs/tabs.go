@@ -218,6 +218,9 @@ type Act struct {
 	// recorded in its row with the outcome, so that a stream that
 	// reconnects watches them again (AddWatched).
 	Watch []Watched
+	// Unwatch are views (Watched.View) the tab's stream no longer watches
+	// once Cmd went through, taken out of its row with the outcome.
+	Unwatch []string
 }
 
 func (a Act) Validate() error {
@@ -291,6 +294,7 @@ func (a Act) ApplyResult(tx *writer.Tx) ([]byte, error) {
 		for _, v := range a.Watch {
 			state.watch(v)
 		}
+		state.Watched = slices.DeleteFunc(state.Watched, func(w Watched) bool { return slices.Contains(a.Unwatch, w.View) })
 	}
 	state.record(o)
 	if err := Save(tx, a.Session, a.Tab, state, a.By.At); err != nil {
