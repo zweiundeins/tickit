@@ -49,7 +49,7 @@ var (
 	readOne    = Act(notifyOp, "/cmd/notify/read", "id: Number(el.dataset.id)")
 	dismissOne = Act(notifyOp, "/cmd/notify/dismiss", "id: Number(el.dataset.id)")
 	readAll    = Act(notifyOp, "/cmd/notify/read-all", "")
-	dismissAll = Act(notifyOp, "/cmd/notify/dismiss-all", "")
+	dismissAll = Ask("Dismiss every notification? They cannot be brought back.", "Dismiss all", Act(notifyOp, "/cmd/notify/dismiss-all", ""))
 	notifyBusy = Busy(notifyOp)
 	notifyFail = Failed(notifyOp)
 	// openOne marks the notification read and goes to its subject with the

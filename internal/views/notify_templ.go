@@ -91,7 +91,7 @@ func NotificationPanel(b Bell) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = ui.Button(ui.ButtonProps{Label: "Dismiss all", Icon: "close", Variant: ui.Ghost, Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": dismissAll, "data-on:datastar-fetch": notifyFail, "data-attr:aria-busy": notifyBusy}}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Button(ui.ButtonProps{Label: "Dismiss all", Icon: "trash", Variant: ui.Ghost, Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": dismissAll, "data-on:datastar-fetch": notifyFail, "data-attr:aria-busy": notifyBusy}}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -348,12 +348,12 @@ func notificationItem(b Bell, n notify.Notification) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if !n.Read {
-				templ_7745c5c3_Err = ui.Button(ui.ButtonProps{Label: "Mark read", Icon: "check", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: templ.Attributes{"data-id": itoa64(n.ID), "data-on:click": readOne, "data-on:datastar-fetch": notifyFail, "data-attr:aria-busy": notifyBusy}}).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.Button(ui.ButtonProps{Label: "Mark read", Name: "Mark read: " + n.Sentence(actor.Name), Icon: "check", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: templ.Attributes{"data-id": itoa64(n.ID), "data-on:click": readOne, "data-on:datastar-fetch": notifyFail, "data-attr:aria-busy": notifyBusy}}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = ui.Button(ui.ButtonProps{Label: "Dismiss", Icon: "close", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: templ.Attributes{"data-id": itoa64(n.ID), "data-on:click": dismissOne, "data-on:datastar-fetch": notifyFail, "data-attr:aria-busy": notifyBusy}}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Button(ui.ButtonProps{Label: "Dismiss", Name: "Dismiss: " + n.Sentence(actor.Name), Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: templ.Attributes{"data-id": itoa64(n.ID), "data-on:click": dismissOne, "data-on:datastar-fetch": notifyFail, "data-attr:aria-busy": notifyBusy}}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -332,31 +332,48 @@ templ issueBody(p Props, at string) {
 }
 
 templ notificationPanel(p Props) {
-	<div class="sg-notif">
-		<header class="sg-notif__head">
+	<div class="tk-notif">
+		<div class="tk-notif__head">
 			<h2 class="tk-eyebrow">Notifications</h2>
-			@ui.Button(ui.ButtonProps{Label: "Mark all as read", Variant: ui.Ghost, Size: ui.SizeSM, Icon: "check"})
-		</header>
+			<div class="cluster tk-notif__all">
+				@ui.Button(ui.ButtonProps{Label: "Mark all read", Variant: ui.Ghost, Size: ui.SizeSM, Icon: "check"})
+				@ui.Button(ui.ButtonProps{Label: "Dismiss all", Variant: ui.Ghost, Size: ui.SizeSM, Icon: "trash"})
+			</div>
+		</div>
 		@ui.Feed("Notifications") {
 			@ui.FeedItem(ui.FeedItemProps{Person: sunny, At: ago(p.Now, 2*time.Minute).In(zurich), Now: p.Now, Unread: true, Href: "#screen-page"}) {
 				<b>Sunny Otter</b> mentioned you in { " " }
 				@ui.PageLink("pg-4", "Release checklist", "#screen-page", false)
+				@notifActions("Sunny Otter mentioned you in Release checklist", true)
 			}
 			@ui.FeedItem(ui.FeedItemProps{Person: heron, At: ago(p.Now, 25*time.Minute).In(zurich), Now: p.Now, Unread: true, Href: "#screen-issue"}) {
 				<b>Brisk Heron</b> assigned you { " " }
 				@ui.IssueChip(ui.IssueChipProps{Key: "WEB-14", Summary: "Keyboard moves for board cards", Type: ui.Story, Href: "/WEB-14"})
+				@notifActions("Brisk Heron assigned WEB-14 to you", true)
 			}
 			@ui.FeedItem(ui.FeedItemProps{Person: lynx, At: ago(p.Now, 3*time.Hour).In(zurich), Now: p.Now, Unread: true}) {
 				<b>Calm Lynx</b> commented on { " " }
 				@ui.IssueChip(ui.IssueChipProps{Key: "WEB-21", Type: ui.Bug, Href: "/WEB-21", Compact: true})
+				@notifActions("Calm Lynx commented on WEB-21", true)
 			}
 			@ui.FeedItem(ui.FeedItemProps{Person: marten, At: ago(p.Now, 26*time.Hour).In(zurich), Now: p.Now}) {
 				<b>Lucid Marten</b> moved { " " }
 				@ui.IssueChip(ui.IssueChipProps{Key: "WEB-9", Type: ui.Story, Status: "Done", Category: ui.Done, Href: "/WEB-9", Compact: true})
+				@notifActions("Lucid Marten moved WEB-9 to Done", false)
 			}
 		}
-		<footer class="sg-notif__foot"><a href="#screen-notifications">All notifications</a></footer>
 	</div>
+}
+
+// notifActions are a notification's Mark read and Dismiss, each named for
+// the notification, as the bell's panel draws them.
+templ notifActions(sentence string, unread bool) {
+	<span class="tk-notif__actions">
+		if unread {
+			@ui.Button(ui.ButtonProps{Label: "Mark read", Name: "Mark read: " + sentence, Icon: "check", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM})
+		}
+		@ui.Button(ui.ButtonProps{Label: "Dismiss", Name: "Dismiss: " + sentence, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM})
+	</span>
 }
 
 templ home(p Props) {
