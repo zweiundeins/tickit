@@ -269,7 +269,7 @@ func WikiPage(p PageProps) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = createPageDialog(p.Space.ID, p.Templates, p.SpaceTemplates).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = createPageDialog(p.Space.ID, p.Page.Title, p.Templates, p.SpaceTemplates).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1866,8 +1866,8 @@ func commentEditFooter() templ.Component {
 }
 
 // createPageDialog creates a page in the space, blank or from a template
-// (FR-81, FR-92); the parent comes from the button that opened it.
-func createPageDialog(space string, templates []wiki.Template, own []wiki.SpaceTemplate) templ.Component {
+// (FR-81, FR-92), under the page that shows it: Create child page opens it.
+func createPageDialog(space, parent string, templates []wiki.Template, own []wiki.SpaceTemplate) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -2004,7 +2004,7 @@ func createPageDialog(space string, templates []wiki.Template, own []wiki.SpaceT
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = ui.Dialog(ui.DialogProps{ID: "create-page", Title: "Create a page", Footer: createPageFooter()}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var78), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = ui.Dialog(ui.DialogProps{ID: "create-page", Title: "Create a page", Description: "It goes under " + parent + ".", Footer: createPageFooter()}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var78), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

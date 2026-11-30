@@ -100,3 +100,27 @@ func TestPageLabelSuggestions(t *testing.T) {
 		t.Error("the label field suggests no label of the space")
 	}
 }
+
+// US-76, US-79: the sidebar's button says it hides the sidebar, and names
+// itself Show sidebar once it did; the create page dialog says under which
+// page the new one goes.
+func TestSidebarAndCreatePage(t *testing.T) {
+	s, ids := uxSeeded(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1280, 900)
+	p.Navigate(t, s.URL+"/pages/"+ids.deploy)
+	p.Wait(t, `document.querySelector('.tk-sidenav__collapse') && document.getElementById('stream')`, 10*time.Second)
+	if got := axName(t, p, ".tk-sidenav__collapse"); got != "Hide sidebar" {
+		t.Errorf("the open sidebar's button is named %q", got)
+	}
+	p.Eval(t, `(document.querySelector('.tk-sidenav__collapse').click(), true)`, nil)
+	p.Wait(t, `document.querySelector('.tk-app').dataset.sidebar === 'collapsed'`, 2*time.Second)
+	if got := axName(t, p, ".tk-sidenav__collapse"); got != "Show sidebar" {
+		t.Errorf("the collapsed sidebar's button is named %q", got)
+	}
+	p.Eval(t, `(document.querySelector('[commandfor="create-page"]').click(), true)`, nil)
+	p.Wait(t, `document.getElementById('create-page').open`, 2*time.Second)
+	if got := evalString(t, p, `document.getElementById('create-page-desc').textContent`); got != "It goes under Deploy to production." {
+		t.Errorf("the create dialog says %q", got)
+	}
+}

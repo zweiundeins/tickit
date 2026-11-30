@@ -61,7 +61,7 @@ templ WikiPage(p PageProps) {
 				@p.Activity
 			</section>
 		}
-		@createPageDialog(p.Space.ID, p.Templates, p.SpaceTemplates)
+		@createPageDialog(p.Space.ID, p.Page.Title, p.Templates, p.SpaceTemplates)
 		if p.CanConfigure && p.Page.State == wiki.Current {
 			@saveTemplateDialog(p)
 		}
@@ -338,9 +338,9 @@ templ commentEditFooter() {
 }
 
 // createPageDialog creates a page in the space, blank or from a template
-// (FR-81, FR-92); the parent comes from the button that opened it.
-templ createPageDialog(space string, templates []wiki.Template, own []wiki.SpaceTemplate) {
-	@ui.Dialog(ui.DialogProps{ID: "create-page", Title: "Create a page", Footer: createPageFooter()}) {
+// (FR-81, FR-92), under the page that shows it: Create child page opens it.
+templ createPageDialog(space, parent string, templates []wiki.Template, own []wiki.SpaceTemplate) {
+	@ui.Dialog(ui.DialogProps{ID: "create-page", Title: "Create a page", Description: "It goes under " + parent + ".", Footer: createPageFooter()}) {
 		<form id="create-page-form" class="stack" data-space={ space } data-on:submit__prevent={ createPage } data-effect={ createPageSettled } data-on:datastar-fetch={ createPageFailed }>
 			{{ f := ui.FieldProps{ID: "page-new-title", Label: "Title", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_wk.create.msg"}} }}
 			@ui.Field(f) {
