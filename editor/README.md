@@ -75,6 +75,7 @@ All bubble and are composed. The detail never goes into a signal; commits and pr
 | `sb-limit` | `{page, limit, max, value, message}` | Input stopped at a DM-05 limit: `size`, `blocks`, `table-rows`, `table-columns`. |
 | `sb-paste-offer` | `{page, kind}` | A pasted issue key or tickit URL got an offer (`chip` or `page`). |
 | `sb-insert-image` | `{page}` | Image button without `images` and `upload`. Cancel it (`preventDefault`) and call `insertImage`. |
+| `sb-resumed` | `{page, unsaved}` | A `readonly` stop ended (the frame says `ok` again): the editor sends again, starting with the commit the stop held. |
 | `sb-uploaded` | `{page, id, width, height}` | An uploaded image went into the document. While uploads travel, `sb-status` says `saving` and counts them in `unsaved`. |
 | `sb-select` | `{page, empty, text, top, left, bottom}` | The selection of text changed, at most once a frame: its text and where it is in viewport pixels, for "Create issue" (FR-105). |
 | `sb-ready` | `{page}` | The editor mounted. |

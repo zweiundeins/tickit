@@ -24,6 +24,12 @@ const STOPPED = {
 	diverged: 'The editor lost track of the page. Copy your text, then reload the page.',
 	readonly: 'You cannot change this page. Your unsaved text stays here only.',
 }
+// What a stop says when every change was saved before it.
+const STOPPED_SAVED = {
+	reset: 'This page was reset. Your changes are saved.',
+	gone: 'This page was removed. Your changes are saved.',
+	diverged: 'The editor lost track of the page. Your changes are saved; reload the page to keep editing.',
+}
 
 let cssAdopted = false
 function adoptDocumentCSS() {
@@ -301,16 +307,22 @@ class Editor {
 			}
 			case 'stopped': {
 				const { state, unsaved } = detail
-				this.notice(this.p.refusal && state === 'readonly' ? parseJSON(this.p.refusal, null)?.message ?? this.p.refusal : STOPPED[state] ?? STOPPED.diverged, {
-					kind: 'stopped',
-					action: state === 'readonly' && !unsaved ? null : { label: 'Copy my text', run: () => this.copy() },
-				})
+				const words = state === 'readonly' && this.p.refusal ? parseJSON(this.p.refusal, null)?.message ?? this.p.refusal : (!unsaved && STOPPED_SAVED[state]) || STOPPED[state] || STOPPED.diverged
+				this.notice(words, { kind: 'stopped', action: unsaved || state === 'gap' ? { label: 'Copy my text', run: () => this.copy() } : null })
 				this.emit('sb-stopped', { page: this.page, state, unsaved })
 				this.updateStatus()
 				return this.updateToolbar()
 			}
 			case 'resumed':
-				return this.clearNotice('stopped')
+				// The pause's words are over too; the commit that met the
+				// pause goes out again (the session's resume sends only new
+				// steps).
+				this.clearNotice('stopped')
+				this.clearNotice('refusal')
+				if (this.session.inflight) this.session.resend()
+				this.updateStatus()
+				this.updateToolbar()
+				return this.emit('sb-resumed', { page: this.page, unsaved: this.session.unsaved() + this.uploading })
 		}
 	}
 

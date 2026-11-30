@@ -22,6 +22,7 @@ import (
 	"github.com/zweiundeins/prosemirror-go"
 
 	"github.com/zweiundeins/tickit/internal/access"
+	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/docnodes"
 	"github.com/zweiundeins/tickit/internal/editing"
 	"github.com/zweiundeins/tickit/internal/people"
@@ -389,7 +390,16 @@ func editorHost(ctx context.Context, q sqlite.Querier, actor people.Person, page
 	host.Client, host.Epoch, host.Base, host.Refusal = row.Client, row.Epoch, row.Ack, row.Refusal
 	paused, isPaused := collab.Paused(row.Refusal)
 	if isPaused {
-		host.Refusal = paused
+		// A pause the moderators lifted ends here: the editor resumes
+		// (MP-14.1) without a reload.
+		live.Depends(ctx, demo.ModerationTopic)
+		if isPaused, err = demo.IsBlocked(ctx, q, actor.ID, time.Now()); err != nil {
+			return host, err
+		}
+		host.Refusal = ""
+		if isPaused {
+			host.Refusal = paused
+		}
 	}
 	p, err := wiki.PageByID(ctx, q, page)
 	if err != nil || p.State != wiki.Current {
