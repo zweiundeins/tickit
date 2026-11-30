@@ -73,7 +73,10 @@ type PageProps struct {
 	// Issue is "Create issue" on a selection (FR-105), for those who may
 	// edit the page.
 	Issue PageIssueProps
-	Now   time.Time
+	// Trashed is the page the viewer's tab just moved to the trash, from
+	// the parent it went to (FR-94.1).
+	Trashed *wiki.Page
+	Now     time.Time
 }
 
 // PageHead is what the page's shared view shows above the body.
@@ -380,17 +383,20 @@ var (
 	movePageSettled = Settle("_wk.move.op", "o.ok ? document.getElementById('move').close() : ($_wk.move.msg = o.msg)")
 	movePageFailed  = Failed("_wk.move.op")
 
-	addLabel        = `$_wk.label.name.trim() && ` + Act("_wk.label.op", "/cmd/pages/labels", "page: el.dataset.page, add: [$_wk.label.name]")
-	removeLabel     = Act("_wk.label.op", "/cmd/pages/labels", "page: el.closest('[data-page]').dataset.page, remove: [el.dataset.label]")
-	labelSettled    = Settle("_wk.label.op", "o.ok ? ($_wk.label.name = '', $_wk.label.msg = '') : ($_wk.label.msg = o.msg)")
-	labelFailed     = Failed("_wk.label.op")
-	watchPage       = Act("_wk.watch.op", "/cmd/pages/watch", "page: el.dataset.page, watch: el.getAttribute('aria-pressed') !== 'true'")
-	watchSettled    = Settle("_wk.watch.op", "o.ok && document.querySelectorAll('[data-watch]').forEach(b => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'))")
-	trashPage       = Ask("Move this page to the trash? Its child pages move up to its parent.", "Move to the trash", Act("_wk.trash.op", "/cmd/pages/trash", "page: el.dataset.page"))
-	restoreTrashed  = Act("_wk.trash.op", "/cmd/pages/restore", "page: el.dataset.page")
-	deleteTrashed   = Ask("Delete this page for good? This cannot be undone.", "Delete for good", Act("_wk.trash.op", "/cmd/pages/delete", "page: el.dataset.page"))
-	trashSettled    = Settle("_wk.trash.op", "$_wk.trash.msg = o.ok ? '' : o.msg")
-	trashFailed     = Failed("_wk.trash.op")
+	addLabel       = `$_wk.label.name.trim() && ` + Act("_wk.label.op", "/cmd/pages/labels", "page: el.dataset.page, add: [$_wk.label.name]")
+	removeLabel    = Act("_wk.label.op", "/cmd/pages/labels", "page: el.closest('[data-page]').dataset.page, remove: [el.dataset.label]")
+	labelSettled   = Settle("_wk.label.op", "o.ok ? ($_wk.label.name = '', $_wk.label.msg = '') : ($_wk.label.msg = o.msg)")
+	labelFailed    = Failed("_wk.label.op")
+	watchPage      = Act("_wk.watch.op", "/cmd/pages/watch", "page: el.dataset.page, watch: el.getAttribute('aria-pressed') !== 'true'")
+	watchSettled   = Settle("_wk.watch.op", "o.ok && document.querySelectorAll('[data-watch]').forEach(b => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'))")
+	trashPage      = Ask("Move this page to the trash? Its child pages move up to its parent.", "Move to the trash", Act("_wk.trash.op", "/cmd/pages/trash", "page: el.dataset.page"))
+	restoreTrashed = Act("_wk.trash.op", "/cmd/pages/restore", "page: el.dataset.page")
+	deleteTrashed  = Ask("Delete this page for good? This cannot be undone.", "Delete for good", Act("_wk.trash.op", "/cmd/pages/delete", "page: el.dataset.page"))
+	trashSettled   = Settle("_wk.trash.op", "$_wk.trash.msg = o.ok ? '' : o.msg")
+	trashFailed    = Failed("_wk.trash.op")
+	// dropTrashed takes ?trashed= out of the address, so a reload or a
+	// link copied from it does not say it again.
+	dropTrashed     = `history.replaceState(history.state, '', location.pathname + location.hash)`
 	addComment      = `$_wk.comment.body.trim() && ` + Act("_wk.comment.op", "/cmd/pages/comment", "page: el.dataset.page, parent: $_wk.comment.to, body: $_wk.comment.body")
 	commentSettled  = Settle("_wk.comment.op", "o.ok ? ($_wk.comment.body = '', $_wk.comment.to = '', $_wk.comment.msg = '') : ($_wk.comment.msg = o.msg)")
 	commentFailed   = Failed("_wk.comment.op")

@@ -10,6 +10,7 @@ import (
 	"hash/fnv"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -70,7 +71,7 @@ func (s *Server) routesWiki() {
 	s.post("POST /cmd/pages/move", s.movePage)
 	s.post("POST /cmd/pages/labels", s.setLabels)
 	s.post("POST /cmd/pages/watch", s.watchPage)
-	s.post("POST /cmd/pages/trash", s.onPage(func(a action, page string) writer.Command { return wiki.TrashPage{By: a.By, Page: page} }))
+	s.post("POST /cmd/pages/trash", s.trashPageAction)
 	s.post("POST /cmd/pages/restore", s.onPage(func(a action, page string) writer.Command { return wiki.RestorePage{By: a.By, Page: page} }))
 	s.post("POST /cmd/pages/delete", s.onPage(func(a action, page string) writer.Command { return wiki.DeletePage{By: a.By, Page: page} }))
 	s.post("POST /cmd/pages/save-version", s.saveVersion)
@@ -231,7 +232,7 @@ func (s *Server) spaceHome(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		return s.pageView(ctx, q, me, p, sp, "home", feedFrom(r))
+		return s.pageView(ctx, q, me, p, sp, "home", feedFrom(r), r.URL.Query().Get("trashed"))
 	})
 }
 
@@ -245,7 +246,7 @@ func (s *Server) pagePage(w http.ResponseWriter, r *http.Request) {
 		if url := wiki.PageURL(sp.Key, p.ID, p.Title); r.URL.Path != url {
 			return Page{}, errRedirect{url}
 		}
-		return s.pageView(ctx, q, me, p, sp, "", 0)
+		return s.pageView(ctx, q, me, p, sp, "", 0, r.URL.Query().Get("trashed"))
 	})
 }
 
@@ -272,10 +273,17 @@ func (s *Server) pageRedirect(w http.ResponseWriter, r *http.Request) {
 }
 
 // pageView is a page in view (FR-80), and the views its stream watches.
-func (s *Server) pageView(ctx context.Context, q sqlite.Querier, me people.Person, p wiki.Page, sp wiki.Space, section string, from int) (Page, error) {
+// trashed names a page of the space the viewer's tab just moved to the
+// trash, which the page then says (FR-94.1).
+func (s *Server) pageView(ctx context.Context, q sqlite.Querier, me people.Person, p wiki.Page, sp wiki.Space, section string, from int, trashed string) (Page, error) {
 	props, err := s.pageProps(ctx, q, me, p, sp)
 	if err != nil {
 		return Page{}, err
+	}
+	if trashed != "" {
+		if t, tsp, err := readable(ctx, q, me, trashed); err == nil && tsp.ID == sp.ID && t.State == wiki.Trashed {
+			props.Trashed = &t
+		}
 	}
 	projects, err := tracker.Readable(ctx, q, me)
 	if err != nil {
@@ -1178,6 +1186,40 @@ type pageRequest struct {
 	Payload
 	Page string `json:"page"`
 }
+
+// trashPageAction moves a page to the trash (FR-94.1) and sends the tab
+// to its parent, or to the space's home page, which says where it went.
+func (s *Server) trashPageAction(w http.ResponseWriter, r *http.Request) {
+	var req pageRequest
+	a, ok := s.decode(w, r, classField, &req)
+	if !ok {
+		return
+	}
+	to := ""
+	s.db.View(r.Context(), func(tx *sql.Tx) error {
+		p, sp, err := readable(r.Context(), tx, a.By.Actor, req.Page)
+		if err != nil {
+			return err
+		}
+		to = "/spaces/" + sp.Key
+		if parent, err := wiki.PageByID(r.Context(), tx, p.Parent); err == nil && !parent.Home && parent.State == wiki.Current {
+			to = wiki.PageURL(sp.Key, parent.ID, parent.Title)
+		}
+		return nil
+	})
+	if to == "" {
+		s.act(w, r, a, wiki.TrashPage{By: a.By, Page: req.Page})
+		return
+	}
+	s.actResult(w, r, a, noResult{wiki.TrashPage{By: a.By, Page: req.Page}}, func([]byte) string {
+		return to + "?trashed=" + url.QueryEscape(req.Page)
+	})
+}
+
+// noResult gives a command an empty answer, for actResult.
+type noResult struct{ writer.Command }
+
+func (c noResult) ApplyResult(tx *writer.Tx) ([]byte, error) { return nil, c.Apply(tx) }
 
 // onPage is the handler of an action on a page that takes nothing else.
 func (s *Server) onPage(cmd func(a action, page string) writer.Command) http.HandlerFunc {

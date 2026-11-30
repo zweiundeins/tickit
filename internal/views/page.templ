@@ -18,6 +18,13 @@ templ WikiPage(p PageProps) {
 			@PageHeadRegion(p.Head)
 			@ui.PresenceRow(ui.PresenceProps{ID: PagePresenceID(p.Page.ID), Label: "People on this page", Shared: true})
 		</div>
+		if p.Trashed != nil {
+			@ui.Notice(ui.NoticeProps{Tone: ui.ToneOK, Icon: "trash", Title: "“" + p.Trashed.Title + "” is in the trash", Live: true, Dismissible: true, Class: "wk-trashed",
+				Action: ui.Button(ui.ButtonProps{Label: "Open trash", Icon: "trash", Size: ui.SizeSM, Href: "/spaces/" + p.Space.Key + "/trash"}),
+				Attrs:  templ.Attributes{"tabindex": "-1", "autofocus": true, "data-init": dropTrashed}}) {
+				<p>Its child pages moved up to its place.</p>
+			}
+		}
 		if p.Page.State == wiki.Trashed {
 			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Title: "This page is in the trash", Action: trashNoticeAction(p)}) {
 				<p>Readers see it until the space's admin deletes it for good.</p>
@@ -217,7 +224,7 @@ templ commentBody(c CommentItem, now time.Time, top bool) {
 			<span class="muted">edited</span>
 		}
 	</div>
-	switch {
+	switch  {
 		case c.Deleted:
 			<p class="wk-comment__gone muted">Comment deleted.</p>
 		case c.Hidden:
