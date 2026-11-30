@@ -167,8 +167,8 @@ templ HistoryRegion(p VersionsProps) {
 					<th scope="col">Editors</th>
 					<th scope="col">When</th>
 					<th scope="col">Message</th>
-					<th scope="col">From</th>
-					<th scope="col">To</th>
+					<th scope="col">Compare from</th>
+					<th scope="col">to</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -204,7 +204,10 @@ templ HistoryRegion(p VersionsProps) {
 			</tbody>
 		}
 		if len(p.Versions) > 1 {
-			@ui.Button(ui.ButtonProps{Label: "Compare", Type: "submit", Size: ui.SizeSM})
+			<div class="cluster">
+				@ui.Button(ui.ButtonProps{Label: "Compare", Type: "submit", Size: ui.SizeSM, Attrs: templ.Attributes{"aria-describedby": HistoryID + "-pair"}})
+				<span id={ HistoryID + "-pair" } class="muted" data-text="'Version ' + $_wk.cmp.from + ' against version ' + $_wk.cmp.to + '. Pick others in the last two columns.'"></span>
+			</div>
 		}
 	</form>
 }

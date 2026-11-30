@@ -149,3 +149,18 @@ func TestSpaceKeyFromName(t *testing.T) {
 		t.Errorf("a typed key became %q", got)
 	}
 }
+
+// US-90: the history names its compare columns and says which two
+// versions Compare compares.
+func TestHistoryComparePair(t *testing.T) {
+	s, ids := uxSeeded(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1280, 900)
+	p.Navigate(t, s.URL+"/spaces/ENG/pages/"+ids.deploy+"/history")
+	p.Wait(t, `document.getElementById('page-history-pair')?.textContent.startsWith('Version ')`, 10*time.Second)
+	if got := evalString(t, p, `[...document.querySelectorAll('#page-history th')].slice(-2).map(h => h.textContent).join('|')`); got != "Compare from|to" {
+		t.Errorf("the compare columns are headed %q", got)
+	}
+	p.Eval(t, `(document.querySelector('#page-history input[name=from][value="1"]').click(), true)`, nil)
+	p.Wait(t, `document.getElementById('page-history-pair').textContent.startsWith('Version 1 against version ')`, 2*time.Second)
+}
