@@ -636,3 +636,46 @@ func PagesMentioningIssue(ctx context.Context, q sqlite.Querier, issue string) (
 	return pageRefs(ctx, q, refSelect+`WHERE p.state = 'current' AND p.id IN (SELECT c.page_id FROM page_chips c JOIN issue_keys k ON k.key = c.key WHERE k.issue_id = ?)
 		ORDER BY s.name, p.title`, issue)
 }
+
+// MentionRecent is how long someone who wrote in a space stays among the
+// people its comments mention by "@" (FR-67.1), in hours.
+const MentionRecent = 24
+
+// Mentionable are the people a comment in the space may mention (FR-67.1):
+// its members, the seeded people, and whoever edited a page of it or
+// commented on one in the last MentionRecent hours; by name.
+func Mentionable(ctx context.Context, q sqlite.Querier, space string, now time.Time) ([]people.Person, error) {
+	rows, err := q.QueryContext(ctx, `SELECT person_id FROM memberships WHERE scope_kind = 'space' AND scope_id = ?1 AND role IN ('member', 'admin')
+		UNION SELECT id FROM people WHERE kind = 'seed'
+		UNION SELECT edited_by FROM pages WHERE space_id = ?1 AND edited_at >= ?2
+		UNION SELECT c.author FROM comments c JOIN pages p ON p.id = c.subject_id WHERE c.subject = 'page' AND p.space_id = ?1 AND c.created_at >= ?2`,
+		space, now.Add(-MentionRecent*time.Hour).UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	found, err := people.Lookup(ctx, q, ids...)
+	if err != nil {
+		return nil, err
+	}
+	var out []people.Person
+	for _, p := range found {
+		if p.Kind != people.Deleted && !p.Inactive {
+			out = append(out, p)
+		}
+	}
+	slices.SortFunc(out, func(a, b people.Person) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	return out, nil
+}

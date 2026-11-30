@@ -81,3 +81,32 @@ func TestInsertPickByKeyboard(t *testing.T) {
 	p.Wait(t, `!document.getElementById('pick').open && [...document.querySelectorAll('.pm-mount .mention')].some((m) => m.textContent === '@`+first+`')`, 3*time.Second)
 	noErrors(t, p)
 }
+
+// FR-67.1, FR-67.2, NFR-47: a page's comment box has the same "@" list:
+// Down and Enter put a person into the text, Escape closes the list, and
+// the comment sent shows the mention as the person's name.
+func TestPageCommentMention(t *testing.T) {
+	e, _ := seededDemo(t)
+	var page string
+	if err := e.DB.R.QueryRow(`SELECT id FROM pages WHERE title = 'Deploy to production'`).Scan(&page); err != nil {
+		t.Fatal(err)
+	}
+	p := browsertest.Start(t).NewPage(t, 1280, 900)
+	p.Navigate(t, e.URL+"/pages/"+page)
+	p.Wait(t, `document.getElementById('reconnecting').hidden && document.getElementById('comment-body')`, 5*time.Second)
+	p.Eval(t, `(document.getElementById('comment-body').focus(), true)`, nil)
+	typeKeys(t, p, "Ask @pri")
+	shown := `[...document.querySelectorAll('#page-mentions [role=option]')].filter((o) => !o.hidden)`
+	p.Wait(t, shown+`.length === 1`, 3*time.Second)
+	key(t, p, "ArrowDown")
+	p.Wait(t, `document.getElementById('comment-body').getAttribute('aria-activedescendant') === `+shown+`[0].id`, time.Second)
+	enter(t, p)
+	p.Wait(t, `document.getElementById('comment-body').value === 'Ask @Priya Raman ' && `+shown+`.length === 0`, time.Second)
+	typeKeys(t, p, "@")
+	p.Wait(t, shown+`.length > 0`, time.Second)
+	key(t, p, "Escape")
+	p.Wait(t, shown+`.length === 0`, time.Second)
+	p.Eval(t, `(document.querySelector('.wk-comment-form [type=submit]').click(), true)`, nil)
+	p.Wait(t, `[...document.querySelectorAll('.wk-comment__body a.mention')].some((m) => m.textContent.includes('Priya Raman'))`, 5*time.Second)
+	noErrors(t, p)
+}

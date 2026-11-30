@@ -63,10 +63,11 @@ const issuePost = `tkOps.send($_is.ops[f], @post('/cmd/issues/' + $_is.id + '/' 
 // is a conflict, not overwritten (MP-08.2). On a menu's button.
 const menuOpened = `$_is.mseen = ` + curVersion
 
-// mentionIDs turns the names of mentions in a text ("@Ada Lovelace", as
-// the comment box and the editors show them) back into the ids the markup
-// holds ("@s-ada"): the names of the people the picker offers and the
-// texts mention, longest first (FR-67.2).
+// issueMentionsBox is the comment box's "@" list (FR-67.1).
+var issueMentionsBox = Mentions{List: "issue-mentions", Area: "issue-comment", Query: "$_is.mq", Draft: "$_is.draft"}
+
+// mentionIDs is issueMentionsBox.IDs(), as a constant for the constant
+// expressions that send a comment (TestMentionIDs keeps them the same).
 const mentionIDs = `((s) => { const m = new Map(); document.querySelectorAll('#issue-mentions [data-id]').forEach((e) => m.has(e.dataset.name) || m.set(e.dataset.name, e.dataset.id)); for (const n of [...m.keys()].sort((a, b) => b.length - a.length)) s = s.split('@' + n).join('@' + m.get(n)); return s })`
 
 // issuePick sends what a Starbase picker of the side column (assignee,
@@ -110,7 +111,7 @@ const issueAddFn = `((f) => { const v = (f === 'labels' ? $_is.lq : f === 'subta
 // it does in data-act (and data-field, data-value, data-to), so the
 // stream's frames carry attributes, not expressions, and each handler
 // compiles once (the lith rule for repeated elements).
-const issueClick = `((t) => {
+var issueClick = `((t) => {
 	if (!t || t.disabled || t.getAttribute('aria-disabled') === 'true') return
 	const f = t.dataset.field
 	switch (t.dataset.act) {
@@ -129,7 +130,7 @@ const issueClick = `((t) => {
 	case 'ccancel': $_is.cedit = ''; $_is.msg.cedit = ''; break
 	case 'reveal': ` + revealHidden + `(t); break
 	case 'chide': $_is.hide.ref = t.dataset.to; $_is.hide.value = t.dataset.value; $_is.reason = ''; document.getElementById('issue-chide').showModal(); break
-	case 'mention': { const c = document.getElementById('issue-comment'), pos = c.selectionStart, before = c.value.slice(0, pos).replace(/@[^\s@]*$/, '@' + t.dataset.name + ' '); $_is.draft = before + c.value.slice(pos); $_is.mq = false; ` + mentionReset + `; c.focus(); setTimeout(() => c.setSelectionRange(before.length, before.length)); break }
+	case 'mention': ` + issueMentionsBox.Pick("t") + `; break
 	}
 })(evt.target.closest?.('[data-act]'))`
 
@@ -243,29 +244,11 @@ const chideSend = issueSendFn + `('chide', $_is.hide.value, 0, $_is.hide.ref); d
 
 // The comment box (FR-65): Ctrl or Cmd Enter sends; the draft stays in the
 // tab across a reconnect and a reload (sessionStorage is per tab).
-const (
-	commentSend   = `$_is.draft.trim() !== '' && ` + issueSendFn + `('comment', $_is.draft, 0, '')`
-	commentKeys   = mentionKeys + ` || ((evt.ctrlKey || evt.metaKey) && evt.key === 'Enter' ? (evt.preventDefault(), ` + commentSend + `) : evt.key === 'Escape' && $_is.mq !== false && (evt.preventDefault(), $_is.mq = false, ` + mentionReset + `))`
-	commentInput  = mentionReset + `; (m => $_is.mq = m ? m[1] : false)(/(?:^|\s)@([^\s@]{0,20})$/.exec(el.value.slice(0, el.selectionStart))); try { sessionStorage.setItem('tickit-draft:' + $_is.id, el.value) } catch (e) {}`
-	commentInit   = `(() => { try { $_is.draft = sessionStorage.getItem('tickit-draft:' + $_is.id) || $_is.draft } catch (e) {} })()`
-	mentionShow   = `$_is.mq !== false && el.dataset.name.toLowerCase().includes($_is.mq.toLowerCase())`
-	mentionsShown = `$_is.mq !== false`
-
-	// mentionKeys: while "@" lists people, Down and Up move through the
-	// ones shown (aria-activedescendant, so the typing goes on) and Enter
-	// puts the highlighted one, or the first, into the text (FR-67.1).
-	mentionKeys = `((opts) => {
-	if ($_is.mq === false || !opts.length || evt.ctrlKey || evt.metaKey || evt.altKey || evt.shiftKey || !['ArrowDown', 'ArrowUp', 'Enter'].includes(evt.key)) return false
-	evt.preventDefault()
-	let i = opts.findIndex((o) => o.getAttribute('aria-selected') === 'true')
-	if (evt.key === 'Enter') return ((opts[i] ?? opts[0]).click(), true)
-	i = evt.key === 'ArrowDown' ? (i + 1) % opts.length : (i <= 0 ? opts.length : i) - 1
-	opts.forEach((o, k) => o.setAttribute('aria-selected', String(k === i)))
-	el.setAttribute('aria-activedescendant', opts[i].id)
-	opts[i].scrollIntoView({block: 'nearest'})
-	return true
-})([...document.querySelectorAll('#issue-mentions [role=option]')].filter((o) => !o.hidden))`
-	mentionReset = `(document.querySelectorAll('#issue-mentions [aria-selected=true]').forEach((o) => o.setAttribute('aria-selected', 'false')), document.getElementById('issue-comment')?.removeAttribute('aria-activedescendant'))`
+var (
+	commentSend  = `$_is.draft.trim() !== '' && ` + issueSendFn + `('comment', $_is.draft, 0, '')`
+	commentKeys  = issueMentionsBox.Keys() + ` || ` + issueMentionsBox.Escape() + ` || (evt.ctrlKey || evt.metaKey) && evt.key === 'Enter' && (evt.preventDefault(), ` + commentSend + `)`
+	commentInput = issueMentionsBox.Input() + `; try { sessionStorage.setItem('tickit-draft:' + $_is.id, el.value) } catch (e) {}`
+	commentInit  = `(() => { try { $_is.draft = sessionStorage.getItem('tickit-draft:' + $_is.id) || $_is.draft } catch (e) {} })()`
 )
 
 // A comment being edited shows its editor (FR-66.1).

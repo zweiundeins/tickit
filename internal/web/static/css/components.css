@@ -992,6 +992,24 @@
 		}
 	}
 
+	/* A comment box's "@" list (views.MentionList): a menu in the flow,
+	 * not a popover, shown as soon as it is shown. */
+	.tk-mentions {
+		position: static;
+		display: grid;
+		max-block-size: 14rem;
+		overflow: auto;
+		inline-size: min(100%, 18rem);
+		margin: 0;
+		inset: auto;
+		opacity: 1;
+		translate: none;
+
+		&[hidden] {
+			display: none;
+		}
+	}
+
 	.tk-menu__item--danger {
 		color: var(--tk-danger);
 

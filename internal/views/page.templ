@@ -267,8 +267,11 @@ templ pageCommentForm(p PageProps) {
 		</p>
 		{{ f := ui.FieldProps{ID: "comment-body", Label: "Add a comment", HideLabel: true, ErrorAttrs: templ.Attributes{"data-text": "$_wk.comment.msg"}} }}
 		@ui.Field(f) {
-			@ui.Textarea(ui.TextareaProps{ID: f.ID, Placeholder: "Add a comment", Rows: 3, MaxLength: 10000, DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_wk.comment.body", "data-attr:readonly": Pending("_wk.comment.op")}})
+			@ui.Textarea(ui.TextareaProps{ID: f.ID, Placeholder: "Add a comment", Rows: 3, MaxLength: 10000, DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_wk.comment.body", "data-attr:readonly": Pending("_wk.comment.op"),
+				"aria-controls": pageMentions.List, "data-on:input": pageMentions.Input(), "data-on:keydown": pageMentions.Keys() + " || " + pageMentions.Escape()}})
 		}
+		@MentionList(pageMentions, p.Mentionable, nil, templ.Attributes{"data-on:click": pageMentionPick})
+		<p class="tk-field__hint">{ "@ to mention someone." }</p>
 		@ui.Button(ui.ButtonProps{Label: "Comment", Type: "submit", Size: ui.SizeSM, Variant: ui.Primary, Attrs: templ.Attributes{"data-attr:aria-busy": Busy("_wk.comment.op")}})
 	</form>
 }
