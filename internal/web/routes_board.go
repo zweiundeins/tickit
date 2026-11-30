@@ -833,8 +833,10 @@ func (s *Server) activityPage(w http.ResponseWriter, r *http.Request) {
 }
 
 // settingsPage is a project's settings, for those who may configure it;
-// anyone else who may read the project hears 403. An archived project's
-// settings hold only Unarchive, for those who may archive it (FR-04.1).
+// anyone else who may read the project hears 403. They answer to those
+// who may archive the project, a right an archive does not take, so an
+// archived project's Admins reach them: read-only but for its members
+// and Unarchive (FR-04.1), as an archived space's (FR-77).
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	me := people.Actor(ctx)
@@ -850,17 +852,14 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		switch {
-		case !can(ctx, q, me, access.ArchiveScope, p.ID):
+		if !can(ctx, q, me, access.ArchiveScope, p.ID) {
 			return Page{Title: p.Name + " settings", Nav: "projects", Body: views.ProjectForbidden(p, "Only admins of this project can change its settings.")}, nil
-		case p.Archived:
-			return Page{Title: p.Name + " settings", Nav: "projects", Body: views.ArchivedSettingsPage(p)}, nil
 		}
 		live, err := readSettings(ctx, q, p)
 		if err != nil {
 			return Page{}, err
 		}
-		wf, err := readWorkflow(ctx, q, p.ID)
+		wf, err := readWorkflow(ctx, q, p)
 		if err != nil {
 			return Page{}, err
 		}
@@ -907,8 +906,10 @@ func readSettings(ctx context.Context, q sqlite.Querier, p tracker.Project) (vie
 
 // readWorkflow reads a project's workflow and board columns for its
 // settings (FR-36, FR-37, FR-43).
-func readWorkflow(ctx context.Context, q sqlite.Querier, project string) (views.WorkflowLive, error) {
-	var w views.WorkflowLive
+// An archived project's is read-only.
+func readWorkflow(ctx context.Context, q sqlite.Querier, p tracker.Project) (views.WorkflowLive, error) {
+	w := views.WorkflowLive{ReadOnly: p.Archived}
+	project := p.ID
 	var err error
 	if w.Statuses, err = tracker.Statuses(ctx, q, project); err != nil {
 		return w, err
@@ -925,14 +926,14 @@ func readWorkflow(ctx context.Context, q sqlite.Querier, project string) (views.
 }
 
 // settingsView is a project's members, components, workflow and board
-// columns, for those who may configure it. It listens to the board too:
+// columns, for those who may archive it, as the page. It listens to the board too:
 // the issues each status holds.
 func (s *Server) settingsView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
 	p, err := readableProject(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
-	if !can(ctx, q, actor, access.Configure, p.ID) {
+	if !can(ctx, q, actor, access.ArchiveScope, p.ID) {
 		return live.View{}, &access.Denial{}
 	}
 	return live.View{
@@ -948,7 +949,7 @@ func (s *Server) settingsView(ctx context.Context, q sqlite.Querier, actor peopl
 			if err != nil {
 				return nil, err
 			}
-			wf, err := readWorkflow(ctx, q, p.ID)
+			wf, err := readWorkflow(ctx, q, pr)
 			if err != nil {
 				return nil, err
 			}

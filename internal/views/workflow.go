@@ -22,6 +22,8 @@ type WorkflowLive struct {
 	Statuses []tracker.WorkflowStatus
 	Columns  []tracker.Column
 	Held     map[string]int
+	// ReadOnly is an archived project's: no controls (FR-04.1).
+	ReadOnly bool
 }
 
 func categoryOptions(current tracker.Category) []ui.Option {
