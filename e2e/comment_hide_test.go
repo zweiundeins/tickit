@@ -48,3 +48,32 @@ func TestModeratorHidesPageComment(t *testing.T) {
 	}
 	noErrors(t, p)
 }
+
+// DM-07.1, DM-07.4: a moderator's Hide on an issue's comment asks for a
+// reason too, and goes into the moderation log with it.
+func TestModeratorHidesIssueComment(t *testing.T) {
+	e, _ := seededDemo(t)
+	var comment string
+	if err := e.DB.R.QueryRow(`SELECT id FROM comments WHERE author = ? AND hidden_at IS NULL LIMIT 1`, people.GuestOf("shots-otter").ID).Scan(&comment); err != nil {
+		t.Fatal(err)
+	}
+	b := browsertest.Start(t)
+	p := staffPage(t, e, b, "mo@example.com", 1280)
+	p.Navigate(t, e.URL+"/WEB-3")
+	hide := `document.querySelector('#comment-` + comment + ` [data-field="chide"]')`
+	p.Wait(t, `document.getElementById('reconnecting').hidden && `+hide+`?.offsetParent`, 5*time.Second)
+	p.Eval(t, `(`+hide+`.click(), true)`, nil)
+	p.Wait(t, `document.getElementById('issue-chide').open && document.activeElement?.id === 'issue-chide-reason'`, 2*time.Second)
+	typeKeys(t, p, "Spam")
+	p.Eval(t, `(document.querySelector('#issue-chide [type=submit]').click(), true)`, nil)
+	p.Wait(t, `!document.getElementById('issue-chide').open && document.querySelector('#comment-`+comment+` .tk-comment__gone')`, 5*time.Second)
+
+	var action, reason string
+	if err := e.DB.R.QueryRow(`SELECT action, reason FROM moderation_log WHERE target_id = ?`, comment).Scan(&action, &reason); err != nil {
+		t.Fatalf("the hide is not in the moderation log: %v", err)
+	}
+	if action != "hide" || reason != "Spam" {
+		t.Errorf("the log says %s %q", action, reason)
+	}
+	noErrors(t, p)
+}

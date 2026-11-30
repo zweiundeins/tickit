@@ -41,7 +41,7 @@ func issueSignals(id, key, me string, readOnly, moderates bool) string {
 		"edit": "", "val": "", "orig": "", "seen": 0, "ref": "", "desc": false,
 		"ops": per(""), "last": per(""), "msg": per(""), "fail": per(""), "conflict": per(false), "want": per(""), "sent": per(0), "refs": per(""),
 		"lq": "", "pq": "", "mseen": 0, "sub": "", "link": map[string]any{"type": "blocks", "key": ""},
-		"draft": "", "mq": false, "cedit": "", "ctext": "",
+		"draft": "", "mq": false, "cedit": "", "ctext": "", "reason": "", "hide": map[string]any{"ref": "", "value": ""},
 		"tab": "comments", "at": 0, "max": 1, "back": "", "pop": false,
 	}})
 	return string(b)
@@ -53,10 +53,10 @@ const curVersion = `+(document.getElementById('issue-main')?.dataset.v || 0)`
 
 // issueSendFn sends field f with value v, seen s and ref r, unless f is
 // pending: a new op id in ops[f], the value kept in want[f] for a retry.
-const issueSendFn = `((f, v, s, r) => (v = ['comment', 'cedit'].includes(f) ? ` + mentionIDs + `(v) : v, !$_is.ro || f === 'comment' || f === 'cedit' || f === 'cdelete') && $_is.ops[f] === '' && ($_is.msg[f] = '', $_is.fail[f] = '', $_is.conflict[f] = false, $_is.want[f] = v, $_is.sent[f] = s, $_is.refs[f] = r, $_is.ops[f] = ` + newOp + `, ` + issuePost + `))`
+const issueSendFn = `((f, v, s, r) => (v = ['comment', 'cedit'].includes(f) ? ` + mentionIDs + `(v) : v, !$_is.ro || f === 'comment' || f === 'cedit' || f === 'cdelete' || f === 'chide') && $_is.ops[f] === '' && ($_is.msg[f] = '', $_is.fail[f] = '', $_is.conflict[f] = false, $_is.want[f] = v, $_is.sent[f] = s, $_is.refs[f] = r, $_is.ops[f] = ` + newOp + `, ` + issuePost + `))`
 
 // issuePost sends field f's pending op.
-const issuePost = `tkOps.send($_is.ops[f], @post('/cmd/issues/' + $_is.id + '/' + f, {headers: {'Tab-Id': $_tab, 'Op-Id': $_is.ops[f]}, payload: {tab: $_tab, op: $_is.ops[f], seen: $_is.sent[f], value: $_is.want[f], ref: $_is.refs[f]}, requestCancellation: 'disabled', retryMaxCount: 2}))`
+const issuePost = `tkOps.send($_is.ops[f], @post('/cmd/issues/' + $_is.id + '/' + f, {headers: {'Tab-Id': $_tab, 'Op-Id': $_is.ops[f]}, payload: {tab: $_tab, op: $_is.ops[f], seen: $_is.sent[f], value: $_is.want[f], ref: $_is.refs[f], reason: f === 'chide' ? $_is.reason : ''}, requestCancellation: 'disabled', retryMaxCount: 2}))`
 
 // menuOpened keeps the version a menu showed when it opened: a choice in
 // it sends that version, so a change someone made while the menu was open
@@ -107,14 +107,14 @@ const issueCancel = `$_is.edit !== '' && $_is.ops[$_is.edit] === '' && (` + issu
 const issueAddFn = `((f) => { const v = (f === 'labels' ? $_is.lq : f === 'subtask' ? $_is.sub : $_is.link.key).trim(); v && ` + issueSendFn + `(f, v, 0, f === 'labels' ? 'add' : f === 'link' ? $_is.link.type : '') })`
 
 // The frame's delegated handlers: every control of the regions names what
-// it does in data-act (and data-field, data-value, data-ref), so the
+// it does in data-act (and data-field, data-value, data-to), so the
 // stream's frames carry attributes, not expressions, and each handler
 // compiles once (the lith rule for repeated elements).
 const issueClick = `((t) => {
 	if (!t || t.disabled || t.getAttribute('aria-disabled') === 'true') return
 	const f = t.dataset.field
 	switch (t.dataset.act) {
-	case 'choose': { const m = t.closest('[popover]'); m?.hidePopover(); ` + issueSendFn + `(f, t.dataset.value ?? '', (m && $_is.mseen) || ` + curVersion + `, t.dataset.ref ?? ''); break }
+	case 'choose': { const m = t.closest('[popover]'); m?.hidePopover(); ` + issueSendFn + `(f, t.dataset.value ?? '', (m && $_is.mseen) || ` + curVersion + `, t.dataset.to ?? ''); break }
 	case 'edit': ` + issueEditFn + `(t); break
 	case 'desc-edit': ` + descEditFn + `; break
 	case 'desc-done': ` + descDone + `; break
@@ -127,6 +127,7 @@ const issueClick = `((t) => {
 	case 'cedit': $_is.cedit = t.dataset.comment; $_is.ctext = (document.getElementById('comment-src-' + t.dataset.comment)?.textContent ?? '').trim(); setTimeout(() => document.getElementById('comment-edit-' + t.dataset.comment)?.focus()); break
 	case 'csave': $_is.ctext.trim() !== '' && ` + issueSendFn + `('cedit', $_is.ctext, 0, t.dataset.comment); break
 	case 'ccancel': $_is.cedit = ''; $_is.msg.cedit = ''; break
+	case 'chide': $_is.hide.ref = t.dataset.to; $_is.hide.value = t.dataset.value; $_is.reason = ''; document.getElementById('issue-chide').showModal(); break
 	case 'mention': { const c = document.getElementById('issue-comment'), pos = c.selectionStart, before = c.value.slice(0, pos).replace(/@[^\s@]*$/, '@' + t.dataset.name + ' '); $_is.draft = before + c.value.slice(pos); $_is.mq = false; ` + mentionReset + `; c.focus(); setTimeout(() => c.setSelectionRange(before.length, before.length)); break }
 	}
 })(evt.target.closest?.('[data-act]'))`
@@ -234,6 +235,10 @@ const (
 		`@post('/cmd/issues/' + $_is.id + '/description/close', {headers: {'Tab-Id': $_tab, 'Op-Id': ` + newOp + `}, payload: {tab: $_tab}, requestCancellation: 'disabled', retryMaxCount: 2}), ` +
 		`@post('/cmd/issues/' + $_is.id + '/typing', {headers: {'Tab-Id': $_tab, 'Op-Id': ` + newOp + `}, payload: {tab: $_tab, field: 'description', stop: true}, requestCancellation: 'disabled', retryMaxCount: 0})))`
 )
+
+// chideSend hides or shows the comment the dialog asked about, with the
+// reason the moderation log keeps (DM-07.4).
+const chideSend = issueSendFn + `('chide', $_is.hide.value, 0, $_is.hide.ref); document.getElementById('issue-chide').close()`
 
 // The comment box (FR-65): Ctrl or Cmd Enter sends; the draft stays in the
 // tab across a reconnect and a reload (sessionStorage is per tab).

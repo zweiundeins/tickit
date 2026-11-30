@@ -371,7 +371,7 @@ func pending(f string) templ.Attributes {
 func choice(f, value, ref string) templ.Attributes {
 	a := templ.Attributes{"data-act": "choose", "data-field": f, "data-value": value}
 	if ref != "" {
-		a["data-ref"] = ref
+		a["data-to"] = ref
 	}
 	return a
 }
