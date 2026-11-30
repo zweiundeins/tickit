@@ -107,3 +107,25 @@ func TestSelectionBarHidesUnderPopover(t *testing.T) {
 	p.Eval(t, `(document.getElementById('editor').shadowRoot.getElementById('insert-btn').click(), true)`, nil)
 	p.Wait(t, `document.querySelector('.wk-sel').hidden`, 2*time.Second)
 }
+
+// FR-104: an issue list's fields set its filter in words (project,
+// status, assignee), and the address field shows the filter they made.
+func TestIssueListFields(t *testing.T) {
+	s := newRealServer(t)
+	_, edit := s.wikiPage(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1280, 900)
+	p.Navigate(t, edit)
+	editorReady(t, p)
+	insertMenu(t, p, "insert:list")
+	p.Wait(t, `document.activeElement?.closest('.issue-list--edit')`, 5*time.Second)
+	p.Eval(t, `(() => {
+		const l = document.querySelector('.pm-mount .issue-list--edit'), [project, words] = l.querySelectorAll('.issue-list__parts input[type=text]'), [, status] = l.querySelectorAll('select')
+		project.value = 'web'
+		project.dispatchEvent(new Event('change'))
+		status.value = 'done'
+		status.dispatchEvent(new Event('change'))
+		return true
+	})()`, nil)
+	p.Wait(t, `document.querySelector('.pm-mount .issue-list__field--wide input').value === 'project=WEB&category=done'`, 3*time.Second)
+}

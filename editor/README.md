@@ -91,7 +91,7 @@ All bubble and are composed. The detail never goes into a signal; commits and pr
 | `posted(ref, ok, status?)` | The page calls it when the `@post` of commit `ref` settled. `ok` false means a network failure: the commit goes out again after 1 s, then 2, 4, 8 and 15 s. `ok` true means the server answered; the frame confirms. With a `status`: 429 and 5xx back off and resend, 409 and 422 wait for the frame that says why. |
 | `copy()` | Puts the content on the clipboard as HTML and text (MP-13). |
 | `insertImage(id, alt)`, `insertChip(key)`, `insertMention(personId, label)`, `insertPageLink(pageId)` | Insert at the selection. |
-| `insertIssueList(attrs)` | Inserts an issue list at the selection and puts the focus in its filter field. |
+| `insertIssueList(attrs)` | Inserts an issue list at the selection and puts the focus in its form (the saved filter). |
 | `selectionText()`, `track(id)`, `chipTracked(id, key)` | The selected text as a summary; keep the selection under id, mapped through every change; replace it with key's chip as a commit (FR-105). |
 | `focus()`, `html()`, `text()`, `json()` | Focus, and the current content. |
 | `commentRange()` | The selection as an inline comment's range `{v, epoch, from, to, text}`: at the confirmed version, mapped back through the unconfirmed steps, with the characters of its text nodes; `null` without selected text. |

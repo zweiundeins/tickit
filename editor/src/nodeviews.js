@@ -225,7 +225,8 @@ export class ImageView {
 }
 
 // issue_list: an atom block with a form for its filter (a saved filter, or
-// one typed as the issue list's query string, and a row cap) whose changes
+// fields for the query string's common parts, or the whole query string or
+// an issue list's address, and a row cap) whose changes
 // are attr steps, and the rows the server renders for it now into the
 // page's lists element (ctx.list), which a stream view keeps live.
 export class IssueListView {
@@ -235,24 +236,46 @@ export class IssueListView {
 		this.getPos = getPos
 		this.ctx = ctx
 		ctx.lists.add(this)
-		const field = (text, input) => el('label', { class: 'issue-list__field' }, el('span', {}, text), input)
+		const field = (text, input, cls = '') => el('label', { class: 'issue-list__field' + cls }, el('span', {}, text), input)
+		const select = (label, opts) => el('select', { 'aria-label': label }, ...opts.map(([v, t]) => new Option(t, v)))
 		this.saved = el('select', { 'aria-label': 'Saved filter' })
-		this.filter = el('input', { type: 'text', 'aria-label': 'Filter', placeholder: 'status=todo&project=WEB', maxlength: String(limits.listFilter), autocomplete: 'off', spellcheck: 'false' })
-		this.limit = el('input', { type: 'number', 'aria-label': 'Rows', min: '1', max: String(limits.listRows), step: '1' })
-		this.form = el('div', { class: 'issue-list__form' }, field('Saved filter', this.saved), field('or a filter', this.filter), field('Rows', this.limit))
+		// The filter is the issue list's query string (FR-104); these fields
+		// set its common parts, the address field all of it.
+		this.project = el('input', { type: 'text', placeholder: 'e.g. WEB', maxlength: '100', autocomplete: 'off', spellcheck: 'false' })
+		this.category = select('Status', [['', 'Any status'], ['todo', 'To do'], ['inprogress', 'In progress'], ['done', 'Done']])
+		this.assignee = select('Assignee', [['', 'Anyone'], ['me', 'The page\'s creator'], ['unassigned', 'Unassigned']])
+		this.words = el('input', { type: 'text', maxlength: '100', autocomplete: 'off' })
+		this.filter = el('input', { type: 'text', placeholder: '/issues?project=WEB&status=To+Do', maxlength: String(limits.listFilter), autocomplete: 'off', spellcheck: 'false' })
+		this.limit = el('input', { type: 'number', min: '1', max: String(limits.listRows), step: '1' })
+		this.parts = el('div', { class: 'issue-list__parts' }, field('Project', this.project), field('Status', this.category), field('Assignee', this.assignee), field('Words', this.words))
+		this.advanced = el('details', { class: 'issue-list__advanced' }, el('summary', {}, 'Use an issue list address'),
+			field('Address or filter', this.filter, ' issue-list__field--wide'),
+			el('p', { class: 'issue-list__hint' }, 'Filter the issue list, copy its address and paste it here.'))
+		this.form = el('div', { class: 'issue-list__form' }, el('div', { class: 'issue-list__parts' }, field('Saved filter', this.saved), field('Rows', this.limit)), this.parts, this.advanced)
 		this.desc = el('p', { class: 'issue-list__desc' })
 		this.rows = el('div', { class: 'issue-list__rows' })
 		this.dom = el('div', { class: 'issue-list issue-list--edit', contenteditable: 'false' }, this.desc, this.form, this.rows)
 		this.saved.addEventListener('change', () => this.set({ savedFilter: this.saved.value, filter: this.saved.value ? '' : this.node.attrs.filter }))
-		let timer = 0
-		this.filter.addEventListener('input', () => {
-			clearTimeout(timer)
-			timer = setTimeout(() => this.set({ filter: this.filter.value, savedFilter: '' }), 500)
-		})
-		this.filter.addEventListener('change', () => (clearTimeout(timer), this.set({ filter: this.filter.value, savedFilter: '' })))
+		const param = (key, values) => {
+			const p = new URLSearchParams(this.node.attrs.filter)
+			p.delete(key)
+			for (const v of values) p.append(key, v)
+			this.set({ filter: p.toString(), savedFilter: '' })
+		}
+		const typed = (input, run) => {
+			let timer = 0
+			input.addEventListener('input', () => (clearTimeout(timer), (timer = setTimeout(run, 500))))
+			// A field hidden by a saved filter blurs with a change of its own.
+			input.addEventListener('change', () => (clearTimeout(timer), input.closest('[hidden]') || run()))
+		}
+		typed(this.project, () => param('project', this.project.value.toUpperCase().split(/[\s,]+/).filter(Boolean)))
+		typed(this.words, () => param('q', this.words.value.trim() ? [this.words.value.trim()] : []))
+		this.category.addEventListener('change', () => param('category', this.category.value ? [this.category.value] : []))
+		this.assignee.addEventListener('change', () => param('assignee', this.assignee.value ? [this.assignee.value] : []))
+		typed(this.filter, () => this.set({ filter: this.filter.value, savedFilter: '' }))
 		this.limit.addEventListener('change', () => this.set({ limit: this.limit.value }))
 		this.form.addEventListener('keydown', (e) => {
-			if (e.key === 'Enter') e.preventDefault(), e.target.dispatchEvent(new Event('change'))
+			if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(), e.target.dispatchEvent(new Event('change'))
 			if (e.key === 'Escape') e.preventDefault(), view.focus()
 		})
 		// A row's link opens with Ctrl or Cmd, as a chip's does.
@@ -263,7 +286,7 @@ export class IssueListView {
 			if (e.ctrlKey || e.metaKey) window.open(a.href, '_blank', 'noopener')
 		})
 		this.render()
-		if (ctx.focusList) (ctx.focusList = false), requestAnimationFrame(() => this.filter.focus())
+		if (ctx.focusList) (ctx.focusList = false), requestAnimationFrame(() => this.saved.focus())
 	}
 	// set changes the node's attributes, one attr step each.
 	set(changes) {
@@ -286,10 +309,18 @@ export class IssueListView {
 			this.saved.replaceChildren(...opts.map(([v, t]) => new Option(t, v)))
 		}
 		this.saved.value = a.savedFilter
-		if (active !== this.filter) this.filter.value = a.filter
-		if (active !== this.limit) this.limit.value = String(a.limit)
+		const p = new URLSearchParams(a.filter)
+		const put = (input, v) => active !== input && (input.value = v)
+		put(this.filter, a.filter)
+		put(this.limit, String(a.limit))
+		put(this.project, p.getAll('project').join(', '))
+		put(this.words, p.get('q') ?? '')
+		const pick = (sel, v) => (sel.value = [...sel.options].some((o) => o.value === v) ? v : '')
+		pick(this.category, p.getAll('category').length === 1 ? p.get('category') : '')
+		pick(this.assignee, p.getAll('assignee').length === 1 ? p.get('assignee') : '')
+		this.parts.hidden = this.advanced.hidden = !!a.savedFilter
 		const off = !this.ctx.editable()
-		for (const i of [this.saved, this.filter, this.limit]) i.disabled = off
+		for (const i of [this.saved, this.filter, this.limit, this.project, this.category, this.assignee, this.words]) i.disabled = off
 		const name = filters.find((f) => f.id === a.savedFilter)?.name ?? ''
 		this.desc.replaceChildren(...listDescription(a, name).map((p) => (typeof p === 'string' ? p : el(p[0], {}, p[1]))))
 		const src = this.ctx.list(this.key())

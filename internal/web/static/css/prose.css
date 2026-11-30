@@ -412,6 +412,7 @@
 		/* An issue list (FR-104): its filter, then its issues as a table;
 		 * in the editor with the form that sets the filter. */
 		& .issue-list {
+			overflow-x: auto;
 			padding: var(--tk-space-3);
 			border: 1px solid var(--tk-border-subtle);
 			border-radius: calc(var(--tk-radius-md) * (1 - var(--tk-notch)));
@@ -427,9 +428,19 @@
 				min-inline-size: 0;
 			}
 
+			/* One table whose head lines up with its rows, in the reader
+			 * and in the editor. */
 			& table {
+				display: table;
+				inline-size: 100%;
+				table-layout: auto;
 				font-size: var(--tk-text-sm);
 			}
+		}
+
+		/* In the editor the form's description says it once. */
+		& .issue-list--edit .issue-list__rows > .issue-list__desc {
+			display: none;
 		}
 
 		& .issue-list__desc,
@@ -457,9 +468,38 @@
 		}
 
 		& .issue-list__form {
+			display: grid;
+			gap: var(--tk-space-2);
+		}
+
+		& .issue-list__parts {
 			display: flex;
 			flex-wrap: wrap;
 			gap: var(--tk-space-2) var(--tk-space-3);
+
+			&[hidden] {
+				display: none;
+			}
+		}
+
+		& .issue-list__advanced {
+			display: grid;
+			gap: var(--tk-space-2);
+			font-size: var(--tk-text-sm);
+
+			&[hidden] {
+				display: none;
+			}
+
+			& summary {
+				color: var(--tk-text-2);
+				cursor: pointer;
+			}
+		}
+
+		& .issue-list__hint {
+			color: var(--tk-text-muted);
+			font-size: var(--tk-text-sm);
 		}
 
 		& .issue-list__field {
@@ -479,13 +519,17 @@
 			}
 
 			& input[type="text"] {
-				inline-size: min(22rem, 70vw);
-				font-family: var(--tk-font-mono);
+				inline-size: min(12rem, 70vw);
 			}
 
 			& input[type="number"] {
 				inline-size: 5rem;
 			}
+		}
+
+		& .issue-list__field--wide input[type="text"] {
+			inline-size: min(36rem, 100%);
+			font-family: var(--tk-font-mono);
 		}
 
 		& .issue-list.ProseMirror-selectednode {

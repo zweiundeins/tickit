@@ -34,7 +34,8 @@ func TestIssueListAndCreateFromPage(t *testing.T) {
 
 	// A inserts an issue list and types its filter.
 	insertMenu(t, a, "insert:list")
-	a.Wait(t, `document.activeElement?.closest('.issue-list--edit') && document.activeElement.type === 'text'`, 5*time.Second)
+	a.Wait(t, `document.activeElement?.closest('.issue-list--edit')`, 5*time.Second)
+	a.Eval(t, `(document.querySelector('.pm-mount .issue-list__advanced').open = true, document.querySelector('.pm-mount .issue-list__field--wide input').focus(), true)`, nil)
 	for _, r := range "project=WEB&type=bug&sort=key&dir=asc" {
 		a.Call(t, "Input.insertText", map[string]any{"text": string(r)})
 	}
@@ -43,7 +44,7 @@ func TestIssueListAndCreateFromPage(t *testing.T) {
 	a.Wait(t, rows, 10*time.Second)
 	var key string
 	a.Eval(t, `document.querySelector('.pm-mount .issue-list__rows tr[data-key]').dataset.key`, &key)
-	co.Wait(t, `document.querySelector('.pm-mount .issue-list--edit input[type=text]')?.value === 'project=WEB&type=bug&sort=key&dir=asc'`, 5*time.Second)
+	co.Wait(t, `document.querySelector('.pm-mount .issue-list--edit .issue-list__field--wide input')?.value === 'project=WEB&type=bug&sort=key&dir=asc'`, 5*time.Second)
 	reader.Wait(t, `document.querySelector('#page-body .issue-list tr[data-key=`+jsonString(key)+`]')`, 10*time.Second)
 
 	// B changes the issue's status through its own action.
