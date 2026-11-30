@@ -138,6 +138,9 @@ func historyEntry(h historyHead, actor string, data IssueEvent) (p pending, ok b
 	if ok && (p.Field == FieldWatchers || p.Field == FieldDescription) {
 		p.people = strings.Fields(p.OldRaw + " " + p.NewRaw)
 	}
+	if p.Field != FieldStatus {
+		p.project = "" // only a status needs its workflow's names
+	}
 	return p, ok
 }
 
