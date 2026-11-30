@@ -132,7 +132,12 @@ templ pageActions(p PageProps) {
 		if p.CanEdit && p.Page.State == wiki.Current {
 			<form class="wk-addlabel" data-page={ p.Page.ID } data-on:submit__prevent={ addLabel } data-effect={ labelSettled } data-on:datastar-fetch={ labelFailed }>
 				<label class="visually-hidden" for="label-name">Add a label</label>
-				@ui.Input(ui.InputProps{ID: "label-name", Placeholder: "Add a label", Size: ui.SizeSM, MaxLength: 50, Icon: "tag", Attrs: templ.Attributes{"data-bind": "_wk.label.name", "data-attr:readonly": Pending("_wk.label.op")}})
+				@ui.Input(ui.InputProps{ID: "label-name", Placeholder: "Add a label", Size: ui.SizeSM, MaxLength: 50, Icon: "tag", Autocomplete: "off", Attrs: templ.Attributes{"data-bind": "_wk.label.name", "data-attr:readonly": Pending("_wk.label.op"), "list": "label-options"}})
+				<datalist id="label-options">
+					for _, l := range p.Labels {
+						<option value={ l }></option>
+					}
+				</datalist>
 				<span class="wk-problem" role="status" data-text="$_wk.label.msg"></span>
 			</form>
 		}

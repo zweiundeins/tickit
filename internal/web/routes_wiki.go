@@ -349,8 +349,12 @@ func (s *Server) pageProps(ctx context.Context, q sqlite.Querier, me people.Pers
 	if err != nil {
 		return views.PageProps{}, err
 	}
+	labels, err := wiki.SpaceLabels(ctx, q, sp.ID)
+	if err != nil {
+		return views.PageProps{}, err
+	}
 	props := views.PageProps{
-		Page: p, Space: sp, URL: wiki.PageURL(sp.Key, p.ID, p.Title), Me: me, Head: head, Watching: watching, Watchers: len(watchers),
+		Page: p, Space: sp, URL: wiki.PageURL(sp.Key, p.ID, p.Title), Me: me, Head: head, Watching: watching, Watchers: len(watchers), Labels: labels,
 		CanEdit:   canIn(ctx, q, me, access.EditIssues, sp.ID),
 		CanAdmin:  canIn(ctx, q, me, access.TrashPage, sp.ID),
 		Templates: wiki.Templates(), Now: time.Now(),

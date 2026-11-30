@@ -58,6 +58,8 @@ type PageProps struct {
 	Watching bool
 	// Watchers counts who watches the page as it loaded.
 	Watchers int
+	// Labels are the space's labels, which the label field suggests.
+	Labels []string
 	// Head is the shared head: breadcrumbs, title, labels, byline.
 	Head PageHead
 	// Body is the document's HTML for the first paint.

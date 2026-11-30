@@ -88,3 +88,15 @@ func TestPageWatchCount(t *testing.T) {
 		t.Errorf("after a reload the count is %d, want %d", got, n+1)
 	}
 }
+
+// US-94: the label field of a page suggests the labels its space uses.
+func TestPageLabelSuggestions(t *testing.T) {
+	s, ids := uxSeeded(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1280, 900)
+	p.Navigate(t, s.URL+"/pages/"+ids.deploy)
+	p.Wait(t, `document.getElementById('label-name')`, 10*time.Second)
+	if !evalBool(t, p, `document.getElementById('label-name').list?.id === 'label-options' && [...document.querySelectorAll('#label-options option')].some(o => o.value === 'postmortem')`) {
+		t.Error("the label field suggests no label of the space")
+	}
+}
