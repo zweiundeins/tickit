@@ -179,7 +179,7 @@ var (
 	renameFailed  = Failed("_rename.op")
 
 	colourPick    = Act("_colour.op", "/cmd/people/colour", "colour: evt.target.value")
-	colourSettled = Settle("_colour.op", "$_colour.ok = o.ok, $_colour.msg = o.ok ? 'Saved. Pages show it from their next load.' : o.msg")
+	colourSettled = Settle("_colour.op", "$_colour.ok = o.ok, $_colour.msg = o.ok ? 'Saved.' : o.msg")
 	colourKind    = `$_colour.msg ? ($_colour.ok ? 'ok' : 'refused') : false`
 )
 

@@ -9,8 +9,8 @@ import (
 )
 
 // FR-121: the person's menu offers the palette's colours by name, each
-// beside the person's face in it; a pick saves, and another person's
-// page shows the face in the new colour.
+// beside the person's face in it; a pick saves, the person's own header
+// and another person's page show the face in the new colour at once.
 func TestColourPick(t *testing.T) {
 	e := webtest.Start(t)
 	issueData(t, e)
@@ -21,7 +21,8 @@ func TestColourPick(t *testing.T) {
 	me.Eval(t, `(document.getElementById('tk-me').showPopover(), true)`, nil)
 	me.Wait(t, `[...document.querySelectorAll('#colour-choice .tk-radio')].map(l => l.textContent.trim()).join() === 'Red,Orange,Yellow,Green,Teal,Blue,Purple' && document.querySelectorAll('#colour-choice .tk-radio .tk-av').length === 7`, 5*time.Second)
 	me.Eval(t, `(document.querySelector('#colour-choice input[value=teal]').click(), true)`, nil)
-	me.Wait(t, `document.getElementById('colour-outcome').textContent === 'Saved. Pages show it from their next load.'`, 5*time.Second)
+	me.Wait(t, `document.getElementById('colour-outcome').textContent === 'Saved.'`, 5*time.Second)
+	me.Wait(t, `document.querySelector('#tk-me-face .tk-av')?.dataset.hue === '9' && document.querySelector('#tk-me-face-menu .tk-av')?.dataset.hue === '9'`, 5*time.Second)
 	var hue string
 	me.Eval(t, `document.querySelector('#colour-choice input[value=teal]').closest('.tk-radio').querySelector('.tk-av').dataset.hue`, &hue)
 	if hue != "9" {

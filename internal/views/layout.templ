@@ -205,11 +205,13 @@ templ colourChoice(me people.Person) {
 	</div>
 }
 
-// PersonName is the person's name in the header and in their menu; the
-// person view patches both.
+// PersonName is the person's name and face in the header and in their
+// menu; the person view patches them, so a new name or colour shows at once.
 templ PersonName(p people.Person) {
 	@ui.MeLabel(p.Name)
 	@ui.MeName(p.Name)
+	@ui.MeFace(UIPerson(p))
+	@ui.MeFaceInMenu(UIPerson(p))
 }
 
 // createPlaceholder is the create dialog until the tracker and the wiki

@@ -224,6 +224,11 @@
 		font-weight: var(--tk-weight-medium);
 	}
 
+	/* The face's slot the person view patches: no box of its own. */
+	.tk-me__face {
+		display: contents;
+	}
+
 	.tk-me__name {
 		display: flex;
 		align-items: center;

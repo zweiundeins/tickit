@@ -245,7 +245,7 @@ templ Header(p HeaderProps, sidebar bool) {
 			if p.Me.Name != "" {
 				@Menu(MenuProps{ID: "tk-me", Label: "Your menu, " + p.Me.Name, Trigger: meTrigger(p.Me), Align: "end", Class: "tk-me"}) {
 					<p class="tk-me__name">
-						@Avatar(AvatarProps{Person: p.Me, Size: SizeMD, Decorative: true})
+						@MeFaceInMenu(p.Me)
 						@MeName(p.Me.Name)
 					</p>
 					@MenuSeparator()
@@ -284,8 +284,23 @@ func unreadCount(n int) string {
 }
 
 templ meTrigger(me Person) {
-	@Avatar(AvatarProps{Person: me, Size: SizeSM, Decorative: true})
+	@MeFace(me)
 	@MeLabel(me.Name)
+}
+
+// MeFace is the person's face on their menu's button, and MeFaceInMenu
+// in the menu: a stream patches both by their ids when the person picks
+// another colour.
+templ MeFace(me Person) {
+	<span class="tk-me__face" id="tk-me-face">
+		@Avatar(AvatarProps{Person: me, Size: SizeSM, Decorative: true})
+	</span>
+}
+
+templ MeFaceInMenu(me Person) {
+	<span class="tk-me__face" id="tk-me-face-menu">
+		@Avatar(AvatarProps{Person: me, Size: SizeMD, Decorative: true})
+	</span>
 }
 
 // MeLabel is the person's name on their menu's button, and MeName in the
