@@ -64,9 +64,12 @@ func TestOpsEnd(t *testing.T) {
 	p.Eval(t, patchSignals(`{"_build":"old"}`)+`, true`, nil)
 	p.Eval(t, reopen+`, true`, nil)
 	p.Wait(t, `!document.getElementById('updated').hidden && document.querySelector('#updated p').textContent.startsWith('tickit has a new version.')`, 5*time.Second)
+	// A live region on the page from the start, empty until now (lith v0.5.12).
+	p.Wait(t, `document.getElementById('updated-live').textContent.startsWith('tickit has a new version.') && document.getElementById('problem-live').textContent === ''`, 5*time.Second)
 
 	e.StopStreams()
 	p.Wait(t, `!document.getElementById('reconnecting').hidden && document.querySelector('#reconnecting p').textContent === 'Updating, back in a moment.'`, 5*time.Second)
+	p.Wait(t, `document.getElementById('reconnecting-live').textContent === 'Updating, back in a moment.'`, 5*time.Second)
 	for _, err := range p.Errors() {
 		if !strings.HasPrefix(err, "error network:") { // the 429s of the burst, the 503s of the stopped hub
 			t.Errorf("the page reported: %q", err)

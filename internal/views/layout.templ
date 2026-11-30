@@ -48,6 +48,7 @@ templ Layout(s Shell) {
 			<span hidden data-effect={ alive }></span>
 			<span hidden data-effect={ revoked }></span>
 			<span hidden data-on-signal-patch={ opsSynced } data-on-signal-patch-filter={ opsSyncPatches } data-on:visibilitychange__window={ tabHidden } data-on:input__window={ typed }></span>
+			<span hidden data-on-signal-patch={ opsSeen } data-on-signal-patch-filter={ opsSeenPatches }></span>
 			<span hidden data-init={ keepPlace }></span>
 			<span
 				hidden
@@ -74,16 +75,22 @@ templ Layout(s Shell) {
 			@ReportDialog()
 			<div class="tk-float">
 				@DemoAlert(s.DemoAlert)
-				@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Icon: "clock", Live: true, Class: "tk-reconnecting", Attrs: templ.Attributes{"id": "reconnecting", "hidden": true, "data-attr:hidden": reconnectHidden}}) {
-					<p data-text={ reconnectText }>Reconnecting…</p>
+				@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Icon: "clock", Class: "tk-reconnecting", Attrs: templ.Attributes{"id": "reconnecting", "hidden": true, "data-attr:hidden": reconnectHidden}}) {
+					<p aria-hidden="true" data-text={ reconnectText }>Reconnecting…</p>
 				}
-				@ui.Notice(ui.NoticeProps{Tone: ui.ToneInfo, Live: true, Class: "tk-updated", Attrs: templ.Attributes{"id": "updated", "hidden": true, "data-attr:hidden": updatedHidden},
+				@ui.Notice(ui.NoticeProps{Tone: ui.ToneInfo, Class: "tk-updated", Attrs: templ.Attributes{"id": "updated", "hidden": true, "data-attr:hidden": updatedHidden},
 					Action: ui.Button(ui.ButtonProps{Label: "Reload", Icon: "restore", Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": reloadPage}})}) {
-					<p data-text={ updatedText }>tickit has a new version.</p>
+					<p aria-hidden="true" data-text={ updatedText }>tickit has a new version.</p>
 				}
-				@ui.Notice(ui.NoticeProps{Tone: ui.ToneDanger, Class: "tk-problem", Attrs: templ.Attributes{"id": "problem", "role": "alert", "hidden": true, "data-attr:hidden": problemHidden}}) {
-					<p data-text="$_problem"></p>
+				@ui.Notice(ui.NoticeProps{Tone: ui.ToneDanger, Class: "tk-problem", Attrs: templ.Attributes{"id": "problem", "hidden": true, "data-attr:hidden": problemHidden}}) {
+					<p aria-hidden="true" data-text="$_problem"></p>
 				}
+				// The live regions of the three notices above: on the page and
+				// empty from the start, since a region shown with its text is
+				// often silent.
+				<p id="reconnecting-live" class="visually-hidden" role="status" data-text={ reconnectLive }></p>
+				<p id="updated-live" class="visually-hidden" role="status" data-text={ updatedLive }></p>
+				<p id="problem-live" class="visually-hidden" role="alert" data-text="$_problem"></p>
 			</div>
 			if s.Create != nil {
 				@s.Create

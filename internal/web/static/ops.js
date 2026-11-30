@@ -10,7 +10,7 @@ window.tkOps = (() => {
 	const waiting = new Set() // ops sent whose outcome has not come
 	const inflight = new Map() // op id to its requests in flight
 	const recheck = new Set() // ops a connect found in flight
-	let outcomes = {} // $_outcomes, as the last connect handed it
+	let outcomes = {} // $_outcomes, as the last frame handed it
 	// end ends op as a notice would, so its control settles as it does on one.
 	const end = (op) => document.dispatchEvent(new CustomEvent('datastar-fetch', {
 		detail: {
@@ -36,6 +36,17 @@ window.tkOps = (() => {
 				if (outcomes[op]) waiting.delete(op)
 				if (recheck.delete(op) && waiting.has(op)) reopen()
 			})
+		},
+		// seen runs with every frame of $_outcomes: an op whose outcome came
+		// and whose requests ended is done.
+		seen(o) {
+			outcomes = o
+			for (const op of waiting) {
+				if (o[op] && !inflight.has(op)) {
+					waiting.delete(op)
+					recheck.delete(op)
+				}
+			}
 		},
 		// synced runs when the stream connected and its tab view's first
 		// frame came, with $_outcomes.

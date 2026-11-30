@@ -94,6 +94,10 @@ const streamFailed = `evt.detail.el === el && ['error', 'retrying', 'retries-fai
 const (
 	opsSynced      = `$_synced && tkOps.synced($_outcomes)`
 	opsSyncPatches = `{include: /^_synced$/}`
+	// opsSeen forgets the ops whose outcome a frame brought, so that a
+	// later connect never ends one that left the row's newest outcomes.
+	opsSeen        = `tkOps.seen($_outcomes)`
+	opsSeenPatches = `{include: /^_outcomes(\.|$)/}`
 	tabHidden      = `document.hidden && ($_synced = false)`
 )
 
@@ -224,6 +228,8 @@ var (
 	// the page held input.
 	updatedHidden = `!$_updated`
 	updatedText   = `$_updated === 'typed' ? 'tickit has a new version. Reloading clears what you have not sent yet.' : 'tickit has a new version.'`
+	updatedLive   = `$_updated ? ` + updatedText + ` : ''`
+	reconnectLive = `(` + reconnectHidden + `) ? '' : ` + reconnectText
 )
 
 // ConfirmID is the document's dialog that asks before an action that
