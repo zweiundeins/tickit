@@ -26,6 +26,9 @@ type ButtonProps struct {
 	// Label is the visible text; with IconOnly, the accessible name and
 	// the tooltip.
 	Label string
+	// Name is the accessible name where it must say more than Label, the
+	// item a row's button acts on: "Dismiss: Ada moved WEB-4".
+	Name string
 	// Icon shows before the label, IconEnd after it (a menu's chevron).
 	Icon, IconEnd string
 	Variant       ButtonVariant
@@ -68,6 +71,13 @@ func (p ButtonProps) class() string {
 	return classes(s, p.Class)
 }
 
+func (p ButtonProps) name() string {
+	if p.Name != "" {
+		return p.Name
+	}
+	return p.Label
+}
+
 func (p ButtonProps) typ() string {
 	if p.Type == "" {
 		return "button"
@@ -97,8 +107,8 @@ templ button(p ButtonProps) {
 		<a
 			class={ p.class() }
 			href={ templ.SafeURL(p.Href) }
-			if p.IconOnly {
-				aria-label={ p.Label }
+			if p.IconOnly || p.Name != "" {
+				aria-label={ p.name() }
 			}
 			if p.Pending {
 				aria-busy="true"
@@ -117,8 +127,8 @@ templ button(p ButtonProps) {
 		<button
 			class={ p.class() }
 			type={ p.typ() }
-			if p.IconOnly {
-				aria-label={ p.Label }
+			if p.IconOnly || p.Name != "" {
+				aria-label={ p.name() }
 			}
 			if p.Pending {
 				aria-busy="true"
