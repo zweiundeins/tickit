@@ -43,9 +43,21 @@ func checkSecrets(t testing.TB, log string) {
 // streams by tab, and opens a tab's stream for an action from a tab
 // without one (connect), for as long as ctx lasts.
 type recorder struct {
-	ctx  context.Context
-	mu   sync.Mutex
-	open map[string]int // the client's open streams by tab
+	ctx    context.Context
+	mu     sync.Mutex
+	open   map[string]int        // the client's open streams by tab
+	bodies map[string][]*tracked // and their bodies, for closeTab
+}
+
+// closeTab ends the client's streams of tab, as a page that goes away.
+func (rec *recorder) closeTab(tab string) {
+	rec.mu.Lock()
+	bodies := rec.bodies[tab]
+	delete(rec.bodies, tab)
+	rec.mu.Unlock()
+	for _, b := range bodies {
+		b.Close()
+	}
 }
 
 // secretFields are the fields of an action's body that hold a password.
@@ -192,14 +204,19 @@ func (rec *recorder) streams(tab string) int {
 
 // track counts res, a stream of tab, until its body ends or closes.
 func (rec *recorder) track(tab string, res *http.Response) {
-	rec.mu.Lock()
-	rec.open[tab]++
-	rec.mu.Unlock()
-	res.Body = &tracked{ReadCloser: res.Body, done: func() {
+	body := &tracked{ReadCloser: res.Body, done: func() {
 		rec.mu.Lock()
 		defer rec.mu.Unlock()
 		rec.open[tab]--
 	}}
+	rec.mu.Lock()
+	rec.open[tab]++
+	if rec.bodies == nil {
+		rec.bodies = map[string][]*tracked{}
+	}
+	rec.bodies[tab] = append(rec.bodies[tab], body)
+	rec.mu.Unlock()
+	res.Body = body
 }
 
 // tracked is a stream's body that calls done once, when it ends.

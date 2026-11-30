@@ -159,10 +159,14 @@ func (e *Env) Account(t testing.TB, email, password string, role people.SiteRole
 	return id
 }
 
-// Login logs c in and fails the test unless the answer sends the page on.
+// Login logs c in, from the stream of a login page's tab that then goes
+// away, and fails the test unless the answer sends the page on.
 func (e *Env) Login(t testing.TB, c *http.Client, email, password string) {
 	t.Helper()
 	code, body := Post(t, c, e.URL+"/cmd/login", fmt.Sprintf(`{"tab":"login","op":"login%d","email":%q,"password":%q,"next":"/"}`, time.Now().UnixNano(), email, password))
+	if rec, ok := c.Transport.(*recorder); ok {
+		rec.closeTab("login")
+	}
 	if code != http.StatusOK || !strings.Contains(body, `"_goto":"/"`) {
 		t.Fatalf("login: %d %s", code, body)
 	}
