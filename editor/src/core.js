@@ -420,9 +420,15 @@ class Editor {
 		this.view.focus()
 	}
 
+	// The controls the toolbar's keys move between: visible and enabled,
+	// since focus() on a disabled one does nothing and the keys stuck there.
+	toolbarItems() {
+		return [...this.ui.querySelectorAll('.toolbar button, .toolbar select')].filter((b) => !b.closest('[hidden]') && !b.disabled)
+	}
+
 	// The ARIA toolbar pattern: one tab stop, arrows move between controls.
 	roving(e) {
-		const items = [...this.ui.querySelectorAll('.toolbar button, .toolbar select')].filter((b) => !b.closest('[hidden]'))
+		const items = this.toolbarItems()
 		const i = items.indexOf(e.target)
 		if (i < 0) return
 		let next = null
@@ -438,7 +444,14 @@ class Editor {
 	}
 
 	focusToolbar() {
-		const items = [...this.ui.querySelectorAll('.toolbar button, .toolbar select')].filter((b) => !b.closest('[hidden]'))
+		// A hidden tab may not have run its animation frames: bring the
+		// controls' state up to date before the keys move between them.
+		if (this.toolbarFrame) {
+			cancelAnimationFrame(this.toolbarFrame)
+			this.toolbarFrame = 0
+			this.syncToolbar()
+		}
+		const items = this.toolbarItems()
 		;(items.find((b) => b.tabIndex === 0) ?? items[0])?.focus()
 	}
 
@@ -446,47 +459,52 @@ class Editor {
 		if (this.toolbarFrame) return
 		this.toolbarFrame = requestAnimationFrame(() => {
 			this.toolbarFrame = 0
-			if (this.destroyed) return
-			const state = this.view.state
-			const editable = this.editable()
-			for (const b of this.ui.querySelectorAll('.toolbar button[value]')) {
-				const c = COMMANDS[b.value]
-				const on = !!c?.active?.(state)
-				if (b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', on ? 'true' : 'false')
-				const can = editable && (!c || c.run(state, undefined, this.view))
-				b.disabled = !can
-			}
-			const table = this.ui.querySelector('.group--table')
-			if (table) table.hidden = !inTable(state)
-			const code = this.ui.querySelector('.group--code')
-			if (code) code.hidden = !inCode(state)
-			const lang = this.ui.getElementById('lang')
-			if (lang && inCode(state)) {
-				lang.value = state.selection.$from.parent.attrs.language
-				lang.disabled = !editable
-			}
-			const parent = state.selection.$from.parent
-			const more = this.ui.getElementById('heading-more')
-			if (more) {
-				more.value = parent.type === schema.nodes.heading && parent.attrs.level >= 4 ? String(parent.attrs.level) : ''
-				more.disabled = !editable || !COMMANDS.h4.run(state)
-			}
-			const color = this.ui.getElementById('color')
-			if (color) {
-				color.value = colorAt(state)
-				color.disabled = !editable || !setColor('red')(state)
-			}
-			const panel = this.ui.getElementById('panel')
-			if (panel) {
-				const around = panelAround(state)
-				panel.value = around?.kind ?? ''
-				panel.disabled = !editable || (!around && !setPanel(PANEL_KINDS[0])(state))
-			}
-			// Keep one tab stop on a visible control.
-			const items = [...this.ui.querySelectorAll('.toolbar button, .toolbar select')]
-			const visible = items.filter((b) => !b.closest('[hidden]'))
-			if (!visible.some((b) => b.tabIndex === 0)) for (const b of items) b.tabIndex = b === visible[0] ? 0 : -1
+			this.syncToolbar()
 		})
+	}
+
+	// syncToolbar shows the selection's state in the toolbar's controls.
+	syncToolbar() {
+		if (this.destroyed) return
+		const state = this.view.state
+		const editable = this.editable()
+		for (const b of this.ui.querySelectorAll('.toolbar button[value]')) {
+			const c = COMMANDS[b.value]
+			const on = !!c?.active?.(state)
+			if (b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', on ? 'true' : 'false')
+			const can = editable && (!c || c.run(state, undefined, this.view))
+			b.disabled = !can
+		}
+		const table = this.ui.querySelector('.group--table')
+		if (table) table.hidden = !inTable(state)
+		const code = this.ui.querySelector('.group--code')
+		if (code) code.hidden = !inCode(state)
+		const lang = this.ui.getElementById('lang')
+		if (lang && inCode(state)) {
+			lang.value = state.selection.$from.parent.attrs.language
+			lang.disabled = !editable
+		}
+		const parent = state.selection.$from.parent
+		const more = this.ui.getElementById('heading-more')
+		if (more) {
+			more.value = parent.type === schema.nodes.heading && parent.attrs.level >= 4 ? String(parent.attrs.level) : ''
+			more.disabled = !editable || !COMMANDS.h4.run(state)
+		}
+		const color = this.ui.getElementById('color')
+		if (color) {
+			color.value = colorAt(state)
+			color.disabled = !editable || !setColor('red')(state)
+		}
+		const panel = this.ui.getElementById('panel')
+		if (panel) {
+			const around = panelAround(state)
+			panel.value = around?.kind ?? ''
+			panel.disabled = !editable || (!around && !setPanel(PANEL_KINDS[0])(state))
+		}
+		// Keep one tab stop on a visible, enabled control.
+		const items = [...this.ui.querySelectorAll('.toolbar button, .toolbar select')]
+		const usable = this.toolbarItems()
+		if (!usable.some((b) => b.tabIndex === 0)) for (const b of items) b.tabIndex = b === usable[0] ? 0 : -1
 	}
 
 	// --- Notices: refusals, limits, offers and stopped states --------------
