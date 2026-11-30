@@ -1322,6 +1322,11 @@
 		background: var(--tk-surface-2);
 	}
 
+	/* A footer whose actions all went (a report sent) takes no room. */
+	.tk-dialog__foot:not(:has(> :not([style*="display: none"]))) {
+		display: none;
+	}
+
 	/* A side panel: a sheet along the inline end, full height. */
 	.tk-panel {
 		position: fixed;

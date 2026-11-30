@@ -381,7 +381,8 @@ func TestAdminRowMenu(t *testing.T) {
 
 // NFR-47: a control that turns disabled after its own action does not drop
 // the focus to the page. A member's role select keeps it while the change
-// is on its way, and a sent report moves it to the dialog's Close.
+// is on its way, and a sent report moves it to the dialog's one Close
+// (US-138).
 func TestFocusAfterOwnAction(t *testing.T) {
 	e, ids := seededDemo(t)
 	b := browsertest.Start(t)
@@ -409,11 +410,23 @@ func TestFocusAfterOwnAction(t *testing.T) {
 	g.Wait(t, `document.getElementById('reconnecting')?.hidden && document.querySelector('[data-report-kind]')`, 10*time.Second)
 	g.Eval(t, `(document.querySelector('[data-report-kind]').click(), true)`, nil)
 	g.Wait(t, `document.getElementById('report').open`, 2*time.Second)
-	g.Eval(t, `(document.getElementById('report-reason').focus(), true)`, nil)
+	// US-138: the title says what is reported, the reason has the focus,
+	// and the footer is Cancel and Report.
+	var head string
+	g.Eval(t, `document.getElementById('report-title').textContent + '|' + document.activeElement?.id + '|' + [...document.querySelectorAll('#report .tk-dialog__foot button')].map((b) => b.textContent.trim()).join(',')`, &head)
+	if head != "Report this page|report-reason|Cancel,Report" {
+		t.Errorf("the report dialog opens as %q", head)
+	}
 	typeKeys(t, g, "Spam")
 	g.Eval(t, `(document.querySelector('[form=report-form][type=submit]').focus(), true)`, nil)
 	enter(t, g)
 	g.Wait(t, `document.querySelector('#report [role=status]').textContent.startsWith('Thank you') && document.activeElement?.getAttribute('commandfor') === 'report'`, 5*time.Second)
+	// One Close is left: the footer and the reason are gone.
+	var left int
+	g.Eval(t, `[...document.querySelectorAll('#report button, #report input')].filter((b) => b.checkVisibility()).length`, &left)
+	if left != 1 {
+		t.Errorf("after the report %d controls show, want the one Close", left)
+	}
 	noErrors(t, p, g)
 }
 

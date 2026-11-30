@@ -153,22 +153,25 @@ templ ModerationRegion(m Moderation) {
 }
 
 // ReportDialog asks a visitor why they report something (DM-08); a
-// Report button (ReportAttrs) opens it. It is in every document.
+// Report button (ReportAttrs) opens it. It is in every document. Once
+// the report is sent it says thank you and keeps only its Close.
 templ ReportDialog() {
-	@ui.Dialog(ui.DialogProps{ID: ReportID, Title: "Report this", Description: "A moderator looks at what visitors report. Say what is wrong with it.", Size: ui.SizeSM, Footer: reportFooter(), Attrs: templ.Attributes{"data-signals": reportSignals, "data-effect": reportSettled}}) {
-		<form id="report-form" data-on:submit__prevent={ reportSend } data-on:datastar-fetch={ reportFailed }>
+	@ui.Dialog(ui.DialogProps{ID: ReportID, Title: "Report this", TitleAttrs: templ.Attributes{"data-text": reportTitle}, Description: "A moderator looks at what visitors report. Say what is wrong with it.", Size: ui.SizeSM, Footer: reportFooter(), Attrs: templ.Attributes{"data-signals": reportSignals, "data-effect": reportSettled}}) {
+		<form id="report-form" novalidate data-on:submit__prevent={ reportSend } data-on:datastar-fetch={ reportFailed }>
 			{{ f := ui.FieldProps{ID: "report-reason", Label: "Reason", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_report.ok ? '' : $_report.msg"}} }}
-			@ui.Field(f) {
-				@ui.Input(ui.InputProps{ID: f.ID, MaxLength: 200, Required: true, Placeholder: "Spam, abuse, personal data", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_report.reason", "data-attr:readonly": Pending("_report.op") + " || $_report.ok"}})
-			}
+			<div data-show="!$_report.ok">
+				@ui.Field(f) {
+					@ui.Input(ui.InputProps{ID: f.ID, MaxLength: 200, Required: true, Placeholder: "What is wrong with it?", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_report.reason", "data-attr:readonly": Pending("_report.op"), "autofocus": true}})
+				}
+			</div>
 			<p role="status" data-text="$_report.ok ? $_report.msg : ''"></p>
 		</form>
 	}
 }
 
 templ reportFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Close", Variant: ui.Ghost, Command: "close", CommandFor: ReportID})
-	@ui.Button(ui.ButtonProps{Label: "Report", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"form": "report-form", "data-attr:aria-busy": Busy("_report.op"), "data-attr:disabled": "$_report.ok"}})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: ReportID, Attrs: templ.Attributes{"data-show": "!$_report.ok"}})
+	@ui.Button(ui.ButtonProps{Label: "Report", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"form": "report-form", "data-show": "!$_report.ok", "data-attr:aria-busy": Busy("_report.op")}})
 }
 
 func modAttrs(t demo.Target, action, expr string) templ.Attributes {
