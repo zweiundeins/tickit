@@ -94,10 +94,10 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | US-58 | minor | Star works on /filters, but the header "Filters" is a plain link, not the menu of starred filters; the board's Filters menu lists them. |
 | US-59 | ok | Rename and Delete show only on your own rows; delete confirms and says lists keep working. |
 | US-60 | ok | Suggestions show issues and pages while typing, with "Every result for ..." at the end; Ctrl K is hinted in the box. |
-| US-61 | minor | Tabs All, Issues 3, Pages 7, highlighted snippets; the facet column lists every project, space, all 29 labels and every person, not only those with matches. |
+| US-61 | minor | Fixed in `93e9de1`: the filters offer only the projects, spaces, labels and people the results have, and keep a chosen one. Before: Tabs All, Issues 3, Pages 7, highlighted snippets; the facet column lists every project, space, all 29 labels and every person, not only those with matches. |
 | US-62 | ok | "web-12" and a page title rank first; Enter in the header goes to results, not straight to the issue. |
 | US-63 | ok | Name field and Create on /dashboards, lands on the new dashboard. |
-| US-64 | minor | The project picker appears only after a kind is chosen, "Pick a project." shows under the kind select instead of the picker, and the empty state tells the owner "Its owner adds gadgets". |
+| US-64 | minor | Fixed in `cc99d27`: "Pick a project." shows under the project picker, and the owner is told to add the first gadget above. The picker still appears once a kind needs it. Before: The project picker appears only after a kind is chosen, "Pick a project." shows under the kind select instead of the picker, and the empty state tells the owner "Its owner adds gadgets". |
 | US-65 | ok | Rename and Delete sit on the dashboard (inside the Add a gadget box). |
 | US-66 | ok | Moving a card in another browser changed the "by status" gadget at once. |
 | US-67 | ok | Home has projects, spaces, the notice, the two-window hint and an activity feed. |
@@ -105,14 +105,14 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | US-69 | ok | Project Activity tab lists creates and moves with who and when, newest first. |
 | US-70 | minor | Both tabs work, but History is newest first and Activity oldest first. |
 | US-71 | minor | The version slider exists only after picking History, and then appears at the top of the page far from the tab; the old version is clearly marked with "Now" to return. |
-| US-72 | minor | Person pages exist (/people/s-yuki), but names on issues, comments, feeds and lists are not links; only mentions, a dashboard byline and search facets lead there. |
+| US-72 | minor | Fixed in `e486742` for activity feeds, a page's byline and its comments: names link to the person's page. Issues' names are the tracker's. Before: Person pages exist (/people/s-yuki), but names on issues, comments, feeds and lists are not links; only mentions, a dashboard byline and search facets lead there. |
 | US-73 | ok | Spaces are cards with key, description and page count; a space opens on its home page with the tree beside it. |
-| US-74 | minor | Focus on Close fixed in `3a04cf6`. Before: Dialog says "You become its admin"; a taken key is refused in place ("The key ENG is taken."). But the focus starts on Close, not Name, and the key is not suggested from the name. |
+| US-74 | minor | Focus on Close fixed in `3a04cf6`. Before: Dialog says "You become its admin"; a taken key is refused in place ("The key ENG is taken."). But the focus starts on Close, not Name, and the key is not suggested from the name. The key is proposed from the name in `0c2a364` (initials, or a one-word name's first four letters) until the person types one. |
 | US-75 | problem | Fixed in `415fce7`: Settings in the space's sidebar for its Admins, with name, description, members and archive; an archived space's Admins keep it. Before: No way in: no settings, archive or members page for a space; `wiki.EditSpace` and `wiki.ArchiveSpace` have no route. |
-| US-76 | minor | The tree highlights the page and opens its branch; Tab reaches it after the presence faces. The sidebar's "Collapse" button sits right under the tree, so it reads as "collapse the tree", but it hides the sidebar. |
+| US-76 | minor | Fixed in `45662b0`: the button says "Hide sidebar", and "Show sidebar" once collapsed. Before: The tree highlights the page and opens its branch; Tab reaches it after the presence faces. The sidebar's "Collapse" button sits right under the tree, so it reads as "collapse the tree", but it hides the sidebar. |
 | US-77 | ok | "Overview" is the space's home page with "Recent activity in Walk Notes" at its foot; on a new space it shows the creation. |
 | US-78 | ok | Breadcrumbs, byline with version link, labels, live chips, linked issues and comments, all in reading order; at 390 px the tree moves into the menu. |
-| US-79 | minor | Focus on Close fixed in `3a04cf6`. Before: "Create child page" leads to a dialog with a template select, and Enter lands in the editor with the template filled. The dialog title does not say under which page, the focus starts on Close, and there is no "Create page" in the sidebar or header. FR-92's "create a template from a page" has no control. Fixed in `446c51f`: "Save as template" among a page's actions for the space's Admin; the dialog offers the space's own templates. |
+| US-79 | minor | Focus on Close fixed in `3a04cf6`. Before: "Create child page" leads to a dialog with a template select, and Enter lands in the editor with the template filled. The dialog title does not say under which page, the focus starts on Close, and there is no "Create page" in the sidebar or header. FR-92's "create a template from a page" has no control. Fixed in `446c51f`: "Save as template" among a page's actions for the space's Admin; the dialog offers the space's own templates. The dialog says "It goes under <page>." since `66247f0`. Still no "Create page" in the sidebar or header (see the decisions). |
 | US-80 | ok | Toolbar buttons are named with shortcuts (aria-keyshortcuts); "## " and "- " work as typed; "Saved" shows top and bottom. Icon buttons have no visible text, only tooltips. |
 | US-81 | ok | The table button inserts a 3 by 3 table; Row above, Row below, Delete row, Column left and right and Header row appear as worded buttons while the caret is in it. |
 | US-82 | problem | Fixed in `2a54c71`: the thumbnails sit in rows of their own height and each image is named by its title. Before: The image library dialog draws its thumbnails on top of each other (rows shorter than the images), and its "Upload an image" and Cancel buttons are unstyled browser buttons; the thumbnails have empty alt text. |
@@ -120,15 +120,15 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | US-84 | minor | Fixed in `5853776`: Down moves from the search into the results, Enter inserts. Before: INSERT Issue, Mention and Page link are visible above the toolbar; the issue search works, but Enter or Down in its search box does nothing; the result must be reached with Tab. |
 | US-85 | minor | Not walked by hand (needs a clipboard); editor/test covers HTML paste and key to chip. Nothing in the UI tells the person that pasting a key makes a chip. |
 | US-86 | ok | A second guest's typing shows within a second with a named caret; both faces carry a pencil in the presence row; "Saving" and "Saved" are clear. |
-| US-87 | minor | A taken title is refused under the title and the typed text stays; the message echoes the person's casing ("A page titled "walk MEETING" exists") instead of the existing title. |
+| US-87 | minor | Fixed in `d106b83`: the refusal names the existing page's title. Before: A taken title is refused under the title and the typed text stays; the message echoes the person's casing ("A page titled "walk MEETING" exists") instead of the existing title. |
 | US-88 | ok | "Save version" opens a small dialog with an optional message and says "Versions are also saved a minute after the last edit."; afterwards "Saved as a new version." |
 | US-89 | ok | History lists versions with editors, time and message; an old version says "This is an old version" with "Go to the current version" and a labelled slider. |
-| US-90 | minor | Compare works and explains "Added text is underlined, removed text struck out", but picking versions is a grid of unlabelled From and To radio columns; the defaults (previous against current) help. |
+| US-90 | minor | Fixed in `0f984c7`: the columns are headed "Compare from" and "to", and a line beside Compare says which two versions it compares. Before: Compare works and explains "Added text is underlined, removed text struck out", but picking versions is a grid of unlabelled From and To radio columns; the defaults (previous against current) help. |
 | US-91 | minor | "Restore this version" asks first and the open editor shows the old body at once; the restored page keeps its newer title, which the version page showed differently. |
-| US-92 | minor | The Move dialog's tree lists every space as "Name (top)" with the space's home page as a child of the same name, which is confusing; drag in the tree not tried. |
+| US-92 | minor | Fixed in `2f28d9a`: a space's top is "Top level of <space>". Before: The Move dialog's tree lists every space as "Name (top)" with the space's home page as a child of the same name, which is confusing; drag in the tree not tried. |
 | US-93 | problem | Fixed in `67b9209`: the tab goes to the parent page (or the space's home), which says the page is in the trash, with the focus on the notice and "Open trash". Before: After "Move to the trash" the tab that did it keeps showing the page with "Move to trash" and no message until a reload (the editing tab of another person is told at once). The trash list and Restore work for the space's admin. |
-| US-94 | minor | Typing a label and Enter adds it; the label page lists pages and issues. No suggestions of existing labels while typing. |
-| US-95 | minor | Watch toggles (aria-pressed) but the button text stays "Watch" and the page shows no watcher count, unlike an issue's "Watching 1". |
+| US-94 | minor | Fixed in `0b65022`: the field suggests the labels the space uses. Before: Typing a label and Enter adds it; the label page lists pages and issues. No suggestions of existing labels while typing. |
+| US-95 | minor | Fixed in `7e54af4`: the button says Watching while the viewer watches, with the count of watchers. Before: Watch toggles (aria-pressed) but the button text stays "Watch" and the page shows no watcher count, unlike an issue's "Watching 1". |
 | US-96 | problem | "Issue list" inserts a block whose free filter is a URL query ("status=todo&project=WEB"), which nobody guesses; its table head does not line up with its columns. The saved filter select works. |
 | US-97 | ok | Selecting text offers "Comment" and "Create issue"; the dialog fills the summary, and afterwards the chip replaces the text with "Created APP-46, linked to this page." |
 | US-98 | ok | "Link a page" on an issue searches by title; the page shows the issue under "Linked issues" at once. |
@@ -143,14 +143,14 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | US-107 | minor | Focus on Close fixed in `3a04cf6`. Before: Edit opens a dialog with the text (focus on Close again), "edited" shows; Delete asks and leaves "Comment deleted.". |
 | US-108 | problem | Fixed in `04f199c`: a moderator's Hide asks for a reason and goes into the moderation log, as on the moderation page (issue comments too, `dadd945`); moderators and site admins open the hidden text in their own tab (`44ba302`). Before: A moderator's "Hide" on a page comment acts at once, asks for no reason, and goes neither into the moderation log nor the security log; the moderator then sees only "A moderator hid this comment." and cannot read what was hidden. |
 | US-109 | problem | The keyboard is fixed in `5853776` (Down, Up, Enter, Escape); page comments have the same list since `c0f3fbc`. Before: Page comments have no mention picker at all; on issues the picker opens on "@", but only a mouse click picks (Enter adds a new line, Down does nothing), and a guest appears only after acting in that project. |
-| US-110 | minor | Reply shows "Replying to Quiet Lynx" with Cancel; the page's comment box has no markup hint and no "Ctrl Enter sends" like the issue's. |
-| US-111 | minor | Select text, "Comment", type, done; the highlight and Resolve work live, "Resolved (1)" keeps it. The thread sits under the page, not beside the text. |
+| US-110 | minor | Fixed in `3b1db4e`: Ctrl Enter sends a page comment and the box says so (page comments take plain text and @ mentions, no markup). Before: Reply shows "Replying to Quiet Lynx" with Cancel; the page's comment box has no markup hint and no "Ctrl Enter sends" like the issue's. |
+| US-111 | minor | Fixed in `4890a01`: from a 58rem column, 1280 px included, the comments sit beside the text. Before: Select text, "Comment", type, done; the highlight and Resolve work live, "Resolved (1)" keeps it. The thread sits under the page, not beside the text. |
 | US-112 | ok | Bell badge, "(2)" in the title, panel with actor, quote and time, click opens the issue and marks its notifications read. |
 | US-113 | ok | "Quiet Lynx assigned OPS-46 to you" arrives live. |
 | US-114 | ok | "Quiet Lynx mentioned you in OPS-46" with the sentence. |
 | US-115 | ok | A comment on an issue the guest commented on notifies "commented on OPS-46" with the quote. |
 | US-116 | ok | A page comment notifies the page's creator ("commented on Walk retro two"). |
-| US-117 | minor | Mark read and Dismiss per row and for all; "Dismiss all" acts without a confirm or undo; row buttons say "Mark read" and "Dismiss" without naming the row. |
+| US-117 | minor | Fixed in `3861087`: Dismiss all asks first, and the row buttons name their notification. Before: Mark read and Dismiss per row and for all; "Dismiss all" acts without a confirm or undo; row buttons say "Mark read" and "Dismiss" without naming the row. |
 | US-118 | minor | Faces show on issues, pages and the tree; names only on hover or focus, and the row has no visible caption. Away not walked (5 minutes idle). |
 | US-119 | ok | "Quiet Lynx is editing the description" shows at the field while they type and goes after 5 s. |
 | US-120 | ok | "Quiet Lynx changed the priority to High 1 second ago. Your Critical was not saved." with "Use Critical anyway", beside the menu. |
@@ -159,7 +159,7 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | US-123 | minor | Not walked (restarting the shared server would cut the other walk); e2e covers it. |
 | US-124 | ok | Every new context is a new guest with a pseudonym and face; the hint "Open this page in a private window" says how to try it. |
 | US-125 | minor | The colour is fixed in `fed1c13` and `e2ccfe9`: seven named colours in the person menu, shown at once in the person's own header and other people's pages. Before: The name is in the person menu and saves with "Saved. Pages show it from their next load.", so open tabs keep the old name; no colour choice (FR-121 asks for one); a too short name gets only the browser's native bubble. |
-| US-126 | ok | The sun icon opens Theme, Corners and Density; each applies at once. "Corners: 8-bit, Smooth" is jargon for style. |
+| US-126 | ok | Fixed in `f89d19b`: the corners are "Square" and "Rounded". Before: The sun icon opens Theme, Corners and Density; each applies at once. "Corners: 8-bit, Smooth" is jargon for style. |
 | US-127 | ok | The login page says who logs in; a wrong password says "Email or password is wrong." and clears the password; then it lands on `next`. |
 | US-128 | ok | "Log out" in the person menu; the browser continues as a new guest. |
 | US-129 | ok | By design (24 h); not walkable; nothing to find. |
@@ -188,11 +188,11 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | US-152 | ok | Comment burst: "Too many changes at once. Wait a moment." and the text stays in the box. |
 | US-153 | ok | A paused guest's comment says "Changes from this browser are paused." beside the box. |
 | US-154 | ok | "A comment has at most 10,000 characters." beside the box; the box also stops at 10,000. |
-| US-155 | minor | Links carry the domain in a title tooltip only; nothing shows it on focus or touch. |
+| US-155 | minor | Fixed in `3487403`: the host shows on keyboard focus and while a finger presses the link, as on hover. Before: Links carry the domain in a title tooltip only; nothing shows it on focus or touch. |
 | US-156 | ok | Header is the same on every page; staff get Moderation and Admin. |
 | US-157 | problem | Dialogs fixed in `3a04cf6`, the mention and insert pickers in `5853776`. Before: Most paths work, but the mention pickers (comments) and the editor's insert pickers need Tab or a mouse, and every dialog walked (space, page, move, version, edit comment, report) opens with the focus on Close instead of its first field. |
-| US-158 | minor | No sideways scroll on pages, editor, admin or moderation at 390 px; the first-visit hint covers the bottom of every page until dismissed, and admin's account table hides its actions off screen. |
-| US-159 | minor | Refusals sit in polite regions and controls are named for their value; the version slider is labelled. Icon-only rows (notification Mark read, moderation icons) do not name their item. |
+| US-158 | minor | The first-visit hint steps aside after the first page since `f324abb`. Before: No sideways scroll on pages, editor, admin or moderation at 390 px; the first-visit hint covers the bottom of every page until dismissed, and admin's account table hides its actions off screen. |
+| US-159 | minor | The notification rows name their item since `3861087`. Before: Refusals sit in polite regions and controls are named for their value; the version slider is labelled. Icon-only rows (notification Mark read, moderation icons) do not name their item. |
 
 ## What most often trips people
 

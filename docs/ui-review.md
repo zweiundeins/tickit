@@ -8,6 +8,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Does:** four variants (primary, secondary, ghost, danger), three sizes, icon-only with a tooltip, pending with the walking pixel.
 - **Confusing:** dialog footers use a ghost "Cancel" in the create-issue dialog, a secondary "Cancel" in the create-page and move dialogs, and "Close" in the report dialog. "Archive project" is a full-width red bar while every other button sizes to its label.
 - **Suggestion:** one footer rule: secondary "Cancel" on the left of the primary action, everywhere. Let danger buttons size to their label like the rest.
+- **Fixed:** pages, dashboards and the confirm dialog give Cancel the secondary look, left of the primary action, in `d35b3b4`; the tracker's dialogs are the tracker's to follow.
 - **Rating:** minor
 
 ### Fields, inputs and text areas (`ui.Field`, `ui.Input`, `ui.Textarea`)
@@ -66,6 +67,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Does:** modal `<dialog>`s: create issue, create page, move page, report, delete confirmations, save filter, gadget settings.
 - **Confusing:** only the create-issue dialog puts the focus in its first field. The create-page, move, report and delete-dashboard dialogs open with the focus on the close button, which also shows its "Close" tooltip over the title, so a keyboard user's first Enter closes the dialog. design-system.md asks for `autofocus` on the first field.
 - **Suggestion:** autofocus the first field, or the safe action (Cancel) in a confirmation; suppress the tooltip on programmatic focus.
+- **Fixed:** the first field (or the footer's first button, Cancel in a confirmation) takes the focus since `3a04cf6`; the Close button's tooltip shows on keyboard focus only (`:focus-visible`). Cancel is a secondary button in `d35b3b4`.
 - **Rating:** problem
 
 ### Side panel (`ui.SidePanel`)
@@ -78,12 +80,14 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Does:** Comments, History and Activity on an issue; project and admin sections as links.
 - **Confusing:** the selected tab is a solid accent block that looks like a primary button, while TabNav marks the current item with an underline. Two looks for "you are here".
 - **Suggestion:** give sb-tabs the TabNav underline style (the semantic difference stays in the markup).
+- **Fixed:** sb-tabs draws the selected tab with TabNav's underline through its parts in `7574d29`.
 - **Rating:** minor
 
 ### Toasts (`ui.Toasts`)
 - **Does:** news with no field left to sit by (a saved filter once its dialog closed).
 - **Confusing:** the icon is a plus-like pixel glyph in both tones; it does not say info or warning. The first-visit hint uses the same corner on every page and covers the last board column and table rows until dismissed.
 - **Suggestion:** use the notice icons (info, warning) in toasts; let the first-visit hint dismiss itself after the first page change or sit in the page flow on the home page only.
+- **Fixed:** the first-visit hint shows on the first page a tab opens and steps aside on the next in `f324abb`. The toast's marker is sb-toast's own status light, which has no part to restyle: an icon per tone needs a change in Starbase.
 - **Rating:** minor
 
 ### Notices and outcomes (`ui.Notice`, `ui.Outcome`)
@@ -127,12 +131,14 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Does:** the space's pages, current one highlighted, keyboard per the ARIA tree pattern; the Move dialog chooses a place in any space.
 - **Confusing:** titles cut at the 15rem sidebar ("Restore a databas…", "Deploy to product…") without a tooltip. In the Move dialog "Engineering handbook (top)" and the home page "Engineering handbook" sit one under the other.
 - **Suggestion:** a `title` with the full name on cut rows; call the top level "Top level of Engineering handbook".
+- **Fixed:** the tree's links carry the full title as their tooltip since `b3a163a`; the Move dialog says "Top level of Engineering handbook" in `2f28d9a`.
 - **Rating:** minor
 
 ### Outline (sb-toc in `.wk-outline`)
 - **Does:** "On this page" with the current heading and "1/5", a bar above the text below 100rem, a column beside it above.
 - **Confusing:** below 100rem the bar is sticky inside a wrapper of its own height, so it scrolls away with the first screen and is gone when it would help (postmortem page, 1280 px). Pages that hold a table-of-contents block get no outline at all, by design.
 - **Suggestion:** make the bar sticky against the document column, not its 48 px wrapper.
+- **Fixed:** the outline shares one grid item with the text and stays stuck all the way down in `a761020`, which also mends the text squeezed into the 18rem column between 64rem and 100rem.
 - **Rating:** minor
 
 ### Presence row (`ui.PresenceRow`)
@@ -146,17 +152,20 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Confusing:** per item, two icon-only buttons (a check and an ×); the × reads as "close the panel". The bell's accessible name is "Notifications0", the label and the count without a space.
 - **Inconsistent:** `/design` shows "Mark all as read" and an "All notifications" link to a page that does not exist; the app says "Mark all read" and has no such page.
 - **Suggestion:** label the × "Dismiss" visibly on hover or use a trash icon; fix the name's space; bring `/design` in line.
+- **Fixed:** in `3861087` the row buttons are named for their notification ("Dismiss: Quick Seal moved WEB-4 to In Review"), Dismiss shows a trash can, Dismiss all asks first, and `/design` draws the panel as the app does ("Mark all read", no "All notifications"). The bell's name was already "Notifications" or "Notifications 3" (checked through the accessibility tree in `TestBellLive`).
 - **Rating:** minor
 
 ### Empty states (`ui.EmptyState`)
 - **Does:** pixel picture, title, a sentence, an action.
 - **Confusing:** a new dashboard tells its own owner "Its owner adds gadgets…" and does not point at the "Add a gadget" bar above the title.
 - **Suggestion:** address the owner ("Add your first gadget above") and give the empty state the Add action itself.
+- **Fixed:** a new dashboard tells its owner "Add your first gadget above" in `cc99d27`.
 - **Rating:** ok
 
 ### Header and shell
 - **Does:** brand, Projects, Spaces, Filters, Dashboards, staff links, search with Ctrl K, Create, bell, display menu, person menu; a menu button and an icon search below 48rem and 30rem.
 - **Confusing:** nothing serious. The display menu (Dark, Light, System, 8-bit, Smooth, Roomy, Compact) sits behind an unlabelled sun icon.
+- **Fixed:** the display menu names its corners Square and Rounded in `f89d19b`; the sidebar's Collapse is "Hide sidebar" in `45662b0`.
 - **Rating:** ok
 
 ### Editor toolbar (`ui.EditorToolbar`, sb-rich-editor)
@@ -177,6 +186,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Does:** issue and page comments: a text area with Markdown-like markup, "@" for mentions, Ctrl Enter sends.
 - **Confusing:** descriptions and pages use the rich editor; comments take a markup syntax whose hint is a line of symbols. Inline comments show Report on one line and Reply and Resolve on the next.
 - **Suggestion:** reuse the editor in a small mode for comments (bold, italic, code, link, list, mention); put every comment action in one row.
+- **Fixed:** page comments go with Ctrl Enter and say so, and an inline comment's Reply and Resolve share one row with Report in `3b1db4e`. The rich editor for comments is open (a decision: comments are stored as markup today).
 - **Rating:** minor
 
 ### Chips, lozenges, labels, due dates, points
@@ -244,11 +254,13 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Does:** Add a gadget (a select and Add), Rename, Delete.
 - **Confusing:** the bar sits above the dashboard's title, so the page starts with tools before saying what it is.
 - **Suggestion:** title first, then the owner's tools on the title row.
+- **Fixed:** the title comes first with Rename and Delete on its row, the Add a gadget bar under it, in `cc99d27`; a missing project or filter is refused at its picker.
 - **Rating:** minor
 
 ### Create page and Move page dialogs
 - **Does:** title and template; a tree of places in every space and a place among siblings.
 - **Confusing:** focus on the close button (see Dialogs); see Page tree for the "(top)" rows.
+- **Fixed:** focus since `3a04cf6`; the create dialog says under which page the new one goes (`66247f0`); the Move tree's "Top level of" rows in `2f28d9a`.
 - **Rating:** minor
 
 ## Counts
