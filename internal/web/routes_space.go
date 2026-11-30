@@ -34,9 +34,9 @@ import (
 //	POST /cmd/spaces/template/rename {template, name}
 //	POST /cmd/spaces/template/delete {template}
 //
-// The page answers to whoever may manage the space's members, which an
-// archive does not take away, so its Admins reach an archived space's
-// settings and unarchive it.
+// The page answers to whoever may archive the space, a right an archive
+// does not take away, so its Admins reach an archived space's settings
+// and unarchive it; its members stay theirs to manage too.
 func (s *Server) routesSpace() {
 	s.get("GET /spaces/{key}/settings", http.HandlerFunc(s.spaceSettingsPage), "/spaces/ENG/settings")
 	s.post("POST /cmd/spaces/edit", s.editSpace)
@@ -59,9 +59,11 @@ func readableSpace(ctx context.Context, q sqlite.Querier, actor people.Person, k
 	return sp, canRead(ctx, q, actor, sp.ID)
 }
 
-// spaceAdmin reports whether actor holds the settings of the space.
+// spaceAdmin reports whether actor holds the settings of the space: the
+// right to archive it, which an archive does not take, as a project's
+// settings do.
 func spaceAdmin(ctx context.Context, q sqlite.Querier, actor people.Person, space string) bool {
-	return canIn(ctx, q, actor, access.ManageMembers, space)
+	return canIn(ctx, q, actor, access.ArchiveScope, space)
 }
 
 func (s *Server) spaceSettingsPage(w http.ResponseWriter, r *http.Request) {
