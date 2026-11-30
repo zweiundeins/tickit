@@ -371,7 +371,7 @@ func backup(args []string) error {
 		return err
 	}
 	ctx := context.Background()
-	db, err := sqlite.Open(ctx, *dbPath, sqlite.Options{Readers: 1})
+	db, err := sqlite.Open(ctx, *dbPath, sqlite.Options{Readers: 1, ReadOnly: true}) // no write connection beside the server's
 	if err != nil {
 		return err
 	}
