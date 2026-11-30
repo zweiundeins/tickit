@@ -206,7 +206,7 @@
 	}
 
 	/* The name and owner, a region of the grid's view, beside the
-	 * presence row. */
+	 * owner's Rename and Delete and the presence row. */
 	.tk-dash__head {
 		display: flex;
 		flex-wrap: wrap;
@@ -219,6 +219,16 @@
 			flex: 1 1 auto;
 			margin-block-end: 0;
 		}
+	}
+
+	.tk-dash__headend {
+		--gap: var(--tk-space-2);
+		align-items: center;
+	}
+
+	/* The empty grid's line for its owner (views.dashStyle shows it). */
+	.tk-dash__mine {
+		display: none;
 	}
 
 	.tk-dash__grid {

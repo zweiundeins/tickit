@@ -70,22 +70,30 @@ templ DashboardBody(p DashboardPage) {
 	<div class="tk-dash" data-d={ d.ID } data-signals={ dashSignals } data-effect={ dashSettled } data-on:datastar-fetch={ dashFailed } data-on:click={ dashClick }>
 		@dashStyle(p.Me, p.Mine && p.Me != d.Owner)
 		@ui.Glyphs()
+		<div class="tk-dash__head">
+			@DashboardHead(p.Grid)
+			<div class="cluster tk-dash__headend">
+				if p.Mine {
+					@ui.Button(ui.ButtonProps{Label: "Rename", Icon: "edit", Variant: ui.Ghost, Size: ui.SizeSM, Command: "show-modal", CommandFor: "dash-rename"})
+					@ui.Button(ui.ButtonProps{Label: "Delete", Icon: "trash", Variant: ui.Ghost, Size: ui.SizeSM, Command: "show-modal", CommandFor: "dash-delete"})
+				}
+				@Presence(PresenceID(DashboardPresence(d.ID)), nil)
+			</div>
+		</div>
 		if p.Mine {
 			<form class="tk-dash__bar" data-d={ d.ID } data-on:submit__prevent={ dashAdd } aria-label="Add a gadget">
-				@ui.Field(ui.FieldProps{ID: "dash-kind", Label: "Add a gadget", ErrorAttrs: templ.Attributes{"data-text": "$_dash.msg"}}) {
+				@ui.Field(ui.FieldProps{ID: "dash-kind", Label: "Add a gadget", ErrorAttrs: templ.Attributes{"data-text": dashKindMsg}}) {
 					@ui.Select(ui.SelectProps{ID: "dash-kind", Options: gadgetKinds(), DescribedBy: "dash-kind-error", Attrs: templ.Attributes{"data-bind": "_dash.kind"}})
 				}
 				<div class="tk-dash__pick" data-show={ needsProject }>
-					@ui.Picker(ui.PickerProps{ID: "dash-project", Label: "Project", Name: "project", Options: projectOptions(p.Projects), Placeholder: "Pick a project", Searchable: true, Attrs: templ.Attributes{"data-on:sb-change": "$_dash.project = evt.detail.value"}})
+					@ui.Picker(ui.PickerProps{ID: "dash-project", Label: "Project", Name: "project", Options: projectOptions(p.Projects), Placeholder: "Pick a project", Searchable: true, Attrs: templ.Attributes{"data-on:sb-change": "$_dash.project = evt.detail.value, $_dash.field === 'project' && ($_dash.msg = '')"}})
+					<p class="tk-field__error" aria-live="polite" data-text="$_dash.field === 'project' ? $_dash.msg : ''"></p>
 				</div>
 				<div class="tk-dash__pick" data-show={ needsFilter }>
-					@ui.Picker(ui.PickerProps{ID: "dash-filter", Label: "Saved filter", Name: "filter", Options: filterOptions(p.Filters), Placeholder: "Pick a saved filter", Searchable: true, Attrs: templ.Attributes{"data-on:sb-change": "$_dash.filter = evt.detail.value"}})
+					@ui.Picker(ui.PickerProps{ID: "dash-filter", Label: "Saved filter", Name: "filter", Options: filterOptions(p.Filters), Placeholder: "Pick a saved filter", Searchable: true, Attrs: templ.Attributes{"data-on:sb-change": "$_dash.filter = evt.detail.value, $_dash.field === 'filter' && ($_dash.msg = '')"}})
+					<p class="tk-field__error" aria-live="polite" data-text="$_dash.field === 'filter' ? $_dash.msg : ''"></p>
 				</div>
 				@ui.Button(ui.ButtonProps{Label: "Add", Icon: "plus", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"data-attr:aria-busy": dashBusy}})
-				<span class="cluster tk-dash__manage">
-					@ui.Button(ui.ButtonProps{Label: "Rename", Icon: "edit", Variant: ui.Ghost, Command: "show-modal", CommandFor: "dash-rename"})
-					@ui.Button(ui.ButtonProps{Label: "Delete", Icon: "trash", Variant: ui.Ghost, Command: "show-modal", CommandFor: "dash-delete"})
-				</span>
 			</form>
 			@ui.Dialog(ui.DialogProps{ID: "dash-rename", Title: "Rename dashboard", Size: ui.SizeSM, Footer: dashRenameFooter(d.ID)}) {
 				<form id="dash-rename-form" data-d={ d.ID } data-on:submit__prevent={ dashRename }>
@@ -99,7 +107,7 @@ templ DashboardBody(p DashboardPage) {
 				<p>Delete <strong>{ d.Name }</strong>?</p>
 			}
 		}
-		@DashboardGridRegion(p.Grid)
+		@DashboardGadgets(p.Grid)
 	</div>
 }
 
@@ -111,16 +119,6 @@ templ dashRenameFooter(id string) {
 templ dashDeleteFooter(id string) {
 	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "dash-delete"})
 	@ui.Button(ui.ButtonProps{Label: "Delete", Variant: ui.Danger, Attrs: templ.Attributes{"data-d": id, "data-on:click": dashDelete, "data-attr:aria-busy": dashBusy}})
-}
-
-// DashboardGridRegion is a dashboard's shared regions: its name and owner
-// beside the presence row, and its gadgets in order.
-templ DashboardGridRegion(g DashboardGrid) {
-	<div class="tk-dash__head">
-		@DashboardHead(g)
-		@Presence(PresenceID(DashboardPresence(g.Dashboard.ID)), nil)
-	</div>
-	@DashboardGadgets(g)
 }
 
 // DashboardHead is a dashboard's name and owner.
@@ -140,7 +138,7 @@ templ DashboardGadgets(g DashboardGrid) {
 	{{ d := g.Dashboard }}
 	<div id={ DashboardGridID } data-owner={ d.Owner }>
 		if len(g.Gadgets) == 0 {
-			@ui.EmptyState(ui.EmptyProps{Icon: "dashboard", Title: "No gadgets yet", Text: "Its owner adds gadgets: a saved filter's issues, issues by status, created against resolved, their issues and the activity."})
+			@ui.EmptyState(ui.EmptyProps{Icon: "dashboard", Title: "No gadgets yet", Action: emptyGadgets()})
 		} else {
 			<div class="tk-dash__grid">
 				for i, gd := range g.Gadgets {
@@ -149,6 +147,13 @@ templ DashboardGadgets(g DashboardGrid) {
 			</div>
 		}
 	</div>
+}
+
+// emptyGadgets says who adds gadgets; dashStyle shows the owner's own
+// line instead, which points at the bar above.
+templ emptyGadgets() {
+	<p class="tk-empty__text tk-dash__others">Its owner adds gadgets: a saved filter's issues, issues by status, created against resolved, their issues and the activity.</p>
+	<p class="tk-empty__text tk-dash__mine">Add your first gadget above: pick what it shows, then Add.</p>
 }
 
 templ gadget(g Gadget, now time.Time, first, last bool) {
