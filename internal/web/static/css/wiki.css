@@ -126,8 +126,13 @@
 		color: var(--tk-danger);
 		font-size: var(--tk-text-sm);
 
+		/* A live region stays in the accessibility tree while empty. */
 		&:empty {
-			display: none;
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
 		}
 	}
 

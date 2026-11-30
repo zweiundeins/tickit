@@ -80,6 +80,10 @@ type OutcomeProps struct {
 	Class      string
 	// Attrs wire a line the stream fills (data-text, data-attr:data-kind).
 	Attrs templ.Attributes
+	// Static drops the live role: a line that comes with what it is about
+	// in one frame, which a live region of the page's own says instead,
+	// since a region inserted with its text is often silent.
+	Static bool
 }
 
 // Outcome says what became of an action, next to its control: a refusal
@@ -94,9 +98,9 @@ templ Outcome(p OutcomeProps) {
 		if p.Kind != OutcomeNone {
 			data-kind={ string(p.Kind) }
 		}
-		if p.Kind == OutcomeFailed {
+		if !p.Static && p.Kind == OutcomeFailed {
 			role="alert"
-		} else {
+		} else if !p.Static {
 			role="status"
 		}
 		{ p.Attrs... }

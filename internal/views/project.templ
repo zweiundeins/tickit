@@ -92,7 +92,7 @@ templ createProject() {
 				@ui.Textarea(ui.TextareaProps{ID: desc.ID, Rows: 3, MaxLength: tracker.MaxDescription, DescribedBy: desc.DescribedBy(),
 					Attrs: map[string]any{"data-bind": "_np.description", "data-attr:readonly": Pending("_np.op")}})
 			}
-			@ui.Outcome(ui.OutcomeProps{Kind: ui.OutcomeRefused, Attrs: map[string]any{"data-text": "$_np.err.any", "hidden": true, "data-attr:hidden": "!$_np.err.any"}})
+			<p class="tk-outcome" data-kind="refused" role="status" data-text="$_np.err.any"></p>
 		</form>
 	}
 }

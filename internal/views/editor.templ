@@ -49,6 +49,13 @@ const (
 	editorOpen = `@post(el.dataset.cmd + '/open', {headers: {'Tab-Id': $_tab, 'Op-Id': ` + newOp + `}, payload: {tab: $_tab, base: +el.getAttribute('base'), client: el.getAttribute('client')}, retry: 'error', retryMaxCount: 10})`
 	// copyEdits puts the editor's text on the clipboard (MP-13.1).
 	copyEdits = `document.getElementById('editor').copy()`
+	// pageStoppedSay is what the stopped notices say, in the live region
+	// that is on the page from the start: a notice shown with its text is
+	// often silent.
+	pageStoppedSay = `({reset: 'Your last changes were not saved. This page was reset.', gone: 'Your last changes were not saved. This page was moved to the trash or deleted.', ` +
+		`diverged: 'Your last changes were not saved. The editor lost track of the page. Reload it; copy your text first.', ` +
+		`readonly: 'Your changes are not saved. ' + ($_editor.reason || 'You cannot change this page.') + ' Your text stays in this tab only.', ` +
+		`gap: $_editor.unsaved > 0 ? 'This tab fell too far behind to merge your changes. Your text stays beside the page: load the page again and take what you need from it.' : 'This tab fell too far behind. Load the page again to keep editing.'})[$_editor.stopped] || ''`
 
 	titleInput   = `$_title.focus = true`
 	titleBlur    = `$_title.focus = false`
@@ -77,7 +84,7 @@ templ EditorPage(p EditorProps) {
 			@ui.PresenceRow(ui.PresenceProps{ID: PagePresenceID(p.Page.ID), Label: "People on this page", Shared: true})
 		</div>
 		<div class="wk-editbar">
-			<p class="wk-status" role="status" data-attr:data-state="$_editor.status">
+			<p class="wk-status" data-attr:data-state="$_editor.status">
 				<span data-show="$_editor.status === 'saving' && !$_editor.stopped" style="display: none"><span class="tk-editor__dot" aria-hidden="true"></span> Saving</span>
 				<span data-show="!!$_editor.stopped && $_editor.unsaved > 0" style="display: none">Not saved</span>
 				<span data-show="$_editor.status !== 'saving' || (!!$_editor.stopped && $_editor.unsaved === 0)">
@@ -112,20 +119,21 @@ templ EditorPage(p EditorProps) {
 			/>
 			<p id="page-title-error" class="wk-problem" role="status" data-text="$_title.msg"></p>
 		</div>
+		<p class="visually-hidden" role="alert" data-text={ pageStoppedSay }></p>
 		<div class="wk-stopped" style="display: none" data-show="$_editor.stopped === 'reset' || $_editor.stopped === 'gone' || $_editor.stopped === 'diverged'">
-			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Title: "Your last changes were not saved", Live: true, Action: ui.Button(ui.ButtonProps{Label: "Copy my text", Icon: "copy", Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": copyEdits}})}) {
+			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Title: "Your last changes were not saved", Action: ui.Button(ui.ButtonProps{Label: "Copy my text", Icon: "copy", Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": copyEdits}})}) {
 				<p data-show="$_editor.stopped === 'reset'">This page was reset. Your last changes were not saved.</p>
 				<p data-show="$_editor.stopped === 'gone'" style="display: none">This page was moved to the trash or deleted. Your last changes were not saved.</p>
 				<p data-show="$_editor.stopped === 'diverged'" style="display: none">The editor lost track of the page. Reload it; copy your text first.</p>
 			}
 		</div>
 		<div class="wk-stopped" style="display: none" data-show="$_editor.stopped === 'readonly'">
-			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Title: "Your changes are not saved", Live: true, Action: ui.Button(ui.ButtonProps{Label: "Copy my text", Icon: "copy", Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": copyEdits}})}) {
+			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Title: "Your changes are not saved", Action: ui.Button(ui.ButtonProps{Label: "Copy my text", Icon: "copy", Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": copyEdits}})}) {
 				<p><span data-text="$_editor.reason || 'You cannot change this page.'"></span> Your text stays in this tab only.</p>
 			}
 		</div>
 		<div class="wk-stopped" style="display: none" data-show="$_editor.stopped === 'gap'">
-			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Title: "This tab fell too far behind", Live: true, Action: ui.Button(ui.ButtonProps{Label: "Load the page again", Icon: "restore", Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": reloadPage}})}) {
+			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Title: "This tab fell too far behind", Action: ui.Button(ui.ButtonProps{Label: "Load the page again", Icon: "restore", Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": reloadPage}})}) {
 				<p data-show="$_editor.unsaved > 0">The page moved on too far while this tab was away to merge your changes. Your text stays beside the page, in this tab: load the page again and take what you need from it.</p>
 				<p data-show="$_editor.unsaved === 0" style="display: none">The page moved on while this tab was away. Load it again to keep editing.</p>
 			}

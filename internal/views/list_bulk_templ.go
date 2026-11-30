@@ -386,7 +386,7 @@ func bulkBar(p ListPage) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "</div><p class=\"tk-outcome list-bulk__msg\" role=\"status\" hidden data-attr:hidden=\"!$_bulk.msg\" data-attr:data-kind=\"$_bulk.ok ? 'ok' : 'refused'\" data-text=\"$_bulk.msg\"></p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "</div><p class=\"tk-outcome list-bulk__msg\" role=\"status\" data-attr:data-kind=\"$_bulk.ok ? 'ok' : 'refused'\" data-text=\"$_bulk.msg\"></p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

@@ -325,7 +325,7 @@ templ Card(p CardProps) {
 			</div>
 		</div>
 		if p.Note != "" {
-			@Outcome(OutcomeProps{Kind: OutcomeRefused, Text: p.Note, Class: "tk-slot__note"})
+			@Outcome(OutcomeProps{Kind: OutcomeRefused, Text: p.Note, Class: "tk-slot__note", Static: true})
 		}
 	</li>
 }

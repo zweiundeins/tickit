@@ -149,8 +149,8 @@
 		margin-block-end: var(--tk-space-3);
 		white-space: pre-line;
 
-		&[hidden] {
-			display: none;
+		&:empty {
+			margin: 0;
 		}
 	}
 

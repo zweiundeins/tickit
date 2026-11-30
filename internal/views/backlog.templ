@@ -83,8 +83,8 @@ templ Backlog(p BacklogPage) {
 			}
 			@ui.Button(ui.ButtonProps{Label: "Create sprint", Icon: "plus", Size: ui.SizeSM, Command: "show-modal", CommandFor: "create-sprint"})
 		</div>
-		<p class="tk-outcome tk-bl__msg" data-kind="refused" role="status" hidden data-attr:hidden="!$_bl.msg" data-text="$_bl.msg"></p>
-		<p class="tk-outcome tk-bl__msg" data-kind="refused" role="status" hidden data-attr:hidden="!$_ss.msg" data-text="$_ss.msg"></p>
+		<p class="tk-outcome tk-bl__msg" data-kind="refused" role="status" data-text="$_bl.msg"></p>
+		<p class="tk-outcome tk-bl__msg" data-kind="refused" role="status" data-text="$_ss.msg"></p>
 		@BacklogRegion(p.Data)
 		<div class="tk-bd__ghost" hidden aria-hidden="true" inert></div>
 		<p class="visually-hidden" aria-live="assertive" data-text="$_bl.say"></p>
@@ -201,7 +201,7 @@ templ createSprint() {
 				@ui.DatePicker(ui.DatePickerProps{ID: "sp-start", Label: "Starts (optional)", Name: "start", Class: "tk-bl__date", Attrs: map[string]any{"data-on:sb-change": "$_sp.start = evt.detail.value"}})
 				@ui.DatePicker(ui.DatePickerProps{ID: "sp-end", Label: "Ends (optional)", Name: "end", Class: "tk-bl__date", Attrs: map[string]any{"data-on:sb-change": "$_sp.end = evt.detail.value"}})
 			</div>
-			<p class="tk-outcome" data-kind="refused" role="status" hidden data-attr:hidden="!$_sp.msg" data-text="$_sp.msg"></p>
+			<p class="tk-outcome" data-kind="refused" role="status" data-text="$_sp.msg"></p>
 		</form>
 	}
 }

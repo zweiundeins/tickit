@@ -102,13 +102,14 @@ templ Board(p BoardPage) {
 		<p class="tk-bd__none" data-show={ "!(" + anyFilter + ")" }>No issues on this board yet. Create one with the + of a column.</p>
 		<div class="tk-bd__ghost tk-board--flat" hidden aria-hidden="true" inert></div>
 		<div class="tk-bd__note" role="status" aria-live="polite">
-			<p class="tk-outcome tk-bd__reason" data-kind="refused" hidden data-attr:hidden="!$_board.note" data-text="$_board.note"></p>
+			<p class="tk-outcome tk-bd__reason" data-kind="refused" data-text="$_board.note"></p>
 		</div>
-		<div class="tk-bd__problem" role="alert" hidden data-attr:hidden="!$_board.problem">
+		<div class="tk-bd__problem" hidden data-attr:hidden="!$_board.problem">
 			@ui.Notice(ui.NoticeProps{Tone: ui.ToneDanger, Action: ui.Button(ui.ButtonProps{Label: "Retry", Icon: "redo", Size: ui.SizeSM, Attrs: map[string]any{"data-retry": ""}})}) {
-				<p data-text="$_board.problem"></p>
+				<p aria-hidden="true" data-text="$_board.problem"></p>
 			}
 		</div>
+		<p class="visually-hidden" role="alert" data-text="$_board.problem"></p>
 		<p class="visually-hidden" aria-live="assertive" data-text="$_board.say"></p>
 		@ui.CardMenu(cardMenu(p.Head))
 		<p id="board-help" class="tk-bd__help muted">
@@ -239,7 +240,7 @@ templ CompleteSprint(h BoardHead) {
 					}
 				</div>
 			</fieldset>
-			@ui.Outcome(ui.OutcomeProps{Kind: ui.OutcomeRefused, Attrs: map[string]any{"data-text": "$_done.msg", "hidden": true, "data-attr:hidden": "!$_done.msg"}})
+			<p class="tk-outcome" data-kind="refused" role="status" data-text="$_done.msg"></p>
 		}
 	}
 }

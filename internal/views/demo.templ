@@ -24,10 +24,12 @@ templ DemoAlert(msg string) {
 		}
 	>
 		if msg != "" {
-			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Icon: "clock", Live: true}) {
-				<p>{ msg }</p>
+			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Icon: "clock"}) {
+				<p aria-hidden="true">{ msg }</p>
 			}
 		}
+		// On the page and empty from the start: the demo view's frame changes its text.
+		<p id="demo-alert-live" class="visually-hidden" role="status">{ msg }</p>
 	</div>
 }
 

@@ -350,7 +350,7 @@ func Backlog(p BacklogPage) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "</div><p class=\"tk-outcome tk-bl__msg\" data-kind=\"refused\" role=\"status\" hidden data-attr:hidden=\"!$_bl.msg\" data-text=\"$_bl.msg\"></p><p class=\"tk-outcome tk-bl__msg\" data-kind=\"refused\" role=\"status\" hidden data-attr:hidden=\"!$_ss.msg\" data-text=\"$_ss.msg\"></p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "</div><p class=\"tk-outcome tk-bl__msg\" data-kind=\"refused\" role=\"status\" data-text=\"$_bl.msg\"></p><p class=\"tk-outcome tk-bl__msg\" data-kind=\"refused\" role=\"status\" data-text=\"$_ss.msg\"></p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1156,7 +1156,7 @@ func createSprint() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "</div><p class=\"tk-outcome\" data-kind=\"refused\" role=\"status\" hidden data-attr:hidden=\"!$_sp.msg\" data-text=\"$_sp.msg\"></p></form>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "</div><p class=\"tk-outcome\" data-kind=\"refused\" role=\"status\" data-text=\"$_sp.msg\"></p></form>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -66,13 +66,15 @@ templ CreateIssueDialog(p CreateIssueProps) {
 				@ui.Field(fl) {
 					@ui.Input(ui.InputProps{ID: fl.ID, DescribedBy: fl.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_new.labels"}})
 				}
-				<p class="tk-outcome" data-kind="refused" role="status" { showIf(`$_new.msg !== '' && ['project', 'type', 'summary', 'description', 'assignee', 'parent', 'labels'].indexOf($_new.field) < 0`)... }>
+				<p class="tk-outcome" data-kind="refused" aria-hidden="true" { showIf(newRefusedHere)... }>
 					@ui.Icon("warning")
 					<span data-text="$_new.msg"></span>
 				</p>
-				<p class="tk-outcome" data-kind="failed" role="alert" { showIf(`$_new.fail !== ''`)... }>
+				<p class="visually-hidden" role="status" data-text={ newRefusedHere + ` ? $_new.msg : ''` }></p>
+				<p class="visually-hidden" role="alert" data-text="$_new.fail"></p>
+				<p class="tk-outcome" data-kind="failed" { showIf(`$_new.fail !== ''`)... }>
 					@ui.Icon("warning")
-					<span data-text="$_new.fail"></span>
+					<span aria-hidden="true" data-text="$_new.fail"></span>
 					@ui.Button(ui.ButtonProps{Label: "Retry", Icon: "undo", Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": createSubmit}})
 				</p>
 			</div>

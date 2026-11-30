@@ -164,23 +164,27 @@ templ IssueRegions(m Issue) {
 // issueNote is what became of a field's last change, next to it: a
 // conflict with "Use Critical anyway" (MP-08.3), a refusal (MP-09.2), or
 // "This did not go through" with Retry (MP-09.3).
+// Shown with their text, the notes say nothing: the two live regions after
+// them are on the page and empty from the start, and say it.
 templ issueNote(f string) {
 	<div class="tk-issue__note" { showIf(fieldExpr(noteShown, f))... }>
 		<div { showIf(fieldExpr(noteConflict, f))... }>
-			@ui.Notice(ui.NoticeProps{Tone: ui.ToneDanger, Live: true, Class: "tk-issue__conflict", Action: anywayButton(f)}) {
-				<p data-text={ fieldExpr(noteMsg, f) }></p>
+			@ui.Notice(ui.NoticeProps{Tone: ui.ToneDanger, Class: "tk-issue__conflict", Action: anywayButton(f)}) {
+				<p aria-hidden="true" data-text={ fieldExpr(noteMsg, f) }></p>
 			}
 		</div>
-		<p class="tk-outcome" data-kind="refused" role="status" { showIf(fieldExpr(noteRefused, f))... }>
+		<p class="tk-outcome" data-kind="refused" aria-hidden="true" { showIf(fieldExpr(noteRefused, f))... }>
 			@ui.Icon("warning")
 			<span data-text={ fieldExpr(noteMsg, f) }></span>
 		</p>
-		<p class="tk-outcome" data-kind="failed" role="alert" { showIf(fieldExpr(noteFailed, f))... }>
+		<p class="tk-outcome" data-kind="failed" { showIf(fieldExpr(noteFailed, f))... }>
 			@ui.Icon("warning")
-			<span data-text={ fieldExpr(noteFail, f) }></span>
+			<span aria-hidden="true" data-text={ fieldExpr(noteFail, f) }></span>
 			@ui.Button(ui.ButtonProps{Label: "Retry", Icon: "undo", Size: ui.SizeSM, Attrs: templ.Attributes{"data-field": f, "data-act": "retry"}})
 		</p>
 	</div>
+	<p class="visually-hidden" role="status" data-text={ fieldExpr(noteMsg, f) }></p>
+	<p class="visually-hidden" role="alert" data-text={ fieldExpr(noteFail, f) }></p>
 }
 
 templ anywayButton(f string) {
@@ -310,7 +314,7 @@ templ descBody(p IssueFrameProps) {
 templ descEditor(p IssueFrameProps) {
 	<div class="tk-issue__desceditor" data-signals={ descEditorSignals } data-init={ descEditInit } { showIf("$_is.desc")... }>
 		<div class="tk-issue__descbar">
-			<p class="wk-status" role="status" data-attr:data-state="$_editor.status">
+			<p class="wk-status" data-attr:data-state="$_editor.status">
 				<span data-show="$_editor.status === 'saving'" style="display: none"><span class="tk-editor__dot" aria-hidden="true"></span> Saving</span>
 				<span data-show="$_editor.status !== 'saving'">
 					@ui.Icon("check")
@@ -324,8 +328,9 @@ templ descEditor(p IssueFrameProps) {
 			</div>
 			@ui.Button(ui.ButtonProps{Label: "Done", Icon: "check", Variant: ui.Primary, Size: ui.SizeSM, Attrs: templ.Attributes{"data-act": "desc-done"}})
 		</div>
+		<p class="visually-hidden" role="alert" data-text={ descStoppedSay }></p>
 		<div class="wk-stopped" style="display: none" data-show="$_editor.stopped === 'reset' || $_editor.stopped === 'gone' || $_editor.stopped === 'diverged' || $_editor.stopped === 'gap'">
-			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Title: "Your last changes were not saved", Live: true, Action: ui.Button(ui.ButtonProps{Label: "Copy my text", Icon: "copy", Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": copyEdits}})}) {
+			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Title: "Your last changes were not saved", Action: ui.Button(ui.ButtonProps{Label: "Copy my text", Icon: "copy", Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": copyEdits}})}) {
 				<p data-show="$_editor.stopped === 'reset'">The demo was reset. Your last changes to the description were not saved.</p>
 				<p data-show="$_editor.stopped === 'gone'" style="display: none">This issue was deleted or hidden. Your last changes to the description were not saved.</p>
 				<p data-show="$_editor.stopped === 'gap'" style="display: none">The description moved on while this tab was away. Copy your text, then reload the page.</p>

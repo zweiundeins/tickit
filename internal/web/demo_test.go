@@ -231,7 +231,7 @@ func TestResetNow(t *testing.T) {
 	}
 	// The stream renders again: the warning goes, the guest's name is the
 	// one its id draws again.
-	webtest.Next(t, stream, `<div id="demo-alert" class="tk-demo-alert"></div>`)
+	webtest.Next(t, stream, `<div id="demo-alert" class="tk-demo-alert"><p id="demo-alert-live" class="visually-hidden" role="status"></p></div>`)
 	if n := rowCount(t, e, `SELECT count(*) FROM security_log WHERE kind = ?`, demo.EventReset); n != 1 {
 		t.Errorf("%d resets in the security log", n)
 	}

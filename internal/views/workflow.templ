@@ -113,7 +113,7 @@ templ workflowForms() {
 				@ui.Button(ui.ButtonProps{Label: "Add", Type: "submit", Attrs: map[string]any{"data-attr:aria-busy": Busy("_wf.op")}})
 			</form>
 		</section>
-		@ui.Outcome(ui.OutcomeProps{Kind: ui.OutcomeRefused, Attrs: map[string]any{"data-text": "$_wf.msg", "hidden": true, "data-attr:hidden": "!$_wf.msg"}})
+		<p class="tk-outcome" data-kind="refused" role="status" data-text="$_wf.msg"></p>
 		@ui.Dialog(ui.DialogProps{ID: "wf-rename", Title: "Rename a status", Class: "tk-wf-dialog", Footer: wfFooter("wf-rename", "Rename", "wf-rename-form")}) {
 			<form id="wf-rename-form" class="stack" data-on:submit__prevent={ wfRename }>
 				{{ f := ui.FieldProps{ID: "wf-name", Label: "Name", Hint: "Columns named as it was follow."} }}
@@ -163,7 +163,7 @@ templ workflowForms() {
 }
 
 templ wfMsg() {
-	@ui.Outcome(ui.OutcomeProps{Kind: ui.OutcomeRefused, Attrs: map[string]any{"data-text": "$_wf.msg", "hidden": true, "data-attr:hidden": "!$_wf.msg"}})
+	<p class="tk-outcome" data-kind="refused" role="status" data-text="$_wf.msg"></p>
 }
 
 templ wfFooter(id, label, form string) {

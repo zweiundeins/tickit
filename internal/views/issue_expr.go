@@ -225,6 +225,11 @@ const (
 	DescBodyID   = "issue-desc-body"
 	DescEditorID = "issue-desc-editor"
 
+	// descStoppedSay is what the description's stopped notice says, in a
+	// live region on the page from the start.
+	descStoppedSay = `({reset: 'Your last changes were not saved. The demo was reset.', gone: 'Your last changes were not saved. This issue was deleted or hidden.', ` +
+		`gap: 'Your last changes were not saved. The description moved on while this tab was away. Copy your text, then reload the page.', ` +
+		`diverged: 'Your last changes were not saved. The editor lost track of the description. Reload the page; copy your text first.'})[$_editor.stopped] || ''`
 	descEditorSignals = `{_editor: {status: 'saved', stopped: '', unsaved: 0, problem: ''}, _carets: '[]', _edchips: '{}', _edcomments: '', _pick: {kind: '', q: '', label: ''}}`
 	descOpen          = `($_is.desc = true, $_editor.status = 'saved', $_editor.stopped = '', $_editor.problem = '', @get('/issues/' + $_is.id + '/description/editor', {retry: 'error', retryMaxCount: 5}))`
 	descEditFn        = `!$_is.ro && $_is.at === 0 && !$_is.desc && (document.getElementById('issue-panel') ? location.assign('/' + $_is.key + '?edit=description') : ` + descOpen + `)`
@@ -336,14 +341,16 @@ const (
 // issue is $_goto (the issue's page) or, on a page with the issue panel,
 // $_new.created, which opens the new issue in the panel.
 const (
-	createSubmit = `$_new.op === '' && ($_new.msg = '', $_new.field = '', $_new.fail = '', $_new.created = '', $_new.op = ` + newOp + `, tkOps.send($_new.op, @post('/cmd/issues/create', {headers: {'Tab-Id': $_tab, 'Op-Id': $_new.op}, payload: {tab: $_tab, op: $_new.op, project: $_new.project, type: $_new.type, summary: $_new.summary, description: $_new.description, priority: $_new.priority, assignee: $_new.assignee, labels: $_new.labels, parent: $_new.parent, status: $_new.status, stay: !!document.getElementById('issue-panel')}, requestCancellation: 'disabled', retryMaxCount: 2})))`
-	createSettle = `$_new.op !== '' && $_outcomes[$_new.op] && ((o) => { $_new.op = ''; if (o.failed) $_new.fail = o.msg; else if (!o.ok) { $_new.msg = o.msg || 'This was refused.'; $_new.field = o.field || '' } })($_outcomes[$_new.op])`
-	createFailed = `evt.detail.el === el && ` + Ended + ` && ($_new.op = '', $_new.fail = ` + problem + `)`
-	createdOpen  = `$_new.created && ((c) => { $_new.created = ''; $_new.summary = ''; $_new.description = ''; $_new.labels = ''; $_new.parent = ''; el.close(); const a = Object.assign(document.createElement('a'), {href: '/' + c.split(' ')[1]}); a.setAttribute('` + IssueLink + `', c.split(' ')[0]); a.hidden = true; document.body.append(a); a.click(); a.remove() })($_new.created)`
-	createBusy   = `$_new.op !== '' ? 'true' : false`
-	createType   = `evt.target.name === 'type' && ($_new.type = evt.target.value)`
-	createPrio   = `evt.target.name === 'priority' && ($_new.priority = evt.target.value)`
-	createKeys   = `(evt.ctrlKey || evt.metaKey) && evt.key === 'Enter' && (evt.preventDefault(), ` + createSubmit + `)`
+	// newRefusedHere: a refusal that names no field of the form shows under it.
+	newRefusedHere = `$_new.msg !== '' && ['project', 'type', 'summary', 'description', 'assignee', 'parent', 'labels'].indexOf($_new.field) < 0`
+	createSubmit   = `$_new.op === '' && ($_new.msg = '', $_new.field = '', $_new.fail = '', $_new.created = '', $_new.op = ` + newOp + `, tkOps.send($_new.op, @post('/cmd/issues/create', {headers: {'Tab-Id': $_tab, 'Op-Id': $_new.op}, payload: {tab: $_tab, op: $_new.op, project: $_new.project, type: $_new.type, summary: $_new.summary, description: $_new.description, priority: $_new.priority, assignee: $_new.assignee, labels: $_new.labels, parent: $_new.parent, status: $_new.status, stay: !!document.getElementById('issue-panel')}, requestCancellation: 'disabled', retryMaxCount: 2})))`
+	createSettle   = `$_new.op !== '' && $_outcomes[$_new.op] && ((o) => { $_new.op = ''; if (o.failed) $_new.fail = o.msg; else if (!o.ok) { $_new.msg = o.msg || 'This was refused.'; $_new.field = o.field || '' } })($_outcomes[$_new.op])`
+	createFailed   = `evt.detail.el === el && ` + Ended + ` && ($_new.op = '', $_new.fail = ` + problem + `)`
+	createdOpen    = `$_new.created && ((c) => { $_new.created = ''; $_new.summary = ''; $_new.description = ''; $_new.labels = ''; $_new.parent = ''; el.close(); const a = Object.assign(document.createElement('a'), {href: '/' + c.split(' ')[1]}); a.setAttribute('` + IssueLink + `', c.split(' ')[0]); a.hidden = true; document.body.append(a); a.click(); a.remove() })($_new.created)`
+	createBusy     = `$_new.op !== '' ? 'true' : false`
+	createType     = `evt.target.name === 'type' && ($_new.type = evt.target.value)`
+	createPrio     = `evt.target.name === 'priority' && ($_new.priority = evt.target.value)`
+	createKeys     = `(evt.ctrlKey || evt.metaKey) && evt.key === 'Enter' && (evt.preventDefault(), ` + createSubmit + `)`
 	// CreateWithStatus opens the create dialog for a board column's "+":
 	// on a button with data-status (a status id) and data-project.
 	CreateWithStatus = `$_new.status = el.dataset.status || '', $_new.where = document.querySelector('.tk-lane[data-lane="' + $_new.status + '"]')?.dataset.name || '', el.dataset.project && ($_new.project = el.dataset.project, (document.getElementById('create-project') || {}).value = el.dataset.project), document.getElementById('` + CreateID + `').showModal(), setTimeout(() => document.getElementById('create-summary')?.focus())`

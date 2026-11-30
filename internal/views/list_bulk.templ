@@ -70,7 +70,7 @@ templ bulkBar(p ListPage) {
 		}
 		@ui.Button(ui.ButtonProps{Label: "Clear selection", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: merge(templ.Attributes{"data-bulk-clear": "1"}, bulkOff())})
 	</div>
-	<p class="tk-outcome list-bulk__msg" role="status" hidden data-attr:hidden="!$_bulk.msg" data-attr:data-kind="$_bulk.ok ? 'ok' : 'refused'" data-text="$_bulk.msg"></p>
+	<p class="tk-outcome list-bulk__msg" role="status" data-attr:data-kind="$_bulk.ok ? 'ok' : 'refused'" data-text="$_bulk.msg"></p>
 }
 
 templ bulkDeleteFooter() {
