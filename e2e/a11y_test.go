@@ -36,6 +36,7 @@ func a11yPages(t *testing.T, e *webtest.Env) []struct{ name, path, before string
 		{"issue, Priority open", "/WEB-2", `customElements.get('sb-dropdown') && ((m) => (m.open || m.show(), m.open))(document.getElementById('issue-priority'))`},
 		{"issue, Status open", "/WEB-2", `customElements.get('sb-dropdown') && ((m) => (m.open || m.show(), m.open))(document.getElementById('issue-status'))`},
 		{"issue list", "/issues?sort=key&dir=asc", ""},
+		{"issue, Move open", "/WEB-3", `((d) => !!d && (d.open || d.showModal(), d.open))(document.getElementById('issue-move'))`},
 		{"page", wiki.PageURL("ENG", page, "Deploy to production"), ""},
 		{"page, Move open", wiki.PageURL("ENG", page, "Deploy to production"), `customElements.get('sb-tree') && (document.getElementById('move').open || document.querySelector('[commandfor=move]').click(), document.getElementById('move').open)`},
 		{"page edit", wiki.EditURL("ENG", page), `document.getElementById('editor')?.view`},

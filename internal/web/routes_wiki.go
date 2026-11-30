@@ -516,12 +516,16 @@ func (s *Server) sidebar(ctx context.Context, q sqlite.Querier, sp wiki.Space, c
 	if current != "" {
 		presenceRow = views.PresenceID(spacePresenceKey(sp.ID))
 	}
+	items := []ui.NavItem{
+		{Label: "Overview", Href: "/spaces/" + sp.Key, Icon: "home", Current: section == "home"},
+		{Label: "Trash", Href: "/spaces/" + sp.Key + "/trash", Icon: "trash", Current: section == "trash"},
+	}
+	if spaceAdmin(ctx, q, people.Actor(ctx), sp.ID) { // FR-77
+		items = append(items, ui.NavItem{Label: "Settings", Href: "/spaces/" + sp.Key + "/settings", Icon: "settings", Current: section == "settings"})
+	}
 	return ui.SideNav(ui.SideNavProps{
 		Title: sp.Name, Key: sp.Key, Href: "/spaces/" + sp.Key,
-		Sections: []ui.NavSection{{Items: []ui.NavItem{
-			{Label: "Overview", Href: "/spaces/" + sp.Key, Icon: "home", Current: section == "home"},
-			{Label: "Trash", Href: "/spaces/" + sp.Key + "/trash", Icon: "trash", Current: section == "trash"},
-		}}},
+		Sections:    []ui.NavSection{{Items: items}},
 		Extra:       views.SpaceTree(tree, presenceRow),
 		Collapsible: true,
 	}), nil

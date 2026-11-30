@@ -18,6 +18,11 @@ templ WikiPage(p PageProps) {
 			@PageHeadRegion(p.Head)
 			@ui.PresenceRow(ui.PresenceProps{ID: PagePresenceID(p.Page.ID), Label: "People on this page", Shared: true})
 		</div>
+		if p.Space.Archived {
+			@ui.Notice(ui.NoticeProps{Tone: ui.ToneInfo, Icon: "lock", Title: "This space is archived"}) {
+				<p>Its pages are read-only until its admin unarchives it.</p>
+			}
+		}
 		if p.Page.State == wiki.Trashed {
 			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Title: "This page is in the trash", Action: trashNoticeAction(p)}) {
 				<p>Readers see it until the space's admin deletes it for good.</p>

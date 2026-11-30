@@ -177,6 +177,7 @@ func (s *Server) register() {
 	s.routesIssues()
 	s.routesSearch()
 	s.routesWiki()
+	s.routesSpace()
 	s.routesEditor()
 	s.routesInline()
 	s.routesEmbed()

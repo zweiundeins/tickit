@@ -248,7 +248,6 @@ These are not things a person does in the interface: operation, security and per
 
 Found in the walk (docs/ux-review.md): the requirement has code or nothing, and the interface offers no path.
 
-- **FR-77** Space settings and archive (US-75): `wiki.EditSpace` and `wiki.ArchiveSpace` exist; no route or page calls them.
 - **FR-92**, the second half (US-79): nothing creates a template from a page.
 - **FR-121**, the colour (US-125): the name changes, the colour does not.
 - **FR-152**, the Markdown half (US-101): `docnodes.Markdown` exists; no route serves a page as Markdown. The CSV half works.

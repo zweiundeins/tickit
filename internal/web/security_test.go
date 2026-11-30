@@ -129,6 +129,10 @@ var secCases = []secCase{
 	{name: "projects/column/remove", pattern: "POST /cmd/projects/column/remove", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/projects/column/remove", "project", "@projKey", "column", "blocked")},
 	{name: "projects/member", pattern: "POST /cmd/projects/member", need: admin, guard: true, outcome: true, by: wOwner, targets: []string{"person"}, req: at("/cmd/projects/member", "project", "@projKey", "person", "@victim", "role", "member")},
 	{name: "projects/member/remove", pattern: "POST /cmd/projects/member/remove", need: admin, guard: true, outcome: true, by: wOwner, targets: []string{"person"}, req: at("/cmd/projects/member/remove", "project", "@projKey", "person", "@member")},
+	{name: "spaces/edit", pattern: "POST /cmd/spaces/edit", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/spaces/edit", "space", "@spaceKey", "name", "Renamed", "description", "")},
+	{name: "spaces/archive", pattern: "POST /cmd/spaces/archive", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/spaces/archive", "space", "@spaceKey", "archived", true)},
+	{name: "spaces/member", pattern: "POST /cmd/spaces/member", need: admin, guard: true, outcome: true, by: wOwner, targets: []string{"person"}, req: at("/cmd/spaces/member", "space", "@spaceKey", "person", "@victim", "role", "member")},
+	{name: "spaces/member/remove", pattern: "POST /cmd/spaces/member/remove", need: admin, guard: true, outcome: true, by: wOwner, targets: []string{"person"}, req: at("/cmd/spaces/member/remove", "space", "@spaceKey", "person", "@member")},
 	{name: "board/move", pattern: "POST /cmd/board/move", need: edit, guard: true, outcome: true, by: wMember, req: func(f *fixture, open bool) (string, map[string]any) {
 		return "/cmd/board/move", map[string]any{"issue": f.id("projKey", open) + "-1", "status": "inprogress", "before": "", "after": "", "seen": never}
 	}},
