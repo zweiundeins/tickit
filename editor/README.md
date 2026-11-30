@@ -54,7 +54,7 @@ The page loads `/static/editor/sb-rich-editor.min.<hash>.js` (from `static.URL("
 | `state` | `ok`, `gap`, `reset`, `gone` or `readonly`. |
 | `refusal` | JSON `{"ref": "…", "message": "…"}` for a commit the writer refused (the editor takes its steps out and shows the message), or plain text to show. Each ref is handled once, so the row may keep it. |
 | `readonly` | Boolean attribute: present means read-only. `readonly="false"` is read-only too (Rocket reads booleans as HTML does). |
-| `images` | JSON `[{id, alt}]`: the image library the Image button offers. Without it and without `upload`, the button fires `sb-insert-image`. |
+| `images` | JSON `[{id, alt, title}]`: the image library the Image button offers, each image named by its title (its alt text, or its id, without one). Without it and without `upload`, the button fires `sb-insert-image`. |
 | `upload` | Optional. The URL image files go to (FR-85): a file pasted, dropped or chosen with the Image dialog's "Upload an image" is posted there as `multipart/form-data` with `tab`, `op` and `file`, and the header `Datastar-Request: true`. Needs `tab`. A placeholder shows the progress where the image goes; the answer `{id, width, height}` puts the image there, any other answer's text shows as a refusal. |
 | `label` | Accessible name of the text area (default "Page content"). |
 | `limits` | Optional: JSON `{storedBytes, blocks}`, a private instance's page sizes in place of schema.json's (PI-18). |

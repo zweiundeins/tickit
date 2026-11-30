@@ -696,7 +696,8 @@ class Editor {
 				img.alt = ''
 				img.loading = 'lazy'
 				const span = document.createElement('span')
-				span.textContent = i.alt || String(i.id)
+				span.textContent = i.title || i.alt || String(i.id)
+				if (i.alt) b.title = i.alt
 				b.append(img, span)
 				return b
 			}),

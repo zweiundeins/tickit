@@ -148,9 +148,10 @@ button.text { font-size: var(--tk-text-xs, .75rem); padding-inline: var(--tk-spa
 .dialog .actions button:first-child { background: var(--_accent); color: var(--tk-on-accent, #fff); border-color: var(--_accent); }
 .dialog .actions button[hidden] { display: none; }
 .error { margin: 0; color: var(--_danger); min-block-size: 1.2em; }
-.images { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: var(--tk-space-2, .5rem); max-block-size: 20rem; overflow: auto; }
-.images button { flex-direction: column; border-color: var(--_border); padding: var(--tk-space-1, .25rem); block-size: auto; }
-.images img { inline-size: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.images { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); grid-auto-rows: max-content; gap: var(--tk-space-2, .5rem); max-block-size: 20rem; overflow: auto; }
+.images button { display: grid; grid-template-rows: 6rem auto; gap: var(--tk-space-1, .25rem); justify-items: stretch; min-inline-size: 0; border-color: var(--_border); padding: var(--tk-space-1, .25rem); font-size: var(--tk-text-xs, .75rem); text-align: start; }
+.images img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.images span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .body { padding-block: var(--tk-space-3, .75rem); }
 .statusbar { display: flex; gap: var(--tk-space-3, .75rem); align-items: baseline; flex-wrap: wrap; font: var(--tk-text-xs, .75rem)/var(--tk-leading-ui, 1.45) var(--tk-font-mono, ui-monospace, monospace); color: var(--_muted); }
 .notice { color: var(--_text); font-family: var(--tk-font-ui, system-ui, sans-serif); font-size: var(--tk-text-sm, .8125rem); }
@@ -175,7 +176,7 @@ rocket('sb-rich-editor', {
 		state: string.default('ok').docs({ description: 'ok, gap, reset, gone or readonly. Anything but ok stops sending.' }),
 		refusal: string.docs({ description: 'JSON {ref, message} of a refused commit (its steps are taken out), or plain text to show.' }),
 		readonly: bool.docs({ description: 'Present: the person cannot edit (the attribute is boolean; readonly="false" is still read-only).' }),
-		images: string.default('[]').docs({ description: 'JSON [{id, alt}]: the image library the Image button offers.' }),
+		images: string.default('[]').docs({ description: 'JSON [{id, alt, title}]: the image library the Image button offers, each named by its title.' }),
 		upload: string.docs({ description: 'Optional: the URL image files go to (FR-85), with the tab attribute. Without it, files are not uploaded.' }),
 		label: string.default('Page content').docs({ description: 'Accessible name of the editing area.' }),
 		lists: string.docs({ description: 'Id of the page element whose [data-list] children hold the issue lists\' rows and whose [data-filters] the saved filters (FR-104).' }),
