@@ -212,8 +212,8 @@
 		}
 	}
 
-	/* The "…": above the card's link, shown on hover and focus, always on
-	 * touch screens. */
+	/* The "…": above the card's link, faint until hover and focus, so a
+	 * mouse finds the keyboard's menu too; full on touch screens. */
 	.tk-card__menu {
 		position: relative;
 		z-index: 1;
@@ -228,7 +228,7 @@
 		border-radius: calc(var(--tk-radius-xs) * (1 - var(--tk-notch)));
 		background: transparent;
 		color: var(--tk-text-muted);
-		opacity: 0;
+		opacity: 0.5;
 		transition: opacity var(--tk-dur-1) var(--tk-ease-snap), background-color var(--tk-dur-1);
 
 		.tk-card:is(:hover, :focus-within) &,
@@ -569,7 +569,7 @@
 			border-radius: calc(var(--tk-radius-xs) * (1 - var(--tk-notch)));
 			background: transparent;
 			color: var(--tk-text-muted);
-			opacity: 0;
+			opacity: 0.5;
 			transition: opacity var(--tk-dur-1) var(--tk-ease-snap), background-color var(--tk-dur-1);
 
 			&:hover {
@@ -723,8 +723,49 @@
 		font-size: var(--tk-text-sm);
 	}
 
-	.tk-boardbar .tk-presence {
-		margin-inline-start: auto;
+	/* The card's own column in its menu: here now, not a choice. */
+	.tk-menu__item[data-lane][aria-disabled="true"] {
+		color: var(--tk-text-muted);
+		cursor: default;
+
+		&::after {
+			content: "Current";
+			color: var(--tk-accent-text);
+			font-family: var(--tk-font-mono);
+			font-size: var(--tk-text-2xs);
+			text-transform: uppercase;
+		}
+	}
+
+	/* The head with who is on the board at its top end, apart from the
+	 * filters' faces. */
+	.tk-bd__top {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: var(--tk-space-4);
+		align-items: start;
+
+		& > .tk-presence {
+			grid-row: 1;
+			grid-column: 2;
+			padding-block-start: var(--tk-space-1);
+		}
+	}
+
+	/* A group of quick filters under its visible name. */
+	.tk-bd__group {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--tk-space-1_5);
+
+		&:has(> .tk-bd__faces:empty) {
+			display: none;
+		}
+	}
+
+	.tk-bd__glabel {
+		color: var(--tk-text-muted);
+		font-size: var(--tk-text-xs);
 	}
 
 	.tk-bd__filters {

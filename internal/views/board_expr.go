@@ -420,6 +420,8 @@ const (
 	savedOn = `$_bf.saved === el.dataset.v ? 'true' : 'false'`
 	// groupOn marks the tab's swimlanes (FR-44).
 	groupOn = `$_bf.group === el.dataset.v ? 'true' : 'false'`
+	// groupName names the tab's swimlanes on their button.
+	groupName = `({epic: 'By epic', assignee: 'By assignee'}[$_bf.group] || 'None')`
 	// textApply copies the text box to the filter 300 ms after the last
 	// keystroke (FR-52.2).
 	textApply = `$_bf.q = $_bf.text`

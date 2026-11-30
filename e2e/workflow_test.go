@@ -120,6 +120,9 @@ func TestBoardSwimlanesTab(t *testing.T) {
 	flat := boardPage(t, b, e.URL+"/projects/WEB/board", 1600, 1000)
 	rows.Eval(t, `(() => { document.querySelector('[data-filter="group"][data-v="assignee"]').click(); return true })()`, nil)
 	rows.Wait(t, `location.search === '?lanes=assignee' && document.querySelectorAll('#board-lanes .tk-swim[aria-label]').length > 1`, 3*time.Second)
+	// US-41: the button says which swimlanes are on.
+	rows.Wait(t, `document.querySelector('[popovertarget=board-group]').textContent.trim() === 'Swimlanes: By assignee' && document.querySelector('[popovertarget=board-group]').getAttribute('aria-label') === 'Swimlanes: By assignee'`, time.Second)
+	flat.Wait(t, `document.querySelector('[popovertarget=board-group]').textContent.trim() === 'Swimlanes'`, time.Second)
 	var n int
 	flat.Eval(t, `document.querySelectorAll('#board-lanes .tk-swim').length`, &n)
 	if n != 0 {

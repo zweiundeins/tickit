@@ -39,20 +39,29 @@ templ Board(p BoardPage) {
 	>
 		@ui.Glyphs()
 		<span hidden data-effect={ boardRefilter }></span>
-		@BoardHeadRegion(p.Head)
+		<div class="tk-bd__top">
+			@BoardHeadRegion(p.Head)
+			@Presence(PresenceID(BoardHeadKey(p.Project.ID)), nil)
+		</div>
 		@ui.TabNav("Project", ProjectTabs(p.Project.Key, "board", p.Admin))
 		<div class="tk-boardbar">
 			<div class="tk-bd__filters" role="group" aria-label="Quick filters">
 				@ui.Input(ui.InputProps{ID: "board-q", Type: "search", Icon: "search", Placeholder: "Filter cards", Size: ui.SizeSM, MaxLength: 60, Class: "tk-bd__q",
 					Attrs: map[string]any{"aria-label": "Filter cards by text", "data-bind": "_bf.text", "data-on:input__debounce.300ms": textApply, "data-on:search": textApply}})
-				@BoardFaces(p.Head)
+				<span class="tk-bd__group">
+					<span class="tk-bd__glabel" id="bf-who-label">Assignee</span>
+					@BoardFaces(p.Head)
+				</span>
 				<button class="tk-btn tk-btn--secondary tk-btn--sm tk-bd__chip" type="button" data-filter="mine" aria-pressed="false" data-attr:aria-pressed={ mineOn }>Only my issues</button>
-				<span class="tk-bd__types" role="group" aria-label="Types">
-					for _, t := range ui.IssueTypes {
-						<button class="tk-btn tk-btn--ghost tk-btn--sm tk-btn--icon tk-bd__type" type="button" data-filter="types" data-v={ string(t) } aria-pressed="false" data-attr:aria-pressed={ typeOn } aria-label={ t.Name() } title={ t.Name() }>
-							@ui.TypeMark(t)
-						</button>
-					}
+				<span class="tk-bd__group">
+					<span class="tk-bd__glabel" id="bf-type-label">Type</span>
+					<span class="tk-bd__types" role="group" aria-labelledby="bf-type-label">
+						for _, t := range ui.IssueTypes {
+							<button class="tk-btn tk-btn--ghost tk-btn--sm tk-btn--icon tk-bd__type" type="button" data-filter="types" data-v={ string(t) } aria-pressed="false" data-attr:aria-pressed={ typeOn } aria-label={ t.Name() } title={ t.Name() }>
+								@ui.TypeMark(t)
+							</button>
+						}
+					</span>
 				</span>
 				if len(p.Labels) > 0 {
 					@ui.Menu(ui.MenuProps{ID: "board-labels", Label: "Labels", Icon: "tag", Caret: true, Size: ui.SizeSM, Variant: ui.Secondary}) {
@@ -63,7 +72,7 @@ templ Board(p BoardPage) {
 						}
 					}
 				}
-				@ui.Menu(ui.MenuProps{ID: "board-saved", Label: "Filters", Icon: "filter", Caret: true, Size: ui.SizeSM, Variant: ui.Secondary}) {
+				@ui.Menu(ui.MenuProps{ID: "board-saved", Label: "Saved filters", Icon: "filter", Caret: true, Size: ui.SizeSM, Variant: ui.Secondary}) {
 					if len(p.Saved) == 0 {
 						@ui.MenuLabel("No saved filters yet")
 					}
@@ -84,7 +93,7 @@ templ Board(p BoardPage) {
 					<span data-text="$_bf.sname">{ appliedName(p.Applied) }</span>
 				</span>
 				<button class="tk-btn tk-btn--ghost tk-btn--sm" type="button" data-filter="clear" hidden data-attr:hidden={ "!(" + anyFilter + ")" }>Clear filters</button>
-				@ui.Menu(ui.MenuProps{ID: "board-group", Label: "Swimlanes", Icon: "rows", Caret: true, Size: ui.SizeSM, Variant: ui.Secondary}) {
+				@ui.Menu(ui.MenuProps{ID: "board-group", Label: "Swimlanes", Trigger: swimlanesTrigger(), Caret: true, Size: ui.SizeSM, Variant: ui.Secondary, Attrs: templ.Attributes{"data-attr:aria-label": "'Swimlanes: ' + " + groupName}}) {
 					for _, g := range groups {
 						<button class="tk-menu__item" type="button" role="menuitemradio" data-filter="group" data-v={ g.v } aria-checked="false" data-attr:aria-checked={ groupOn }>
 							<span class="tk-menu__label">{ g.name }</span>
@@ -92,7 +101,6 @@ templ Board(p BoardPage) {
 					}
 				}
 			</div>
-			@Presence(PresenceID(BoardHeadKey(p.Project.ID)), nil)
 		</div>
 		@BoardLanes(p.Lanes)
 		<p class="tk-bd__none" data-show={ anyFilter }>
@@ -213,10 +221,16 @@ templ BoardHeadRegion(h BoardHead) {
 	</div>
 }
 
+// swimlanesTrigger says which swimlanes the board shows (FR-44).
+templ swimlanesTrigger() {
+	@ui.Icon("rows")
+	<span class="tk-btn__label">Swimlanes<span class="tk-bd__gname" data-text={ "$_bf.group ? ': ' + " + groupName + " : ''" }></span></span>
+}
+
 // BoardFaces are the faces of the people with cards on the board, each a
-// toggle of the quick filter (FR-42).
+// toggle of the quick filter (FR-42), under the visible label "Assignee".
 templ BoardFaces(h BoardHead) {
-	<span id="board-faces" class="tk-bd__faces" role="group" aria-label="Assignees">
+	<span id="board-faces" class="tk-bd__faces" role="group" aria-labelledby="bf-who-label">
 		for _, a := range h.Assignees {
 			<button class="tk-bd__face" type="button" data-filter="who" data-v={ a.ID } aria-pressed="false" data-attr:aria-pressed={ whoOn } aria-label={ a.Name } title={ a.Name }>
 				@ui.Avatar(ui.AvatarProps{Person: UIPerson(a), Size: ui.SizeSM, Decorative: true})

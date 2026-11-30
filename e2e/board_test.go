@@ -257,6 +257,58 @@ func TestBoardQuickFilter(t *testing.T) {
 	}
 }
 
+// FR-42, FR-41.2 (UI review, Board quick filters; US-40): the filter faces and the
+// type icons sit under visible names, the saved filters' menu is "Saved
+// filters", and the faces of who is here sit at the head's end, away from
+// the filters, at 1280 and 390 pixels.
+func TestBoardFilterLabels(t *testing.T) {
+	e := webtest.Start(t)
+	trackertest.Board(t, e.W, "WEB", 12)
+	b := browsertest.Start(t)
+	for _, w := range []int{1280, 390} {
+		p := boardPage(t, b, e.URL+"/projects/WEB/board", w, 900)
+		var got []string
+		p.Eval(t, `(() => {
+			const name = (g) => document.getElementById(g.getAttribute('aria-labelledby'))?.textContent;
+			const faces = document.getElementById('board-faces'), types = document.querySelector('.tk-bd__types');
+			return [name(faces), name(types), document.getElementById('bf-who-label').checkVisibility() ? 'shown' : 'hidden',
+				document.querySelector('[popovertarget=board-saved]').textContent.trim(),
+				document.querySelector('.tk-boardbar [data-who]') ? 'presence in the filters' : 'apart',
+				document.querySelector('.tk-bd__top > .tk-presence [data-who]') ? 'in the head' : 'not in the head']
+		})()`, &got)
+		want := []string{"Assignee", "Type", "shown", "Saved filters", "apart", "in the head"}
+		if strings.Join(got, "|") != strings.Join(want, "|") {
+			t.Errorf("%d px: %q, want %q", w, got, want)
+		}
+		var wide bool
+		p.Eval(t, `document.documentElement.scrollWidth > innerWidth`, &wide)
+		if wide {
+			t.Errorf("%d px: the page scrolls sideways", w)
+		}
+		if w == 1280 {
+			// UI review, Board card: the "…" shows before a hover, a card's
+			// points say their unit, its menu marks its own column.
+			var card []string
+			p.Eval(t, `(() => {
+				const c = [...document.querySelectorAll('#board-lanes .tk-card')].find((c) => c.querySelector('.tk-points'));
+				const b = c.querySelector(':scope > button');
+				const out = [+getComputedStyle(b).opacity > 0.3 ? 'shown' : 'hidden', getComputedStyle(c.querySelector('.tk-points'), '::after').content];
+				b.click();
+				const here = document.querySelector('#card-menu [data-lane][aria-disabled="true"]');
+				out.push(here ? getComputedStyle(here, '::after').content : 'no current column');
+				return out
+			})()`, &card)
+			if strings.Join(card, "|") != `shown|"pts" / ""|"Current"` {
+				t.Errorf("the card: %q", card)
+			}
+		}
+		if errs := p.Errors(); len(errs) > 0 {
+			t.Errorf("the page reported: %q", errs)
+		}
+		p.Close(t)
+	}
+}
+
 // FR-40.3: a click on a card opens the issue in the side panel; a
 // column's "+" opens the create dialog in that column's status.
 func TestBoardPanelAndCreate(t *testing.T) {

@@ -2038,8 +2038,9 @@
 
 	.tk-points {
 		--_n: calc(1px * var(--tk-notch));
-		display: inline-grid;
-		place-items: center;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		min-inline-size: 1.25rem;
 		block-size: 1.125rem;
 		padding-inline: 0.25rem;
@@ -2050,6 +2051,14 @@
 		font-size: var(--tk-text-2xs);
 		font-weight: var(--tk-weight-semibold);
 		line-height: 1;
+	}
+
+	/* The unit, in the stylesheet: a board of a hundred cards stays in
+	 * its frame's budget, and a screen reader hears "Story points: 5". */
+	.tk-points::after {
+		content: "pts" / "";
+		margin-inline-start: 0.2em;
+		color: var(--tk-text-muted);
 	}
 
 	.tk-due {
