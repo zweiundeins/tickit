@@ -287,13 +287,13 @@ var (
 	// A report sent leaves the thanks and Close: the focus goes there.
 	reportSettled  = Settle("_report.op", "$_report.ok = o.ok, $_report.msg = o.ok ? 'Thank you. A moderator will look at it.' : o.msg, o.ok && el.querySelector('.tk-dialog__close [commandfor="+ReportID+"]').focus()")
 	reportFailed   = Failed("_report.op")
-	accountSignals = `{_pw: {op: '', ok: false, msg: '', current: '', password: '', again: ''}}`
-	pwChange       = `$_pw.password !== $_pw.again ? ($_pw.ok = false, $_pw.msg = 'The new passwords differ.') : ` + Act("_pw.op", "/cmd/account/password", "current: $_pw.current, password: $_pw.password")
-	pwSettled      = Settle("_pw.op", "$_pw.ok = o.ok, $_pw.msg = o.ok ? 'Your password is changed. Your other sessions ended.' : o.msg, o.ok && ($_pw.current = '', $_pw.password = '', $_pw.again = '', $_goto = '/account')")
+	accountSignals = `{_pw: {op: '', ok: false, msg: '', field: '', current: '', password: '', again: ''}}`
+	pwChange       = `$_pw.field = '', ` + Act("_pw.op", "/cmd/account/password", "current: $_pw.current, password: $_pw.password, again: $_pw.again")
+	pwSettled      = Settle("_pw.op", "$_pw.ok = o.ok, $_pw.msg = o.ok ? 'Your password is changed. Your other sessions ended.' : o.msg, $_pw.field = o.ok ? '' : (o.field || ''), o.ok && ($_pw.current = '', $_pw.password = '', $_pw.again = ''), o.field && document.getElementById({current: 'pw-current', password: 'pw-new', again: 'pw-again'}[o.field])?.focus()")
 	pwFailed       = `evt.detail.el === el && ` + Ended + ` && ($_pw.op = '', $_pw.ok = false, $_pw.msg = ` + problem + `)`
 	pwBusy         = Busy("_pw.op")
 	pwKind         = `$_pw.msg ? ($_pw.ok ? 'ok' : 'refused') : false`
-	sessionEnd     = Act("_pw.op", "/cmd/account/end-session", "session: el.dataset.session")
+	sessionEnd     = Ask("End this session? That browser is logged out and continues as a guest.", "End session", Act("_pw.op", "/cmd/account/end-session", "session: el.dataset.session"))
 )
 
 // FieldError wires a field's message to the refusal of the group's op

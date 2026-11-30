@@ -383,10 +383,10 @@ func TestAccounts(t *testing.T) {
 	if code, _ := webtest.Get(t, bea, e.URL+"/account"); code != http.StatusOK {
 		t.Errorf("the account page: %d", code)
 	}
-	if code, _ := webtest.Post(t, bea, e.URL+"/cmd/account/password", `{"tab":"tab1","op":"p1","current":"wrong one","password":"my own password"}`); code != http.StatusNoContent {
+	if code, _ := webtest.Post(t, bea, e.URL+"/cmd/account/password", `{"tab":"tab1","op":"p1","current":"wrong one","password":"my own password","again":"my own password"}`); code != http.StatusNoContent {
 		t.Errorf("a wrong current password: %d", code)
 	}
-	if code, _ := webtest.Post(t, bea, e.URL+"/cmd/account/password", `{"tab":"tab1","op":"p2","current":"first password","password":"my own password"}`); code != http.StatusNoContent {
+	if code, _ := webtest.Post(t, bea, e.URL+"/cmd/account/password", `{"tab":"tab1","op":"p2","current":"first password","password":"my own password","again":"my own password"}`); code != http.StatusNoContent {
 		t.Fatalf("change: %d", code)
 	}
 	if code, _ := webtest.Get(t, bea, e.URL+"/"); code != http.StatusOK {

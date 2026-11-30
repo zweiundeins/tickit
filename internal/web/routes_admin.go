@@ -46,7 +46,7 @@ func (s *Server) routesAdmin() {
 	s.get("GET /admin/security", s.adminPage(views.TabSecurity, s.adminSecurity), "/admin/security", "/admin/security?kind=login&before=5&account=a-x")
 	s.get("GET /admin/demo", s.adminPage(views.TabDemo, s.adminDemo))
 	s.get("GET "+PasswordPath, http.HandlerFunc(s.accountPage))
-	s.probes = append(s.probes, "/stream?tab=probe&v=admin-accounts:,admin-stats:,admin-demo:")
+	s.probes = append(s.probes, "/stream?tab=probe&v=admin-accounts:,admin-stats:,admin-demo:,account:nope")
 	s.post("POST /cmd/admin/create", s.adminCreate)
 	s.post("POST /cmd/admin/role", s.adminRole)
 	s.post("POST /cmd/admin/active", s.adminActive)
@@ -57,6 +57,7 @@ func (s *Server) routesAdmin() {
 	s.views.Register("admin-accounts", s.adminAccountsView)
 	s.views.Register("admin-stats", s.adminStatsView)
 	s.views.Register("admin-demo", s.adminDemoView)
+	s.views.Register("account", s.accountView)
 }
 
 // errForbidden is a view's answer to a person without the right: 403.
@@ -511,8 +512,38 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		return Page{Title: "Your account", Body: views.Account(views.AccountPage{Me: me, Sessions: sessions, Now: time.Now()})}, nil
+		cur := people.CurrentSession(edge.SessionID(ctx))
+		return Page{Title: "Your account", Views: []string{"account:" + cur}, Body: views.Account(views.AccountPage{Me: me, Sessions: sessions, Now: time.Now()})}, nil
 	})
+}
+
+// accountView is an account's own notice and sessions (FR-129), for the
+// session whose row id is arg: a login elsewhere, a session ended and a
+// changed password touch the person's topic.
+func (s *Server) accountView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
+	if actor.Kind != people.Account {
+		return live.View{}, errForbidden
+	}
+	if len(arg) != 64 || strings.Trim(arg, "0123456789abcdef") != "" {
+		return live.View{}, fmt.Errorf("%w: a session", errBadView)
+	}
+	return live.View{
+		Key:    "account:" + actor.ID + ":" + arg,
+		Topics: []string{people.PersonTopic(actor.ID)},
+		Every:  time.Minute,
+		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
+			q, now := querier(ctx, tx), time.Now()
+			sessions, err := people.SessionsMarked(ctx, q, actor.ID, arg, now)
+			if err != nil {
+				return nil, err
+			}
+			me := actor
+			if me.MustChange, err = people.MustChangePassword(ctx, q, actor.ID); err != nil {
+				return nil, err
+			}
+			return patch(ctx, views.AccountLive(views.AccountPage{Me: me, Sessions: sessions, Now: now}))
+		},
+	}, nil
 }
 
 // changePassword changes an account's password (FR-125): the current one
@@ -530,6 +561,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		Payload
 		Current  string `json:"current"`
 		Password string `json:"password"`
+		Again    string `json:"again"`
 	}
 	tab, op := ids(r)
 	if err := sse.ReadSignalsLimit(w, r, &req, 4<<10); err != nil || !validID(tab) || !validID(op) {
@@ -550,6 +582,10 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	key := people.LockoutKey(me.ID, a.Addr)
 	if s.lockout.Locked(key, now) {
 		s.act(w, r, a, refuse("current", people.MsgLocked))
+		return
+	}
+	if req.Password != req.Again {
+		s.act(w, r, a, refuse("again", "The new passwords differ."))
 		return
 	}
 	cur, err := people.CheckCurrent(ctx, s.db.R, me.ID, req.Current)
