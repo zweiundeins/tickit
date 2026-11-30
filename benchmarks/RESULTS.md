@@ -219,10 +219,10 @@ Every action of both builds answered 204 (no 400 for a missing header), and the 
 
 | | view, before | view, after | history, before | history, after |
 | --- | --- | --- | --- | --- |
-| 150 events, in process (10 runs each) | 4.3 ms | 3.0 ms | 0.8 ms | 0.6 ms |
-| 136 events, the load test's base (7 runs each) | 17.8 ms | 12.3 ms | 1.0 ms | 0.44 ms |
+| 150 events, in process (13 and 7 runs) | 4.6 ms | 3.9 ms | 0.84 ms | 0.85 ms |
+| 136 events, the load test's base (13 and 7 runs) | 17.4 ms | 13.1 ms | 1.04 ms | 0.50 ms |
 
-The history read halves on the large database, where the replay reads the stream's rows from a log of a million events; in a small database the names of the entries cost as much as the replay. The view gains more than the history alone, since it no longer reads the history twice. Most of the load base's 12 ms are the view's other reads (the project's assignables, epics and recent issues, the pages that mention the issue), not the history.
+The history read halves on the large database, where the replay reads the stream's rows from a log of a million events; in a small database it costs the same, the names of the entries as much as the replay. The view gains more than the history alone, since it no longer reads the history twice. Most of the load base's 13 ms are the view's other reads (the project's assignables, epics and recent issues, the pages that mention the issue), not the history.
 
 **At NFR-38's load**, `go tool task load`'s run (`tickit-load run -seconds 120`, no sustain, each build on its own copy, alternating; the after base built once by the new binary, whose runner filled the projection in 2 min 33 s for 943,760 issue events):
 
