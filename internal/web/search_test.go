@@ -166,3 +166,28 @@ func TestSearchLive(t *testing.T) {
 		t.Errorf("after the rename: %v", got)
 	}
 }
+
+// US-61: the filters beside the results offer only the projects, spaces
+// and labels the results have, and keep a chosen one.
+func TestSearchFacetsMatch(t *testing.T) {
+	e := newSearchEnv(t)
+	c := webtest.Client(t)
+	facet := func(page, name, value string) bool {
+		return regexp.MustCompile(`class="search-facet" href="[^"]*` + name + `=` + regexp.QuoteMeta(value) + `[&"]`).MatchString(page)
+	}
+	_, page := webtest.Get(t, c, e.URL+"/search?q=cart")
+	if facet(page, "space", "ENG") || facet(page, "label", "release") || facet(page, "project", "APP") {
+		t.Errorf("a search for cart offers filters without matches")
+	}
+	if !facet(page, "project", "WEB") {
+		t.Errorf("a search for cart does not offer its project WEB")
+	}
+	_, page = webtest.Get(t, c, e.URL+"/search?q=login")
+	if !facet(page, "space", "ENG") || !facet(page, "label", "release") {
+		t.Errorf("a search for login does not offer ENG and release")
+	}
+	_, page = webtest.Get(t, c, e.URL+"/search?q=cart&label=release")
+	if !strings.Contains(page, `aria-current="true"`) {
+		t.Errorf("a chosen label without matches is not offered to take off")
+	}
+}

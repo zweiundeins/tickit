@@ -255,12 +255,36 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		page := views.SearchPage{Results: res, Projects: sc.projects, Labels: opts.Labels, People: opts.People, Names: names,
+		// The filters offer the values the results have, and those chosen
+		// (US-61).
+		f := res.Results.Facets
+		page := views.SearchPage{Results: res, Names: names,
 			Me: actor.ID, Moderates: access.SiteCan(actor, access.Moderate), Deletes: deletes(ctx, q, actor, nil)}
-		for key := range sc.spaces {
-			page.Spaces = append(page.Spaces, key)
+		for _, pr := range sc.projects {
+			if f.Scopes[pr.ID] > 0 || slices.Contains(p.Projects, pr.Key) {
+				page.Projects = append(page.Projects, pr)
+			}
+		}
+		for key, id := range sc.spaces {
+			if f.Scopes[id] > 0 || slices.Contains(p.Spaces, key) {
+				page.Spaces = append(page.Spaces, key)
+			}
 		}
 		slices.Sort(page.Spaces)
+		for l := range f.Labels {
+			page.Labels = append(page.Labels, l)
+		}
+		for _, l := range p.Labels {
+			if f.Labels[l] == 0 {
+				page.Labels = append(page.Labels, l)
+			}
+		}
+		slices.Sort(page.Labels)
+		for _, id := range opts.People {
+			if f.People[id] > 0 || slices.Contains(p.People, id) {
+				page.People = append(page.People, id)
+			}
+		}
 		var watch []string
 		if spec := searchSpec(p); spec != "" && p.Q != "" {
 			watch = append(watch, spec)

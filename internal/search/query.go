@@ -3,6 +3,7 @@ package search
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"regexp"
 	"slices"
 	"strconv"
@@ -57,6 +58,7 @@ type Hit struct {
 	score                    float64
 	updated, n, commentN     int64
 	titleFold, keys, oldKeys string
+	labels, people           string // JSON lists, for the facets
 }
 
 // Results are a page of hits, how many there are in all of the asked
@@ -65,6 +67,14 @@ type Results struct {
 	Hits   []Hit
 	Total  int
 	Counts map[Kind]int
+	// Facets count the hits of the asked kinds by scope (id), label and
+	// person, so that the filters offer only values with matches.
+	Facets Facets
+}
+
+// Facets are hits counted by the values the filters offer.
+type Facets struct {
+	Scopes, Labels, People map[string]int
 }
 
 // expr is a search text as FTS5 queries: every word, the last one as a
@@ -120,16 +130,32 @@ func filters(k Kind, query Query) (string, []any) {
 		[]any{jsonList(readable), jsonList(in), jsonList(query.Labels), jsonList(query.People)}
 }
 
-const docColumns = `d.n, d.id, d.scope, d.key, d.old_keys, d.title, d.href, d.place, d.updated`
+const docColumns = `d.n, d.id, d.scope, d.key, d.old_keys, d.title, d.href, d.place, d.updated, d.labels, d.people`
 
 func (h *Hit) scan(s interface{ Scan(...any) error }, extra ...any) error {
-	return s.Scan(append([]any{&h.n, &h.ID, &h.Scope, &h.Key, &h.oldKeys, &h.titleFold, &h.Href, &h.Place, &h.updated}, extra...)...)
+	return s.Scan(append([]any{&h.n, &h.ID, &h.Scope, &h.Key, &h.oldKeys, &h.titleFold, &h.Href, &h.Place, &h.updated, &h.labels, &h.people}, extra...)...)
+}
+
+// count adds a hit to the facets.
+func (f *Facets) count(h Hit) {
+	f.Scopes[h.Scope]++
+	for _, l := range []struct {
+		raw string
+		m   map[string]int
+	}{{h.labels, f.Labels}, {h.people, f.People}} {
+		var vs []string
+		if json.Unmarshal([]byte(l.raw), &vs) == nil {
+			for _, v := range vs {
+				l.m[v]++
+			}
+		}
+	}
 }
 
 // Search finds the documents that match a query (FR-57): ranked, then a
 // page of them with their snippets.
 func Search(ctx context.Context, q sqlite.Querier, query Query) (Results, error) {
-	res := Results{Counts: map[Kind]int{}}
+	res := Results{Counts: map[Kind]int{}, Facets: Facets{Scopes: map[string]int{}, Labels: map[string]int{}, People: map[string]int{}}}
 	e, ok := parse(query.Text)
 	if !ok {
 		return res, nil
@@ -199,6 +225,7 @@ func Search(ctx context.Context, q sqlite.Querier, query Query) (Results, error)
 		res.Counts[h.Kind]++
 		if len(query.Kinds) == 0 || slices.Contains(query.Kinds, h.Kind) {
 			all = append(all, *h)
+			res.Facets.count(*h)
 		}
 	}
 	slices.SortFunc(all, func(a, b Hit) int {
