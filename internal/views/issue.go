@@ -509,6 +509,15 @@ func epicOptions(m Issue) []ui.Option {
 	return out
 }
 
+// parentTitle is the epic's full name as a tooltip on its picker, whose
+// field cuts a long one.
+func parentTitle(m Issue) templ.Attributes {
+	if m.Parent == nil {
+		return nil
+	}
+	return templ.Attributes{"title": m.Parent.Key + " " + m.Parent.Summary}
+}
+
 func parentValue(m Issue) string {
 	if m.Parent == nil {
 		return ""

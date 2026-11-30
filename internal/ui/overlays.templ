@@ -323,6 +323,9 @@ type PanelProps struct {
 	// FocusTitle opens it on its title, for a body that arrives after it
 	// opened and is read before it is changed (an issue).
 	FocusTitle bool
+	// TitleAttrs go on the title: a data-text for a title the open item
+	// gives (an issue's key).
+	TitleAttrs templ.Attributes
 	Class      string
 	Attrs      templ.Attributes
 }
@@ -350,6 +353,7 @@ templ SidePanel(p PanelProps) {
 					tabindex="-1"
 					autofocus
 				}
+				{ p.TitleAttrs... }
 			>{ p.Title }</h2>
 		</header>
 		<div class="tk-panel__body">

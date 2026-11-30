@@ -243,10 +243,44 @@ func TestListPanel(t *testing.T) {
 	var key string
 	p.Eval(t, `(() => { const row = document.querySelectorAll('#issue-list tbody tr')[2]; row.querySelector('td:nth-child(5)').click(); return row.querySelector('td.tk-key').textContent })()`, &key)
 	p.Wait(t, `document.getElementById('issue-panel').open && location.pathname === '/`+key+`'`, 5*time.Second)
-	p.Wait(t, `document.querySelector('#issue-panel .mono')?.textContent === '`+key+`'`, 5*time.Second)
+	p.Wait(t, `document.getElementById('issue-panel-title')?.textContent === '`+key+`'`, 5*time.Second)
 	p.Press(t, "Escape")
 	p.Wait(t, `!document.getElementById('issue-panel').open && location.search === '?q=checkout' && `+rowKeys+`.length > 3`, 5*time.Second)
 	if errs := p.Errors(); len(errs) > 0 {
 		t.Errorf("the page reported: %q", errs)
+	}
+}
+
+// FR-13.2 (UI review, Side panel): the panel is titled with the issue's
+// key, shows it nowhere else, and puts the details right under the
+// status, before the description; a phone's issue page does the same.
+func TestIssueDetailsFirst(t *testing.T) {
+	e := seeded(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1280, 900)
+	p.Navigate(t, e.URL+"/issues?q=checkout")
+	waitStreams(t, e, 1)
+	p.Wait(t, rowKeys+`.length > 3`, 5*time.Second)
+	var key string
+	p.Eval(t, `(() => { const row = document.querySelectorAll('#issue-list tbody tr')[1]; row.querySelector('td:nth-child(5)').click(); return row.querySelector('td.tk-key').textContent })()`, &key)
+	p.Wait(t, `document.getElementById('issue-panel-title')?.textContent === '`+key+`' && document.querySelector('#issue-panel #issue-side .tk-props') && document.querySelector('#issue-panel #issue-desc')`, 5*time.Second)
+	// The key shows once: the panel's head; the crumbs end at the parent.
+	shownKeys := `[...document.querySelectorAll('#issue-panel *')].filter((n) => n.children.length === 0 && n.textContent.trim() === '` + key + `' && n.checkVisibility()).length`
+	var n int
+	p.Eval(t, shownKeys, &n)
+	if n != 1 {
+		t.Errorf("the panel shows %s %d times", key, n)
+	}
+	above := `document.querySelector('#ROOT #issue-side').getBoundingClientRect().top < document.querySelector('#ROOT #issue-desc').getBoundingClientRect().top && document.querySelector('#ROOT #issue-side').getBoundingClientRect().top < document.querySelector('#ROOT #issue-main').getBoundingClientRect().bottom + 120`
+	p.Wait(t, strings.ReplaceAll(above, "#ROOT", "#issue-panel"), time.Second)
+
+	phone := b.NewPage(t, 390, 844)
+	phone.Navigate(t, e.URL+"/"+key)
+	phone.Wait(t, `document.getElementById('reconnecting')?.hidden`, 5*time.Second)
+	phone.Wait(t, strings.ReplaceAll(above, "#ROOT", "#issue"), time.Second)
+	for _, pg := range []*browsertest.Page{p, phone} {
+		if errs := pg.Errors(); len(errs) > 0 {
+			t.Errorf("the page reported: %q", errs)
+		}
 	}
 }

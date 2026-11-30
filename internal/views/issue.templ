@@ -87,6 +87,7 @@ templ issueFrame(p IssueFrameProps) {
 			<div id="issue-asof" class="tk-issue__asofbody"></div>
 		</div>
 		<div class="tk-detail tk-issue__detail" { showIf(`$_is.at === 0`)... }>
+			@region(p, "issue-side", "aside")
 			<div class="stack tk-issue__body">
 				@region(p, "issue-desc", "section")
 				@descBody(p)
@@ -109,7 +110,6 @@ templ issueFrame(p IssueFrameProps) {
 					}
 				}
 			</div>
-			@region(p, "issue-side", "aside")
 		</div>
 		@issueDeleteDialog()
 		if !p.Panel && len(p.MoveTo) > 0 {
@@ -213,7 +213,7 @@ templ issueMain(m Issue) {
 		}
 		<p class="cluster tk-issue__key">
 			@ui.TypeLabel(uiType(m.Type))
-			<span class="mono">{ m.Key }</span>
+			<span class="mono tk-issue__keytext">{ m.Key }</span>
 			@ui.CopyButton(ui.CopyProps{Label: "Copy link to " + m.Key, Path: "/" + m.Key, Copied: "Link copied"})
 		</p>
 		<div class="tk-issue__titlerow" { showIf(fieldExpr(editHidden, "summary"))... }>
@@ -276,7 +276,7 @@ func crumbs(m Issue) []ui.Crumb {
 	if m.Parent != nil && (m.Epic == nil || m.Parent.ID != m.Epic.ID) {
 		out = append(out, ui.Crumb{Label: m.Parent.Key, Href: issueHref(m.Parent.Key)})
 	}
-	return append(out, ui.Crumb{Label: m.Key})
+	return out
 }
 
 // issueDesc is the description's heading in the issue's view; its text is
@@ -423,7 +423,7 @@ templ issueRelated(m Issue) {
 					@ui.Icon("chevron-down")
 				</span>
 				<label class="visually-hidden" for="issue-link-key">Issue key or summary</label>
-				<input id="issue-link-key" class="tk-input tk-input--sm" data-bind="_is.link.key" placeholder="WEB-12 or a summary" list="issue-link-options" autocomplete="off" data-field="link" data-keys="add" data-attr:readonly={ fieldExpr(editReadonly, "link") } data-attr:disabled={ disabledWhile }/>
+				<input id="issue-link-key" class="tk-input tk-input--sm" data-bind="_is.link.key" placeholder="Another issue's key or summary" list="issue-link-options" autocomplete="off" data-field="link" data-keys="add" data-attr:readonly={ fieldExpr(editReadonly, "link") } data-attr:disabled={ disabledWhile }/>
 				<button type="button" class="tk-btn tk-btn--sm tk-btn--secondary" data-act="add" data-field="link" data-attr:aria-busy={ fieldExpr(noteBusy, "link") } data-attr:disabled={ disabledWhile }><span class="tk-btn__label">Link</span></button>
 			</div>
 			<datalist id="issue-link-options">
@@ -548,7 +548,7 @@ templ issueSide(m Issue) {
 			}
 			if m.canHaveParent() {
 				@prop("Epic") {
-					@ui.Picker(ui.PickerProps{ID: "issue-epic", Label: "Epic", HideLabel: true, Name: "parent", Options: epicOptions(m), Value: parentValue(m), Placeholder: "No epic", Searchable: true, Clearable: true, Confirm: true, Size: ui.SizeSM, Attrs: picker("parent")})
+					@ui.Picker(ui.PickerProps{ID: "issue-epic", Label: "Epic", HideLabel: true, Name: "parent", Options: epicOptions(m), Value: parentValue(m), Placeholder: "No epic", Searchable: true, Clearable: true, Confirm: true, Size: ui.SizeSM, Attrs: merge(picker("parent"), parentTitle(m))})
 					@issueNote("parent")
 				}
 			}

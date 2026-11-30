@@ -10,14 +10,10 @@ import "github.com/zweiundeins/tickit/internal/ui"
 // docs/architecture.md, "Issue panel".
 templ IssuePanel(me string, moderates bool, deletes Deletes) {
 	<div class="tk-issue-host" data-signals={ issueSignals("", "", me, false, moderates) } data-on:click__window={ panelOpen } data-on:popstate__window={ panelPop }>
-		@ui.SidePanel(ui.PanelProps{ID: "issue-panel", Title: "Issue", Lead: panelLead(), Actions: panelActions(), FocusTitle: true, Class: "tk-issue-panel", Attrs: templ.Attributes{"data-on:close": panelClose}}) {
+		@ui.SidePanel(ui.PanelProps{ID: "issue-panel", Title: "Issue", TitleAttrs: templ.Attributes{"data-text": "$_is.key || 'Issue'"}, Actions: panelActions(), FocusTitle: true, Class: "tk-issue-panel", Attrs: templ.Attributes{"data-on:close": panelClose}}) {
 			@issueFrame(IssueFrameProps{Panel: true, Me: me, Moderates: moderates, Deletes: deletes})
 		}
 	</div>
-}
-
-templ panelLead() {
-	<span class="mono" data-text="$_is.key"></span>
 }
 
 templ panelActions() {

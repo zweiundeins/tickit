@@ -335,6 +335,19 @@
 		list-style: none;
 	}
 
+	/* The details come first in the markup, so a narrow page and the
+	 * panel show them under the status, before the description; a wide
+	 * page puts them in the column beside it. */
+	.tk-issue__detail > .tk-issue__side {
+		grid-row: 1;
+		grid-column: 2;
+	}
+
+	.tk-issue__detail > .tk-issue__body {
+		grid-row: 1;
+		grid-column: 1;
+	}
+
 	.tk-issue__side {
 		position: sticky;
 		inset-block-start: calc(var(--tk-header-height) + var(--tk-space-4));
@@ -347,6 +360,26 @@
 		@container page (width < 50rem) {
 			position: static;
 		}
+	}
+
+	@container page (width < 50rem) {
+		.tk-issue__detail > .tk-issue__side,
+		.tk-issue__detail > .tk-issue__body {
+			grid-row: auto;
+			grid-column: 1;
+		}
+	}
+
+	/* Two details a row where they fit beside each other. */
+	@container page (34rem <= width < 50rem) {
+		.tk-issue__side .tk-props {
+			grid-template-columns: 6.5rem minmax(0, 1fr) 6.5rem minmax(0, 1fr);
+		}
+	}
+
+	/* The panel's title is the key, so the line under it names the type. */
+	.tk-issue-panel .tk-issue__keytext {
+		display: none;
 	}
 
 	/* A due date in the side column reads at the size of the other values. */

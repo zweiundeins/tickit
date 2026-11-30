@@ -1029,7 +1029,7 @@ func issueBody(p Props, at string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = ui.Breadcrumbs([]ui.Crumb{{Label: "Website", Href: "#screen-issue", Icon: "folder"}, {Label: "Board v1", Href: "#screen-issue"}, {Label: "WEB-12"}}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = ui.Breadcrumbs([]ui.Crumb{{Label: "Website", Href: "#screen-issue", Icon: "folder"}, {Label: "Board v1", Href: "#screen-issue"}}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

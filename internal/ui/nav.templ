@@ -75,14 +75,15 @@ type Crumb struct {
 	Icon  string
 }
 
-// Breadcrumbs is the trail to the current page; the last crumb is the
-// page itself and links nowhere.
+// Breadcrumbs is the trail to the current page; a last crumb without
+// Href is the page itself and links nowhere. An issue's trail ends at its
+// parent, since its key shows beside it.
 templ Breadcrumbs(items []Crumb) {
 	<nav class="tk-crumbs" aria-label="Breadcrumbs">
 		<ol>
 			for i, c := range items {
 				<li>
-					if i == len(items)-1 {
+					if i == len(items)-1 && c.Href == "" {
 						<span aria-current="page">
 							if c.Icon != "" {
 								@Icon(c.Icon)

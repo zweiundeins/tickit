@@ -229,7 +229,7 @@ templ screen(id, title, where string) {
 templ issueBody(p Props, at string) {
 	{{ s := find("WEB-12") }}
 	<div class="split">
-		@ui.Breadcrumbs([]ui.Crumb{{Label: "Website", Href: "#screen-issue", Icon: "folder"}, {Label: "Board v1", Href: "#screen-issue"}, {Label: "WEB-12"}})
+		@ui.Breadcrumbs([]ui.Crumb{{Label: "Website", Href: "#screen-issue", Icon: "folder"}, {Label: "Board v1", Href: "#screen-issue"}})
 		@ui.PresenceRow(ui.PresenceProps{Label: "People on this issue", People: presence(false)[:3]})
 	</div>
 	<div class="tk-detail sg-issue">
