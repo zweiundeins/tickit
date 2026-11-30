@@ -6,9 +6,9 @@ prosemirror-view@1.42.9
 prosemirror-transform@1.12.5
 prosemirror-keymap@1.2.3
 prosemirror-history@1.5.1
-prosemirror-inputrules@1.6.0
+prosemirror-inputrules@1.7.0
 prosemirror-commands@1.7.2
-prosemirror-schema-list@1.6.0
+prosemirror-schema-list@1.6.1
 prosemirror-gapcursor@1.4.1
 prosemirror-dropcursor@1.8.4
 prosemirror-tables@1.8.5
