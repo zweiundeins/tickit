@@ -1031,10 +1031,16 @@ templ IssueNotFound(key string) {
 	</div>
 }
 
-// IssueGone is the page of a deleted issue's key (FR-12.2).
+// IssueGone is the page of a deleted issue's key (FR-12.2), with search
+// as on a key that names nothing (US-28).
 templ IssueGone(key, by string, on string) {
 	<div class="stack tk-issue__missing">
 		@ui.EmptyState(ui.EmptyProps{Icon: "trash", Title: key + " was deleted", Text: key + " was deleted by " + by + " on " + on + ". Its number is not given again."})
+		<form class="tk-issue__search" role="search" aria-label="Search for what was here" action="/search" method="get">
+			<label class="visually-hidden" for="missing-q">Search issues and pages</label>
+			@ui.Input(ui.InputProps{ID: "missing-q", Name: "q", Type: "search", Icon: "search", Placeholder: "Search issues and pages"})
+			@ui.Button(ui.ButtonProps{Label: "Search", Type: "submit", Variant: ui.Primary})
+		</form>
 		<p><a href="/">Go to the home page</a></p>
 	</div>
 }

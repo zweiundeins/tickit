@@ -295,7 +295,7 @@ func TestIssueURLs(t *testing.T) {
 	if s, _, body := get("/WEB-404"); s != 404 || !strings.Contains(body, `role="search"`) || !strings.Contains(body, "No issue WEB-404") {
 		t.Errorf("/WEB-404: %d", s)
 	}
-	if s, _, body := get("/WEB-2"); s != 410 || !strings.Contains(body, "WEB-2 was deleted by "+people.Seeded[0].Name) || !strings.Contains(body, time.Now().In(time.Local).Format("January")) {
+	if s, _, body := get("/WEB-2"); s != 410 || !strings.Contains(body, "WEB-2 was deleted by "+people.Seeded[0].Name) || !strings.Contains(body, time.Now().In(time.Local).Format("Jan 2006")) || !strings.Contains(body, `role="search"`) { // US-28
 		t.Errorf("/WEB-2: %d %s", s, body[strings.Index(body, "<main"):][:400])
 	}
 	if s, _, _ := get("/ticket/nope"); s != 404 {
