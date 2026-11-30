@@ -34,7 +34,8 @@ func TestEveryGetReadOnly(t *testing.T) {
 		pg := sp + "/pages/" + scope.page
 		urls = append(urls, "/"+scope.key+"-1", "/ticket/"+scope.issue, "/projects/"+scope.key, "/projects/"+scope.key+"/board", "/projects/"+scope.key+"/backlog",
 			"/projects/"+scope.key+"/activity", "/projects/"+scope.key+"/settings", sp, pg, pg+"/the-plan", pg+"/history", pg+"/versions/1",
-			pg+"/compare?from=1&to=1", pg+"/edit", sp+"/trash", "/pages/"+scope.page, "/pages/"+scope.page+"/edit",
+			pg+"/compare?from=1&to=1", pg+"/edit", sp+"/trash", sp+"/settings", "/pages/"+scope.page, "/pages/"+scope.page+"/edit",
+			"/pages/"+scope.page+"/markdown", "/pages/"+scope.page+"/templates",
 			"/issues?project="+scope.key, "/issues.csv?project="+scope.key, "/search?q=plan&space="+scope.space, "/search/suggest?q=the",
 			"/wiki/pick?kind=issue&q="+scope.key, "/wiki/pick?kind=page&q=plan", "/wiki/pick?kind=person&q=the",
 			"/issues/"+scope.issue+"/description/editor", "/issues/"+scope.issue+"/description?v=1", "/"+scope.key+"-1?edit=description")
