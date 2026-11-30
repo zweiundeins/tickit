@@ -737,6 +737,7 @@ templ commentForm(p IssueFrameProps) {
 			placeholder="Add a comment"
 			maxlength="10000"
 			aria-describedby="issue-comment-hint"
+			aria-controls="issue-mentions"
 			data-bind="_is.draft"
 			data-field="comment"
 			data-init={ commentInit }
@@ -779,7 +780,7 @@ templ PagePicks(list []wiki.PageRef, searched bool) {
 templ issueMentions(m Issue) {
 	<div class="tk-issue__mentions tk-menu" id="issue-mentions" role="listbox" aria-label="Mention a person" { showIf(mentionsShown)... }>
 		for _, p := range m.Assignable {
-			<button type="button" class="tk-menu__item" role="option" data-id={ p.ID } data-name={ p.Name } data-act="mention" { showIf(mentionShow)... }>
+			<button type="button" class="tk-menu__item" role="option" id={ "mention-" + p.ID } aria-selected="false" tabindex="-1" data-id={ p.ID } data-name={ p.Name } data-act="mention" { showIf(mentionShow)... }>
 				@ui.Avatar(ui.AvatarProps{Person: UIPerson(p), Size: ui.SizeXS, Decorative: true})
 				<span>{ p.Name }</span>
 			</button>
