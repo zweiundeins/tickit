@@ -33,7 +33,7 @@ func TestIssueListAndCreateFromPage(t *testing.T) {
 	reader.Navigate(t, s.URL+wiki.PageURL("CO", page, "Typing together"))
 
 	// A inserts an issue list and types its filter.
-	a.Eval(t, `[...document.querySelectorAll('.wk-insert button')].find(b => b.textContent.includes('Issue list')).click(), true`, nil)
+	insertMenu(t, a, "insert:list")
 	a.Wait(t, `document.activeElement?.closest('.issue-list--edit') && document.activeElement.type === 'text'`, 5*time.Second)
 	for _, r := range "project=WEB&type=bug&sort=key&dir=asc" {
 		a.Call(t, "Input.insertText", map[string]any{"text": string(r)})

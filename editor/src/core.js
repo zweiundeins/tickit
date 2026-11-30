@@ -114,6 +114,23 @@ function pasteTarget(text) {
 	return null
 }
 
+// command is a toolbar control's command by its value: COMMANDS, a text
+// colour (color:<name>, color: for none), a panel's kind (panel:<kind>,
+// panel: takes it away) or Insert's Panel.
+function command(name) {
+	if (name.startsWith('color:')) {
+		const c = name.slice(6)
+		return { run: setColor(c), active: (s) => colorAt(s) === c }
+	}
+	if (name.startsWith('panel:')) {
+		const k = name.slice(6)
+		return { run: (s, d) => !!panelAround(s) && setPanel(k)(s, d), active: (s) => !!k && panelAround(s)?.kind === k }
+	}
+	if (name === 'panel') return { run: (s, d) => !panelAround(s) && setPanel(PANEL_KINDS[0])(s, d) }
+	if (name.startsWith('insert:')) return null
+	return COMMANDS[name]
+}
+
 export function createEditor(opts) {
 	const ed = new Editor(opts)
 	openEditors.add(ed)
@@ -362,10 +379,26 @@ class Editor {
 			if (el && !el.options.length) el.append(...pairs.map(([v, t]) => new Option(t, v)))
 		}
 		const named = (values) => values.map((v) => [v, label(v)])
-		fill('heading-more', [['', 'H4+'], ['4', 'H4'], ['5', 'H5'], ['6', 'H6']])
-		fill('color', [['', 'No colour'], ...named(COLORS)])
-		fill('panel', [['', 'No panel'], ...named(PANEL_KINDS)])
 		fill('status-color', named(STATUS_COLORS))
+		const item = (value, text, role) => {
+			const b = document.createElement('button')
+			b.type = 'button'
+			b.value = value
+			b.tabIndex = -1
+			b.textContent = text
+			if (role) b.setAttribute('role', role), b.setAttribute('aria-checked', 'false')
+			else b.className = 'text', b.setAttribute('aria-pressed', 'false')
+			return b
+		}
+		const colors = ui.getElementById('color')
+		if (colors && !colors.children.length) colors.append(item('color:', 'Default colour', 'menuitemradio'), ...COLORS.map((c) => item('color:' + c, label(c), 'menuitemradio')))
+		const panels = ui.querySelector('.group--panel')
+		if (panels && panels.children.length < 2) {
+			panels.append(...PANEL_KINDS.map((k) => item('panel:' + k, label(k))))
+			const off = item('panel:', 'Remove panel')
+			off.removeAttribute('aria-pressed')
+			panels.append(off)
+		}
 		for (const b of ui.querySelectorAll('.toolbar button[data-keys]')) b.title = b.getAttribute('aria-label') + ' (' + shortcutText(b.dataset.keys) + ')'
 		const on = (target, type, fn) => {
 			target?.addEventListener(type, fn)
@@ -374,18 +407,25 @@ class Editor {
 		// Clicks on the toolbar keep the editor's selection.
 		on(bar, 'mousedown', (e) => e.target.closest('button') && e.preventDefault())
 		on(bar, 'click', (e) => {
+			const t = e.target.closest('button.trigger')
+			if (t) return this.toggleMenu(t)
 			const b = e.target.closest('button[value]')
 			if (!b || b.disabled) return
+			if (b.closest('[role=menu]')) this.closeMenus(false)
 			this.command(b.value)
 		})
-		on(bar, 'keydown', (e) => this.roving(e))
+		on(bar, 'keydown', (e) => (e.target.closest('[role=menu]') ? this.menuKeys(e) : this.roving(e)))
+		on(bar, 'focusout', (e) => {
+			const m = this.openMenu
+			if (m && !m.parentElement.contains(e.relatedTarget)) this.closeMenus(false)
+		})
+		const outside = (e) => this.openMenu && !e.composedPath().includes(this.openMenu.parentElement) && this.closeMenus(false)
+		on(document, 'pointerdown', outside)
+		on(ui.getElementById('link-dialog')?.querySelector('[value=page]'), 'click', () => (this.closeDialogs(false), this.askPage('page')))
 		on(lang, 'change', () => {
 			setLanguage(lang.value)(this.view.state, this.view.dispatch)
 			this.view.focus()
 		})
-		on(ui.getElementById('heading-more'), 'change', (e) => this.runSelect(COMMANDS['h' + (e.target.value || this.view.state.selection.$from.parent.attrs.level)]?.run))
-		on(ui.getElementById('color'), 'change', (e) => this.runSelect(setColor(e.target.value)))
-		on(ui.getElementById('panel'), 'change', (e) => this.runSelect(setPanel(e.target.value)))
 		on(ui.getElementById('status-dialog'), 'submit', (e) => (e.preventDefault(), this.applyStatus(e.submitter?.value)))
 		on(ui.getElementById('date-dialog'), 'submit', (e) => (e.preventDefault(), this.applyDate(e.submitter?.value)))
 		on(ui.getElementById('link-dialog'), 'submit', (e) => (e.preventDefault(), this.applyLink(e.submitter?.value)))
@@ -412,13 +452,6 @@ class Editor {
 		this.updateToolbar()
 	}
 
-	// runSelect runs a toolbar select's command and goes back to the text.
-	runSelect(cmd) {
-		if (this.editable() && cmd) cmd(this.view.state, this.view.dispatch, this.view)
-		this.updateToolbar()
-		this.view.focus()
-	}
-
 	command(name) {
 		if (!this.editable()) return
 		if (name === 'link') return this.openLink()
@@ -426,16 +459,93 @@ class Editor {
 		if (name === 'date') return this.openDate()
 		if (name === 'details') this.ctx.focusDetails = true
 		if (name === 'image') return this.openImages()
-		const c = COMMANDS[name]
+		if (name.startsWith('insert:')) return this.askPage(name.slice(7))
+		const c = command(name)
 		if (!c) return
 		c.run(this.view.state, this.view.dispatch, this.view)
 		this.view.focus()
 	}
 
+	// askPage hands an insert the page provides to it (sb-insert); the page
+	// calls insertChip, insertMention, insertPageLink or insertIssueList.
+	askPage(kind) {
+		if (!this.hostInserts().includes(kind)) return
+		this.emit('sb-insert', { page: this.page, kind })
+	}
+
+	hostInserts() {
+		return String(this.read().inserts ?? '').split(/\s+/).filter(Boolean)
+	}
+
 	// The controls the toolbar's keys move between: visible and enabled,
 	// since focus() on a disabled one does nothing and the keys stuck there.
+	// A menu's items are not among them: Up and Down move through those.
 	toolbarItems() {
-		return [...this.ui.querySelectorAll('.toolbar button, .toolbar select')].filter((b) => !b.closest('[hidden]') && !b.disabled)
+		return [...this.ui.querySelectorAll('.toolbar button, .toolbar select')].filter((b) => !b.closest('[hidden]') && !b.closest('[role=menu]') && !b.disabled)
+	}
+
+	// --- Menus of the toolbar (More headings, Text colour, Insert) ----------
+
+	toggleMenu(trigger, focus = 'first') {
+		const m = this.ui.getElementById(trigger.getAttribute('aria-controls'))
+		if (!m) return
+		if (this.openMenu === m) return this.closeMenus(true)
+		this.closeMenus(false)
+		this.closeDialogs(false)
+		this.syncToolbar()
+		m.hidden = false
+		trigger.setAttribute('aria-expanded', 'true')
+		this.openMenu = m
+		this.popover(true)
+		// The menu stays inside the editor's width.
+		m.classList.remove('menu--end')
+		if (m.getBoundingClientRect().right > this.host.getBoundingClientRect().right) m.classList.add('menu--end')
+		const items = this.menuItems(m)
+		const at = focus === 'last' ? items[items.length - 1] : items.find((b) => b.getAttribute('aria-checked') === 'true') ?? items[0]
+		at?.focus()
+	}
+
+	closeMenus(focusTrigger) {
+		const m = this.openMenu
+		if (!m) return
+		m.hidden = true
+		this.openMenu = null
+		const t = this.ui.querySelector(`[aria-controls="${m.id}"]`)
+		t?.setAttribute('aria-expanded', 'false')
+		if (focusTrigger) t?.focus()
+		this.popover(false)
+	}
+
+	menuItems(m) {
+		return [...m.querySelectorAll('button')].filter((b) => !b.hidden && !b.disabled)
+	}
+
+	// The ARIA menu pattern: Up and Down move and wrap, Home and End, Escape
+	// back to the button, Tab leaves; Enter and Space click.
+	menuKeys(e) {
+		const m = e.target.closest('[role=menu]')
+		const items = this.menuItems(m)
+		const i = items.indexOf(e.target)
+		let next = null
+		if (e.key === 'ArrowDown') next = items[(i + 1) % items.length]
+		else if (e.key === 'ArrowUp') next = items[(i - 1 + items.length) % items.length]
+		else if (e.key === 'Home') next = items[0]
+		else if (e.key === 'End') next = items[items.length - 1]
+		else if (e.key === 'Escape' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') return (e.preventDefault(), this.closeMenus(true))
+		else if (e.key === 'Tab') return this.closeMenus(false)
+		else if (e.key === 'Enter' || e.key === ' ') return (e.preventDefault(), e.target.click())
+		if (!next) return
+		e.preventDefault()
+		next.focus()
+	}
+
+	// popover says an editor popover or menu is open: the page's bar under a
+	// selection (sb-select) hides meanwhile and comes back after.
+	popover(open) {
+		this.popoverOpen = open
+		this.selSig = ''
+		if (open) this.emit('sb-select', { page: this.page, empty: true, text: '', top: 0, left: 0, bottom: 0 })
+		else this.selectionChanged()
 	}
 
 	// The ARIA toolbar pattern: one tab stop, arrows move between controls.
@@ -449,6 +559,7 @@ class Editor {
 		else if (e.key === 'Home') next = items[0]
 		else if (e.key === 'End') next = items[items.length - 1]
 		else if (e.key === 'Escape') return (e.preventDefault(), this.view.focus())
+		else if (e.target.classList.contains('trigger') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) return (e.preventDefault(), this.toggleMenu(e.target, e.key === 'ArrowUp' ? 'last' : 'first'))
 		if (!next || (e.target.tagName === 'SELECT' && (e.key === 'Home' || e.key === 'End'))) return
 		e.preventDefault()
 		for (const b of items) b.tabIndex = b === next ? 0 : -1
@@ -480,38 +591,31 @@ class Editor {
 		if (this.destroyed) return
 		const state = this.view.state
 		const editable = this.editable()
+		const inserts = this.hostInserts()
+		for (const b of this.ui.querySelectorAll('.toolbar [data-host]')) b.hidden = !inserts.includes(b.dataset.host)
+		const sep = this.ui.querySelector('.toolbar [data-host-sep]')
+		if (sep) sep.hidden = !inserts.length
+		const page = this.ui.querySelector('#link-dialog [value=page]')
+		if (page) page.hidden = !inserts.includes('page')
 		for (const b of this.ui.querySelectorAll('.toolbar button[value]')) {
-			const c = COMMANDS[b.value]
+			const c = command(b.value)
 			const on = !!c?.active?.(state)
 			if (b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', on ? 'true' : 'false')
+			if (b.hasAttribute('aria-checked')) b.setAttribute('aria-checked', on ? 'true' : 'false')
 			const can = editable && (!c || c.run(state, undefined, this.view))
 			b.disabled = !can
 		}
+		for (const t of this.ui.querySelectorAll('.toolbar button.trigger')) t.disabled = !editable || !this.menuItems(this.ui.getElementById(t.getAttribute('aria-controls'))).length
 		const table = this.ui.querySelector('.group--table')
 		if (table) table.hidden = !inTable(state)
+		const panelGroup = this.ui.querySelector('.group--panel')
+		if (panelGroup) panelGroup.hidden = !panelAround(state)
 		const code = this.ui.querySelector('.group--code')
 		if (code) code.hidden = !inCode(state)
 		const lang = this.ui.getElementById('lang')
 		if (lang && inCode(state)) {
 			lang.value = state.selection.$from.parent.attrs.language
 			lang.disabled = !editable
-		}
-		const parent = state.selection.$from.parent
-		const more = this.ui.getElementById('heading-more')
-		if (more) {
-			more.value = parent.type === schema.nodes.heading && parent.attrs.level >= 4 ? String(parent.attrs.level) : ''
-			more.disabled = !editable || !COMMANDS.h4.run(state)
-		}
-		const color = this.ui.getElementById('color')
-		if (color) {
-			color.value = colorAt(state)
-			color.disabled = !editable || !setColor('red')(state)
-		}
-		const panel = this.ui.getElementById('panel')
-		if (panel) {
-			const around = panelAround(state)
-			panel.value = around?.kind ?? ''
-			panel.disabled = !editable || (!around && !setPanel(PANEL_KINDS[0])(state))
 		}
 		// Keep one tab stop on a visible, enabled control.
 		const items = [...this.ui.querySelectorAll('.toolbar button, .toolbar select')]
@@ -849,13 +953,17 @@ class Editor {
 	}
 
 	showDialog(d) {
+		this.closeMenus(false)
 		this.closeDialogs(false)
 		d.hidden = false
+		this.popover(true)
 	}
 
 	closeDialogs(focus = true) {
-		for (const d of this.ui.querySelectorAll('.dialog')) d.hidden = true
+		let open = false
+		for (const d of this.ui.querySelectorAll('.dialog')) (open ||= !d.hidden), (d.hidden = true)
 		if (focus) this.view.focus()
+		if (open) this.popover(false)
 	}
 
 	// --- Host API ---------------------------------------------------------
@@ -926,7 +1034,7 @@ class Editor {
 	// selectionChanged tells the page where a selection of text is, at most
 	// once a frame: sb-select {page, empty, text, top, left, bottom}.
 	selectionChanged() {
-		if (this.selFrame) return
+		if (this.selFrame || this.popoverOpen) return
 		this.selFrame = requestAnimationFrame(() => {
 			this.selFrame = 0
 			if (this.destroyed) return

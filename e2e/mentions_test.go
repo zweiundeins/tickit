@@ -53,7 +53,7 @@ func TestInsertPickByKeyboard(t *testing.T) {
 	editorReady(t, p)
 	open := func() {
 		t.Helper()
-		p.Eval(t, `(document.querySelector('.wk-insert [data-kind="person"]').click(), true)`, nil)
+		insertMenu(t, p, "insert:person")
 		p.Wait(t, `document.getElementById('pick').open && document.activeElement?.id === 'pick-q'`, 2*time.Second)
 	}
 	open()

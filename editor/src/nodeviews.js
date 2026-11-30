@@ -187,7 +187,7 @@ export class ImageView {
 	constructor(node, view, getPos, ctx) {
 		this.node = node
 		this.img = el('img', { loading: 'lazy' })
-		this.btn = el('button', { type: 'button', class: 'doc-image__alt', contenteditable: 'false' }, 'Alt text')
+		this.btn = el('button', { type: 'button', class: 'doc-image__alt tk-btn tk-btn--sm', contenteditable: 'false' }, 'Alt text')
 		this.btn.addEventListener('mousedown', (e) => e.preventDefault())
 		this.btn.addEventListener('click', (e) => {
 			e.preventDefault()

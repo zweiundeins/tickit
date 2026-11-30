@@ -49,7 +49,7 @@ func TestDialogFocus(t *testing.T) {
 		p.Eval(t, `document.querySelector('a[href$="/edit"]').href`, &edit)
 		p.Navigate(t, edit)
 		editorReady(t, p)
-		p.Eval(t, `(document.querySelector('.wk-insert [data-kind="issue"]').click(), true)`, nil)
+		insertMenu(t, p, "insert:issue")
 		p.Wait(t, `document.getElementById('pick').open && document.activeElement?.id === 'pick-q'`, 2*time.Second)
 		p.Press(t, "Escape")
 	})

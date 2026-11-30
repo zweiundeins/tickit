@@ -467,6 +467,11 @@
 		min-inline-size: 0;
 	}
 
+	/* The page says Saved once, by Done (.wk-status). */
+	.wk-editing .wk-editor::part(saved) {
+		display: none;
+	}
+
 	.wk-editor .pm-mount {
 		min-block-size: 20rem;
 		padding: var(--tk-space-4) var(--tk-space-1);

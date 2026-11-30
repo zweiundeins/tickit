@@ -297,6 +297,15 @@ func (h EditorHost) lists() string {
 	return ""
 }
 
+// inserts are what the page's Insert menu adds through the page's own
+// pickers: a page's (FR-67, FR-100.1, FR-103.1, FR-104).
+func (h EditorHost) inserts() string {
+	if h.Cmd == "" {
+		return "issue person page list"
+	}
+	return ""
+}
+
 func (h EditorHost) label() string {
 	if h.Label == "" {
 		return "Page content"

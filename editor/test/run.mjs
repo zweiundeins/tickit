@@ -711,15 +711,19 @@ test('a task checkbox toggles with one attr step; others see it (FR-82.1)', asyn
 	await close()
 })
 
-// setSelect picks a value of a toolbar select as a person would.
-const setSelect = (tab, id, value) =>
+// menuPick opens a toolbar menu (#id) or finds a contextual group
+// (.group--id) and clicks its item with value as a person would; it
+// reports whether the item was enabled.
+const menuPick = (tab, id, value) =>
 	shadow(
 		tab,
 		(root, host, [id, value]) => {
-			const s = root.getElementById(id)
-			s.value = value
-			s.dispatchEvent(new Event('change', { bubbles: true }))
-			return !s.disabled
+			host.editor.syncToolbar()
+			root.getElementById(id + '-btn')?.click()
+			const b = root.querySelector('#' + id + ' [value="' + value + '"], .group--' + id + ' [value="' + value + '"]')
+			const on = !b.disabled
+			b.click()
+			return on
 		},
 		[id, value],
 	)
@@ -727,22 +731,23 @@ const setSelect = (tab, id, value) =>
 test('headings 4 to 6, panels, statuses, a table of contents and text colours from the toolbar; others see them (FR-82.1)', async () => {
 	const { tabs, close } = await open(2)
 	const [a, b] = tabs
-	// "#### " to "###### " and the toolbar's select of smaller headings.
+	// "#### " to "###### " and the toolbar's menu of smaller headings.
 	await appendParagraph(a)
 	await a.keyboard.type('###### six', { delay: 10 })
 	await caretIn(a, 1)
-	ok(await setSelect(a, 'heading-more', '5'), 'the headings select is enabled')
-	// A panel around the paragraph with the chip, then of another kind.
+	ok(await menuPick(a, 'heading-more', 'h5'), 'the headings menu item is enabled')
+	// A panel around the paragraph with the chip (Insert), then of another
+	// kind (the panel's own group, shown while the caret is in it).
 	await caretIn(a, 2)
-	await setSelect(a, 'panel', 'info')
-	await setSelect(a, 'panel', 'error')
-	const panelShown = await shadow(a, (root) => root.getElementById('panel').value)
-	ok(panelShown === 'error', 'the select shows the panel: ' + panelShown)
+	await menuPick(a, 'insert', 'panel')
+	await menuPick(a, 'panel', 'panel:error')
+	const panelShown = await shadow(a, (root) => (root.host.editor.syncToolbar(), [root.querySelector('.group--panel').hidden, root.querySelector('.group--panel [aria-pressed=true]')?.textContent]))
+	ok(!panelShown[0] && panelShown[1] === 'Error', 'the panel group shows the kind: ' + panelShown)
 	// A colour on a word.
 	const w = await appendParagraph(a)
 	await a.keyboard.type('teal word')
 	await selectIn(a, w, 0, 4)
-	await setSelect(a, 'color', 'teal')
+	await menuPick(a, 'color', 'color:teal')
 	// A status from its dialog, by keyboard.
 	await appendParagraph(a)
 	await a.keyboard.type('state ')
@@ -754,16 +759,25 @@ test('headings 4 to 6, panels, statuses, a table of contents and text colours fr
 	await a.keyboard.type('In review')
 	await shadow(a, (root) => (root.getElementById('status-color').value = 'blue'))
 	await a.keyboard.press('Enter')
-	// A table of contents from the toolbar, by keyboard: Alt+F10, arrows, Enter.
+	// A table of contents from the Insert menu, by keyboard: Alt+F10, End
+	// to Insert, Down into its menu, Down to the item, Enter.
 	await appendParagraph(a)
 	await a.keyboard.down('Alt')
 	await a.keyboard.press('F10')
 	await a.keyboard.up('Alt')
-	for (let k = 0; k < 40; k++) {
-		if ((await shadow(a, (root) => root.activeElement?.getAttribute('aria-label'))) === 'Table of contents') break
-		await a.keyboard.press('ArrowRight')
+	await a.keyboard.press('End')
+	const insert = await shadow(a, (root) => root.activeElement?.id)
+	ok(insert === 'insert-btn', 'End goes to Insert: ' + insert)
+	await a.keyboard.press('ArrowDown')
+	const hosted = await shadow(a, (root) => [...root.querySelectorAll('#insert [data-host]')].filter((b) => !b.hidden).length)
+	ok(hosted === 0, 'no page inserts without the inserts attribute: ' + hosted)
+	for (let k = 0; k < 20; k++) {
+		if ((await shadow(a, (root) => root.activeElement?.textContent)) === 'Table of contents') break
+		await a.keyboard.press('ArrowDown')
 	}
 	await a.keyboard.press('Enter')
+	const closed = await shadow(a, (root) => root.getElementById('insert').hidden)
+	ok(closed, 'the menu closes on Enter')
 	const s = await settled(tabs)
 	ok(s.ms >= 0, 'settles')
 	const doc = s.state.doc.content

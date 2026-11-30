@@ -67,10 +67,13 @@ const (
 	// the field (FR-86.2: a refused title stays as typed).
 	titleSync = `$_wkTitle && !$_title.focus && $_title.msg === '' && ($_title.value = $_wkTitle)`
 
-	insertList = `document.getElementById('` + EditorID + `').insertIssueList()`
+	pickOpen = `$_pick.kind = el.dataset.kind, $_pick.label = el.dataset.label, $_pick.q = '', document.getElementById('pick').showModal(), ` + pickSearch
+	// editorInsert answers the Insert menu's issue, mention, page link and
+	// issue list (sb-insert): the pick dialog, or the list at once.
+	editorInsert = `evt.detail.kind === 'list' ? el.insertIssueList() : ((k) => k && ($_pick.kind = evt.detail.kind, $_pick.label = k, $_pick.q = '', document.getElementById('pick').showModal(), ` + pickSearch + `))` +
+		`(({issue: 'Find an issue', person: 'Find a person', page: 'Find a page by its title'})[evt.detail.kind])`
 	// editorResumed: the editor sends again (a guest unblocked, MP-14.1).
 	editorResumed = `$_editor.stopped = '', $_editor.reason = '', $_editor.unsaved = evt.detail.unsaved`
-	pickOpen   = `$_pick.kind = el.dataset.kind, $_pick.label = el.dataset.label, $_pick.q = '', document.getElementById('pick').showModal(), ` + pickSearch
 	pickSearch = `@get('/wiki/pick?kind=' + $_pick.kind + '&q=' + encodeURIComponent($_pick.q))`
 	pickInsert = `((ed) => el.dataset.kind === 'page' ? ed.insertPageLink(el.dataset.id) : el.dataset.kind === 'person' ? ed.insertMention(el.dataset.id, el.dataset.label) : ed.insertChip(el.dataset.id))` +
 		`(document.getElementById('editor')), document.getElementById('pick').close(), document.getElementById('editor').focus()`
@@ -160,13 +163,6 @@ templ EditorPage(p EditorProps) {
 			}
 		</div>
 		<p class="wk-problem wk-editor-problem" role="alert" data-text="$_editor.problem"></p>
-		<div class="wk-insert" role="group" aria-label="Insert">
-			<span class="tk-eyebrow">Insert</span>
-			@ui.Button(ui.ButtonProps{Label: "Issue", Icon: "issues", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-kind": "issue", "data-label": "Find an issue", "data-on:click": pickOpen}})
-			@ui.Button(ui.ButtonProps{Label: "Mention", Icon: "user", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-kind": "person", "data-label": "Find a person", "data-on:click": pickOpen}})
-			@ui.Button(ui.ButtonProps{Label: "Page link", Icon: "page", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-kind": "page", "data-label": "Find a page by its title", "data-on:click": pickOpen}})
-			@ui.Button(ui.ButtonProps{Label: "Issue list", Icon: "table", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-on:click": insertList}})
-		</div>
 		<div class="wk-docgrid">
 			<div class="wk-editarea">
 				@EditorHostEl(p.Host)
@@ -230,6 +226,10 @@ templ EditorHostEl(h EditorHost) {
 		data-on:sb-status={ editorStatus }
 		data-on:sb-stopped={ editorStopped }
 		data-on:sb-resumed={ editorResumed }
+		if i := h.inserts(); i != "" {
+			inserts={ i }
+			data-on:sb-insert={ editorInsert }
+		}
 		data-on:datastar-fetch={ editorFetch }
 		data-effect={ editorOutcomes }
 	>
