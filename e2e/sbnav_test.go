@@ -433,9 +433,9 @@ func TestFocusAfterOwnAction(t *testing.T) {
 	g.Eval(t, `(document.querySelector('[form=report-form][type=submit]').focus(), true)`, nil)
 	enter(t, g)
 	g.Wait(t, `document.querySelector('#report [role=status]').textContent.startsWith('Thank you') && document.activeElement?.getAttribute('commandfor') === 'report'`, 5*time.Second)
-	// One Close is left: the footer and the reason are gone.
+	// One Close is left: the footer is gone, the reason is read-only.
 	var left int
-	g.Eval(t, `[...document.querySelectorAll('#report button, #report input')].filter((b) => b.checkVisibility()).length`, &left)
+	g.Eval(t, `[...document.querySelectorAll('#report button')].filter((b) => b.checkVisibility()).length + (document.getElementById('report-reason').readOnly ? 0 : 10)`, &left)
 	if left != 1 {
 		t.Errorf("after the report %d controls show, want the one Close", left)
 	}

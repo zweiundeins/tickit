@@ -175,16 +175,15 @@ templ ModerationRegion(m Moderation) {
 
 // ReportDialog asks a visitor why they report something (DM-08); a
 // Report button (ReportAttrs) opens it. It is in every document. Once
-// the report is sent it says thank you and keeps only its Close.
+// the report is sent it says thank you, keeps the reason to read and
+// only its Close.
 templ ReportDialog() {
 	@ui.Dialog(ui.DialogProps{ID: ReportID, Title: "Report this", TitleAttrs: templ.Attributes{"data-text": reportTitle}, Description: "A moderator looks at what visitors report. Say what is wrong with it.", Size: ui.SizeSM, Footer: reportFooter(), Attrs: templ.Attributes{"data-signals": reportSignals, "data-effect": reportSettled}}) {
 		<form id="report-form" novalidate data-on:submit__prevent={ reportSend } data-on:datastar-fetch={ reportFailed }>
 			{{ f := ui.FieldProps{ID: "report-reason", Label: "Reason", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_report.ok ? '' : $_report.msg"}} }}
-			<div data-show="!$_report.ok">
-				@ui.Field(f) {
-					@ui.Input(ui.InputProps{ID: f.ID, MaxLength: 200, Placeholder: "What is wrong with it?", DescribedBy: f.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_report.reason", "data-attr:readonly": Pending("_report.op"), "autofocus": true}, required)})
-				}
-			</div>
+			@ui.Field(f) {
+				@ui.Input(ui.InputProps{ID: f.ID, MaxLength: 200, Placeholder: "What is wrong with it?", DescribedBy: f.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_report.reason", "data-attr:readonly": Pending("_report.op") + " || $_report.ok", "autofocus": true}, required)})
+			}
 			<p role="status" data-text="$_report.ok ? $_report.msg : ''"></p>
 		</form>
 	}
