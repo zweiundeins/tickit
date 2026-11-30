@@ -208,6 +208,33 @@ The machine was busier than in the morning (load 6 to 10), and the runs move wit
 
 Every action of both builds answered 204 (no 400 for a missing header), and the two builds are within 1 ms at the median where the load was alike; the third run stalled once for about 1.1 s (every kind's max), as the machine did. Every run passed NFR-38.1, the 201st stream's 503, MP-05.1 and NFR-42's state after the restart.
 
+## Issue history as a projection (FR-68)
+
+30 November 2026, the development machine (13th Gen Intel i5-13500, 20 threads), Go 1.27, shared with other agents' builds and browsers: the load average was 12 to 39 throughout, so each number is a median of interleaved runs and moves by a third between runs. Before is master at `57fc443`, which replayed the issue's stream for the history and again for the Activity tab on every render of `issue:<id>`; after is `rw/decisions`, which reads `issue_history` (migration 091, projector `tracker_history`) once and interleaves the comments it read already.
+
+`BenchmarkIssueView` renders the view's regions as its Render does (`loadIssue` and the patch, in one read transaction); `BenchmarkIssueHistory` reads the history alone (`tracker.History`). In process, an issue with 150 events (50 summary and 100 priority changes); on the load test's base (`tickit-load gen`, 10,000 issues, 1,000,000 events) the issue with the most events (136), read only (`TICKIT_BENCH_DB`):
+
+    go test ./internal/web/ -run XXX -bench 'BenchmarkIssue(View|History)' -benchtime 300x -count 1
+    TICKIT_BENCH_DB=/tmp/tickit-decisions-load/base.db go test ./internal/web/ -run XXX -bench 'BenchmarkIssue(View|History)' -benchtime 300x
+
+| | view, before | view, after | history, before | history, after |
+| --- | --- | --- | --- | --- |
+| 150 events, in process (10 runs each) | 4.3 ms | 3.0 ms | 0.8 ms | 0.6 ms |
+| 136 events, the load test's base (7 runs each) | 17.8 ms | 12.3 ms | 1.0 ms | 0.44 ms |
+
+The history read halves on the large database, where the replay reads the stream's rows from a log of a million events; in a small database the names of the entries cost as much as the replay. The view gains more than the history alone, since it no longer reads the history twice. Most of the load base's 12 ms are the view's other reads (the project's assignables, epics and recent issues, the pages that mention the issue), not the history.
+
+**At NFR-38's load**, `go tool task load`'s run (`tickit-load run -seconds 120`, no sustain, each build on its own copy, alternating; the after base built once by the new binary, whose runner filled the projection in 2 min 33 s for 943,760 issue events):
+
+| Run (load at start) | move p50 / p95 | field p50 / p95 | commit p50 / p95 | overruns | ticks summed | `#issue-main` frame avg / max |
+| --- | --- | --- | --- | --- | --- | --- |
+| before (12.3) | 48.0 / 86.3 ms | 45.9 / 73.1 ms | 37.5 / 65.9 ms | 4 of 2,394 | 22.1 s | 312,092 / 405,566 B |
+| after (12.4) | 50.7 / 89.0 ms | 46.3 / 73.3 ms | 38.3 / 67.5 ms | 4 of 2,391 | 23.5 s | 314,462 / 403,005 B |
+| before (13.4) | 57.9 / 122.2 ms | 53.8 / 153.0 ms | 43.1 / 121.2 ms | 94 of 2,298 | 35.4 s | 312,651 / 402,882 B |
+| after (20.4) | 60.4 / 126.8 ms | 52.8 / 105.7 ms | 42.5 / 100.2 ms | 65 of 2,374 | 32.0 s | 315,541 / 403,033 B |
+
+No difference shows at this load: the load's hot issues have about 100 entries, and a field change renders `issue:<id>` for three tabs, a few renders a second among 680; the second pair ran while this work built and tested beside it. The projection costs 136 MB on the load base (943,760 rows, 144 bytes each with the key), a quarter of the database. Before it is in place, a deploy's first start builds it in the background and the view reads the history from the stream meanwhile.
+
 ## Gone pages and the cut job
 
 25 October 2026, the same machine, `rw/foldfix` on `55d3628`. A page trashed, or an issue deleted or hidden, while someone edited it kept its `collab_uncut` row, and the fold's bound, the oldest row of the kind, then stopped the fold of every document; migrations 089 and 090 and the commands release those rows. `tickit-load fold -n 20` on fresh reflink copies of `/tmp/tickit-load-030/run.db` (no gone pages in it), three runs each, alternating, p50 per limit of 200, 100, 50, 25 and 10 events: before 4.7 to 5.0, 2.5 to 3.3, 1.6 to 1.7, 1.0 to 1.1, 0.7 to 0.8 ms; after 4.6 to 5.2, 2.7 to 2.8, 1.5 to 1.7, 1.1, 0.7 to 0.8 ms (one run of each during a load spike of about 4 left out: 9.1 and 2.2 ms at 100 and 10). Unchanged.

@@ -23,6 +23,21 @@ import (
 // entries; with TICKIT_BENCH_DB, of the issue with the most events in that
 // database (the load test's base, read only).
 func BenchmarkIssueView(b *testing.B) {
+	benchIssue(b, func(ctx context.Context, tx *sql.Tx, id string) error {
+		_, err := web.RenderIssue(ctx, tx, id)
+		return err
+	})
+}
+
+// BenchmarkIssueHistory reads the issue's history as the view does.
+func BenchmarkIssueHistory(b *testing.B) {
+	benchIssue(b, func(ctx context.Context, tx *sql.Tx, id string) error {
+		_, err := tracker.History(ctx, tx, id)
+		return err
+	})
+}
+
+func benchIssue(b *testing.B, read func(ctx context.Context, tx *sql.Tx, id string) error) {
 	ctx := context.Background()
 	var db *sql.DB
 	var id string
@@ -51,7 +66,7 @@ func BenchmarkIssueView(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		if _, err := web.RenderIssue(ctx, tx, id); err != nil {
+		if err := read(ctx, tx, id); err != nil {
 			b.Fatal(err)
 		}
 		tx.Rollback()
