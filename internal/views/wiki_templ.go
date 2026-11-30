@@ -356,7 +356,7 @@ func createSpaceDialog() templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: n.ID, Required: true, MaxLength: 100, Autocomplete: "off", Attrs: templ.Attributes{"data-bind": "_wk.space.name", "data-attr:readonly": Pending("_wk.space.op")}}).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: n.ID, Required: true, MaxLength: 100, Autocomplete: "off", Attrs: templ.Attributes{"data-bind": "_wk.space.name", "data-on:input": spaceKeyFromName, "data-attr:readonly": Pending("_wk.space.op")}}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -366,7 +366,7 @@ func createSpaceDialog() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			k := ui.FieldProps{ID: "space-key", Label: "Key", Hint: "2 to 10 letters A to Z, unique. Addresses use it.", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_wk.space.msg"}}
+			k := ui.FieldProps{ID: "space-key", Label: "Key", Hint: "2 to 10 letters A to Z, unique. Addresses use it. Proposed from the name until you type one.", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_wk.space.msg"}}
 			templ_7745c5c3_Var18 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 				templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 				templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
@@ -379,7 +379,7 @@ func createSpaceDialog() templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: k.ID, Required: true, MaxLength: 10, Autocomplete: "off", DescribedBy: k.DescribedBy(), Class: "mono", Attrs: templ.Attributes{"data-bind": "_wk.space.key", "data-on:input": "$_wk.space.key = $_wk.space.key.toUpperCase().replace(/[^A-Z]/g, '')", "data-attr:readonly": Pending("_wk.space.op")}}).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: k.ID, Required: true, MaxLength: 10, Autocomplete: "off", DescribedBy: k.DescribedBy(), Class: "mono", Attrs: templ.Attributes{"data-bind": "_wk.space.key", "data-on:input": spaceKeyTyped, "data-attr:readonly": Pending("_wk.space.op")}}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

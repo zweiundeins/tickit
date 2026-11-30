@@ -383,11 +383,17 @@ var pageMentionPick = `((t) => t && ` + pageMentions.Pick("t") + `)(evt.target.c
 // ids reach them through data attributes, never inside an expression
 // (NFR-13).
 var (
-	wikiSignals = `{_wk: {create: {op: '', title: '', template: '', parent: '', msg: ''}, space: {op: '', key: '', name: '', description: '', msg: ''},` +
+	wikiSignals = `{_wk: {create: {op: '', title: '', template: '', parent: '', msg: ''}, space: {op: '', key: '', name: '', description: '', msg: '', keyed: false},` +
 		` move: {op: '', target: '', place: 'last', msg: ''}, label: {op: '', name: '', msg: ''}, watch: {op: ''}, trash: {op: '', msg: ''},` +
 		` comment: {op: '', body: '', to: '', toName: '', msg: '', mq: false}, cmod: {op: '', msg: ''}, chide: {op: '', id: '', hidden: true, reason: '', msg: ''}, cedit: {op: '', id: '', body: '', msg: ''}, version: {op: '', message: '', msg: ''}, restore: {op: '', msg: ''}}}`
 
-	createSpace        = Act("_wk.space.op", "/cmd/spaces/create", "key: $_wk.space.key, name: $_wk.space.name, description: $_wk.space.description")
+	createSpace = Act("_wk.space.op", "/cmd/spaces/create", "key: $_wk.space.key, name: $_wk.space.name, description: $_wk.space.description")
+	// spaceKeyFromName proposes a key from the name (US-74), the initials
+	// of its words or a one-word name's first four letters, until the
+	// person types a key of their own.
+	spaceKeyFromName = `!$_wk.space.keyed && ($_wk.space.key = ((w) => (w.length > 1 ? w.map((x) => x[0]).join('') : (w[0] || '').slice(0, 4)).slice(0, 10))` +
+		`($_wk.space.name.normalize('NFD').replace(/[^A-Za-z ]+/g, '').toUpperCase().split(' ').filter(Boolean)))`
+	spaceKeyTyped      = `$_wk.space.key = $_wk.space.key.toUpperCase().replace(/[^A-Z]/g, ''), $_wk.space.keyed = $_wk.space.key !== ''`
 	createSpaceSettled = Settle("_wk.space.op", "$_wk.space.msg = o.ok ? '' : o.msg")
 	createSpaceFailed  = Failed("_wk.space.op")
 

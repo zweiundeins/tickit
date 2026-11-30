@@ -124,3 +124,28 @@ func TestSidebarAndCreatePage(t *testing.T) {
 		t.Errorf("the create dialog says %q", got)
 	}
 }
+
+// US-74: the create space dialog proposes a key from the name until the
+// person types one.
+func TestSpaceKeyFromName(t *testing.T) {
+	s, _ := uxSeeded(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1280, 900)
+	p.Navigate(t, s.URL+"/spaces")
+	p.Wait(t, `document.querySelector('[commandfor="create-space"]') && document.getElementById('stream')`, 10*time.Second)
+	p.Eval(t, `(document.querySelector('[commandfor="create-space"]').click(), true)`, nil)
+	p.Wait(t, `document.activeElement?.id === 'space-name'`, 2*time.Second)
+	typeIn := func(id, text string) {
+		p.Eval(t, `((i) => { i.value = `+jsString(text)+`; i.dispatchEvent(new Event('input', {bubbles: true})); return true })(document.getElementById('`+id+`'))`, nil)
+	}
+	for _, c := range []struct{ name, key string }{{"Customer care", "CC"}, {"Zürich office team", "ZOT"}, {"Marketing", "MARK"}} {
+		typeIn("space-name", c.name)
+		p.Wait(t, `document.getElementById('space-key').value === '`+c.key+`'`, 2*time.Second)
+	}
+	typeIn("space-key", "mkt")
+	typeIn("space-name", "Marketing team")
+	time.Sleep(200 * time.Millisecond)
+	if got := evalString(t, p, `document.getElementById('space-key').value`); got != "MKT" {
+		t.Errorf("a typed key became %q", got)
+	}
+}
