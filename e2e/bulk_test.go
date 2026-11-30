@@ -158,3 +158,56 @@ func TestBulkAssignByTyping(t *testing.T) {
 	p.Wait(t, `document.querySelector('.list-bulk__count').textContent === 'Select issues to change several at once.' && document.activeElement?.classList.contains('list-check-all')`, time.Second)
 	noErrors(t, p)
 }
+
+// FR-58.1, FR-58.2, FR-28.1: an Admin of one project selects issues of
+// two and deletes them from the bulk bar; the dialog names the count, the
+// issues of the project it administers leave the list, and the other is
+// refused, named with why, and stays selected.
+func TestBulkDeleteLive(t *testing.T) {
+	e := webtest.Start(t)
+	bea := e.Account(t, "bea@example.com", "correct horse battery", people.NoRole)
+	ada := people.Seeded[0]
+	n := 0
+	do := func(cmd writer.ResultCommand) string {
+		b, err := e.W.DoValue(context.Background(), func(tx *writer.Tx) ([]byte, error) { return cmd.ApplyResult(tx) })
+		if err != nil {
+			t.Fatalf("%T: %v", cmd, err)
+		}
+		var m map[string]string
+		json.Unmarshal(b, &m)
+		return m["id"]
+	}
+	by := func() tabs.By {
+		n++
+		return tabs.By{Actor: ada, Op: fmt.Sprint("seed", n), At: time.Now().Add(time.Duration(n-100) * time.Minute)}
+	}
+	e.Do(t, people.SeedPeople{At: time.Now()})
+	web := do(tracker.CreateProject{By: by(), Key: "WEB", Name: "Website", Open: true})
+	app := do(tracker.CreateProject{By: by(), Key: "APP", Name: "App", Open: true})
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		return access.SetMember(tx, access.ProjectScope(web), bea, access.Admin, ada.ID, time.Now())
+	}))
+	for _, s := range []string{"Fix the login", "Cart total is wrong"} {
+		do(tracker.CreateIssue{By: by(), Project: web, Type: tracker.Task, Summary: s})
+	}
+	do(tracker.CreateIssue{By: by(), Project: app, Type: tracker.Task, Summary: "Crash on start"})
+
+	b := browsertest.Start(t)
+	p := staffPage(t, e, b, "bea@example.com", 1280)
+	p.Navigate(t, e.URL+"/issues")
+	p.Wait(t, rowKeys+`.join() === 'APP-1,WEB-2,WEB-1' && document.querySelector('#list-bulk [commandfor=bulk-delete]') !== null`, 5*time.Second)
+	waitStreams(t, e, 1)
+	p.Eval(t, `(`+rowOf("WEB-1")+`.querySelector('.list-check').click(), `+rowOf("WEB-2")+`.querySelector('.list-check').click(), `+rowOf("APP-1")+`.querySelector('.list-check').click(), true)`, nil)
+	p.Wait(t, `document.querySelector('.list-bulk__count').textContent === '3 issues selected'`, 5*time.Second)
+	p.Eval(t, `(document.querySelector('#list-bulk [commandfor=bulk-delete]').click(), true)`, nil)
+	p.Wait(t, `document.getElementById('bulk-delete').open && document.querySelector('#bulk-delete p[data-text]').textContent === '3 issues will be deleted.'`, 5*time.Second)
+	p.Eval(t, `(document.querySelector('#bulk-delete [data-bulk=delete]').click(), true)`, nil)
+
+	quoted, _ := json.Marshal("2 issues deleted. 1 was not:\nAPP-1: Only admins of this project can delete issues.")
+	p.Wait(t, `document.querySelector('.list-bulk__msg').textContent === `+string(quoted)+` && !document.querySelector('.list-bulk__msg').hidden`, 5*time.Second)
+	p.Wait(t, rowKeys+`.join() === 'APP-1' && `+rowOf("APP-1")+`.querySelector('.list-check').checked`, 5*time.Second)
+	p.Wait(t, `document.querySelector('.list-bulk__count').textContent === '1 issue selected' && !document.getElementById('bulk-delete').open`, 5*time.Second)
+	for _, err := range p.Errors() {
+		t.Errorf("the page reported: %q", err)
+	}
+}
