@@ -8,6 +8,9 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 - klauspost/compress v1.20.5, golang.org/x/net v0.63.0, x/oauth2 v0.38.0 and x/tools v0.53.0.
 - The editor's prosemirror-inputrules 1.7.0 and prosemirror-schema-list 1.6.1 (a list item split in the middle keeps the attributes it is given), and puppeteer-core 25.19.0 for its tests. The ProseMirror core stays at lith-coedit v0.2.1's pins.
 - CI: actions/setup-go v7.1.0 and govulncheck v1.10.0.
+- Fixed: a change that failed on the server always ends its pending state with a notice, also for project settings, a sprint's start and a password change.
+- Fixed: issue chips in descriptions and comments show a renamed or moved issue, a renamed status and a page's new title without a reload.
+- Screen readers hear "Reconnecting", the new version and a problem line as they appear.
 
 ## v0.5.1 (2026-11-19)
 
