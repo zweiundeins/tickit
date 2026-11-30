@@ -38,7 +38,7 @@ var wikiParts = sync.OnceValue(func() *events.Store {
 	return events.Must(events.New(append(tracker.Parts(), wiki.Parts()...)...))
 })
 
-func startWiki(t *testing.T) *webtest.Env {
+func startWiki(t testing.TB) *webtest.Env {
 	t.Helper()
 	st := wikiStore()
 	tracker.Bind(st) // again: a test before may have bound another store, and unbound it

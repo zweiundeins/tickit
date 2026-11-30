@@ -1,8 +1,10 @@
 package tracker
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -45,7 +47,7 @@ func (e *env) dump(table string) string {
 	return b.String()
 }
 
-var projectionTables = []string{"projects", "statuses", "board_columns", "components", "sprints", "issues", "issue_labels", "labels", "issue_links", "issue_watchers", "issue_pages", "comments", "issue_doc"}
+var projectionTables = []string{"projects", "statuses", "board_columns", "components", "sprints", "issues", "issue_labels", "labels", "issue_links", "issue_watchers", "issue_pages", "comments", "issue_doc", "issue_history", "issue_history_heads"}
 
 // FR-155.2: rebuilding every read model from the stored events yields the
 // same tables. FR-155.1: every event has its actor, time and op id.
@@ -124,6 +126,7 @@ func TestRebuild(t *testing.T) {
 			t.Errorf("%s is empty: the test covers too little", tb)
 		}
 	}
+	e.sameHistory(t)
 	head := e.descHead(web2)
 	collab.ResetCaches()
 	e.must(writer.Func(func(tx *writer.Tx) error {
@@ -168,5 +171,56 @@ func TestRebuild(t *testing.T) {
 	})
 	if missing != 0 {
 		t.Errorf("FR-155.1: %d events lack an actor, an op or a time", missing)
+	}
+}
+
+// sameHistory checks that every issue's history read from the projection
+// equals the one its stream gives (FR-68.1), at every version too (FR-70).
+func (e *env) sameHistory(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	rows, err := e.DB.R.Query(`SELECT DISTINCT stream_id FROM lith_events WHERE stream = 'issue'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		rows.Scan(&id)
+		ids = append(ids, id)
+	}
+	rows.Close()
+	entries := 0
+	for _, id := range ids {
+		got, err := History(ctx, e.DB.R, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := historyFromLog(ctx, e.DB.R, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: the projection's history\n%+v\nthe stream's\n%+v", id, got, want)
+		}
+		entries += len(got)
+		for _, w := range want {
+			at, latest, err := HistoryAt(ctx, e.DB.R, id, w.Version)
+			if err != nil || len(at) != 1 || !reflect.DeepEqual(at[0], w) || latest != want[len(want)-1].Version {
+				t.Errorf("%s at %d: %+v, latest %d, %v", id, w.Version, at, latest, err)
+			}
+		}
+	}
+	if entries < 40 {
+		t.Errorf("only %d entries: the test covers too little", entries)
+	}
+	// While the projection is first built, the history comes from the stream.
+	want, _ := History(ctx, e.DB.R, ids[0])
+	e.must(writer.Func(func(tx *writer.Tx) error {
+		_, err := tx.Exec(`DELETE FROM issue_history WHERE issue_id = ?`, ids[0])
+		return err
+	}))
+	if got, err := History(ctx, e.DB.R, ids[0]); err != nil || len(want) == 0 || !reflect.DeepEqual(got, want) {
+		t.Errorf("an issue the projection lacks: %+v, %v", got, err)
 	}
 }

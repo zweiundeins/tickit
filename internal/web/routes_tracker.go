@@ -272,7 +272,7 @@ func (s *Server) issueView(ctx context.Context, q sqlite.Querier, actor people.P
 	}
 	return live.View{
 		Key:    "issue:" + arg,
-		Topics: []string{tracker.IssueTopic(arg), people.Topic, tracker.ProjectTopic(project)},
+		Topics: []string{tracker.IssueTopic(arg), people.Topic, tracker.ProjectTopic(project), tracker.HistoryTopic},
 		Every:  issueAgain,
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
 			m, err := loadIssue(ctx, querier(ctx, tx), arg, time.Now())
@@ -392,9 +392,7 @@ func loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time) 
 	if m.History, err = tracker.History(ctx, q, id); err != nil {
 		return m, err
 	}
-	if m.Activity, err = tracker.Activity(ctx, q, id); err != nil {
-		return m, err
-	}
+	m.Activity = tracker.Interleave(m.History, comments)
 	ids := append([]string{d.Reporter, d.Assignee, d.DeletedBy}, d.Watchers...)
 	for _, c := range comments {
 		ids = append(ids, c.Author)
@@ -445,17 +443,12 @@ func loadIssueAt(ctx context.Context, q sqlite.Querier, id string, version int64
 		return views.IssueAsOf{}, err
 	}
 	a := views.IssueAsOf{ID: id, Key: st.Key, State: st, Version: v, Now: now, Keys: map[string]string{}}
-	history, err := tracker.History(ctx, q, id)
-	if err != nil {
+	if a.Changes, a.Latest, err = tracker.HistoryAt(ctx, q, id, v); err != nil {
 		return a, err
 	}
 	ids := []string{st.Reporter, st.Assignee}
-	for _, e := range history {
-		a.Latest = max(a.Latest, e.Version)
-		if e.Version == v {
-			a.Changes = append(a.Changes, e)
-			ids = append(ids, e.Actor)
-		}
+	for _, e := range a.Changes {
+		ids = append(ids, e.Actor)
 	}
 	if a.Workflow, err = tracker.ProjectWorkflow(ctx, q, st.Project); err != nil {
 		return a, err

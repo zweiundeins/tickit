@@ -36,8 +36,8 @@
 // IssueDetail, Watchers, EpicChildren, Epics, Board, Backlog, Search,
 // Comments, Labels, Assignable, SavedFilters, RefByKey, Typing,
 // IssuesByID, SearchAll and ListOptions (the list's filter values);
-// History, Activity and StateAt read an issue's own stream,
-// ProjectWorkflow a project's. SetTyping records who types in an issue's
+// History, HistoryAt and Activity read the projection issue_history,
+// StateAt an issue's own stream, ProjectWorkflow a project's. SetTyping records who types in an issue's
 // field (MP-07): no event, a row of issue_typing. The search index's
 // projectors of issues and comments are among Parts (search_index.go).
 package tracker
@@ -96,7 +96,7 @@ func init() {
 
 // Parts are the tracker's projectors, for the app's one event store.
 func Parts() []events.Part {
-	return []events.Part{projectsProjector, issuesProjector, commentsProjector, issueSearchProjector, commentSearchProjector, descProjector}
+	return []events.Part{projectsProjector, issuesProjector, historyProjector, commentsProjector, issueSearchProjector, commentSearchProjector, descProjector}
 }
 
 // Bind gives the tracker's commands the app's event store, which holds
