@@ -252,7 +252,8 @@ type DialogProps struct {
 	Description string
 	// Size is SizeSM (24rem), SizeMD (32rem, the default) or SizeLG (48rem).
 	Size Size
-	// Footer holds the actions: Cancel first, the primary action last.
+	// Footer holds the actions: a secondary Cancel first, the primary
+	// action last.
 	Footer templ.Component
 	// Dismissible closes the dialog on a click outside it too.
 	Dismissible bool

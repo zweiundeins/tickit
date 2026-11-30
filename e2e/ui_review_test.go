@@ -198,3 +198,18 @@ func TestDisplayCornerWords(t *testing.T) {
 		t.Errorf("the corner choices are %q", got)
 	}
 }
+
+// UI review, Buttons and Dialogs: a dialog's Cancel is a secondary button
+// left of its primary action, in the confirm dialog too.
+func TestDialogCancelSecondary(t *testing.T) {
+	s, ids := uxSeeded(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1280, 900)
+	p.Navigate(t, s.URL+"/pages/"+ids.deploy)
+	p.Wait(t, `document.getElementById('tk-confirm')`, 10*time.Second)
+	for _, id := range []string{"tk-confirm", "comment-edit", "create-page", "move"} {
+		if !evalBool(t, p, `(() => { const bs = [...document.querySelectorAll('#`+id+` .tk-dialog__foot .tk-btn')]; return bs.length >= 2 && bs[0].textContent.trim() === 'Cancel' && bs[0].classList.contains('tk-btn--secondary') })()`) {
+			t.Errorf("%s: Cancel is not a secondary button first", id)
+		}
+	}
+}

@@ -448,7 +448,7 @@ templ createDialog(p Props) {
 }
 
 templ createFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "sg-create"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: "sg-create"})
 	@ui.Button(ui.ButtonProps{Label: "Create", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"data-on:click": pendingDemo}})
 }
 

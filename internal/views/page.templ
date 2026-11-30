@@ -324,7 +324,7 @@ templ commentHideDialog() {
 }
 
 templ commentHideFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "comment-hide"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: "comment-hide"})
 	<button class="tk-btn tk-btn--primary" type="submit" form="comment-hide-form" data-attr:aria-busy={ Busy("_wk.chide.op") }><span class="tk-btn__label" data-text="$_wk.chide.hidden ? 'Hide' : 'Show'">Hide</span></button>
 }
 
@@ -342,7 +342,7 @@ templ commentEditDialog() {
 }
 
 templ commentEditFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "comment-edit"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: "comment-edit"})
 	@ui.Button(ui.ButtonProps{Label: "Save", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"form": "comment-edit-form", "data-attr:aria-busy": Busy("_wk.cedit.op")}})
 }
 

@@ -248,6 +248,6 @@ templ confirmDialog() {
 }
 
 templ confirmFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: ConfirmID, Attrs: templ.Attributes{"autofocus": true}})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: ConfirmID, Attrs: templ.Attributes{"autofocus": true}})
 	@ui.Button(ui.ButtonProps{Label: "Confirm", Variant: ui.Danger, Attrs: templ.Attributes{"data-confirm": "", "data-on:click": confirmed}})
 }

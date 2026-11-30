@@ -112,12 +112,12 @@ templ DashboardBody(p DashboardPage) {
 }
 
 templ dashRenameFooter(id string) {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "dash-rename"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: "dash-rename"})
 	@ui.Button(ui.ButtonProps{Label: "Rename", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"form": "dash-rename-form", "data-attr:aria-busy": dashBusy}})
 }
 
 templ dashDeleteFooter(id string) {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "dash-delete"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: "dash-delete"})
 	@ui.Button(ui.ButtonProps{Label: "Delete", Variant: ui.Danger, Attrs: templ.Attributes{"data-d": id, "data-on:click": dashDelete, "data-attr:aria-busy": dashBusy}})
 }
 
