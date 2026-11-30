@@ -104,7 +104,7 @@ return Page{
 
 Display preferences (theme `system`, `dark` or `light`; style `pixel` or `smooth`; density `comfortable` or `compact`; a dismissed demo notice; a dismissed hint) are the session's row in `prefs` (`tabs.Prefs`, `tabs.GetPrefs`). `POST /cmd/prefs {tab, op, key, value}` sets one through `tabs.Act` (`tabs.SetPref`, 400 for an unknown key or value) and touches `tabs.PrefsTopic(sid)`; every stream watches `tabs.PrefsView`, which patches `$_prefs`, and the document puts it on `<html>`, so every tab of the session follows. GET draws them from the first byte (`ui.Prefs`); no cookie carries them (NFR-31).
 
-A person's face is `ui.FaceOf(id)`, and their hue an index of 0 to 15 (`people.Person.Hue`, `data-hue`; the stylesheet turns it into degrees, times 22.5). `views.UIPerson` is the one place that makes a `ui.Person` of a `people.Person`; seeded people keep their own hue.
+A person's face is `ui.FaceOf(id)`, and their hue an index of 0 to 15 (`people.Person.Hue`, `data-hue`; the stylesheet turns it into degrees, times 22.5). A guest or an account picks theirs in the person menu (FR-121): `POST /cmd/people/colour {colour}` names one of `people.Colours`, the document palette's red, orange, yellow, green, teal, blue and purple, each standing for the face hue nearest its `--tk-hue-<name>` (1, 2, 4, 7, 9, 11, 13), and `people.SetColour` writes it to `people.hue` and touches `people` and `person:<id>`; `POST /cmd/people/rename {name}` is the name's. The menu shows each colour's name beside the person's face in it (`ui.RadioGroup`), so colour is never alone; an account's menu links `/account`. `views.UIPerson` is the one place that makes a `ui.Person` of a `people.Person`; seeded people keep their own hue.
 
 ## The issue page
 

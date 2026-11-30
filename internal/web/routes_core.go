@@ -31,6 +31,7 @@ func (s *Server) routesCore() {
 	s.post("POST /cmd/login", s.login)
 	s.post("POST /cmd/logout", s.logout)
 	s.post("POST /cmd/people/rename", s.rename)
+	s.post("POST /cmd/people/colour", s.colour)
 	s.get("GET /privacy", http.HandlerFunc(s.privacy))
 	s.get("GET /robots.txt", http.HandlerFunc(robots))
 	s.post("POST /cmd/prefs", s.setPref)
@@ -154,6 +155,20 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	}
 	s.sessions.Clear(w)
 	s.signals(w, map[string]any{"_goto": "/"})
+}
+
+// colour changes the colour of the person's face, caret and name tag to
+// one of the palette's (FR-121).
+func (s *Server) colour(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Payload
+		Colour string `json:"colour"`
+	}
+	a, ok := s.decode(w, r, classField, &req)
+	if !ok {
+		return
+	}
+	s.act(w, r, a, people.SetColour{Person: a.By.Actor.ID, Colour: req.Colour})
 }
 
 // rename changes the name others see beside what the person does (FR-121).

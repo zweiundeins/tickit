@@ -16,7 +16,7 @@ Go · templ · SQLite · lith · Datastar + Rocket · event sourcing · ProseMir
 
 ## Features
 
-- **No account needed:** each browser is a guest with a pseudonym and a pixel face ("Sunny Otter"). Open a private window to see a second person arrive. Accounts are for staff, who moderate and run the demo.
+- **No account needed:** each browser is a guest with a pseudonym and a pixel face ("Sunny Otter"), and may pick another name and a colour. Open a private window to see a second person arrive. Accounts are for staff, who moderate and run the demo.
 - **Projects and issues:** keys such as `WEB-12`, a workflow per project with its own statuses and rules for which may follow which, types, priorities, assignees, labels, components, sprints, story points, estimates, due dates, parents, links, watchers, comments with mentions, a full history, and every issue as it stood at any earlier version. Select up to 100 issues in the list to change or delete them at once.
 - **A live board:** columns that hold one or more statuses with work-in-progress limits, swimlanes by epic or assignee. Drag a card, or move it by keyboard from its menu. It moves at once, marked pending, and other browsers see it 22 to 74 ms later. Of two people who move one card at once, the second reads "Sunny Otter moved WEB-12 to In Review first".
 - **Field conflicts in words:** "Sunny Otter changed the priority to High 5 seconds ago. Your Critical was not saved.", with a button to save yours anyway.

@@ -464,3 +464,39 @@ func TestHueMigration(t *testing.T) {
 		}
 	}
 }
+
+// FR-121: two people may share a name; a colour is one of the palette's,
+// named without regard to case, and sets the person's face hue.
+func TestColourAndSharedName(t *testing.T) {
+	e := dbtest.Open(t)
+	a, b := people.GuestOf("session-a"), people.GuestOf("session-b")
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		if err := people.Ensure(tx, a, now); err != nil {
+			return err
+		}
+		return people.Ensure(tx, b, now)
+	}))
+	e.Do(t, people.Rename{Person: a.ID, Name: "Grace Hopper"})
+	e.Do(t, people.Rename{Person: b.ID, Name: "Grace Hopper"})
+	e.Touched()
+	e.Do(t, people.SetColour{Person: a.ID, Colour: "teal"})
+	if got := e.Touched(); !slices.Equal(got, []string{"people", "person:" + a.ID}) {
+		t.Errorf("a colour touched %v", got)
+	}
+	err := e.W.Do(context.Background(), people.SetColour{Person: a.ID, Colour: "chartreuse"})
+	var refusal *writer.Refusal
+	var field interface{ OnField() string }
+	if !errors.As(err, &refusal) || !errors.As(err, &field) || field.OnField() != "colour" || refusal.Msg != "Pick one of the colours." {
+		t.Errorf("a colour not in the palette: %v", err)
+	}
+	e.View(t, func(tx *sql.Tx) error {
+		found, err := people.Lookup(context.Background(), tx, a.ID, b.ID)
+		if found[a.ID].Name != "Grace Hopper" || found[b.ID].Name != "Grace Hopper" {
+			t.Errorf("the names: %+v", found)
+		}
+		if c, ok := people.ColourOf(found[a.ID].Hue); !ok || c.Name != "Teal" {
+			t.Errorf("the hue is %d", found[a.ID].Hue)
+		}
+		return err
+	})
+}

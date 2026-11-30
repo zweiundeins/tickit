@@ -248,7 +248,6 @@ These are not things a person does in the interface: operation, security and per
 
 Found in the walk (docs/ux-review.md): the requirement has code or nothing, and the interface offers no path.
 
-- **FR-121**, the colour (US-125): the name changes, the colour does not.
 - **FR-152**, the Markdown half (US-101): `docnodes.Markdown` exists; no route serves a page as Markdown. The CSV half works.
 - **FR-126** to **FR-128** Register, verify, reset (US-132): not built, as Q14 and Q16 decided; `/register` and `/forgot-password` answer 404.
 

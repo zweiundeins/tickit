@@ -184,13 +184,25 @@ templ personMenu(s Shell) {
 			}
 			@ui.Outcome(ui.OutcomeProps{ID: "rename-outcome", Attrs: templ.Attributes{"data-text": "$_rename.msg", "data-attr:data-kind": renameKind}})
 		</form>
+		@colourChoice(s.Me)
 	</div>
 	@ui.MenuSeparator()
 	if s.Me.Kind == people.Account {
+		@ui.MenuItem(ui.MenuItemProps{Label: "Your account", Icon: "user", Href: "/account"})
 		@ui.MenuItem(ui.MenuItemProps{Label: "Log out", Icon: "logout", Attrs: templ.Attributes{"id": "logout", "data-on:click": logout}})
 	} else {
 		@ui.MenuItem(ui.MenuItemProps{Label: "Log in (staff)", Icon: "login", Href: loginURL(s.Path)})
 	}
+}
+
+// colourChoice picks the person's colour (FR-121): each of the palette's
+// names beside the person's face in it.
+templ colourChoice(me people.Person) {
+	<div class="stack" data-signals="{_colour: {op: '', msg: '', ok: false}}" data-effect={ colourSettled }>
+		@ui.RadioGroup(ui.RadioGroupProps{Name: "colour", Legend: "Your colour", Options: colourOptions(me),
+			Attrs: templ.Attributes{"id": "colour-choice", "aria-describedby": "colour-outcome", "data-on:change": colourPick, "data-on:datastar-fetch": Failed("_colour.op"), "data-attr:aria-busy": Busy("_colour.op")}})
+		@ui.Outcome(ui.OutcomeProps{ID: "colour-outcome", Attrs: templ.Attributes{"data-text": "$_colour.msg", "data-attr:data-kind": colourKind}})
+	</div>
 }
 
 // PersonName is the person's name in the header and in their menu; the
