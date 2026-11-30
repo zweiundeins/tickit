@@ -70,13 +70,14 @@
 			text-decoration-thickness: 1.5px;
 		}
 
-		/* Links: the host shows on hover (the renderer puts it in title). */
+		/* Links: the host shows on hover, on keyboard focus and while a finger
+		 * presses it (the renderer puts it in title). */
 		& a:not(.issue-chip, .mention, .page-link) {
 			position: relative;
 			color: var(--tk-accent-text);
 			text-decoration-color: color-mix(in oklch, currentColor 45%, transparent);
 
-			&[title]:hover::after {
+			&[title]:is(:hover, :focus-visible, :active)::after {
 				content: attr(title);
 				position: absolute;
 				inset-block-end: calc(100% + 4px);

@@ -228,3 +228,18 @@ func TestNamesLinkToPeople(t *testing.T) {
 	p.Navigate(t, s.URL+"/projects/WEB/activity")
 	p.Wait(t, `document.querySelector('.tk-feed__text a.tk-who, .tk-vfeed__text a.tk-who')`, 10*time.Second)
 }
+
+// US-155: a link in a page shows its host on keyboard focus too, not only
+// on hover.
+func TestLinkHostOnFocus(t *testing.T) {
+	s, ids := uxSeeded(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1280, 900)
+	p.Navigate(t, s.URL+"/pages/"+ids.deploy)
+	p.Wait(t, `document.getElementById('page-body')`, 10*time.Second)
+	p.Eval(t, `(() => { const a = document.createElement('a'); a.id = 'ext'; a.href = 'https://example.com/x'; a.title = 'example.com'; a.textContent = 'out'; document.getElementById('page-body').append(a); return true })()`, nil)
+	p.Eval(t, `(document.getElementById('ext').focus(), true)`, nil)
+	if got := evalString(t, p, `getComputedStyle(document.getElementById('ext'), '::after').content`); got != `"example.com"` {
+		t.Errorf("a focused link shows %s after it", got)
+	}
+}
