@@ -252,16 +252,19 @@ func titleKey(title string) string { return strings.ToLower(title) }
 // claimTitle reserves a title in a space for a page, or refuses next to
 // the title field when another page of the space has it.
 func claimTitle(tx *writer.Tx, space, page, title string) error {
-	var other, state string
-	err := tx.QueryRow(`SELECT t.page_id, coalesce(p.state, '') FROM page_titles t LEFT JOIN pages p ON p.id = t.page_id
-		WHERE t.space_id = ? AND t.title_key = ?`, space, titleKey(title)).Scan(&other, &state)
+	var other, state, theirs string
+	err := tx.QueryRow(`SELECT t.page_id, coalesce(p.state, ''), coalesce(p.title, '') FROM page_titles t LEFT JOIN pages p ON p.id = t.page_id
+		WHERE t.space_id = ? AND t.title_key = ?`, space, titleKey(title)).Scan(&other, &state, &theirs)
+	if theirs == "" {
+		theirs = title
+	}
 	switch {
 	case err == nil && other == page:
 		return nil
 	case err == nil && state == Trashed:
-		return tabs.Refuse("title", fmt.Sprintf("A page titled %q is in this space's trash.", title))
+		return tabs.Refuse("title", fmt.Sprintf("A page titled %q is in this space's trash.", theirs))
 	case err == nil:
-		return tabs.Refuse("title", fmt.Sprintf("A page titled %q exists in this space.", title))
+		return tabs.Refuse("title", fmt.Sprintf("A page titled %q exists in this space.", theirs))
 	case !errors.Is(err, sql.ErrNoRows):
 		return err
 	}

@@ -135,7 +135,7 @@ func TestWikiPages(t *testing.T) {
 	if code != http.StatusNoContent {
 		t.Errorf("a taken title: %d", code)
 	}
-	webtest.Next(t, events, `"dup1":{"ok":false,"msg":"A page titled \"weekly SYNC\" exists in this space.","field":"title"}`)
+	webtest.Next(t, events, `"dup1":{"ok":false,"msg":"A page titled \"Weekly sync\" exists in this space.","field":"title"}`)
 	if code, page := webtest.Get(t, c, e.URL+"/spaces/ENG/pages/"+id+"/edit"); code != http.StatusOK || !strings.Contains(page, "<sb-rich-editor") || !strings.Contains(page, `<script type="application/json" data-ignore-morph>{"type":"doc"`) {
 		t.Errorf("the editor: %d", code)
 	}

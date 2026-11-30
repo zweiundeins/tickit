@@ -63,8 +63,9 @@ func TestPageTitles(t *testing.T) {
 	e := newEnv(t)
 	sp, home := e.space("ENG", true)
 	a := e.page(sunny, CreatePage{Space: sp, Title: "Deploy checklist"})
-	// FR-81.2: titles are unique per space without regard to case.
-	if msg := refusal(t, e.do(CreatePage{By: e.by(rainy), Space: sp, Title: "deploy CHECKLIST"})); msg != `A page titled "deploy CHECKLIST" exists in this space.` {
+	// FR-81.2: titles are unique per space without regard to case; US-87:
+	// the refusal names the existing title.
+	if msg := refusal(t, e.do(CreatePage{By: e.by(rainy), Space: sp, Title: "deploy CHECKLIST"})); msg != `A page titled "Deploy checklist" exists in this space.` {
 		t.Errorf("duplicate title: %q", msg)
 	}
 	other, _ := e.space("OPS", true)
@@ -190,7 +191,7 @@ func TestTrash(t *testing.T) {
 	if msg := refusal(t, e.do(RenamePage{By: e.by(member), Page: a, Title: "B"})); msg != "This page is in the trash." {
 		t.Errorf("rename in the trash: %q", msg)
 	}
-	if msg := refusal(t, e.do(CreatePage{By: e.by(member), Space: sp, Title: "a"})); msg != `A page titled "a" is in this space's trash.` {
+	if msg := refusal(t, e.do(CreatePage{By: e.by(member), Space: sp, Title: "a"})); msg != `A page titled "A" is in this space's trash.` {
 		t.Errorf("trashed title: %q", msg)
 	}
 	var trash []Page
