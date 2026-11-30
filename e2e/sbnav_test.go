@@ -390,12 +390,12 @@ func TestFocusAfterOwnAction(t *testing.T) {
 	p.Wait(t, `document.getElementById('reconnecting')?.hidden && document.querySelector('select[id^="role-"]')`, 10*time.Second)
 	var sel string
 	p.Eval(t, `((s) => (s.focus(), s.id))(document.querySelector('select[id^="role-"]:not([id$="`+ids["ada"]+`"])') || document.querySelector('select[id^="role-"]'))`, &sel)
-	var before string
-	p.Eval(t, `document.getElementById(`+jsQuote(sel)+`).value`, &before)
 	// The change the keyboard makes on a closed select.
 	p.Eval(t, `((s) => (s.selectedIndex = (s.selectedIndex + 1) % s.options.length, s.dispatchEvent(new Event('change', {bubbles: true})), true))(document.getElementById(`+jsQuote(sel)+`))`, nil)
 	p.Wait(t, `document.getElementById(`+jsQuote(sel)+`).getAttribute('aria-disabled') === 'true'`, time.Second)
-	p.Wait(t, `!document.getElementById(`+jsQuote(sel)+`).hasAttribute('aria-disabled') && document.getElementById(`+jsQuote(sel)+`).value !== `+jsQuote(before), 5*time.Second)
+	// The seed's members are seeded people, whose role is refused: the
+	// select shows the stored role again (views.Revert).
+	p.Wait(t, `((s) => !s.hasAttribute('aria-disabled') && document.getElementById('role-outcome').textContent !== '' && s.value === s.dataset.saved)(document.getElementById(`+jsQuote(sel)+`))`, 5*time.Second)
 	var active string
 	p.Eval(t, `document.activeElement?.id || document.activeElement?.localName`, &active)
 	if active != sel {
