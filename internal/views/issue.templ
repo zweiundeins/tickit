@@ -328,12 +328,20 @@ templ descEditor(p IssueFrameProps) {
 			@ui.Button(ui.ButtonProps{Label: "Done", Icon: "check", Variant: ui.Primary, Size: ui.SizeSM, Attrs: templ.Attributes{"data-act": "desc-done"}})
 		</div>
 		<p class="visually-hidden" role="alert" data-text={ descStoppedSay }></p>
-		<div class="wk-stopped" style="display: none" data-show="$_editor.stopped === 'reset' || $_editor.stopped === 'gone' || $_editor.stopped === 'diverged' || $_editor.stopped === 'gap'">
+		<div class="wk-stopped" style="display: none" data-show="$_editor.unsaved > 0 && ['reset', 'gone', 'diverged', 'gap'].includes($_editor.stopped)">
 			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Title: "Your last changes were not saved", Action: ui.Button(ui.ButtonProps{Label: "Copy my text", Icon: "copy", Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": copyEdits}})}) {
 				<p data-show="$_editor.stopped === 'reset'">The demo was reset. Your last changes to the description were not saved.</p>
 				<p data-show="$_editor.stopped === 'gone'" style="display: none">This issue was deleted or hidden. Your last changes to the description were not saved.</p>
 				<p data-show="$_editor.stopped === 'gap'" style="display: none">The description moved on while this tab was away. Copy your text, then reload the page.</p>
 				<p data-show="$_editor.stopped === 'diverged'" style="display: none">The editor lost track of the description. Reload the page; copy your text first.</p>
+			}
+		</div>
+		<div class="wk-stopped" style="display: none" data-show="$_editor.unsaved === 0 && ['reset', 'gone', 'diverged', 'gap'].includes($_editor.stopped)">
+			@ui.Notice(ui.NoticeProps{Tone: ui.ToneInfo, Title: "Your changes are saved", Action: ui.Button(ui.ButtonProps{Label: "Load the page again", Icon: "restore", Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": reloadPage}})}) {
+				<p data-show="$_editor.stopped === 'reset'">The demo was reset, so the editor stopped.</p>
+				<p data-show="$_editor.stopped === 'gone'" style="display: none">This issue was deleted or hidden, so the editor stopped.</p>
+				<p data-show="$_editor.stopped === 'gap'" style="display: none">The description moved on while this tab was away. Load the page again to keep editing.</p>
+				<p data-show="$_editor.stopped === 'diverged'" style="display: none">The editor lost track of the description. Load the page again to keep editing.</p>
 			}
 		</div>
 		<p class="wk-problem wk-editor-problem" role="alert" data-text="$_editor.problem"></p>

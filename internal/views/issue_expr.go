@@ -240,7 +240,10 @@ const (
 
 	// descStoppedSay is what the description's stopped notice says, in a
 	// live region on the page from the start.
-	descStoppedSay = `({reset: 'Your last changes were not saved. The demo was reset.', gone: 'Your last changes were not saved. This issue was deleted or hidden.', ` +
+	descStoppedSay = `($_editor.unsaved === 0 && ({reset: 'The demo was reset. Your changes to the description are saved.', gone: 'This issue was deleted or hidden. Your changes to the description are saved.', ` +
+		`gap: 'The description moved on while this tab was away. Your changes are saved; load the page again to keep editing.', ` +
+		`diverged: 'The editor lost track of the description. Your changes are saved; load the page again to keep editing.'})[$_editor.stopped]) || ` +
+		`({reset: 'Your last changes were not saved. The demo was reset.', gone: 'Your last changes were not saved. This issue was deleted or hidden.', ` +
 		`gap: 'Your last changes were not saved. The description moved on while this tab was away. Copy your text, then reload the page.', ` +
 		`diverged: 'Your last changes were not saved. The editor lost track of the description. Reload the page; copy your text first.'})[$_editor.stopped] || ''`
 	descEditorSignals = `{_editor: {status: 'saved', stopped: '', unsaved: 0, problem: ''}, _carets: '[]', _edchips: '{}', _edcomments: '', _pick: {kind: '', q: '', label: ''}}`
