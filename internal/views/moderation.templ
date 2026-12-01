@@ -164,6 +164,9 @@ templ ModerationRegion(m Moderation) {
 									<p class="muted">{ e.Reason }</p>
 								}
 								@ui.RelativeTime(e.At, m.Now)
+								if e.Restorable {
+									@ui.Button(ui.ButtonProps{Label: "Restore", Name: "Restore " + itemName(demo.Target{Kind: e.Kind, Label: e.Label}, m.Names), Icon: "restore", Size: ui.SizeSM, Variant: ui.Ghost, Class: "tk-modlog__restore", Attrs: modAttrs(demo.Target{Kind: e.Kind, ID: e.Target}, demo.ActRestore, modAct)})
+								}
 							</li>
 						}
 					</ul>

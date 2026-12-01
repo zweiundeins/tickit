@@ -76,6 +76,21 @@ type Moderated struct {
 	// Scope is where a thing is, which a reporter must read (DM-08); nil,
 	// or the zero scope, for what everyone reads (the image library).
 	Scope func(tx *writer.Tx, id string) (access.Scope, error)
+	// Hidden reports whether the thing is hidden now, for the log's
+	// Restore; nil offers none.
+	Hidden func(ctx context.Context, q sqlite.Querier, id string) (bool, error)
+}
+
+// hiddenBy is a Hidden that asks query, of one id, for one boolean.
+func hiddenBy(query string) func(ctx context.Context, q sqlite.Querier, id string) (bool, error) {
+	return func(ctx context.Context, q sqlite.Querier, id string) (bool, error) {
+		var hidden bool
+		err := q.QueryRowContext(ctx, query, id).Scan(&hidden)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return hidden, err
+	}
 }
 
 var (
@@ -132,6 +147,7 @@ func init() {
 		Scope: func(tx *writer.Tx, id string) (access.Scope, error) {
 			return scopeOf(tx, `SELECT 'project', project_id FROM issues WHERE id = ?`, id)
 		},
+		Hidden: hiddenBy(`SELECT hidden_at IS NOT NULL FROM issues WHERE id = ?`),
 	})
 	RegisterModerated(Moderated{
 		Kind: "comment", Name: "Comment",
@@ -154,6 +170,7 @@ func init() {
 			return label, err
 		},
 		Newest: newestComments,
+		Hidden: hiddenBy(`SELECT hidden_at IS NOT NULL AND deleted_at IS NULL FROM comments WHERE id = ?`),
 		Scope: func(tx *writer.Tx, id string) (access.Scope, error) {
 			return scopeOf(tx, `SELECT CASE c.subject WHEN 'page' THEN 'space' ELSE 'project' END, CASE c.subject WHEN 'page' THEN coalesce(p.space_id, '') ELSE c.project_id END
 				FROM comments c LEFT JOIN pages p ON c.subject = 'page' AND p.id = c.subject_id WHERE c.id = ?`, id)
@@ -422,6 +439,9 @@ type LogEntry struct {
 	At                              time.Time
 	Moderator, Action, Kind, Target string
 	Label, Reason                   string
+	// Restorable: the newest entry of a thing that is still hidden, which
+	// a moderator restores from the log (US-135).
+	Restorable bool
 }
 
 // ModerationLog is the newest entries of the moderation log.
@@ -441,7 +461,24 @@ func ModerationLog(ctx context.Context, q sqlite.Querier, limit int) ([]LogEntry
 		e.At = time.Unix(at, 0)
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	seen := map[string]bool{}
+	for i, e := range out {
+		k := e.Kind + "\x00" + e.Target
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		if m, ok := moderatedKind(e.Kind); ok && e.Action == ActHide && m.Hidden != nil {
+			if out[i].Restorable, err = m.Hidden(ctx, q, e.Target); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return out, nil
 }
 
 // Newest lists what visitors wrote lately, of every kind registered,

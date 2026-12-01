@@ -61,6 +61,7 @@ func init() {
 		Scope: func(tx *writer.Tx, id string) (access.Scope, error) {
 			return scopeOf(tx, `SELECT 'space', space_id FROM pages WHERE id = ?`, id)
 		},
+		Hidden: hiddenBy(`SELECT state = 'trashed' FROM pages WHERE id = ?`),
 	})
 	// DM-07.1: a version a visitor's edits cut; its id is "<page>.<number>".
 	RegisterModerated(Moderated{
@@ -77,6 +78,15 @@ func init() {
 			return wiki.VersionLabel(tx, page, n)
 		},
 		Newest: newestVersions,
+		Hidden: func(ctx context.Context, q sqlite.Querier, id string) (bool, error) {
+			page, n := versionID(id)
+			var hidden bool
+			err := q.QueryRowContext(ctx, `SELECT hidden_at IS NOT NULL FROM page_versions WHERE page_id = ? AND number = ?`, page, n).Scan(&hidden)
+			if errors.Is(err, sql.ErrNoRows) {
+				return false, nil
+			}
+			return hidden, err
+		},
 		Scope: func(tx *writer.Tx, id string) (access.Scope, error) {
 			page, _ := versionID(id)
 			return scopeOf(tx, `SELECT 'space', space_id FROM pages WHERE id = ?`, page)
@@ -97,6 +107,7 @@ func init() {
 			return "", fmt.Errorf("image %s: %w", id, access.ErrNotFound)
 		},
 		Newest: newestImages,
+		Hidden: wiki.ImageHidden,
 	})
 }
 

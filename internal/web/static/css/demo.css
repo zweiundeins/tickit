@@ -236,6 +236,11 @@
 				border-block-end: 0;
 			}
 
+			/* Restore of a thing still hidden (US-135). */
+			& .tk-modlog__restore {
+				justify-self: start;
+			}
+
 			/* A row with its action at the end (an account's sessions). */
 			&.split {
 				display: flex;

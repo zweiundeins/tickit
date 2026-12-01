@@ -42,6 +42,7 @@ func init() {
 			return u.Label(), err
 		},
 		Newest: newestUploads,
+		Hidden: wiki.ImageHidden,
 		Scope: func(tx *writer.Tx, id string) (access.Scope, error) {
 			u, err := images.One(tx.Context(), tx, id)
 			if err != nil {

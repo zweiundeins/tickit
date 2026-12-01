@@ -187,3 +187,68 @@ func TestModerationQueuePageComments(t *testing.T) {
 		t.Errorf("the security log says %q", detail)
 	}
 }
+
+// US-135, DM-07.1, DM-07.4: a moderator's Hide on a page moves it to the
+// trash through moderation, with the reason in the log, and sends the tab
+// where Move to trash does; a guest's open tab loses its text within two
+// ticks and its page answers 404; the log offers Restore while the page is
+// hidden, and Restore from the trash is logged too.
+func TestModeratorHidesPage(t *testing.T) {
+	e := seededEnv(t)
+	e.Account(t, "mo@example.com", "correct horse battery", people.Moderator)
+	mo, g := webtest.Client(t), webtest.Client(t)
+	e.Login(t, mo, "mo@example.com", "correct horse battery")
+	webtest.Get(t, g, e.URL+"/")
+	var page, key, title, word string
+	if err := e.DB.R.QueryRow(`SELECT p.id, s.key, p.title, p.title FROM pages p JOIN spaces s ON s.id = p.space_id
+		WHERE p.home = 0 AND p.state = 'current' AND NOT EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id) ORDER BY p.id LIMIT 1`).Scan(&page, &key, &title, &word); err != nil {
+		t.Fatal(err)
+	}
+	if _, html := webtest.Get(t, mo, e.URL+wiki.PageURL(key, page, title)); !strings.Contains(html, `commandfor="page-hide"`) || !strings.Contains(html, `id="page-hide"`) {
+		t.Error("a moderator's page offers no Hide")
+	}
+	if _, html := webtest.Get(t, g, e.URL+wiki.PageURL(key, page, title)); strings.Contains(html, `id="page-hide"`) {
+		t.Error("a guest's page offers Hide")
+	}
+	reader := webtest.Listen(t, g, e.URL+"/stream?tab=gtab&v=pagedoc:"+page, nil)
+	webtest.Next(t, reader, `id="page-body"`)
+	if code, _ := webtest.Post(t, g, e.URL+"/cmd/pages/hide", `{"tab":"gtab","op":"g1","page":"`+page+`","reason":"mine"}`); code != http.StatusForbidden {
+		t.Errorf("a guest's Hide: %d", code)
+	}
+	code, body := webtest.Post(t, mo, e.URL+"/cmd/pages/hide", `{"tab":"tab1","op":"h1","page":"`+page+`","reason":"Spam"}`)
+	if code != http.StatusOK || !strings.Contains(body, `"_goto"`) || !strings.Contains(body, "trashed="+page) {
+		t.Fatalf("hide: %d %s", code, body)
+	}
+	frame := webtest.Next(t, reader, `id="page-body"`)
+	if strings.Contains(frame, "<p") {
+		t.Errorf("the guest's open tab still shows the text: %s", frame)
+	}
+	var action, kind, reason, state string
+	if err := e.DB.R.QueryRow(`SELECT action, target_kind, reason, (SELECT state FROM pages WHERE id = ?) FROM moderation_log WHERE target_id = ?`, page, page).Scan(&action, &kind, &reason, &state); err != nil {
+		t.Fatalf("the hide is not in the moderation log: %v", err)
+	}
+	if action != "hide" || kind != "page" || reason != "Spam" || state != "trashed" {
+		t.Errorf("the log says %s %s %q, the page is %s", action, kind, reason, state)
+	}
+	if code, _ := webtest.Get(t, g, e.URL+wiki.PageURL(key, page, title)); code != http.StatusNotFound {
+		t.Errorf("a guest's page of the hidden page: %d", code)
+	}
+	if _, html := webtest.Get(t, mo, e.URL+wiki.PageURL(key, page, title)); !strings.Contains(html, "A moderator hid this page") {
+		t.Error("the moderator's page does not say it is hidden")
+	}
+	restore := `data-action="restore" data-attr:aria-busy="$_mod.op !== &#39;&#39; ? &#39;true&#39; : false" data-id="` + page + `" data-kind="page"`
+	if _, html := webtest.Get(t, mo, e.URL+"/moderation"); !strings.Contains(html, restore) {
+		t.Error("the moderation log offers no Restore of the hidden page")
+	}
+	if code, _ := webtest.Post(t, mo, e.URL+"/cmd/pages/restore", `{"tab":"tab1","op":"h2","page":"`+page+`"}`); code != http.StatusNoContent {
+		t.Fatalf("restore from the trash: %d", code)
+	}
+	var n int
+	e.DB.R.QueryRow(`SELECT count(*) FROM moderation_log WHERE target_id = ? AND action = 'restore'`, page).Scan(&n)
+	if e.DB.R.QueryRow(`SELECT state FROM pages WHERE id = ?`, page).Scan(&state); state != "current" || n != 1 {
+		t.Errorf("after the restore: %s, %d restores in the log", state, n)
+	}
+	if _, html := webtest.Get(t, mo, e.URL+"/moderation"); strings.Contains(html, restore) {
+		t.Error("the log offers Restore of a page no longer hidden")
+	}
+}

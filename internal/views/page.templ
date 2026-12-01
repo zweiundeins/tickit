@@ -30,11 +30,6 @@ templ WikiPage(p PageProps) {
 				<p>Its child pages moved up to its place.</p>
 			}
 		}
-		if p.Page.State == wiki.Trashed {
-			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Title: "This page is in the trash", Action: trashNoticeAction(p)}) {
-				<p>Readers see it until the space's admin deletes it for good.</p>
-			}
-		}
 		@pageActions(p)
 		<div class="wk-docgrid">
 			<div class="wk-doc">
@@ -68,13 +63,34 @@ templ WikiPage(p PageProps) {
 		if p.CanEdit && !p.Page.Home {
 			@moveDialog(p)
 		}
+		if p.Moderates && !p.Page.Home && p.Page.State == wiki.Current {
+			@pageHideDialog(p)
+		}
 	</article>
 }
 
-templ trashNoticeAction(p PageProps) {
-	if p.CanAdmin {
-		@ui.Button(ui.ButtonProps{Label: "Restore", Icon: "restore", Size: ui.SizeSM, Attrs: templ.Attributes{"data-page": p.Page.ID, "data-on:click": restoreTrashed, "data-effect": trashSettled, "data-attr:aria-busy": Busy("_wk.trash.op")}})
+// trashNoticeAction is Restore, which ownStyle shows to the space's admins
+// and moderators alone: the head is shared.
+templ trashNoticeAction(page string) {
+	@ui.Button(ui.ButtonProps{Label: "Restore", Icon: "restore", Size: ui.SizeSM, Class: "wk-mod", Attrs: templ.Attributes{"data-page": page, "data-on:click": restoreTrashed, "data-effect": trashSettled, "data-on:datastar-fetch": trashFailed, "data-attr:aria-busy": Busy("_wk.trash.op")}})
+}
+
+// pageHideDialog asks a moderator for the reason before the page is
+// hidden in its space's trash (US-135, DM-07.4), as for a comment.
+templ pageHideDialog(p PageProps) {
+	@ui.Dialog(ui.DialogProps{ID: "page-hide", Title: "Hide " + p.Page.Title, Description: "It goes to the space's trash, and only moderators see it. The reason goes into the moderation log.", Size: ui.SizeSM, Footer: pageHideFooter(), Attrs: templ.Attributes{"data-effect": phideSettled}}) {
+		<form id="page-hide-form" data-page={ p.Page.ID } data-on:submit__prevent={ sendPageHide } data-on:datastar-fetch={ phideFailed }>
+			{{ f := ui.FieldProps{ID: "page-hide-reason", Label: "Reason", Optional: true, ErrorAttrs: templ.Attributes{"data-text": "$_wk.phide.msg"}} }}
+			@ui.Field(f) {
+				@ui.Input(ui.InputProps{ID: f.ID, MaxLength: 200, Placeholder: "Spam, abuse, personal data", Autocomplete: "off", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_wk.phide.reason", "data-attr:readonly": Pending("_wk.phide.op"), "autofocus": true}})
+			}
+		</form>
 	}
+}
+
+templ pageHideFooter() {
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: "page-hide"})
+	@ui.Button(ui.ButtonProps{Label: "Hide", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"form": "page-hide-form", "data-attr:aria-busy": Busy("_wk.phide.op")}})
 }
 
 // PageHeadRegion is the page's shared head: breadcrumbs, title, labels
@@ -113,6 +129,17 @@ templ PageHeadRegion(h PageHead) {
 				</ul>
 			}
 		</div>
+		if h.State == wiki.Trashed {
+			if h.Hidden {
+				@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Icon: "eye", Title: "A moderator hid this page", Action: trashNoticeAction(h.Page)}) {
+					<p>It is in the space's trash, and only moderators see it.</p>
+				}
+			} else {
+				@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Title: "This page is in the trash", Action: trashNoticeAction(h.Page)}) {
+					<p>Readers see it until the space's admin deletes it for good.</p>
+				}
+			}
+		}
 	</header>
 }
 
@@ -151,6 +178,9 @@ templ pageActions(p PageProps) {
 			@ui.Button(ui.ButtonProps{Label: "Save as template", Icon: "document", Size: ui.SizeSM, Variant: ui.Ghost, Command: "show-modal", CommandFor: "save-template",
 				Attrs: templ.Attributes{"data-signals": `{_tp: {op: '', msg: '', ok: false, name: ` + jsString(p.Page.Title) + `}}`, "data-on:click": "$_tp.msg = ''"}})
 			<span class="tk-outcome" data-kind="ok" role="status" data-text="$_tp.ok ? $_tp.msg : ''"></span>
+		}
+		if p.Moderates && !p.Page.Home && p.Page.State == wiki.Current {
+			@ui.Button(ui.ButtonProps{Label: "Hide", Icon: "eye", Size: ui.SizeSM, Variant: ui.Ghost, Command: "show-modal", CommandFor: "page-hide", Attrs: templ.Attributes{"data-on:click": pageHideOpen}})
 		}
 		if p.CanTrash && !p.Page.Home && p.Page.State == wiki.Current {
 			@ui.Button(ui.ButtonProps{Label: "Move to trash", Icon: "trash", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-page": p.Page.ID, "data-on:click": trashPage, "data-effect": trashSettled, "data-on:datastar-fetch": trashFailed, "data-attr:aria-busy": Busy("_wk.trash.op")}})

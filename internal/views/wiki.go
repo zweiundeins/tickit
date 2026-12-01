@@ -55,7 +55,9 @@ type PageProps struct {
 	CanEdit  bool
 	CanTrash bool
 	CanAdmin bool // the space's Admin or a moderator: comments, trash
-	Watching bool
+	// Moderates: a moderator's or a site admin's Hide (US-135).
+	Moderates bool
+	Watching  bool
 	// Watchers counts who watches the page as it loaded.
 	Watchers int
 	// Labels are the space's labels, which the label field suggests.
@@ -102,7 +104,11 @@ type PageHead struct {
 	Edited   time.Time
 	Versions int
 	History  string // the history's address
-	Now      time.Time
+	// Page and Hidden: a page in the trash says so to every open tab, and
+	// that a moderator hid it when staff trashed it (DM-07.1).
+	Page   string
+	Hidden bool
+	Now    time.Time
 }
 
 // PageRefs are the issues a page shows as chips and the pages that link
@@ -398,7 +404,7 @@ var pageMentionPick = `((t) => t && ` + pageMentions.Pick("t") + `)(evt.target.c
 var (
 	wikiSignals = `{_wk: {create: {op: '', title: '', template: '', parent: '', msg: ''}, space: {op: '', key: '', name: '', description: '', msg: '', keyed: false},` +
 		` move: {op: '', target: '', place: 'last', msg: ''}, label: {op: '', name: '', msg: ''}, watch: {op: ''}, trash: {op: '', msg: ''},` +
-		` comment: {op: '', body: '', to: '', toName: '', msg: '', mq: false}, cmod: {op: '', msg: ''}, chide: {op: '', id: '', hidden: true, reason: '', msg: ''}, cedit: {op: '', id: '', body: '', msg: ''}, version: {op: '', message: '', msg: ''}, restore: {op: '', msg: ''}}}`
+		` comment: {op: '', body: '', to: '', toName: '', msg: '', mq: false}, cmod: {op: '', msg: ''}, chide: {op: '', id: '', hidden: true, reason: '', msg: ''}, phide: {op: '', reason: '', msg: ''}, cedit: {op: '', id: '', body: '', msg: ''}, version: {op: '', message: '', msg: ''}, restore: {op: '', msg: ''}}}`
 
 	createSpace = Act("_wk.space.op", "/cmd/spaces/create", "key: $_wk.space.key, name: $_wk.space.name, description: $_wk.space.description")
 	// spaceKeyFromName proposes a key from the name (US-74), the initials
@@ -448,10 +454,16 @@ var (
 	deleteComment  = Ask("Delete this comment? It cannot be brought back.", "Delete", Act("_wk.cmod.op", "/cmd/pages/comment/delete", "comment: el.dataset.comment"))
 	// hideComment asks for the reason the moderation log keeps (DM-07.4)
 	// before a comment is hidden or shown again.
-	hideComment     = `$_wk.chide.op === '' && ($_wk.chide.id = el.dataset.comment, $_wk.chide.hidden = el.dataset.hidden !== 'true', $_wk.chide.reason = '', $_wk.chide.msg = '', document.getElementById('comment-hide').showModal())`
-	sendHide        = Act("_wk.chide.op", "/cmd/pages/comment/hide", "comment: $_wk.chide.id, hidden: $_wk.chide.hidden, reason: $_wk.chide.reason")
-	chideSettled    = Settle("_wk.chide.op", "o.ok ? document.getElementById('comment-hide').close() : ($_wk.chide.msg = o.msg)")
-	chideFailed     = Failed("_wk.chide.op")
+	hideComment  = `$_wk.chide.op === '' && ($_wk.chide.id = el.dataset.comment, $_wk.chide.hidden = el.dataset.hidden !== 'true', $_wk.chide.reason = '', $_wk.chide.msg = '', document.getElementById('comment-hide').showModal())`
+	sendHide     = Act("_wk.chide.op", "/cmd/pages/comment/hide", "comment: $_wk.chide.id, hidden: $_wk.chide.hidden, reason: $_wk.chide.reason")
+	chideSettled = Settle("_wk.chide.op", "o.ok ? document.getElementById('comment-hide').close() : ($_wk.chide.msg = o.msg)")
+	chideFailed  = Failed("_wk.chide.op")
+	// A moderator's Hide of the page asks for the reason the log keeps
+	// (US-135); the tab then goes where Move to trash sends it.
+	pageHideOpen    = `$_wk.phide.reason = '', $_wk.phide.msg = ''`
+	sendPageHide    = Act("_wk.phide.op", "/cmd/pages/hide", "page: el.dataset.page, reason: $_wk.phide.reason")
+	phideSettled    = Settle("_wk.phide.op", "o.ok || ($_wk.phide.msg = o.msg)")
+	phideFailed     = Failed("_wk.phide.op")
 	editComment     = `$_wk.cedit.id = el.dataset.comment, $_wk.cedit.body = el.dataset.body, $_wk.cedit.msg = ''`
 	saveComment     = `$_wk.cedit.body.trim() && ` + Act("_wk.cedit.op", "/cmd/pages/comment/edit", "comment: $_wk.cedit.id, body: "+pageMentions.IDs()+"($_wk.cedit.body)")
 	ceditSettled    = Settle("_wk.cedit.op", "o.ok ? document.getElementById('comment-edit').close() : ($_wk.cedit.msg = o.msg)")

@@ -73,7 +73,8 @@ func (s *Server) routesWiki() {
 	s.post("POST /cmd/pages/labels", s.setLabels)
 	s.post("POST /cmd/pages/watch", s.watchPage)
 	s.post("POST /cmd/pages/trash", s.trashPageAction)
-	s.post("POST /cmd/pages/restore", s.onPage(func(a action, page string) writer.Command { return wiki.RestorePage{By: a.By, Page: page} }))
+	s.post("POST /cmd/pages/hide", s.hidePage)
+	s.post("POST /cmd/pages/restore", s.restorePage)
 	s.post("POST /cmd/pages/delete", s.onPage(func(a action, page string) writer.Command { return wiki.DeletePage{By: a.By, Page: page} }))
 	s.post("POST /cmd/pages/save-version", s.saveVersion)
 	s.post("POST /cmd/pages/restore-version", s.restoreVersion)
@@ -357,6 +358,7 @@ func (s *Server) pageProps(ctx context.Context, q sqlite.Querier, me people.Pers
 		Page: p, Space: sp, URL: wiki.PageURL(sp.Key, p.ID, p.Title), Me: me, Head: head, Watching: watching, Watchers: len(watchers), Labels: labels,
 		CanEdit:   canIn(ctx, q, me, access.EditIssues, sp.ID),
 		CanAdmin:  canIn(ctx, q, me, access.TrashPage, sp.ID),
+		Moderates: access.SiteCan(me, access.Moderate),
 		Templates: wiki.Templates(), Now: time.Now(),
 		CanConfigure: canIn(ctx, q, me, access.Configure, sp.ID),
 	}
@@ -396,8 +398,14 @@ func pageHead(ctx context.Context, q sqlite.Querier, p wiki.Page, sp wiki.Space)
 	if err != nil {
 		return views.PageHead{}, err
 	}
+	hidden := false
+	if p.State == wiki.Trashed {
+		if hidden, err = people.Staff(ctx, q, p.TrashedBy); err != nil {
+			return views.PageHead{}, err
+		}
+	}
 	return views.PageHead{
-		Crumbs: crumbs, Title: p.Title, Labels: p.Labels, State: p.State,
+		Crumbs: crumbs, Title: p.Title, Labels: p.Labels, State: p.State, Page: p.ID, Hidden: hidden,
 		Creator: who[p.CreatedBy], Created: p.CreatedAt, Editor: who[p.EditedBy], Edited: p.EditedAt,
 		Versions: p.Versions, History: wiki.HistoryURL(sp.Key, p.ID), Now: time.Now(),
 	}, nil
@@ -851,11 +859,27 @@ func (s *Server) readerView(ctx context.Context, q sqlite.Querier, actor people.
 	if err != nil {
 		return live.View{}, err
 	}
+	// A page a moderator hides leaves the open tabs of everyone but staff
+	// (DM-07.1), whose renders follow its state.
+	key, topics := "pagedoc:"+p.ID+":"+rt.key(), []string{wiki.DocTopic(p.ID), wiki.ChipsTopic(p.ID), wiki.InlineTopic(p.ID), people.Topic}
+	seesHidden := staff(actor)
+	if seesHidden {
+		key += ":s"
+	} else {
+		topics = append(topics, wiki.PageTopic(p.ID))
+	}
 	return live.View{
-		Key:    "pagedoc:" + p.ID + ":" + rt.key(),
-		Topics: []string{wiki.DocTopic(p.ID), wiki.ChipsTopic(p.ID), wiki.InlineTopic(p.ID), people.Topic},
+		Key:    key,
+		Topics: topics,
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
 			q := querier(ctx, tx)
+			if !seesHidden {
+				if cur, err := wiki.PageByID(ctx, q, p.ID); err == nil && cur.State == wiki.Trashed {
+					if hidden, err := people.Staff(ctx, q, cur.TrashedBy); err != nil || hidden {
+						return patch(ctx, templ.Join(views.PageOutlineRegion(views.PageBody{}), views.PageBodyRegion(views.PageBody{})))
+					}
+				}
+			}
 			lf, err := readerLists(ctx, q, rt, p.CreatedBy, live.Seq(ctx))
 			if err != nil {
 				return nil, err
@@ -1245,9 +1269,32 @@ func (s *Server) trashPageAction(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.trashAndGo(w, r, a, req.Page, wiki.TrashPage{By: a.By, Page: req.Page})
+}
+
+// hidePage is a moderator's Hide on a page (US-135, DM-07.1): demo.Moderate
+// moves it to its space's trash and logs it with the reason, and the tab
+// goes where Move to trash sends it.
+func (s *Server) hidePage(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Payload
+		Page   string `json:"page"`
+		Reason string `json:"reason"`
+	}
+	a, ok := s.decode(w, r, classField, &req)
+	if !ok {
+		return
+	}
+	s.trashAndGo(w, r, a, req.Page, demo.Moderate{By: a.By, Action: demo.ActHide, Kind: "page", ID: req.Page, Reason: req.Reason})
+}
+
+// trashAndGo runs cmd, which moves page to the trash, and sends the tab to
+// the page's parent, or to the space's home page, which says where it
+// went (FR-94.1).
+func (s *Server) trashAndGo(w http.ResponseWriter, r *http.Request, a action, page string, cmd writer.Command) {
 	to := ""
 	s.db.View(r.Context(), func(tx *sql.Tx) error {
-		p, sp, err := readable(r.Context(), tx, a.By.Actor, req.Page)
+		p, sp, err := readable(r.Context(), tx, a.By.Actor, page)
 		if err != nil {
 			return err
 		}
@@ -1258,12 +1305,42 @@ func (s *Server) trashPageAction(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if to == "" {
-		s.act(w, r, a, wiki.TrashPage{By: a.By, Page: req.Page})
+		s.act(w, r, a, cmd)
 		return
 	}
-	s.actResult(w, r, a, noResult{wiki.TrashPage{By: a.By, Page: req.Page}}, func([]byte) string {
-		return to + "?trashed=" + url.QueryEscape(req.Page)
+	s.actResult(w, r, a, noResult{cmd}, func([]byte) string {
+		return to + "?trashed=" + url.QueryEscape(page)
 	})
+}
+
+// restorePage takes a page out of the trash (FR-94.2). A moderator's
+// restore of a page staff trashed goes into the moderation log (DM-07.4),
+// as on the moderation page.
+func (s *Server) restorePage(w http.ResponseWriter, r *http.Request) {
+	var req pageRequest
+	a, ok := s.decode(w, r, classField, &req)
+	if !ok {
+		return
+	}
+	if access.SiteCan(a.By.Actor, access.Moderate) && s.hiddenPage(r.Context(), req.Page) {
+		res, ok := s.run(w, r, a, demo.Moderate{By: a.By, Action: demo.ActRestore, Kind: "page", ID: req.Page})
+		s.moderated(w, res.Result, ok, demo.ActRestore)
+		return
+	}
+	s.act(w, r, a, wiki.RestorePage{By: a.By, Page: req.Page})
+}
+
+// hiddenPage reports whether a page is in the trash by a moderator's or a
+// site admin's hand.
+func (s *Server) hiddenPage(ctx context.Context, page string) bool {
+	hidden, _ := s.db.ViewValue(ctx, func(tx *sql.Tx) (bool, error) {
+		p, err := wiki.PageByID(ctx, tx, page)
+		if err != nil || p.State != wiki.Trashed {
+			return false, err
+		}
+		return people.Staff(ctx, tx, p.TrashedBy)
+	})
+	return hidden
 }
 
 // noResult gives a command an empty answer, for actResult.

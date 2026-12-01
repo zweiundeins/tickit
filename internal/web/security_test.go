@@ -179,6 +179,7 @@ var secCases = []secCase{
 	{name: "pages/labels", pattern: "POST /cmd/pages/labels", need: edit, guard: true, outcome: true, by: wMember, req: at("/cmd/pages/labels", "page", "@page", "add", []string{"release"})},
 	{name: "pages/watch", pattern: "POST /cmd/pages/watch", need: read, guard: true, outcome: true, by: wViewer, req: at("/cmd/pages/watch", "page", "@page", "watch", true)},
 	{name: "pages/trash", pattern: "POST /cmd/pages/trash", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/pages/trash", "page", "@page")},
+	{name: "pages/hide", pattern: "POST /cmd/pages/hide", need: moderator, guard: true, outcome: true, by: wMod, open: true, req: at("/cmd/pages/hide", "page", "@page", "reason", "spam")},
 	{name: "pages/restore", pattern: "POST /cmd/pages/restore", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/pages/restore", "page", "@tpage")},
 	{name: "pages/delete", pattern: "POST /cmd/pages/delete", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/pages/delete", "page", "@tpage")},
 	{name: "pages/save-version", pattern: "POST /cmd/pages/save-version", need: edit, guard: true, outcome: true, by: wMember, req: at("/cmd/pages/save-version", "page", "@page", "message", "Saved"),
