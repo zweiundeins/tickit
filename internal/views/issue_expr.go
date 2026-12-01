@@ -308,9 +308,13 @@ var (
 // The as-of slider (FR-70): the version it is at, 0 for now, watched as
 // the view issue-at:<id>.<v> instead of the live one; "Now" goes back.
 const (
-	asOfInput = `((v) => { const at = v >= $_is.max ? 0 : v; if (at === $_is.at) return; const old = $_is.at; $_is.at = at; old && @post('/cmd/unwatch', {headers: {'Tab-Id': $_tab}, payload: {tab: $_tab, view: 'issue-at:' + $_is.id + '.' + old}, requestCancellation: 'disabled'}); at && @post('/cmd/watch', {headers: {'Tab-Id': $_tab}, payload: {tab: $_tab, view: 'issue-at:' + $_is.id + '.' + at}, requestCancellation: 'disabled'}) })(+el.value)`
-	asOfNow   = `((old) => { $_is.at = 0; old && @post('/cmd/unwatch', {headers: {'Tab-Id': $_tab}, payload: {tab: $_tab, view: 'issue-at:' + $_is.id + '.' + old}, requestCancellation: 'disabled'}) })($_is.at)`
+	asOfInput = `((v) => { const at = v >= $_is.max ? 0 : v; if (at === $_is.at) return; const old = $_is.at; $_is.at = at; ` + asOfFocus + `; old && @post('/cmd/unwatch', {headers: {'Tab-Id': $_tab}, payload: {tab: $_tab, view: 'issue-at:' + $_is.id + '.' + old}, requestCancellation: 'disabled'}); at && @post('/cmd/watch', {headers: {'Tab-Id': $_tab}, payload: {tab: $_tab, view: 'issue-at:' + $_is.id + '.' + at}, requestCancellation: 'disabled'}) })(+el.value)`
+	asOfNow   = `((old) => { $_is.at = 0; ` + asOfFocus + `; old && @post('/cmd/unwatch', {headers: {'Tab-Id': $_tab}, payload: {tab: $_tab, view: 'issue-at:' + $_is.id + '.' + old}, requestCancellation: 'disabled'}) })($_is.at)`
 	asOfValue = `$_is.at || $_is.max`
+	// asOfFocus keeps the focus on a slider (US-71): the one that hides as
+	// the version changes hands it to the other.
+	asOfFocus = `setTimeout(() => { const f = document.activeElement; f && !f.checkVisibility() && el.closest('#issue')?.contains(f) && (` +
+		`el.closest('#issue').querySelector($_is.at ? '#issue-asof-old' : '#issue-asof-range')?.focus()) })`
 )
 
 // fieldExpr puts a field's name into an expression template: f is one of

@@ -131,3 +131,35 @@ func TestDescriptionInsertMenu(t *testing.T) {
 	p.Wait(t, `document.getElementById('pick').open`, 2*time.Second)
 	noErrors(t, p)
 }
+
+// FR-70 (US-71): the version slider sits at the top of the History tab,
+// beside the changes it steps through, not above the issue; while an old
+// version shows, a slider above it keeps the keyboard's place, and back
+// at now the History tab's has the focus again.
+func TestHistorySliderPlace(t *testing.T) {
+	e := webtest.Start(t)
+	issueData(t, e)
+	p := openIssue(t, e, 1280, 900)
+	var shown bool
+	p.Eval(t, `document.getElementById('issue-asof-range').checkVisibility()`, &shown)
+	if shown {
+		t.Error("the slider shows before History is chosen")
+	}
+	p.Eval(t, `(document.querySelector('.tk-issue__tabs').shadowRoot.querySelectorAll('[role=tab]')[1].click(), true)`, nil)
+	p.Wait(t, `document.getElementById('issue-asof-range').checkVisibility() && +document.getElementById('issue-asof-range').max > 2`, 3*time.Second)
+	var gap float64
+	p.Eval(t, `document.getElementById('issue-history').getBoundingClientRect().top - document.getElementById('issue-asof-range').getBoundingClientRect().bottom`, &gap)
+	if gap < 0 || gap > 80 {
+		t.Errorf("the slider is %.0f pixels above the history", gap)
+	}
+	p.Eval(t, `(document.getElementById('issue-asof-range').focus(), true)`, nil)
+	key := func(k string, code int) {
+		p.Call(t, "Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": k, "code": k, "windowsVirtualKeyCode": code})
+		p.Call(t, "Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": k, "code": k, "windowsVirtualKeyCode": code})
+	}
+	key("ArrowLeft", 37)
+	p.Wait(t, `document.getElementById('issue-asof-old').checkVisibility() && document.activeElement?.id === 'issue-asof-old' && document.querySelector('#issue-asof .tk-props')`, 5*time.Second)
+	key("End", 35)
+	p.Wait(t, `!document.getElementById('issue-asof-old').checkVisibility() && document.activeElement?.id === 'issue-asof-range'`, 5*time.Second)
+	noErrors(t, p)
+}
