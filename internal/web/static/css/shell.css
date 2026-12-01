@@ -74,7 +74,7 @@
 		gap: 2px;
 		block-size: 100%;
 
-		& a {
+		& > a {
 			position: relative;
 			display: inline-flex;
 			align-items: center;
@@ -341,7 +341,8 @@
 	/* The header on narrow screens: links into the menu, search to the
 	 * width that is left, Create to its icon, the name to its face. */
 	@container header (width < 62rem) {
-		.tk-header__nav a {
+		.tk-header__nav > a,
+		.tk-header__nav .tk-header__navmenu {
 			padding-inline: var(--tk-space-2);
 		}
 

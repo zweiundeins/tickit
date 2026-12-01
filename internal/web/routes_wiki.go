@@ -559,7 +559,9 @@ func (s *Server) sidebar(ctx context.Context, q sqlite.Querier, sp wiki.Space, c
 			if err != nil {
 				return nil, nil, err
 			}
-			c.From, c.Parent, c.Under = p.ID, p.ID, "It goes under "+p.Title+"."
+			if p.State == wiki.Current { // a page in the trash takes no new ones
+				c.From, c.Parent, c.Under = p.ID, p.ID, "It goes under "+p.Title+"."
+			}
 		}
 		if c.Own, err = wiki.SpaceTemplates(ctx, q, sp.ID); err != nil {
 			return nil, nil, err
