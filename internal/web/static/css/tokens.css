@@ -75,6 +75,7 @@
 		--tk-hue-todo: 255;
 		--tk-hue-progress: 250;
 		--tk-hue-done: 150;
+		--tk-hue-attention: 70; /* a status that needs attention: the warning hue */
 		--tk-hue-epic: 295;
 		--tk-hue-story: 145;
 		--tk-hue-task: 235;
@@ -338,6 +339,7 @@
 	[data-prio="critical"], sb-dropdown::part(prio-critical) { --h: var(--tk-hue-critical); }
 	[data-cat="progress"], sb-dropdown::part(status-progress) { --h: var(--tk-hue-progress); }
 	[data-cat="done"], sb-dropdown::part(status-done) { --h: var(--tk-hue-done); }
+	[data-cat="attention"], sb-dropdown::part(status-attention) { --h: var(--tk-hue-attention); }
 
 	/* A document's palette: text colours and statuses by name, panels by
 	 * kind (docs/editor.md). */

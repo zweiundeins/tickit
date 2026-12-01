@@ -387,3 +387,55 @@ func TestMoveIssue(t *testing.T) {
 		t.Errorf("the old key answers %d to %q", res.StatusCode, res.Header.Get("Location"))
 	}
 }
+
+// FR-10, FR-19, FR-23 (US-08): the create dialog's parent picker searches
+// the project's valid parents on the server, its label picker the
+// project's labels and offers a new one, the word list checked.
+func TestCreatePickerSearches(t *testing.T) {
+	e := newIssueEnv(t)
+	post := func(op, body string) {
+		t.Helper()
+		if s, b := webtest.Post(t, e.c, e.URL+"/cmd/issues/create", `{"tab":"tab1","op":"`+op+`"`+body+`}`); s != 200 {
+			t.Fatalf("create: %d %s", s, b)
+		}
+	}
+	post("p1", `,"project":"`+probeWeb+`","type":"epic","summary":"Checkout epic","labels":"frontend"`)
+	post("p2", `,"project":"`+probeWeb+`","type":"story","summary":"Pay by card","parent":"WEB-4"`)
+	get := func(path string) string {
+		t.Helper()
+		code, body := webtest.Get(t, e.c, e.URL+path)
+		if code != http.StatusOK {
+			t.Fatalf("%s: %d", path, code)
+		}
+		return body
+	}
+	if b := get("/issues/parents?project=WEB&type=story&q="); !strings.Contains(b, `"value":"WEB-4","label":"Checkout epic"`) || strings.Contains(b, `"WEB-5"`) {
+		t.Errorf("a story's parents: %s", b)
+	}
+	if b := get("/issues/parents?project=WEB&type=subtask&q=card"); !strings.Contains(b, `"value":"WEB-5"`) || strings.Contains(b, `"WEB-4"`) {
+		t.Errorf("a subtask's parents: %s", b)
+	}
+	if b := get("/issues/parents?project=WEB&type=epic&q="); !strings.Contains(b, `"pres":[]`) {
+		t.Errorf("an epic's parents: %s", b)
+	}
+	if b := get("/issues/parents?project=NOPE&type=story&q="); !strings.Contains(b, `"pres":[]`) {
+		t.Errorf("an unknown project's parents: %s", b)
+	}
+	b := get("/issues/labels?for=new&project=WEB&q=front")
+	if !strings.Contains(b, `"value":"frontend","label":"frontend"}`) || !strings.Contains(b, `"value":"front","label":"front","description":"New label"`) {
+		t.Errorf("labels for front: %s", b)
+	}
+	if b := get("/issues/labels?for=is&project=WEB&q=frontend"); strings.Contains(b, "New label") || !strings.Contains(b, `"_is":{"lres":`) {
+		t.Errorf("an existing label is offered as new: %s", b)
+	}
+	if b := get("/issues/labels?for=new&project=WEB&q=two%20words"); strings.Contains(b, "New label") {
+		t.Errorf("a label with a space is offered: %s", b)
+	}
+	// DM-06.4: a word of the list is offered as what it cannot be.
+	if b := get("/issues/labels?for=new&project=WEB&q=casino"); strings.Contains(b, "New label") || !strings.Contains(b, `"value":"","label":"casino","description":"Please choose another name.","disabled":true`) {
+		t.Errorf("a blocked word: %s", b)
+	}
+	if code, _ := webtest.Get(t, e.c, e.URL+"/issues/labels?for=x&project=WEB&q="); code != http.StatusBadRequest {
+		t.Errorf("an unknown signal: %d", code)
+	}
+}

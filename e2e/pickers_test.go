@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -245,5 +246,74 @@ func TestCreatePickAssignee(t *testing.T) {
 	if summary != "Picked by name" {
 		t.Errorf("the panel shows %q", summary)
 	}
+	noErrors(t, p)
+}
+
+// FR-10, FR-19, FR-23 (US-08, UI review: Pickers): the create dialog
+// picks the parent among the project's valid parents and labels among
+// its labels or a new one, both searched on the server; a field's
+// refusal goes once the field changes, as FR-10.4 asks no more than that
+// it shows beside the field with the text kept.
+func TestCreateParentAndLabels(t *testing.T) {
+	e := webtest.Start(t)
+	issueData(t, e)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1280, 900)
+	p.Navigate(t, e.URL+"/issues")
+	p.Wait(t, `customElements.get('sb-select') && document.getElementById('create-parent')?.shadowRoot`, 5*time.Second)
+	p.Eval(t, `(document.querySelector('[commandfor=create]').click(), true)`, nil)
+	p.Wait(t, `document.activeElement?.id === 'create-summary'`, 2*time.Second)
+	// A subtask without a parent is refused beside the parent picker.
+	p.Eval(t, `(document.querySelector('#create input[name=type][value=subtask]').click(), true)`, nil)
+	typeKeys(t, p, "Picked parent")
+	enter(t, p)
+	p.Wait(t, `document.getElementById('create-parent-error').textContent === 'A subtask needs a parent.'`, 5*time.Second)
+	// The parent's list offers the story and the bug, not the epic.
+	focusIn(t, p, "create-parent", "input")
+	p.Wait(t, `((r) => r.some((o) => o.value === 'WEB-2') && r.some((o) => o.value === 'WEB-3') && !r.some((o) => o.value === 'WEB-1'))(JSON.parse(document.getElementById('create-parent').getAttribute('results') || '[]'))`, 5*time.Second)
+	typeKeys(t, p, "safari")
+	p.Wait(t, `((r) => r.length === 1 && r[0].value === 'WEB-3')(JSON.parse(document.getElementById('create-parent').getAttribute('results') || '[]'))`, 5*time.Second)
+	enter(t, p)
+	p.Wait(t, `document.getElementById('create-parent').value === 'WEB-3' && document.getElementById('create-parent-error').textContent === ''`, 3*time.Second)
+	// Labels: an existing one, then a new one.
+	focusIn(t, p, "create-labels", "input")
+	typeKeys(t, p, "mot")
+	p.Wait(t, `((r) => r[0]?.value === 'motion' && r.some((o) => o.value === 'mot' && o.description === 'New label'))(JSON.parse(document.getElementById('create-labels').getAttribute('results') || '[]'))`, 5*time.Second)
+	enter(t, p)
+	typeKeys(t, p, "glide")
+	p.Wait(t, `JSON.parse(document.getElementById('create-labels').getAttribute('results') || '[]').some((o) => o.value === 'glide')`, 5*time.Second)
+	enter(t, p)
+	p.Wait(t, `JSON.stringify(document.getElementById('create-labels').value) === '["motion","glide"]'`, 3*time.Second)
+	// A refused summary's message goes once the summary changes.
+	p.Eval(t, `(document.getElementById('create-summary').focus(), document.getElementById('create-summary').select(), true)`, nil)
+	p.Call(t, "Input.insertText", map[string]any{"text": " "})
+	p.Eval(t, `(document.querySelector('#create .tk-btn--primary').click(), true)`, nil)
+	p.Wait(t, `document.getElementById('create-summary-error')?.textContent === 'A summary has 1 to 255 characters.'`, 5*time.Second)
+	typeKeys(t, p, "x")
+	p.Wait(t, `document.getElementById('create-summary-error').textContent === ''`, 2*time.Second)
+	p.Eval(t, `(document.getElementById('create-summary').select(), true)`, nil)
+	typeKeys(t, p, "Picked parent")
+	p.Eval(t, `(document.querySelector('#create .tk-btn--primary').click(), true)`, nil)
+	p.Wait(t, `document.getElementById('issue-panel').open && document.getElementById('issue-summary-text')?.textContent === 'Picked parent'`, 5*time.Second)
+	var got []string
+	p.Eval(t, `[...document.querySelectorAll('#issue-panel .tk-issue__label .tk-label')].map((l) => l.textContent)`, &got)
+	if strings.Join(got, " ") != "glide motion" {
+		t.Errorf("the new issue's labels: %q", got)
+	}
+	noErrors(t, p)
+}
+
+// FR-23 (UI review: Pickers): the issue's label picker searches the
+// project's labels and adds a new one it offers; it empties itself.
+func TestIssueLabelPicker(t *testing.T) {
+	e := webtest.Start(t)
+	issueData(t, e)
+	p := openIssue(t, e, 1280, 900)
+	p.Wait(t, `customElements.get('sb-select') && document.getElementById('issue-label')?.shadowRoot`, 5*time.Second)
+	focusIn(t, p, "issue-label", "input")
+	typeKeys(t, p, "anim")
+	p.Wait(t, `JSON.parse(document.getElementById('issue-label').getAttribute('results') || '[]').some((o) => o.value === 'anim' && o.description === 'New label')`, 5*time.Second)
+	enter(t, p)
+	p.Wait(t, `[...document.querySelectorAll('#issue-side .tk-issue__label .tk-label')].some((l) => l.textContent === 'anim') && document.getElementById('issue-label').value === ''`, 5*time.Second)
 	noErrors(t, p)
 }

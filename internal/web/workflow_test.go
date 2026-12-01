@@ -196,3 +196,57 @@ func statusOffers(page, status string) bool {
 	menu, _, _ = strings.Cut(menu, `</sb-dropdown>`)
 	return ok && strings.Contains(menu, `<button slot="item" type="button" value="`+status+`">`)
 }
+
+// The workflow's "needs attention" flag: an Admin sets it on Blocked in
+// the settings, and Blocked then shows with the warning lozenge and its
+// "!" marker on the board's lane, in the list, on the issue, in its
+// status menu and in its chips.
+func TestStatusAttention(t *testing.T) {
+	e, pr := boardEnv(t, 16)
+	e.Account(t, "ada@example.com", "correct horse battery", people.Admin)
+	admin := webtest.Client(t)
+	e.Login(t, admin, "ada@example.com", "correct horse battery")
+	settings := webtest.Listen(t, admin, e.URL+"/stream?tab=adm&v=settings:WEB", nil)
+	webtest.Next(t, settings, `id="`+views.WorkflowID+`"`)
+	blocked := ""
+	for _, k := range pr.Keys {
+		var st string
+		e.DB.R.QueryRow(`SELECT status FROM issues WHERE key = ?`, k).Scan(&st)
+		if st == tracker.StatusBlocked {
+			blocked = k
+		}
+	}
+	if blocked == "" {
+		t.Fatal("no issue in Blocked")
+	}
+	guest, _, board := onBoard(t, e, "g1", "")
+	if _, page := webtest.Get(t, guest, e.URL+"/"+blocked); strings.Contains(page, `data-cat="attention"`) {
+		t.Fatal("Blocked needs attention before anyone said so")
+	}
+
+	if code, msg := webtest.Post(t, admin, e.URL+"/cmd/projects/status/attention", `{"tab":"adm","op":"a1","project":"WEB","status":"blocked","attention":true}`); code != http.StatusNoContent {
+		t.Fatalf("attention: %d %s", code, msg)
+	}
+	f := webtest.Next(t, settings, `id="wf-att-blocked"`)
+	if !regexp.MustCompile(`id="wf-att-blocked"[^>]* checked`).MatchString(f) {
+		t.Error("the settings' box of Blocked is not checked")
+	}
+	f = webtest.Next(t, board, `data-lane="blocked"`)
+	i := strings.Index(f, `data-lane="blocked"`)
+	if j := strings.LastIndex(f[:i], "<section"); j < 0 || !strings.Contains(f[j:i], `data-cat="attention"`) {
+		t.Error("the board's Blocked lane has no warning marker")
+	}
+	_, page := webtest.Get(t, guest, e.URL+"/"+blocked)
+	if !strings.Contains(page, `value="blocked"><span part="hue lozenge status-attention"`) {
+		t.Error("the issue's status menu shows Blocked without the warning lozenge")
+	}
+	if _, list := webtest.Get(t, guest, e.URL+"/issues?project=WEB&status=blocked"); !strings.Contains(list, `data-cat="attention"`) {
+		t.Error("the list's Blocked has no warning lozenge")
+	}
+	// Unset, it is a lozenge of its category again.
+	webtest.Post(t, admin, e.URL+"/cmd/projects/status/attention", `{"tab":"adm","op":"a2","project":"WEB","status":"blocked","attention":false}`)
+	webtest.Next(t, settings, `"a2":{"ok":true`)
+	if _, page := webtest.Get(t, guest, e.URL+"/"+blocked); strings.Contains(page, `data-cat="attention"`) {
+		t.Error("Blocked still needs attention")
+	}
+}

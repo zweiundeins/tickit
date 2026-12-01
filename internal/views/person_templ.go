@@ -319,7 +319,7 @@ func IssueWorklist(list []tracker.Issue, n int, now time.Time, none string) temp
 							return templ_7745c5c3_Err
 						}
 					}
-					templ_7745c5c3_Err = ui.StatusLozenge(is.StatusName, uiCategory(string(is.Category))).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = ui.StatusLozenge(is.StatusName, statusCat(is.Category, is.Attention)).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

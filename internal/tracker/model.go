@@ -105,11 +105,13 @@ func (c Category) Name() string {
 
 // Status is a status of a workflow: a stable id, which issues and URLs
 // hold, a name, which pages show and an Admin may change later (FR-36),
-// and its category.
+// and its category. Attention marks a status that needs someone's
+// attention, such as Blocked: it shows with the warning lozenge.
 type Status struct {
-	ID       string   `json:"id"`
-	Name     string   `json:"name"`
-	Category Category `json:"category"`
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Category  Category `json:"category"`
+	Attention bool     `json:"attention,omitempty"`
 }
 
 // Workflow is a project's ordered statuses and the rules of which may
@@ -138,13 +140,13 @@ const (
 func DefaultWorkflow() Workflow {
 	return Workflow{
 		Statuses: []Status{
-			{StatusBacklog, "Backlog", ToDo},
-			{StatusSelected, "Selected for Development", ToDo},
-			{StatusToDo, "To Do", ToDo},
-			{StatusInProgress, "In Progress", InProgress},
-			{StatusInReview, "In Review", InProgress},
-			{StatusBlocked, "Blocked", InProgress},
-			{StatusDone, "Done", Done},
+			{ID: StatusBacklog, Name: "Backlog", Category: ToDo},
+			{ID: StatusSelected, Name: "Selected for Development", Category: ToDo},
+			{ID: StatusToDo, Name: "To Do", Category: ToDo},
+			{ID: StatusInProgress, Name: "In Progress", Category: InProgress},
+			{ID: StatusInReview, Name: "In Review", Category: InProgress},
+			{ID: StatusBlocked, Name: "Blocked", Category: InProgress},
+			{ID: StatusDone, Name: "Done", Category: Done},
 		},
 		Start: StatusToDo,
 	}

@@ -128,10 +128,25 @@ func uiCat(c tracker.Category) ui.StatusCategory {
 	return ui.ToDo
 }
 
+// statusCat is the lozenge of a status: the warning one for a status that
+// needs attention, else its category's.
+func statusCat(c tracker.Category, attention bool) ui.StatusCategory {
+	if attention {
+		return ui.Attention
+	}
+	return uiCat(c)
+}
+
+// wfCat is statusCat for a status of a workflow, by its id.
+func wfCat(w tracker.Workflow, id string, c tracker.Category) ui.StatusCategory {
+	st, _ := w.Status(id)
+	return statusCat(c, st.Attention)
+}
+
 func issueHref(key string) string { return "/" + key }
 
 func chip(r tracker.IssueRef) ui.IssueChipProps {
-	p := ui.IssueChipProps{Key: r.Key, Summary: r.Summary, Type: uiType(r.Type), Status: r.StatusName, Category: uiCat(r.Category), Href: issueHref(r.Key)}
+	p := ui.IssueChipProps{Key: r.Key, Summary: r.Summary, Type: uiType(r.Type), Status: r.StatusName, Category: statusCat(r.Category, r.Attention), Href: issueHref(r.Key)}
 	switch {
 	case r.Restricted:
 		p = ui.IssueChipProps{Key: r.Key, Href: issueHref(r.Key), State: ui.ChipRestricted}
@@ -436,7 +451,7 @@ func priorityChoices() []ui.Choice {
 func statusChoices(m Issue) []ui.Choice {
 	out := []ui.Choice{ui.ChoiceHeading("Move to")}
 	for _, c := range m.transitions() {
-		out = append(out, ui.StatusChoice(c.ID, c.Name, uiCat(c.Category)))
+		out = append(out, ui.StatusChoice(c.ID, c.Name, statusCat(c.Category, c.Attention)))
 	}
 	return out
 }

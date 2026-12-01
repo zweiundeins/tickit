@@ -1,6 +1,7 @@
 package tracker
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -80,10 +81,13 @@ type SprintCreated struct {
 	End    string `json:"end,omitempty"`
 }
 
+// SprintStarted starts a sprint; Goal, when set, is its goal from then
+// on (US-47: the start dialog may change it).
 type SprintStarted struct {
-	Sprint string `json:"sprint"`
-	Start  string `json:"start,omitempty"`
-	End    string `json:"end,omitempty"`
+	Sprint string  `json:"sprint"`
+	Start  string  `json:"start,omitempty"`
+	End    string  `json:"end,omitempty"`
+	Goal   *string `json:"goal,omitempty"`
 }
 
 // SprintCompleted closes a sprint; its unfinished issues went to MoveTo,
@@ -241,6 +245,9 @@ func evolveProject(s ProjectState, e ProjectEvent) ProjectState {
 				}
 				if e.End != "" {
 					s.Sprints[i].End = e.End
+				}
+				if e.Goal != nil {
+					s.Sprints[i].Goal = *e.Goal
 				}
 			}
 		}
@@ -697,13 +704,14 @@ func (c CreateSprint) ApplyResult(tx *writer.Tx) ([]byte, error) {
 }
 
 // StartSprint starts a future sprint; a project has one active sprint at
-// most.
+// most. The start dialog sends its goal and dates (US-47).
 type StartSprint struct {
 	By      tabs.By
 	Project string
 	Sprint  string
 	Start   string // optional: the dates it was created with stay
 	End     string
+	Goal    *string // optional: nil keeps the goal it was created with
 }
 
 func (c StartSprint) Validate() error { return checkBy(c.By) }
@@ -725,7 +733,21 @@ var startSprint = projectDecider(func(c StartSprint, s ProjectState) ([]ProjectE
 	case !validDate(c.Start) || !validDate(c.End):
 		return nil, tabs.Refuse("dates", "A date looks like 2026-10-21.")
 	}
-	return []ProjectEvent{SprintStarted{Sprint: c.Sprint, Start: c.Start, End: c.End}}, nil
+	start, end := cmp.Or(c.Start, sp.Start), cmp.Or(c.End, sp.End)
+	if start != "" && end != "" && end < start {
+		return nil, tabs.Refuse("end", "A sprint ends after it starts.")
+	}
+	e := SprintStarted{Sprint: c.Sprint, Start: c.Start, End: c.End}
+	if c.Goal != nil {
+		goal, ok := longText(*c.Goal, MaxSprintGoal)
+		if !ok {
+			return nil, tabs.Refuse("goal", "A goal has at most 500 characters.")
+		}
+		if goal != sp.Goal {
+			e.Goal = &goal
+		}
+	}
+	return []ProjectEvent{e}, nil
 })
 
 func (c StartSprint) Apply(tx *writer.Tx) error {

@@ -628,12 +628,12 @@ func activityText(e activity.Entry, who people.Person, glyph bool) templ.Compone
 				return templ_7745c5c3_Err
 			}
 			if glyph {
-				templ_7745c5c3_Err = ui.StatusGlyph(e.Status, uiCategory(e.Category)).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.StatusGlyph(e.Status, entryCat(e)).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = ui.StatusLozenge(e.Status, uiCategory(e.Category)).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.StatusLozenge(e.Status, entryCat(e)).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

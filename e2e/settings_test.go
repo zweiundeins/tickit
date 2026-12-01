@@ -188,3 +188,27 @@ func TestCreateProjectKey(t *testing.T) {
 	p.Wait(t, `document.getElementById('np-key').value === 'MSX'`, 2*time.Second)
 	noErrors(t, p)
 }
+
+// FR-05 (US-06): "Add a member" searches everyone known on the server,
+// accounts and the day's guests, and adds the one picked. FR-36: the
+// seed's Blocked needs attention, its box ticked in the workflow.
+func TestSettingsAddMember(t *testing.T) {
+	e, _ := seededDemo(t)
+	b := browsertest.Start(t)
+	p := staffPage(t, e, b, "ada@example.com", 1280)
+	p.Navigate(t, e.URL+"/projects/WEB/settings#members")
+	p.Wait(t, `document.getElementById('reconnecting')?.hidden && customElements.get('sb-select') && document.getElementById('ms-person')?.shadowRoot && document.getElementById('ms-person').checkVisibility()`, 10*time.Second)
+	focusIn(t, p, "ms-person", "input")
+	p.Wait(t, `((r) => r.some((o) => o.description === 'Guest') && r.some((o) => o.label === 'bea'))(JSON.parse(document.getElementById('ms-person').getAttribute('results') || '[]'))`, 5*time.Second)
+	typeKeys(t, p, "bea")
+	p.Wait(t, `((r) => r.length === 1 && r[0].label === 'bea')(JSON.parse(document.getElementById('ms-person').getAttribute('results') || '[]'))`, 5*time.Second)
+	enter(t, p)
+	p.Eval(t, `(document.querySelector('#ms-person').closest('form').querySelector('button[type=submit]').click(), true)`, nil)
+	p.Wait(t, `[...document.querySelectorAll('[data-row]')].some((r) => r.dataset.row === 'bea') && document.getElementById('ms-person').value === ''`, 5*time.Second)
+	var ticked bool
+	p.Eval(t, `document.getElementById('wf-att-blocked').checked && !document.getElementById('wf-att-inreview').checked`, &ticked)
+	if !ticked {
+		t.Error("the seed's Blocked does not need attention")
+	}
+	noErrors(t, p)
+}

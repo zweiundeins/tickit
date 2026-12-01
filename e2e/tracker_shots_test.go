@@ -45,6 +45,10 @@ func TestTrackerUIShots(t *testing.T) {
 		{name: "settings-danger", path: "/projects/WEB/settings#danger-zone", admin: true, full: true},
 		{name: "space-settings", path: "/spaces/ENG/settings#members", admin: true, full: true},
 		{name: "create", path: "/projects/WEB/board", then: `document.querySelector('[commandfor=create], [data-create]')?.click()`},
+		{name: "create-parent", path: "/projects/WEB/board", then: `document.querySelector('[commandfor=create]')?.click(), document.querySelector('#create input[name=type][value=story]').click(), setTimeout(() => document.getElementById('create-parent').shadowRoot.querySelector('input').focus(), 300)`},
+		{name: "start-sprint", path: "/projects/WEB/backlog", then: `document.querySelector('.tk-blsec__start')?.click()`},
+		{name: "history", path: "/WEB-12", then: `document.querySelector('.tk-issue__tabs').shadowRoot.querySelectorAll('[role=tab]')[1].click()`},
+		{name: "blocked-list", path: "/issues?status=blocked"},
 	}
 	for _, s := range steps {
 		if only != "" && !strings.Contains(s.name, only) {

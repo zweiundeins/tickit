@@ -36,11 +36,10 @@ type ProjectsPage struct {
 // Settings is a project's settings page (FR-03, FR-04, FR-05, FR-24,
 // FR-36, FR-37, FR-43).
 type Settings struct {
-	Project    tracker.Project
-	Live       SettingsLive
-	Workflow   WorkflowLive
-	Leads      []people.Person // whom the lead's picker offers: who may be assigned, and the lead
-	Candidates []people.Person // whom the members' picker offers
+	Project  tracker.Project
+	Live     SettingsLive
+	Workflow WorkflowLive
+	Leads    []people.Person // whom the lead's picker offers: who may be assigned, and the lead
 }
 
 // SettingsLive is the settings' shared region: the members with their
@@ -116,6 +115,13 @@ func pickPeople(list []people.Person) []ui.Option {
 	}
 	return out
 }
+
+// The members' picker searches on the server (GET /projects/{key}/people,
+// US-06): as it takes the focus, and as the person types.
+const (
+	memberFocus  = `evt.target === el && @get(el.dataset.src + '?q=')`
+	memberSearch = `@get(el.dataset.src + '?q=' + encodeURIComponent(evt.detail.query))`
+)
 
 func since(t time.Time) string { return t.Format(ui.DateLayout) }
 

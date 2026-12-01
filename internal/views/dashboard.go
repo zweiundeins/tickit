@@ -117,7 +117,7 @@ type Assigned struct {
 func countBars(g Gadget) []ui.CountBar {
 	out := make([]ui.CountBar, 0, len(g.Counts))
 	for _, c := range g.Counts {
-		out = append(out, ui.CountBar{Label: c.Name, Category: Category(c.Category), Count: c.Count,
+		out = append(out, ui.CountBar{Label: c.Name, Category: statusCat(c.Category, c.Attention), Count: c.Count,
 			Href: "/issues?" + url.Values{"project": {g.ProjectKey}, "status": {c.Status}}.Encode()})
 	}
 	return out

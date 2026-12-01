@@ -79,7 +79,7 @@ func issueEntries(ctx context.Context, q sqlite.Querier, evs []events.Raw) ([]En
 		e.Subject = subjects[e.Subject.ID] // the zero Subject for a deleted issue
 		if id := e.Status; id != "" {
 			st := names[e.Subject.Scope.ID+"\x00"+id]
-			e.Status, e.Category = st.name, st.category
+			e.Status, e.Category, e.Attention = st.name, st.category, st.attention
 			if e.Status == "" {
 				e.Status = tracker.DefaultWorkflow().Name(id)
 			}
@@ -150,7 +150,10 @@ func issueSubjects(ctx context.Context, q sqlite.Querier, ids []string) (map[str
 	return out, rows.Err()
 }
 
-type status struct{ name, category string }
+type status struct {
+	name, category string
+	attention      bool
+}
 
 // statusNames are the statuses of the subjects' projects, by project and
 // status id.
@@ -164,7 +167,7 @@ func statusNames(ctx context.Context, q sqlite.Querier, subjects map[string]Subj
 		return out, nil
 	}
 	list, _ := json.Marshal(projects)
-	rows, err := q.QueryContext(ctx, `SELECT project_id, id, name, category FROM statuses WHERE project_id IN (SELECT value FROM json_each(?))`, string(list))
+	rows, err := q.QueryContext(ctx, `SELECT project_id, id, name, category, attention FROM statuses WHERE project_id IN (SELECT value FROM json_each(?))`, string(list))
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +175,7 @@ func statusNames(ctx context.Context, q sqlite.Querier, subjects map[string]Subj
 	for rows.Next() {
 		var p, id string
 		var st status
-		if err := rows.Scan(&p, &id, &st.name, &st.category); err != nil {
+		if err := rows.Scan(&p, &id, &st.name, &st.category, &st.attention); err != nil {
 			return nil, err
 		}
 		out[p+"\x00"+id] = st

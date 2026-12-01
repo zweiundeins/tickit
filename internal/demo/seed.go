@@ -270,18 +270,21 @@ func runSteps(ctx context.Context, w *writer.Writer, steps []Step) error {
 	return nil
 }
 
-// workflowSteps give OPS a transition rule once its history is written
-// (FR-37): its issues reach Done only from In Review. The other projects
-// keep the default workflow.
+// workflowSteps mark every project's Blocked as needing attention, and
+// give OPS a transition rule once its history is written (FR-37): its
+// issues reach Done only from In Review.
 func (r *Run) workflowSteps(last time.Time) []Step {
+	var steps []Step
+	at := last.Add(time.Second)
 	for _, p := range r.Content.Projects {
+		steps = append(steps, Step{At: at, Phase: PhaseChange, Name: p.Key + " Blocked needs attention", Cmd: tracker.SetStatusAttention{By: r.By(p.Lead, at),
+			Project: r.ProjectID(p.Key), Status: tracker.StatusBlocked, Attention: true}})
 		if p.Key == "OPS" {
-			at := last.Add(time.Second)
-			return []Step{{At: at, Phase: PhaseChange, Name: "OPS rule of Done", Cmd: tracker.SetTransitionRule{By: r.By(p.Lead, at),
-				Project: r.ProjectID(p.Key), Status: tracker.StatusDone, From: []string{tracker.StatusInReview}}}}
+			steps = append(steps, Step{At: at, Phase: PhaseChange, Name: "OPS rule of Done", Cmd: tracker.SetTransitionRule{By: r.By(p.Lead, at),
+				Project: r.ProjectID(p.Key), Status: tracker.StatusDone, From: []string{tracker.StatusInReview}}})
 		}
 	}
-	return nil
+	return steps
 }
 
 // trackerSteps are the steps of the projects, issues and comments.

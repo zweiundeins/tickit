@@ -70,7 +70,7 @@ templ IssueWorklist(list []tracker.Issue, n int, now time.Time, none string) {
 						if is.Due != "" {
 							@ui.Due(dueDate(is.Due, now), now, is.Overdue(now))
 						}
-						@ui.StatusLozenge(is.StatusName, uiCategory(string(is.Category)))
+						@ui.StatusLozenge(is.StatusName, statusCat(is.Category, is.Attention))
 					</li>
 				}
 			}

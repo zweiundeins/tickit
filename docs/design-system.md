@@ -212,6 +212,7 @@ Plain tables (NFR-50). In cells: `.tk-key` for keys, `.tk-grow` for the column t
 @ui.TypeLabel(ui.Story)               // icon and name
 @ui.PriorityIcon(ui.High)
 @ui.StatusLozenge("In Review", ui.InProgress)
+@ui.StatusLozenge("Blocked", ui.Attention) // a status that needs attention: the warning hue and a "!" marker, whatever its category
 @ui.IssueChip(ui.IssueChipProps{Key: "WEB-12", Summary: s, Type: ui.Bug, Status: "In Review", Category: ui.InProgress, Href: "/WEB-12"})
 @ui.Label("a11y", "/issues?label=a11y")
 @ui.Due(due, now, overdue)
@@ -351,7 +352,7 @@ Not vendored, on purpose: dialogs and the side panel are native `<dialog>`s (sb-
 2. Give it a plain name; add an alias in `aliases` if a tracker word fits better (`overdue` for `warning`).
 3. Run `go test ./internal/ui`: a sprite of the wrong size fails at init. Look at it on `/design#icons` at 16 and 32 pixels, in both themes.
 
-Issue type glyphs are in `typeGlyphs` (drawn in `--tk-hue-on` on the notched tile), priorities in `prioGlyphs` (each its own shape: `TestIcons` checks), status markers in `catMarkers` on a grid of 10.
+Issue type glyphs are in `typeGlyphs` (drawn in `--tk-hue-on` on the notched tile), priorities in `prioGlyphs` (each its own shape: `TestIcons` checks), status markers in `catMarkers` on a grid of 10 (`attention` among them; a lozenge drawn without its marker, as a document's chip, gets it from components.css).
 
 ## Testing what you build
 

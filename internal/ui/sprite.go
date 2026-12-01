@@ -68,7 +68,7 @@ func glyphSheet() string {
 		}
 		b.WriteString(`i[data-prio="` + string(p) + `"]::before{--_m:` + mask("0 0 16 16", glyph) + `}`)
 	}
-	for _, c := range []StatusCategory{ToDo, InProgress, Done} {
+	for _, c := range []StatusCategory{ToDo, InProgress, Done, Attention} {
 		b.WriteString(`i[data-cat="` + c.attr() + `"]::before{--_m:` + mask("0 0 10 10", catPaths[c.attr()]) + `}`)
 	}
 	for _, name := range glyphIcons {

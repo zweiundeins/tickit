@@ -149,7 +149,7 @@ templ SettingsPage(s Settings) {
 	<div
 		class="tk-settings stack"
 		data-project={ s.Project.Key }
-		data-signals={ `{_pd: {op: '', msg: '', field: '', name: ` + jsString(s.Project.Name) + `, description: ` + jsString(s.Project.Description) + `, lead: ` + jsString(s.Project.Lead) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member'}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: '', name: '', description: ''}, _cx: {op: '', msg: ''}, _stab: 0}` }
+		data-signals={ `{_pd: {op: '', msg: '', field: '', name: ` + jsString(s.Project.Name) + `, description: ` + jsString(s.Project.Description) + `, lead: ` + jsString(s.Project.Lead) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member', pres: []}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: '', name: '', description: ''}, _cx: {op: '', msg: ''}, _stab: 0}` }
 	>
 		@ProjectHead(s.Project, "settings", true)
 		<span hidden data-effect={ detailsSettled }></span>
@@ -228,12 +228,14 @@ templ addMemberPart(s Settings) {
 	<section class="tk-settings__part" aria-labelledby="set-add-member">
 		<h2 id="set-add-member">Add a member</h2>
 		<form class="cluster" data-on:submit__prevent={ addMember } data-on:datastar-fetch={ Failed("_ms.op") }>
-			@ui.Picker(ui.PickerProps{ID: "ms-person", Label: "Person", HideLabel: true, Name: "person", Options: pickPeople(s.Candidates), Placeholder: "Choose a person", Searchable: true, Class: "tk-settings__person", Attrs: map[string]any{"data-on:sb-change": "$_ms.person = evt.detail.value"}})
+			@ui.Picker(ui.PickerProps{ID: "ms-person", Label: "Person", HideLabel: true, Name: "person", Placeholder: "Search people by name", Remote: true, Class: "tk-settings__person", Attrs: map[string]any{
+				"min-chars": "0", "data-src": "/projects/" + s.Project.Key + "/people", "data-attr:results": "JSON.stringify($_ms.pres)",
+				"data-on:focusin": memberFocus, "data-on:sb-search": memberSearch, "data-on:sb-change": "$_ms.person = evt.detail.value || ''"}})
 			@ui.Select(ui.SelectProps{ID: "ms-role", Options: roleOptions(access.Member), Attrs: map[string]any{"data-bind": "_ms.role", "aria-label": "Role"}})
 			@ui.Button(ui.ButtonProps{Label: "Add", Type: "submit", Attrs: map[string]any{"data-attr:aria-busy": Busy("_ms.op")}})
 			<p class="tk-outcome" role="status" data-text="$_ms.msg"></p>
 		</form>
-		<p class="muted">The list offers the project's members and the people who acted in it in the last day. In an open project everyone works as a Member; roles raise someone to Admin.</p>
+		<p class="muted">Search every account and every guest who acted in tickit in the last day; the members are in the list above. In an open project everyone works as a Member; roles raise someone to Admin.</p>
 	</section>
 }
 

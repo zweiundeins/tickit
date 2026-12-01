@@ -1,6 +1,7 @@
 package tracker
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -138,7 +139,7 @@ type WorkflowStatus struct {
 
 // Statuses lists a project's workflow in order (FR-35.3).
 func Statuses(ctx context.Context, q sqlite.Querier, project string) ([]WorkflowStatus, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, name, category, position, board_column, follows FROM statuses
+	rows, err := q.QueryContext(ctx, `SELECT id, name, category, attention, position, board_column, follows FROM statuses
 		WHERE project_id = ? AND removed = 0 ORDER BY position`, project)
 	if err != nil {
 		return nil, err
@@ -148,7 +149,7 @@ func Statuses(ctx context.Context, q sqlite.Querier, project string) ([]Workflow
 	for rows.Next() {
 		var c WorkflowStatus
 		var follows string
-		if err := rows.Scan(&c.ID, &c.Name, &c.Category, &c.Position, &c.Column, &follows); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Category, &c.Attention, &c.Position, &c.Column, &follows); err != nil {
 			return nil, err
 		}
 		c.Any = follows == ""
@@ -203,7 +204,7 @@ func (c Column) Board() BoardColumn {
 // BoardColumns lists a project's board columns in order, each with its
 // statuses.
 func BoardColumns(ctx context.Context, q sqlite.Querier, project string) ([]Column, error) {
-	rows, err := q.QueryContext(ctx, `SELECT c.id, c.name, c.position, c.wip_limit, coalesce(s.id, ''), coalesce(s.name, ''), coalesce(s.category, '')
+	rows, err := q.QueryContext(ctx, `SELECT c.id, c.name, c.position, c.wip_limit, coalesce(s.id, ''), coalesce(s.name, ''), coalesce(s.category, ''), coalesce(s.attention, 0)
 		FROM board_columns c LEFT JOIN statuses s ON s.project_id = c.project_id AND s.board_column = c.id AND s.removed = 0
 		WHERE c.project_id = ? ORDER BY c.position, s.position`, project)
 	if err != nil {
@@ -214,13 +215,13 @@ func BoardColumns(ctx context.Context, q sqlite.Querier, project string) ([]Colu
 	for rows.Next() {
 		var c Column
 		var st Status
-		if err := rows.Scan(&c.ID, &c.Name, &c.Position, &c.WIP, &st.ID, &st.Name, &st.Category); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Position, &c.WIP, &st.ID, &st.Name, &st.Category, &st.Attention); err != nil {
 			return nil, err
 		}
 		if n := len(out); n == 0 || out[n-1].ID != c.ID {
 			c.Category = ToDo
 			if st.ID != "" {
-				c.Category = st.Category
+				c.Category, c.Attention = st.Category, st.Attention
 			}
 			out = append(out, c)
 		}
@@ -284,6 +285,7 @@ type Issue struct {
 	StatusName  string
 	StatusOrder int // its position in the workflow
 	Category    Category
+	Attention   bool // its status needs attention: the warning lozenge
 	Priority    Priority
 	Assignee    string // a person id, or empty
 	Reporter    string
@@ -318,7 +320,7 @@ func (i Issue) Overdue(now time.Time) bool {
 const issueColumns = `i.id, i.project_id, i.project_key, p.name, i.key, i.number, i.type, i.summary, i.status, coalesce(s.name, i.status),
 	coalesce(s.position, 0), i.status_category, i.priority, i.assignee, i.reporter, i.parent_id, i.epic_id, i.labels, i.components,
 	i.due, i.points, i.estimate, i.remaining, i.rank, i.sprint, i.created_at, i.updated_at, i.resolved_at, i.deleted_at,
-	i.deleted_by, i.hidden_at IS NOT NULL, i.hidden_reason, i.version`
+	i.deleted_by, i.hidden_at IS NOT NULL, i.hidden_reason, i.version, coalesce(s.attention, 0)`
 
 func scanIssue(r scanner) (Issue, error) {
 	var i Issue
@@ -328,7 +330,7 @@ func scanIssue(r scanner) (Issue, error) {
 	err := r.Scan(&i.ID, &i.ProjectID, &i.ProjectKey, &i.ProjectName, &i.Key, &i.Number, &i.Type, &i.Summary, &i.Status, &i.StatusName,
 		&i.StatusOrder, &i.Category, &i.Priority, &i.Assignee, &i.Reporter, &i.ParentID, &i.EpicID, &labels, &comps,
 		&i.Due, &points, &estimate, &remaining, &i.Rank, &i.Sprint, &created, &updated, &resolved, &deleted,
-		&i.DeletedBy, &i.Hidden, &i.HiddenReason, &i.Version)
+		&i.DeletedBy, &i.Hidden, &i.HiddenReason, &i.Version, &i.Attention)
 	if err != nil {
 		return i, err
 	}
@@ -392,6 +394,7 @@ type IssueRef struct {
 	Status     string
 	StatusName string
 	Category   Category
+	Attention  bool
 	Priority   Priority
 	Assignee   string
 	Points     *int
@@ -407,14 +410,14 @@ func (r IssueRef) Restrict() IssueRef {
 	return IssueRef{ID: r.ID, Key: r.Key, ProjectID: r.ProjectID, Restricted: true}
 }
 
-const refColumns = `i.id, i.key, i.summary, i.type, i.status, coalesce(s.name, i.status), i.status_category, i.priority, i.assignee, i.points, i.deleted_at IS NOT NULL, i.project_id`
+const refColumns = `i.id, i.key, i.summary, i.type, i.status, coalesce(s.name, i.status), i.status_category, i.priority, i.assignee, i.points, i.deleted_at IS NOT NULL, i.project_id, coalesce(s.attention, 0)`
 
 const refFrom = ` FROM issues i LEFT JOIN statuses s ON s.project_id = i.project_id AND s.id = i.status`
 
 func scanRef(r scanner) (IssueRef, error) {
 	var x IssueRef
 	var points sql.NullInt64
-	err := r.Scan(&x.ID, &x.Key, &x.Summary, &x.Type, &x.Status, &x.StatusName, &x.Category, &x.Priority, &x.Assignee, &points, &x.Deleted, &x.ProjectID)
+	err := r.Scan(&x.ID, &x.Key, &x.Summary, &x.Type, &x.Status, &x.StatusName, &x.Category, &x.Priority, &x.Assignee, &points, &x.Deleted, &x.ProjectID, &x.Attention)
 	x.Points = intPtr(points)
 	return x, err
 }
@@ -526,7 +529,7 @@ func IssueDetail(ctx context.Context, q sqlite.Querier, id string) (Detail, erro
 		var l LinkRef
 		var points sql.NullInt64
 		x := &l.Issue
-		if err := rows.Scan(&l.Type, &l.Outward, &x.ID, &x.Key, &x.Summary, &x.Type, &x.Status, &x.StatusName, &x.Category, &x.Priority, &x.Assignee, &points, &x.Deleted, &x.ProjectID); err != nil {
+		if err := rows.Scan(&l.Type, &l.Outward, &x.ID, &x.Key, &x.Summary, &x.Type, &x.Status, &x.StatusName, &x.Category, &x.Priority, &x.Assignee, &points, &x.Deleted, &x.ProjectID, &x.Attention); err != nil {
 			rows.Close()
 			return d, err
 		}
@@ -577,6 +580,27 @@ func EpicChildren(ctx context.Context, q sqlite.Querier, id string) ([]IssueRef,
 // (FR-20.2), in rank order.
 func Epics(ctx context.Context, q sqlite.Querier, project string) ([]IssueRef, error) {
 	return refs(ctx, q, `SELECT `+refColumns+refFrom+` WHERE i.project_id = ? AND i.type = 'epic' AND i.deleted_at IS NULL ORDER BY i.rank`, project)
+}
+
+// ParentCandidates are the issues of a project that parentRule takes as
+// the parent of an issue of type t: its epics for a story, a task or a
+// bug, its stories, tasks and bugs for a subtask, none for an epic. With
+// text, those whose key, summary or description hold it (folded), key and
+// summary matches first; at most n, in rank order.
+func ParentCandidates(ctx context.Context, q sqlite.Querier, project string, t IssueType, text string, n int) ([]IssueRef, error) {
+	var types string
+	switch t {
+	case Story, Task, Bug:
+		types = `["epic"]`
+	case Subtask:
+		types = `["story","task","bug"]`
+	default:
+		return nil, nil
+	}
+	needle := strings.ToLower(strings.TrimSpace(text))
+	return refs(ctx, q, `SELECT `+refColumns+refFrom+` WHERE i.project_id = ?1 AND i.deleted_at IS NULL AND i.hidden_at IS NULL
+		AND i.type IN (SELECT value FROM json_each(?2)) AND (?3 = '' OR instr(i.search, ?3) > 0)
+		ORDER BY instr(lower(i.key || ' ' || i.summary), ?3) = 0, i.rank LIMIT ?4`, project, types, needle, n)
 }
 
 // Card is an issue as a board or a backlog shows it (FR-40.2).
@@ -820,6 +844,56 @@ func Labels(ctx context.Context, q sqlite.Querier, project, prefix string) ([]st
 		out = append(out, n)
 	}
 	return out, rows.Err()
+}
+
+// MemberKnown is how far back a guest who acted anywhere stays someone
+// a project's Admin may add as a member (US-06).
+const MemberKnown = 24 * time.Hour
+
+// memberScan bounds what MemberCandidates reads before it filters by
+// name: the accounts and the day's guests, newest first.
+const memberScan = 5000
+
+// MemberCandidates are whom a project's "Add a member" offers (FR-05,
+// US-06): every active account and every guest who acted anywhere since
+// now less MemberKnown, but the project's members, whose names contain
+// query without regard to case, by name, at most n.
+func MemberCandidates(ctx context.Context, q sqlite.Querier, project, query string, now time.Time, n int) ([]people.Person, error) {
+	rows, err := q.QueryContext(ctx, `SELECT p.id FROM people p LEFT JOIN accounts a ON a.person_id = p.id
+		WHERE ((p.kind = 'account' AND a.status = 'active') OR (p.kind = 'guest' AND p.last_seen_at >= ?1))
+		AND p.id NOT IN (SELECT person_id FROM memberships WHERE scope_kind = 'project' AND scope_id = ?2)
+		ORDER BY p.last_seen_at DESC LIMIT ?3`, now.Add(-MemberKnown).Unix(), project, memberScan)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	found, err := people.Lookup(ctx, q, ids...)
+	if err != nil {
+		return nil, err
+	}
+	needle := strings.ToLower(strings.TrimSpace(query))
+	var out []people.Person
+	for _, p := range found {
+		if p.Kind != people.Deleted && !p.Inactive && strings.Contains(strings.ToLower(p.Name), needle) {
+			out = append(out, p)
+		}
+	}
+	slices.SortFunc(out, func(a, b people.Person) int {
+		return cmp.Or(strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.ID, b.ID))
+	})
+	return out[:min(len(out), n)], nil
 }
 
 // Assignable lists who the assignee picker offers in a project (FR-17.1):

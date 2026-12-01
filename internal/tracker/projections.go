@@ -15,7 +15,7 @@ import (
 // The projectors' versions: bump one when its handlers change, and the
 // runner rebuilds its tables from the events.
 const (
-	projectsVersion = 2
+	projectsVersion = 3
 	issuesVersion   = 1
 	commentsVersion = 1
 )
@@ -35,8 +35,8 @@ var projectsProjector = events.NewProjector(ProjectStream, "tracker_projects", p
 			if slices.ContainsFunc(board, func(c BoardColumn) bool { return c.ID == s.ID }) {
 				col = s.ID
 			}
-			if _, err := tx.Exec(`INSERT INTO statuses (project_id, id, name, category, position, board_column) VALUES (?, ?, ?, ?, ?, ?)`,
-				r.ID, s.ID, s.Name, string(s.Category), i+1, col); err != nil {
+			if _, err := tx.Exec(`INSERT INTO statuses (project_id, id, name, category, position, board_column, attention) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				r.ID, s.ID, s.Name, string(s.Category), i+1, col, s.Attention); err != nil {
 				return err
 			}
 		}
@@ -94,8 +94,8 @@ var projectsProjector = events.NewProjector(ProjectStream, "tracker_projects", p
 	}),
 	events.Handle(SprintStartedType, func(tx *writer.Tx, r events.Record[string, SprintStarted]) error {
 		e := r.Data
-		_, err := tx.Exec(`UPDATE sprints SET state = ?, starts = coalesce(nullif(?, ''), starts), ends = coalesce(nullif(?, ''), ends) WHERE id = ?`,
-			SprintActive, e.Start, e.End, e.Sprint)
+		_, err := tx.Exec(`UPDATE sprints SET state = ?, starts = coalesce(nullif(?, ''), starts), ends = coalesce(nullif(?, ''), ends), goal = coalesce(?, goal) WHERE id = ?`,
+			SprintActive, e.Start, e.End, e.Goal, e.Sprint)
 		touchProject(tx, r.ID)
 		tx.Touch(IssuesTopic)
 		return err

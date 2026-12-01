@@ -169,7 +169,7 @@ templ overlays(p Props) {
 				<div class="cluster">
 					@ui.ChoiceMenu(ui.ChoiceProps{Label: "Priority", Name: "priority", Value: string(ui.High), Confirm: true, Choices: []ui.Choice{ui.PriorityChoice(ui.Low), ui.PriorityChoice(ui.Medium), ui.PriorityChoice(ui.High), ui.PriorityChoice(ui.Critical)}})
 					@ui.ChoiceMenu(ui.ChoiceProps{Label: "Type", Name: "type", Value: string(ui.Bug), Choices: []ui.Choice{ui.TypeChoice(ui.Epic), ui.TypeChoice(ui.Story), ui.TypeChoice(ui.Task), ui.TypeChoice(ui.Bug), ui.TypeChoice(ui.Subtask)}})
-					@ui.ChoiceMenu(ui.ChoiceProps{Label: "Status", Name: "status", Value: "inprogress", Variant: ui.Secondary, Choices: []ui.Choice{ui.ChoiceHeading("Move to"), ui.StatusChoice("todo", "To Do", ui.ToDo), ui.StatusChoice("inprogress", "In Progress", ui.InProgress), ui.StatusChoice("done", "Done", ui.Done)}})
+					@ui.ChoiceMenu(ui.ChoiceProps{Label: "Status", Name: "status", Value: "inprogress", Variant: ui.Secondary, Choices: []ui.Choice{ui.ChoiceHeading("Move to"), ui.StatusChoice("todo", "To Do", ui.ToDo), ui.StatusChoice("inprogress", "In Progress", ui.InProgress), ui.StatusChoice("blocked", "Blocked", ui.Attention), ui.StatusChoice("done", "Done", ui.Done)}})
 				</div>
 			}
 			@spec("Tooltip: hover or focus; Escape hides it", "@ui.Tip(\"Calm Lynx, away\") { ... }") {
@@ -360,7 +360,7 @@ templ issueParts(p Props) {
 					}
 				</div>
 			}
-			@spec("Status lozenges: the name and the category's marker", "@ui.StatusLozenge(\"In Review\", ui.InProgress)") {
+			@spec("Status lozenges: the name and the category's marker; a status that needs attention has the warning one, whatever its category", "@ui.StatusLozenge(\"In Review\", ui.InProgress)") {
 				<div class="cluster">
 					@ui.StatusLozenge("Backlog", ui.ToDo)
 					@ui.StatusLozenge("To Do", ui.ToDo)
@@ -368,6 +368,7 @@ templ issueParts(p Props) {
 					@ui.StatusLozenge("In Review", ui.InProgress)
 					@ui.StatusLozenge("Done", ui.Done)
 					@ui.StatusLozenge("Won't do", ui.Done)
+					@ui.StatusLozenge("Blocked", ui.Attention)
 				</div>
 			}
 			@spec("Issue chips (FR-100): live, deleted, unknown, compact", "@ui.IssueChip(ui.IssueChipProps{Key, Summary, Type, Status, Category, Href})") {
