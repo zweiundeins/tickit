@@ -817,7 +817,7 @@ test('a date from its dialog and a collapsible section with its summary and togg
 	const seen = await waitFor(b, () => {
 		const m = harness.host().querySelector('.pm-mount')
 		const d = m.querySelector('.doc-details')
-		return m.querySelector('time.doc-date[datetime="2026-11-13"]')?.textContent === 'Nov 13, 2026' && d && !d.hasAttribute('data-open') && d.querySelector('.doc-details__body').hidden && d.querySelector('.doc-details__summary').value === 'Background' && d.querySelector('.doc-details__toggle').getAttribute('aria-expanded') === 'false'
+		return m.querySelector('time.doc-date[datetime="2026-11-13"]')?.textContent === '13 Nov 2026' && d && !d.hasAttribute('data-open') && d.querySelector('.doc-details__body').hidden && d.querySelector('.doc-details__summary').value === 'Background' && d.querySelector('.doc-details__toggle').getAttribute('aria-expanded') === 'false'
 	})
 	ok(seen, 'B sees the date and the closed section')
 	await close()
