@@ -221,14 +221,6 @@ func (s *Server) shell(r *http.Request, q sqlite.Querier, p Page) (views.Shell, 
 	}, nil
 }
 
-// PickerScript keeps a single picker's value in its field when its list
-// opens; a page with sb-select loads it after the component.
-const PickerScript = "picker.js"
-
-// DateScript shows a date picker's date as "27 Nov 2026" and reads one
-// typed so; a page with sb-date-picker loads it after the component.
-const DateScript = "date.js"
-
 // scripts are the URLs of the modules page p loads after Datastar.
 func (s *Server) scripts(p Page) ([]string, error) {
 	var names []string
@@ -236,12 +228,6 @@ func (s *Server) scripts(p Page) ([]string, error) {
 		var err error
 		if names, err = StarbaseScripts(s.files, p.Components...); err != nil {
 			return nil, err
-		}
-		if slices.ContainsFunc(names, func(n string) bool { return strings.HasPrefix(n, "vendor/starbase/select/") }) {
-			names = append(names, PickerScript)
-		}
-		if slices.ContainsFunc(names, func(n string) bool { return strings.HasPrefix(n, "vendor/starbase/date-picker/") }) {
-			names = append(names, DateScript)
 		}
 	}
 	urls := make([]string, 0, len(names)+len(p.Scripts))

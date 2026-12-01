@@ -5,6 +5,7 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 ## Unreleased
 
 - lith v0.5.12 (minify and prom with it): `edge.Recover` drops more headers before its 500, and a notice can wait for a view's frame (`Hub.NotifyAfter`). Its Datastar build is unchanged, so Starbase stays at v0.11.2.
+- Starbase v0.12.0: a single picker keeps its value in its field when it opens, the date pickers show and read "27 Nov 2026" themselves (`format="medium"`), and a toast's status light has a shape per kind; tickit's picker and date shims are gone.
 - klauspost/compress v1.20.5, golang.org/x/net v0.63.0, x/oauth2 v0.38.0 and x/tools v0.53.0.
 - The editor's prosemirror-inputrules 1.7.0 and prosemirror-schema-list 1.6.1 (a list item split in the middle keeps the attributes it is given), and puppeteer-core 25.19.0 for its tests. The ProseMirror core stays at lith-coedit v0.2.1's pins.
 - CI: actions/setup-go v7.1.0 and govulncheck v1.10.0.

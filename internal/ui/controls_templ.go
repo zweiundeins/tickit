@@ -2420,8 +2420,8 @@ type DatePickerProps struct {
 }
 
 // DatePicker is sb-date-picker in British English: weeks start on
-// Monday, typed numbers go day, month, year. static/date.js shows the date
-// as Date writes it, "27 Nov 2026", and reads it typed so.
+// Monday, typed numbers go day, month, year; the field shows and reads the
+// date as Date writes it, "27 Nov 2026".
 func DatePicker(p DatePickerProps) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -2444,6 +2444,7 @@ func DatePicker(p DatePickerProps) templ.Component {
 			Class:       classes("tk-date", when(p.HideLabel, "tk-picker--bare"), when(p.Size == SizeSM, "tk-picker--sm"), p.Class),
 			Label:       p.Label,
 			Lang:        "en-GB",
+			Format:      sb.DatePickerFormatMedium,
 			Placeholder: "e.g. 27 Nov 2026",
 			Error:       "Type a date such as 27 Nov 2026.",
 			Name:        p.Name,

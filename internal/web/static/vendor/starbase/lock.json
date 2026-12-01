@@ -1,8 +1,8 @@
 {
   "repo": "github.com/zweiundeins/starbase",
-  "commit": "26af3207e42e93b69de73c6fbd2b3ebf06e74e65",
-  "release": "v0.11.2",
-  "date": "2026-11-19T17:09:06Z",
+  "commit": "c1266d80f7a4568712560589dfba024e5ba21665",
+  "release": "v0.12.0",
+  "date": "2026-12-01T06:16:42Z",
   "license": "MIT",
   "datastar": "sha384-AfXVdZ/qxhMEHK4Nz/pJT6jl9xm3HGMBLBtC9yRuU5A7AQtXHYC0x6ap034vDqBV",
   "fonts": {
@@ -40,7 +40,7 @@
       "pinned": true,
       "entry": "date-picker.js",
       "files": {
-        "date-picker.js": "sha384-it+/0wqsqcAxs1Tgaiilr0/ErSSb0pGDq6Z/MZ01cqlHmVzBdO7eIEb85vZAdh0G"
+        "date-picker.js": "sha384-CMI+nIm4ufWZaItSw+7/AEdeOKUNebyJ0AcfLtj9OZPiTHVGD9mDzh02QSQhuuzM"
       }
     },
     {
@@ -67,7 +67,7 @@
       "pinned": true,
       "entry": "select.js",
       "files": {
-        "select.js": "sha384-SN4iit56U1Kg5p+6ajgefqY5cbLz83WYZajcASEQUu4cFl+cuONBzSOPFjXWJ4NM"
+        "select.js": "sha384-xYYRt5JToAkihPPe/xv+qEu9XRRkzwj4cGJzURgoYoylvyfeLJqputjnI4/cH9+e"
       }
     },
     {
@@ -85,7 +85,7 @@
       "pinned": true,
       "entry": "toast.js",
       "files": {
-        "toast.js": "sha384-280qLLutqdP7Q8fzwj1yWgb209T6rMy0Cv6XdxMKb9Il26FpZmBZk7y7LzbluqtI"
+        "toast.js": "sha384-rt6Byv4l99TW7yvPROeS13AosFd14V6omrvcjoU6y1PHlC11iIY622FP8NQNj51l"
       }
     },
     {

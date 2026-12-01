@@ -399,7 +399,7 @@ func TestStartSprintDialog(t *testing.T) {
 	field := func(id string) string {
 		return `document.getElementById('` + id + `').shadowRoot.querySelector('[part~=input]')`
 	}
-	p.Wait(t, `document.getElementById('start-sprint').open && document.getElementById('start-sprint-title').textContent === 'Start Sprint 7' && `+field("ss-start")+`.value === '`+start.Format("2 Jan 2006")+`' && `+field("ss-end")+`.value === '`+end.Format("2 Jan 2006")+`'`, 3*time.Second)
+	p.Wait(t, `document.getElementById('start-sprint').open && document.getElementById('start-sprint-title').textContent === 'Start Sprint 7' && `+field("ss-start")+`.value === '`+shownDate(start)+`' && `+field("ss-end")+`.value === '`+shownDate(end)+`'`, 3*time.Second)
 	typeKeys(t, p, "Glide")
 	focusIn(t, p, "ss-end", "[part~=input]")
 	p.Eval(t, `(`+field("ss-end")+`.select(), true)`, nil)

@@ -20,7 +20,7 @@ require (
 	github.com/zweiundeins/lith/prom v0.5.12
 	github.com/zweiundeins/prosemirror-go v0.2.1
 	github.com/zweiundeins/prosemirror-go/oracle v0.2.1
-	github.com/zweiundeins/starbase/templ v0.11.2
+	github.com/zweiundeins/starbase/templ v0.12.0
 	golang.org/x/crypto v0.59.0
 	golang.org/x/image v0.48.0
 	golang.org/x/net v0.63.0
