@@ -258,17 +258,23 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 		// The filters offer the values the results have, and those chosen
 		// (US-61).
 		f := res.Results.Facets
-		page := views.SearchPage{Results: res, Names: names,
+		page := views.SearchPage{Results: res, Names: names, Counts: map[string]int{},
 			Me: actor.ID, Moderates: access.SiteCan(actor, access.Moderate), Deletes: deletes(ctx, q, actor, nil)}
 		for _, pr := range sc.projects {
 			if f.Scopes[pr.ID] > 0 || slices.Contains(p.Projects, pr.Key) {
-				page.Projects = append(page.Projects, pr)
+				page.Projects, page.Counts["project:"+pr.Key] = append(page.Projects, pr), f.Scopes[pr.ID]
 			}
 		}
 		for key, id := range sc.spaces {
 			if f.Scopes[id] > 0 || slices.Contains(p.Spaces, key) {
-				page.Spaces = append(page.Spaces, key)
+				page.Spaces, page.Counts["space:"+key] = append(page.Spaces, key), f.Scopes[id]
 			}
+		}
+		for l, n := range f.Labels {
+			page.Counts["label:"+l] = n
+		}
+		for id, n := range f.People {
+			page.Counts["person:"+id] = n
 		}
 		slices.Sort(page.Spaces)
 		for l := range f.Labels {

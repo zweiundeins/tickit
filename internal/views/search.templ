@@ -53,28 +53,28 @@ templ searchFacets(p SearchPage) {
 	if len(p.Projects) > 0 && prm.Kind != "page" {
 		@facetGroup("Project") {
 			for _, pr := range p.Projects {
-				@facetToggle(pr.Name, prm, "project", pr.Key)
+				@facetToggle(pr.Name, p.Counts["project:"+pr.Key], prm, "project", pr.Key)
 			}
 		}
 	}
 	if len(p.Spaces) > 0 && prm.Kind != "issue" {
 		@facetGroup("Space") {
 			for _, sp := range p.Spaces {
-				@facetToggle(spaceName(p.Results.Spaces, sp), prm, "space", sp)
+				@facetToggle(spaceName(p.Results.Spaces, sp), p.Counts["space:"+sp], prm, "space", sp)
 			}
 		}
 	}
 	if len(p.Labels) > 0 {
 		@facetGroup("Label") {
 			for _, l := range p.Labels {
-				@facetToggle(l, prm, "label", l)
+				@facetToggle(l, p.Counts["label:"+l], prm, "label", l)
 			}
 		}
 	}
 	if len(p.People) > 0 {
 		@facetGroup("Person") {
 			for _, id := range p.People {
-				@facetToggle(p.Names[id].Name, prm, "person", id)
+				@facetToggle(p.Names[id].Name, p.Counts["person:"+id], prm, "person", id)
 			}
 		}
 	}
@@ -107,8 +107,8 @@ templ facetGroup(label string) {
 }
 
 // facetToggle links to the results with a value of a filter added, or
-// taken off when it is chosen.
-templ facetToggle(label string, p SearchParams, name, value string) {
+// taken off when it is chosen, with how many results have it (US-61).
+templ facetToggle(label string, count int, p SearchParams, name, value string) {
 	{{ on := facetOn(p, name, value) }}
 	<li>
 		<a
@@ -124,6 +124,9 @@ templ facetToggle(label string, p SearchParams, name, value string) {
 				}
 			</span>
 			{ label }
+			if count > 0 {
+				<span class="tk-count">{ itoa(count) }<span class="visually-hidden"> results</span></span>
+			}
 		</a>
 	</li>
 }

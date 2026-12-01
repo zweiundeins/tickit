@@ -97,7 +97,9 @@ type SearchPage struct {
 	Spaces   []string // keys
 	Labels   []string
 	People   []string // ids
-	Names    map[string]people.Person
+	// Counts are the results each value has, as "label:payments" (US-61).
+	Counts map[string]int
+	Names  map[string]people.Person
 	// Me and Moderates are for the issue panel (views.IssuePanel).
 	Me        string
 	Moderates bool

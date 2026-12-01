@@ -182,6 +182,9 @@ func TestSearchFacetsMatch(t *testing.T) {
 	if !facet(page, "project", "WEB") {
 		t.Errorf("a search for cart does not offer its project WEB")
 	}
+	if !regexp.MustCompile(`class="search-facet" href="[^"]*project=WEB[^"]*"><span class="tk-menu__check"></span>[^<]*<span class="tk-count">[1-9]`).MatchString(page) {
+		t.Errorf("the filters say not how many results each has")
+	}
 	_, page = webtest.Get(t, c, e.URL+"/search?q=login")
 	if !facet(page, "space", "ENG") || !facet(page, "label", "release") {
 		t.Errorf("a search for login does not offer ENG and release")
