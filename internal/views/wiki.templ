@@ -272,6 +272,9 @@ templ OldVersion(p VersionProps) {
 			} else {
 				@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Title: "This is an old version", Action: oldVersionActions(p)}) {
 					<p>Version { itoa(p.Version.Number) } of { itoa(p.Newest) }, saved by { editorNames(p.Version) }. <a href={ templ.SafeURL(p.URL) }>Go to the current version</a></p>
+					if p.CanEdit && p.Page.State == wiki.Current && p.Version.Title != p.Page.Title {
+						<p class="wk-restore-title">Its title was “{ p.Version.Title }”: restoring the version brings that title back too.</p>
+					}
 				}
 			}
 			@versionSlider(p)
@@ -312,7 +315,7 @@ templ versionSlider(p VersionProps) {
 
 templ oldVersionActions(p VersionProps) {
 	if p.CanEdit && p.Page.State == wiki.Current {
-		@ui.Button(ui.ButtonProps{Label: "Restore this version", Icon: "restore", Size: ui.SizeSM, Attrs: templ.Attributes{"data-page": p.Page.ID, "data-number": itoa(p.Version.Number), "data-back": p.URL, "data-on:click": restoreVersion, "data-effect": restoreSettled, "data-on:datastar-fetch": restoreFailed, "data-attr:aria-busy": Busy("_wk.restore.op")}})
+		@ui.Button(ui.ButtonProps{Label: "Restore this version", Icon: "restore", Size: ui.SizeSM, Attrs: templ.Attributes{"data-page": p.Page.ID, "data-number": itoa(p.Version.Number), "data-back": p.URL, "data-on:click": restoreVersionOf(p), "data-effect": restoreSettled, "data-on:datastar-fetch": restoreFailed, "data-attr:aria-busy": Busy("_wk.restore.op")}})
 	}
 }
 

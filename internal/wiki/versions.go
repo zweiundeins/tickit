@@ -126,9 +126,11 @@ func commitWhole(tx *writer.Tx, by tabs.By, page string, d prosemirror.Doc, ref 
 	return err
 }
 
-// RestoreVersion makes an old version the page's document again (FR-89):
-// one commit that open editors apply like any other, then a version with
-// the message "Restored version 3". A Member does.
+// RestoreVersion makes an old version the page's document and title
+// again (FR-89, US-91): one commit that open editors apply like any other,
+// the title back as a rename when it changed since, then a version with
+// the message "Restored version 3". A title another page has taken since
+// is refused. A Member does.
 type RestoreVersion struct {
 	By     tabs.By
 	Page   string
@@ -157,6 +159,21 @@ func (c RestoreVersion) Apply(tx *writer.Tx) error {
 	old, err := docnodes.ParseDoc([]byte(raw))
 	if err != nil {
 		return err
+	}
+	if title != s.Title {
+		if err := claimTitle(tx, s.Space, c.Page, title); err != nil {
+			var taken *tabs.FieldRefusal
+			if errors.As(err, &taken) {
+				return &writer.Refusal{Msg: fmt.Sprintf("Version %d's title %q belongs to another page of this space now. Rename that page first.", c.Number, title)}
+			}
+			return err
+		}
+		if err := events.Execute(Store(), tx, renamePage, PageStream.ID(c.Page), events.Any, PageRenamed{To: title}, meta(c.By)); err != nil {
+			return err
+		}
+		if s, err = pageState(tx, c.Page); err != nil {
+			return err
+		}
 	}
 	if err := commitWhole(tx, c.By, c.Page, old, "restore-"+c.By.Op); err != nil {
 		return err

@@ -461,8 +461,19 @@ var (
 	saveVersion     = Act("_wk.version.op", "/cmd/pages/save-version", "page: el.dataset.page, message: $_wk.version.message")
 	versionSettled  = Settle("_wk.version.op", "o.ok ? ($_wk.version.message = '', $_wk.version.msg = 'Saved as a new version.', document.getElementById('save-version').close()) : ($_wk.version.msg = o.msg)")
 	versionFailed   = Failed("_wk.version.op")
-	restoreVersion  = Ask("Make this version the current one? Everyone editing sees the change.", "Restore", Act("_wk.restore.op", "/cmd/pages/restore-version", "page: el.dataset.page, number: +el.dataset.number"))
+	restoreVersion  = Ask("Make this version the current one? Everyone editing sees the change.", "Restore", restoreAct)
+	restoreTitled   = Ask("Make this version the current one, with its title? Everyone editing sees the change.", "Restore", restoreAct)
+	restoreAct      = Act("_wk.restore.op", "/cmd/pages/restore-version", "page: el.dataset.page, number: +el.dataset.number")
 	restoreSettled  = Settle("_wk.restore.op", "o.ok ? location.assign(el.dataset.back) : ($_wk.restore.msg = o.msg)")
 	restoreFailed   = Failed("_wk.restore.op")
 	compareVersions = `location.assign(el.dataset.base + '?from=' + $_wk.cmp.from + '&to=' + $_wk.cmp.to)`
 )
+
+// restoreVersionOf asks before a version is restored, and says when its
+// title comes back too (US-91).
+func restoreVersionOf(p VersionProps) string {
+	if p.Version.Title != p.Page.Title {
+		return restoreTitled
+	}
+	return restoreVersion
+}

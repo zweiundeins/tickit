@@ -296,6 +296,41 @@ func TestConcurrentCommits(t *testing.T) {
 	}
 }
 
+// FR-89, US-91: restoring a version brings its title back in the same
+// command, unless another page of the space has taken it since.
+func TestRestoreVersionTitle(t *testing.T) {
+	e := newEnv(t)
+	sp, _ := e.space("ENG", true)
+	p := e.page(sunny, CreatePage{Space: sp, Title: "Notes", Doc: paras("One")})
+	e.commit(sunny, p, 1, "s1", steps(insert(4, " two")))
+	e.must(RenamePage{By: e.by(rainy), Page: p, Title: "Old notes"})
+	q := e.page(sunny, CreatePage{Space: sp, Title: "Notes", Doc: paras("Two")})
+	if msg := refusal(t, e.do(RestoreVersion{By: e.by(rainy), Page: p, Number: 1})); msg != `Version 1's title "Notes" belongs to another page of this space now. Rename that page first.` {
+		t.Errorf("a taken title: %q", msg)
+	}
+	if s := e.pageState(p); s.Title != "Old notes" || s.Versions != 1 {
+		t.Errorf("after the refusal: %q, %d versions", s.Title, s.Versions)
+	}
+	e.must(RenamePage{By: e.by(sunny), Page: q, Title: "New notes"})
+	e.must(RestoreVersion{By: e.by(rainy), Page: p, Number: 1})
+	if s := e.pageState(p); s.Title != "Notes" || s.Versions != 2 || e.head(p) != string(paras("One")) {
+		t.Errorf("restored: %q, %d versions, %s", s.Title, s.Versions, e.head(p))
+	}
+	var vs []VersionInfo
+	e.View(t, func(tx *sql.Tx) (err error) { vs, err = Versions(context.Background(), tx, p); return err })
+	if vs[0].Title != "Notes" || vs[0].Message != "Restored version 1" {
+		t.Errorf("the restore's version %+v", vs[0])
+	}
+	var title string
+	e.View(t, func(tx *sql.Tx) error { return tx.QueryRow(`SELECT title FROM pages WHERE id = ?`, p).Scan(&title) })
+	if title != "Notes" {
+		t.Errorf("the pages projection says %q", title)
+	}
+	if msg := refusal(t, e.do(RenamePage{By: e.by(sunny), Page: q, Title: "Notes"})); msg != `A page titled "Notes" exists in this space.` {
+		t.Errorf("the restored title is not claimed: %q", msg)
+	}
+}
+
 // FR-87, FR-89: versions, restore.
 func TestVersions(t *testing.T) {
 	e := newEnv(t)
