@@ -2,6 +2,10 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- The dev tools' dependencies (air, task, templ) at their latest, Hugo v0.171.0 among them, which air's file watcher pulls in. The binary's own modules are unchanged.
+
 ## v0.6.0 (2026-12-01)
 
 - lith v0.5.12 (minify and prom with it): `edge.Recover` drops more headers before its 500, and a notice can wait for a view's frame (`Hub.NotifyAfter`).
