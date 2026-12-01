@@ -75,7 +75,7 @@ templ controls(p Props) {
 			}
 			@spec("Checkboxes, toggles, radios", "@ui.Checkbox(...) · @ui.Toggle(...) · @ui.RadioGroup(...)") {
 				<div class="stack">
-					@ui.Checkbox(ui.CheckboxProps{Label: "Only my issues", Checked: true})
+					@ui.Checkbox(ui.CheckboxProps{Label: "Include subtasks", Checked: true})
 					@ui.Checkbox(ui.CheckboxProps{Label: "Show subtasks", Hint: "Cards with the parent's key."})
 					@ui.Checkbox(ui.CheckboxProps{Label: "Archived (disabled)", Disabled: true})
 					@ui.Toggle(ui.ToggleProps{Label: "Email me about mentions", Checked: true})

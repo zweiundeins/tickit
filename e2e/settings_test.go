@@ -168,3 +168,23 @@ func TestSettingsTabs(t *testing.T) {
 		t.Errorf("the page reported %q", errs)
 	}
 }
+
+// FR-02 (US-03): the create dialog proposes a key from the name until
+// the person types one.
+func TestCreateProjectKey(t *testing.T) {
+	e, _ := seededDemo(t)
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 1280, 900)
+	p.Navigate(t, e.URL+"/projects")
+	p.Wait(t, `document.getElementById('reconnecting')?.hidden && document.querySelector('[commandfor=create-project]')`, 10*time.Second)
+	p.Eval(t, `(document.querySelector('[commandfor=create-project]').click(), true)`, nil)
+	p.Wait(t, `document.getElementById('create-project').open && document.activeElement?.id === 'np-name'`, 2*time.Second)
+	typeKeys(t, p, "Mobile Shop")
+	p.Wait(t, `document.getElementById('np-key').value === 'MS'`, 2*time.Second)
+	p.Eval(t, `(document.getElementById('np-key').focus(), true)`, nil)
+	typeKeys(t, p, "X")
+	p.Eval(t, `(document.getElementById('np-name').focus(), true)`, nil)
+	typeKeys(t, p, "s")
+	p.Wait(t, `document.getElementById('np-key').value === 'MSX'`, 2*time.Second)
+	noErrors(t, p)
+}

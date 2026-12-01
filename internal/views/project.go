@@ -121,4 +121,4 @@ func since(t time.Time) string { return t.Format(ui.DateLayout) }
 
 // projectsSignals are the create dialog's: the fields, each one's
 // refusal, and the op in flight.
-const projectsSignals = `{_np: {op: '', name: '', key: '', description: '', err: {name: '', key: '', description: '', any: ''}}}`
+const projectsSignals = `{_np: {op: '', name: '', key: '', keyed: false, description: '', err: {name: '', key: '', description: '', any: ''}}}`

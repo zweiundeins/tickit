@@ -348,7 +348,7 @@ func createProject() templ.Component {
 				}
 				ctx = templ.InitializeContext(ctx)
 				templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: name.ID, MaxLength: tracker.MaxProjectName, Required: true, DescribedBy: name.DescribedBy(), Autocomplete: "off",
-					Attrs: map[string]any{"data-bind": "_np.name", "data-attr:readonly": Pending("_np.op"), "autofocus": true}}).Render(ctx, templ_7745c5c3_Buffer)
+					Attrs: map[string]any{"data-bind": "_np.name", "data-on:input": suggestKey, "data-attr:readonly": Pending("_np.op"), "autofocus": true}}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -358,7 +358,7 @@ func createProject() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			key := ui.FieldProps{ID: "np-key", Label: "Key", Hint: "2 to 6 letters. Every issue key starts with it, as in ABC-12; it never changes.", Required: true, ErrorAttrs: map[string]any{"data-text": "$_np.err.key"}}
+			key := ui.FieldProps{ID: "np-key", Label: "Key", Hint: "2 to 6 letters, proposed from the name. Every issue key starts with it, as in ABC-12; it never changes.", Required: true, ErrorAttrs: map[string]any{"data-text": "$_np.err.key"}}
 			templ_7745c5c3_Var16 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 				templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 				templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
@@ -438,7 +438,7 @@ func createProjectFooter() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "create-project"}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Secondary, Command: "close", CommandFor: "create-project"}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1045,7 +1045,7 @@ func detailsPart(s Settings) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = ui.Picker(ui.PickerProps{ID: "pd-lead", Label: "Lead", Name: "lead", Options: pickPeople(s.Leads), Value: s.Project.Lead, Placeholder: "Nobody", Searchable: true, Clearable: true, Disabled: s.Project.Archived, Attrs: map[string]any{"data-on:sb-change": "$_pd.lead = evt.detail.value"}}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = ui.Picker(ui.PickerProps{ID: "pd-lead", Label: "Lead", Optional: true, Name: "lead", Options: pickPeople(s.Leads), Value: s.Project.Lead, Placeholder: "Nobody", Searchable: true, Clearable: true, Disabled: s.Project.Archived, Attrs: map[string]any{"data-on:sb-change": "$_pd.lead = evt.detail.value"}}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

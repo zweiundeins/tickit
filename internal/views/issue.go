@@ -454,10 +454,10 @@ var locked = templ.Attributes{"data-attr:disabled": disabledWhile, "data-preserv
 
 func joinComma(list []string) string { return strings.Join(list, ", ") }
 
-// The hints under the text fields: what the markup reads.
+// The hints under the text fields, in words rather than markup.
 const (
-	markupHint  = "**bold**, _italic_, `code`, [a link](https://…), - lists, [[WEB-12]] for an issue."
-	commentHint = "**bold**, _italic_, `code`, links, - lists, @ to mention someone, [[WEB-12]] for an issue. Ctrl Enter sends."
+	markupHint  = "Markdown works, and an issue's key in double brackets links it."
+	commentHint = "Markdown works; @ mentions someone. Ctrl Enter sends."
 )
 
 // hiddenText says who hid an issue, when and why, to the moderators who

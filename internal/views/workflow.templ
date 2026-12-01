@@ -182,6 +182,6 @@ templ wfMsg() {
 }
 
 templ wfFooter(id, label, form string) {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: id})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Secondary, Command: "close", CommandFor: id})
 	@ui.Button(ui.ButtonProps{Label: label, Variant: ui.Primary, Type: "submit", Attrs: map[string]any{"form": form, "data-attr:aria-busy": Busy("_wf.op")}})
 }

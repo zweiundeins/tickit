@@ -29,7 +29,7 @@ templ bulkBar(p ListPage) {
 					@ui.MenuItem(ui.MenuItemProps{Label: s.Name, Autofocus: i == 0, Attrs: bulkChoice(tracker.FieldStatus, s.ID)})
 				}
 			}
-			@ui.Button(ui.ButtonProps{Label: "Assign", IconEnd: "chevron-down", Size: ui.SizeSM, Variant: ui.Secondary, PopoverTarget: "bulk-assign", Attrs: bulkOff()})
+			@ui.Button(ui.ButtonProps{Label: "Assign", IconEnd: "caret-down", Size: ui.SizeSM, Variant: ui.Secondary, PopoverTarget: "bulk-assign", Attrs: bulkOff()})
 			<div id="bulk-assign" class="tk-menu list-bulk__labels" popover data-on:toggle={ bulkAssignToggle }>
 				<div class="list-filters__set">
 					@ui.Picker(ui.PickerProps{ID: "bulk-assignee", Label: "Assign to", Name: "assignee", Options: bulkPeople(p), Placeholder: "Type a name", Searchable: true, Size: ui.SizeSM,
@@ -42,7 +42,7 @@ templ bulkBar(p ListPage) {
 					@ui.MenuItem(ui.MenuItemProps{Label: tracker.Priorities[i].Name(), Autofocus: i == len(tracker.Priorities)-1, Attrs: bulkChoice(tracker.FieldPriority, string(tracker.Priorities[i]))})
 				}
 			}
-			@ui.Button(ui.ButtonProps{Label: "Labels", IconEnd: "chevron-down", Size: ui.SizeSM, Variant: ui.Secondary, PopoverTarget: "bulk-labels", Attrs: bulkOff()})
+			@ui.Button(ui.ButtonProps{Label: "Labels", IconEnd: "caret-down", Size: ui.SizeSM, Variant: ui.Secondary, PopoverTarget: "bulk-labels", Attrs: bulkOff()})
 			<div id="bulk-labels" class="tk-menu list-bulk__labels" popover data-on:toggle={ listToggle }>
 				<div class="list-filters__set">
 					<label class="tk-eyebrow" for="bulk-label">Label</label>
@@ -79,6 +79,6 @@ templ bulkBar(p ListPage) {
 }
 
 templ bulkDeleteFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: BulkDeleteID})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Secondary, Command: "close", CommandFor: BulkDeleteID})
 	@ui.Button(ui.ButtonProps{Label: "Delete", Variant: ui.Danger, Attrs: bulkChoice(tracker.BulkDelete, "")})
 }

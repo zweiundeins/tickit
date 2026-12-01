@@ -110,12 +110,13 @@ const issueAddFn = `((f) => { const v = (f === 'labels' ? $_is.lq : f === 'subta
 // The frame's delegated handlers: every control of the regions names what
 // it does in data-act (and data-field, data-value, data-to), so the
 // stream's frames carry attributes, not expressions, and each handler
-// compiles once (the lith rule for repeated elements).
+// compiles once (the lith rule for repeated elements). The components'
+// menu stays open after a pick, as it holds several values (US-24).
 var issueClick = `((t) => {
 	if (!t || t.disabled || t.getAttribute('aria-disabled') === 'true') return
 	const f = t.dataset.field
 	switch (t.dataset.act) {
-	case 'choose': { const m = t.closest('[popover]'); m?.hidePopover(); ` + issueSendFn + `(f, t.dataset.value ?? '', (m && $_is.mseen) || ` + curVersion + `, t.dataset.to ?? ''); break }
+	case 'choose': { const m = t.closest('[popover]'); f === 'components' || m?.hidePopover(); ` + issueSendFn + `(f, t.dataset.value ?? '', (m && $_is.mseen) || ` + curVersion + `, t.dataset.to ?? ''); break }
 	case 'edit': ` + issueEditFn + `(t); break
 	case 'desc-edit': ` + descEditFn + `; break
 	case 'desc-done': ` + descDone + `; break
@@ -236,9 +237,12 @@ const (
 		`diverged: 'Your last changes were not saved. The editor lost track of the description. Reload the page; copy your text first.'})[$_editor.stopped] || ''`
 	descEditorSignals = `{_editor: {status: 'saved', stopped: '', unsaved: 0, problem: ''}, _carets: '[]', _edchips: '{}', _edcomments: '', _pick: {kind: '', q: '', label: ''}}`
 	descOpen          = `($_is.desc = true, $_editor.status = 'saved', $_editor.stopped = '', $_editor.problem = '', @get('/issues/' + $_is.id + '/description/editor', {retry: 'error', retryMaxCount: 5}))`
-	descEditFn        = `!$_is.ro && $_is.at === 0 && !$_is.desc && (document.getElementById('issue-panel') ? location.assign('/' + $_is.key + '?edit=description') : ` + descOpen + `)`
-	descEditInit      = `!$_is.ro && new URLSearchParams(location.search).get('edit') === 'description' && ` + descOpen
-	descDone          = `$_is.desc && ($_editor.status === 'saving' && !$_editor.stopped ? ($_editor.problem = 'Your last changes are still being saved. Wait a moment.') : ` +
+	// descFocus waits up to two seconds for the editor's text and puts the
+	// focus there, unless the person moved it meanwhile.
+	descFocus    = `((n) => { const at = document.activeElement; const f = () => { const pm = el.parentElement.querySelector('.ProseMirror'); if (pm) { (document.activeElement === at || document.activeElement === document.body) && pm.focus() } else if (n-- > 0) setTimeout(f, 50) }; f() })(40)`
+	descEditFn   = `!$_is.ro && $_is.at === 0 && !$_is.desc && (document.getElementById('issue-panel') ? location.assign('/' + $_is.key + '?edit=description') : ` + descOpen + `)`
+	descEditInit = `!$_is.ro && new URLSearchParams(location.search).get('edit') === 'description' && ` + descOpen
+	descDone     = `$_is.desc && ($_editor.status === 'saving' && !$_editor.stopped ? ($_editor.problem = 'Your last changes are still being saved. Wait a moment.') : ` +
 		`($_is.desc = false, $_editor.problem = '', document.getElementById('` + DescEditorID + `').replaceChildren(), ` +
 		`@post('/cmd/issues/' + $_is.id + '/description/close', {headers: {'Tab-Id': $_tab, 'Op-Id': ` + newOp + `}, payload: {tab: $_tab}, requestCancellation: 'disabled', retryMaxCount: 2}), ` +
 		`@post('/cmd/issues/' + $_is.id + '/typing', {headers: {'Tab-Id': $_tab, 'Op-Id': ` + newOp + `}, payload: {tab: $_tab, field: 'description', stop: true}, requestCancellation: 'disabled', retryMaxCount: 0})))`
@@ -337,7 +341,7 @@ const (
 	if ($_is.id && $_is.id !== id) ` + panelUnwatch + `
 	$_is.id = id
 	$_is.key = (a.getAttribute('href') || '').replace(/^\//, '')
-	$_is.edit = ''; $_is.at = 0; $_is.max = 1; $_is.tab = 'comments'; $_is.cedit = ''; $_is.mq = false; $_is.lq = ''; $_is.sub = ''
+	$_is.edit = ''; $_is.ro = false; $_is.at = 0; $_is.max = 1; $_is.tab = 'comments'; $_is.cedit = ''; $_is.mq = false; $_is.lq = ''; $_is.sub = ''
 	Object.keys($_is.msg).forEach(f => { $_is.msg[f] = ''; $_is.fail[f] = ''; $_is.conflict[f] = false })
 	try { $_is.draft = sessionStorage.getItem('tickit-draft:' + id) || '' } catch (e) { $_is.draft = '' }
 	` + panelRegions + `
@@ -365,7 +369,12 @@ const (
 	createBusy     = `$_new.op !== '' ? 'true' : false`
 	createType     = `evt.target.name === 'type' && ($_new.type = evt.target.value)`
 	createPrio     = `evt.target.name === 'priority' && ($_new.priority = evt.target.value)`
-	createKeys     = `(evt.ctrlKey || evt.metaKey) && evt.key === 'Enter' && (evt.preventDefault(), ` + createSubmit + `)`
+	// createKeys sends the form on Ctrl Enter anywhere, and on Enter in a
+	// one-line field (US-08): not in the description, not in a picker.
+	createKeys = `evt.key === 'Enter' && !evt.isComposing && (evt.ctrlKey || evt.metaKey || (evt.target.localName === 'input' && ['text', 'search', ''].includes(evt.target.getAttribute('type') || '') && !evt.target.closest('sb-select, sb-date-picker'))) && (evt.preventDefault(), ` + createSubmit + `)`
+	// createProjectPick takes the picked project and its key, for the
+	// parent's example.
+	createProjectPick = `$_new.project = evt.detail.value, $_new.pkey = (JSON.parse(el.getAttribute('options') || '[]').find((o) => o.value === evt.detail.value)?.description || $_new.pkey)`
 	// CreateWithStatus opens the create dialog for a board column's "+":
 	// on a button with data-status (a status id) and data-project.
 	CreateWithStatus = `$_new.status = el.dataset.status || '', $_new.where = document.querySelector('.tk-lane[data-lane="' + $_new.status + '"]')?.dataset.name || '', el.dataset.project && ($_new.project = el.dataset.project, (document.getElementById('create-project') || {}).value = el.dataset.project), document.getElementById('` + CreateID + `').showModal(), setTimeout(() => document.getElementById('create-summary')?.focus())`
@@ -376,11 +385,17 @@ const (
 
 // createSignals are the create dialog's state, with the project it
 // preselects.
-func createSignals(project, status string) string {
+func createSignals(p CreateIssueProps) string {
+	key := ""
+	for _, pr := range p.Projects {
+		if pr.ID == p.Project {
+			key = pr.Key
+		}
+	}
 	b, _ := json.Marshal(map[string]any{"_new": map[string]any{
 		"op": "", "msg": "", "field": "", "fail": "", "created": "",
-		"project": project, "type": "task", "summary": "", "description": "", "priority": "medium",
-		"assignee": "", "labels": "", "parent": "", "status": status, "where": "",
+		"project": p.Project, "pkey": key, "type": "task", "summary": "", "description": "", "priority": "medium",
+		"assignee": "", "labels": "", "parent": "", "status": p.Status, "where": "",
 	}})
 	return string(b)
 }

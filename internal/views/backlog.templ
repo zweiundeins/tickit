@@ -212,6 +212,6 @@ templ createSprint() {
 }
 
 templ createSprintFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "create-sprint"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Secondary, Command: "close", CommandFor: "create-sprint"})
 	@ui.Button(ui.ButtonProps{Label: "Create sprint", Variant: ui.Primary, Type: "submit", Attrs: map[string]any{"form": "create-sprint-form", "data-attr:aria-busy": Busy("_sp.op")}})
 }

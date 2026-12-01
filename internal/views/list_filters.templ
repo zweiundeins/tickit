@@ -33,12 +33,12 @@ templ SavedFiltersBody(d SavedFilters) {
 }
 
 templ renameFilterFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "rename-filter"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Secondary, Command: "close", CommandFor: "rename-filter"})
 	@ui.Button(ui.ButtonProps{Label: "Rename", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"form": "rename-filter-form", "data-attr:aria-busy": filtersBusy}})
 }
 
 templ deleteFilterFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "delete-filter"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Secondary, Command: "close", CommandFor: "delete-filter"})
 	@ui.Button(ui.ButtonProps{Label: "Delete", Variant: ui.Danger, Attrs: templ.Attributes{"data-on:click": deleteFilter, "data-attr:aria-busy": filtersBusy}})
 }
 

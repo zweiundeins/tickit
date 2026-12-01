@@ -124,7 +124,7 @@ templ listForm(p ListPage) {
 // ("more": those after the first four, "all": every one), with the count
 // of the values the filters of names hold.
 templ sheetButton(label, only, names string, n int, class string) {
-	@ui.Button(ui.ButtonProps{Label: label, IconEnd: "chevron-down", Size: ui.SizeSM, PopoverTarget: ListSheetID, Class: class,
+	@ui.Button(ui.ButtonProps{Label: label, IconEnd: "caret-down", Size: ui.SizeSM, PopoverTarget: ListSheetID, Class: class,
 		Attrs: templ.Attributes{"data-only": only, "data-on:click": sheetOnly}}) {
 		<span class="tk-count" data-count={ names } hidden?={ n == 0 }>{ countText(n) }</span>
 	}
@@ -288,6 +288,6 @@ templ saveDialog() {
 }
 
 templ saveFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "save-filter"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Secondary, Command: "close", CommandFor: "save-filter"})
 	@ui.Button(ui.ButtonProps{Label: "Save", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"form": "save-filter-form", "data-attr:aria-busy": Busy("_save.op")}})
 }

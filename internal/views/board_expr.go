@@ -429,8 +429,11 @@ const (
 
 // The dialog that completes the active sprint (FR-46.1).
 var (
-	completeSprint  = Act("_done.op", "/cmd/sprints/complete", "project: el.closest('dialog').dataset.project, sprint: el.closest('dialog').dataset.sprint, move_to: $_done.to")
-	completeSettled = Settle("_done.op", "o.ok ? ($_done.msg = '', el.close()) : ($_done.msg = o.msg)")
+	completeSprint = Act("_done.op", "/cmd/sprints/complete", "project: el.closest('dialog').dataset.project, sprint: el.closest('dialog').dataset.sprint, move_to: $_done.to")
+	// completeSettled closes the dialog and says on the board what became
+	// of the sprint and its open issues (US-48).
+	completeSettled = Settle("_done.op", "o.ok ? ($_done.msg = '', $_done.said = "+completeSaid+", el.close()) : ($_done.msg = o.msg)")
+	completeSaid    = `el.dataset.name + ' is complete.' + (+el.dataset.open ? ' ' + (el.dataset.open === '1' ? 'Its open issue went to ' : 'Its ' + el.dataset.open + ' open issues went to ') + (el.querySelector('input[name=complete-to]:checked')?.parentElement.textContent.trim() || 'The backlog').replace(/^The /, 'the ') + '.' : '')`
 )
 
 // groups are the swimlanes the board's menu offers (FR-44).

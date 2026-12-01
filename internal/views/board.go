@@ -555,7 +555,7 @@ func boardSignals(p BoardPage) string {
 	return `{_board: {op: '', pcard: '', drag: '', say: '', note: '', ncard: '', problem: '', retry: '', move: {issue: '', column: '', before: '', after: '', seen: 0}}, _bf: {mine: ` +
 		strconv.FormatBool(mine) + `, who: ` + jsString(strings.Join(who, " ")) + `, types: ` + jsString(strings.Join(types, " ")) +
 		`, labels: ` + jsString(strings.Join(f.Labels, " ")) + `, text: ` + jsString(f.Text) + `, q: ` + jsString(f.Text) +
-		`, saved: ` + jsString(saved) + `, sname: ` + jsString(sname) + `, group: ` + jsString(p.Group) + `}}`
+		`, saved: ` + jsString(saved) + `, sname: ` + jsString(sname) + `, group: ` + jsString(p.Group) + `}, _done: {op: '', to: '', msg: '', said: ''}}`
 }
 
 // savedAttrs are a saved filter's item in the board's Filters menu: its

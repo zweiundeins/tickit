@@ -43,6 +43,9 @@ templ Board(p BoardPage) {
 			@BoardHeadRegion(p.Head)
 			@Presence(PresenceID(BoardHeadKey(p.Project.ID)), nil)
 		</div>
+		if p.Head.Sprint != nil {
+			<p class="tk-outcome" data-kind="ok" role="status" data-text="$_done.said"></p>
+		}
 		@ui.TabNav("Project", ProjectTabs(p.Project.Key, "board", p.Admin))
 		<div class="tk-boardbar">
 			<div class="tk-bd__filters" role="group" aria-label="Quick filters">
@@ -244,7 +247,7 @@ templ BoardFaces(h BoardHead) {
 templ CompleteSprint(h BoardHead) {
 	if h.Sprint != nil {
 		@ui.Dialog(ui.DialogProps{ID: "complete-sprint", Title: "Complete " + h.Sprint.Name, Description: plural(h.Open, "open issue") + " in this sprint.",
-			Footer: completeFooter(), Attrs: map[string]any{"data-signals": `{_done: {op: '', to: '', msg: ''}}`, "data-effect": completeSettled, "data-sprint": h.Sprint.ID, "data-project": h.Project.Key}}) {
+			Footer: completeFooter(), Attrs: map[string]any{"data-effect": completeSettled, "data-sprint": h.Sprint.ID, "data-project": h.Project.Key, "data-name": h.Sprint.Name, "data-open": strconv.Itoa(h.Open)}}) {
 			<fieldset class="tk-radios">
 				<legend class="tk-field__label">Move the open issues to</legend>
 				<div class="tk-radios__options">
@@ -260,7 +263,7 @@ templ CompleteSprint(h BoardHead) {
 }
 
 templ completeFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "complete-sprint"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Secondary, Command: "close", CommandFor: "complete-sprint"})
 	@ui.Button(ui.ButtonProps{Label: "Complete sprint", Variant: ui.Primary, Attrs: map[string]any{"data-on:click": completeSprint, "data-attr:aria-busy": Busy("_done.op"), "data-on:datastar-fetch": Failed("_done.op")}})
 }
 

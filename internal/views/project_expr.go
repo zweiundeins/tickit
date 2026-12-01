@@ -9,7 +9,11 @@ const settingsProject = `el.closest('.tk-settings').dataset.project`
 var (
 	// The create dialog (FR-02): the key in capitals as typed, a refusal
 	// beside its field.
-	upperKey             = `$_np.key = $_np.key.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6)`
+	upperKey = `$_np.keyed = true, $_np.key = $_np.key.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6)`
+	// suggestKey proposes a key from the name until the person types one
+	// (US-03): the initials of two words or more, else the first three
+	// letters.
+	suggestKey           = `$_np.keyed || ($_np.key = ((w) => ((k) => k.length > 1 ? k : '')((w.length > 1 ? w.map((x) => x[0]).join('') : (w[0] || '').slice(0, 3)).toUpperCase().slice(0, 4)))(el.value.normalize('NFD').replace(/[^A-Za-z ]/g, ' ').trim().split(/ +/).filter(Boolean)))`
 	createProjectSubmit  = `$_np.err.name = ''; $_np.err.key = ''; $_np.err.description = ''; $_np.err.any = ''; ` + Act("_np.op", "/cmd/projects/create", "name: $_np.name, key: $_np.key, description: $_np.description")
 	createProjectSettled = Settle("_np.op", "o.ok || (o.field === 'key' ? ($_np.err.key = o.msg) : o.field === 'name' ? ($_np.err.name = o.msg) : o.field === 'description' ? ($_np.err.description = o.msg) : ($_np.err.any = o.msg))")
 	createProjectFailed  = `evt.detail.el === el && ` + Ended + ` && ($_np.op = '', $_np.err.any = ` + problem + `)`

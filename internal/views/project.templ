@@ -80,9 +80,9 @@ templ createProject() {
 			{{ name := ui.FieldProps{ID: "np-name", Label: "Name", Required: true, ErrorAttrs: map[string]any{"data-text": "$_np.err.name"}} }}
 			@ui.Field(name) {
 				@ui.Input(ui.InputProps{ID: name.ID, MaxLength: tracker.MaxProjectName, Required: true, DescribedBy: name.DescribedBy(), Autocomplete: "off",
-					Attrs: map[string]any{"data-bind": "_np.name", "data-attr:readonly": Pending("_np.op"), "autofocus": true}})
+					Attrs: map[string]any{"data-bind": "_np.name", "data-on:input": suggestKey, "data-attr:readonly": Pending("_np.op"), "autofocus": true}})
 			}
-			{{ key := ui.FieldProps{ID: "np-key", Label: "Key", Hint: "2 to 6 letters. Every issue key starts with it, as in ABC-12; it never changes.", Required: true, ErrorAttrs: map[string]any{"data-text": "$_np.err.key"}} }}
+			{{ key := ui.FieldProps{ID: "np-key", Label: "Key", Hint: "2 to 6 letters, proposed from the name. Every issue key starts with it, as in ABC-12; it never changes.", Required: true, ErrorAttrs: map[string]any{"data-text": "$_np.err.key"}} }}
 			@ui.Field(key) {
 				@ui.Input(ui.InputProps{ID: key.ID, MaxLength: tracker.MaxKey, Required: true, DescribedBy: key.DescribedBy(), Autocomplete: "off", Class: "tk-np__key",
 					Attrs: map[string]any{"data-bind": "_np.key", "data-on:input": upperKey, "data-attr:readonly": Pending("_np.op"), "pattern": "[A-Za-z]{2,6}", "spellcheck": "false"}})
@@ -98,7 +98,7 @@ templ createProject() {
 }
 
 templ createProjectFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "create-project"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Secondary, Command: "close", CommandFor: "create-project"})
 	@ui.Button(ui.ButtonProps{Label: "Create project", Variant: ui.Primary, Type: "submit", Attrs: map[string]any{"form": "create-project-form", "data-attr:aria-busy": Busy("_np.op")}})
 }
 
@@ -208,7 +208,7 @@ templ detailsPart(s Settings) {
 				@ui.Textarea(ui.TextareaProps{ID: desc.ID, Rows: 3, MaxLength: tracker.MaxDescription, Disabled: s.Project.Archived, Attrs: map[string]any{"data-bind": "_pd.description", "data-attr:readonly": Pending("_pd.op")}})
 			}
 			<div class="tk-field">
-				@ui.Picker(ui.PickerProps{ID: "pd-lead", Label: "Lead", Name: "lead", Options: pickPeople(s.Leads), Value: s.Project.Lead, Placeholder: "Nobody", Searchable: true, Clearable: true, Disabled: s.Project.Archived, Attrs: map[string]any{"data-on:sb-change": "$_pd.lead = evt.detail.value"}})
+				@ui.Picker(ui.PickerProps{ID: "pd-lead", Label: "Lead", Optional: true, Name: "lead", Options: pickPeople(s.Leads), Value: s.Project.Lead, Placeholder: "Nobody", Searchable: true, Clearable: true, Disabled: s.Project.Archived, Attrs: map[string]any{"data-on:sb-change": "$_pd.lead = evt.detail.value"}})
 				<p class="tk-field__error" aria-live="polite" data-text="$_pd.field === 'lead' ? $_pd.msg : ''"></p>
 			</div>
 			<div class="cluster">

@@ -1690,7 +1690,7 @@ func Select(p SelectProps) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = Icon("chevron-down").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = Icon("caret-down").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -2289,6 +2289,9 @@ type PickerProps struct {
 	// results (Starbase's contract).
 	Remote    bool
 	Clearable bool
+	// Optional marks the label "(optional)" as a field's, muted: the label
+	// shows beside the picker and names it for screen readers inside it.
+	Optional bool
 	// Confirm marks a value the server has not confirmed (:state(pending)).
 	Confirm  bool
 	Disabled bool
@@ -2348,9 +2351,28 @@ func Picker(p PickerProps) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
+		if p.Optional && !p.HideLabel {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 170, "<span class=\"tk-field__label\" aria-hidden=\"true\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var91 string
+			templ_7745c5c3_Var91, templ_7745c5c3_Err = templ.JoinStringErrs(p.Label)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/ui/controls.templ`, Line: 639, Col: 12}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var91))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 171, " <span class=\"tk-field__opt\">(optional)</span></span>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		}
 		templ_7745c5c3_Err = sb.Select(sb.SelectProps{
 			ID:          p.ID,
-			Class:       classes("tk-picker", when(p.HideLabel, "tk-picker--bare"), when(p.Size == SizeSM, "tk-picker--sm"), p.Class),
+			Class:       classes("tk-picker", when(p.HideLabel || p.Optional, "tk-picker--bare"), when(p.Size == SizeSM, "tk-picker--sm"), p.Class),
 			Label:       p.Label,
 			Name:        p.Name,
 			Options:     pickerOptions(p.Options),

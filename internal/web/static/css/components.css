@@ -750,6 +750,21 @@
 			outline: 2px solid var(--tk-focus);
 			outline-offset: -2px;
 		}
+
+		/* On a phone the row stays one row: tighter, and it scrolls
+		 * sideways rather than leave one choice alone on a second line. */
+		@media (max-width: 30rem) {
+			& .tk-radios__options {
+				flex-wrap: nowrap;
+				overflow-x: auto;
+				scrollbar-width: thin;
+			}
+
+			& .tk-radio__text {
+				gap: var(--tk-space-1);
+				padding-inline: var(--tk-space-1_5);
+			}
+		}
 	}
 
 	/* Toggles: a pixel switch. */
@@ -1931,7 +1946,9 @@
 		fill: currentColor;
 	}
 
-	/* The viewer's own face: an accent ring, drawn on the item. */
+	/* The viewer's own face: an accent ring, drawn on the item. The row
+	 * says what it is in a small caption, from the stylesheet, so a row a
+	 * frame patches keeps it; its name says it to screen readers. */
 	.tk-presence {
 		display: flex;
 		flex-wrap: wrap;
@@ -1940,6 +1957,15 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+
+		&:has(> li)::before {
+			content: "Here now" / "";
+			color: var(--tk-text-muted);
+			font-family: var(--tk-font-mono);
+			font-size: var(--tk-text-2xs);
+			text-transform: uppercase;
+			letter-spacing: 0.04em;
+		}
 	}
 
 	.tk-presence__item {
@@ -2502,6 +2528,17 @@
 	.tk-feed__text {
 		color: var(--tk-text-2);
 		font-size: var(--tk-text-sm);
+
+		/* A person's name that leads to their page reads as a name. */
+		& .tk-feed__who {
+			color: var(--tk-text-1);
+			font-weight: var(--tk-weight-semibold);
+			text-decoration: none;
+
+			&:hover {
+				text-decoration: underline;
+			}
+		}
 
 		& b,
 		& strong {

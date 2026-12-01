@@ -434,7 +434,7 @@ templ Select(p SelectProps) {
 				>{ o.Label }</option>
 			}
 		</select>
-		@Icon("chevron-down")
+		@Icon("caret-down")
 	</span>
 }
 
@@ -588,6 +588,9 @@ type PickerProps struct {
 	// results (Starbase's contract).
 	Remote    bool
 	Clearable bool
+	// Optional marks the label "(optional)" as a field's, muted: the label
+	// shows beside the picker and names it for screen readers inside it.
+	Optional bool
 	// Confirm marks a value the server has not confirmed (:state(pending)).
 	Confirm  bool
 	Disabled bool
@@ -631,9 +634,15 @@ func pickerValue(p PickerProps) []string {
 // there: a frame that clears it sends value="", since sb-select ignores a
 // removed attribute.
 templ Picker(p PickerProps) {
+	if p.Optional && !p.HideLabel {
+		<span class="tk-field__label" aria-hidden="true">
+			{ p.Label }
+			<span class="tk-field__opt">(optional)</span>
+		</span>
+	}
 	@sb.Select(sb.SelectProps{
 		ID:          p.ID,
-		Class:       classes("tk-picker", when(p.HideLabel, "tk-picker--bare"), when(p.Size == SizeSM, "tk-picker--sm"), p.Class),
+		Class:       classes("tk-picker", when(p.HideLabel || p.Optional, "tk-picker--bare"), when(p.Size == SizeSM, "tk-picker--sm"), p.Class),
 		Label:       p.Label,
 		Name:        p.Name,
 		Options:     pickerOptions(p.Options),

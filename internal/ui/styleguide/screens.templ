@@ -110,7 +110,7 @@ templ screens(p Props) {
 			<div class="tk-boardbar">
 				<div class="cluster">
 					@ui.Input(ui.InputProps{ID: "sg-board-filter", Type: "search", Icon: "search", Placeholder: "Filter cards", Size: ui.SizeSM, Class: "sg-filter"})
-					@ui.Checkbox(ui.CheckboxProps{Label: "Only my issues"})
+					<button class="tk-btn tk-btn--secondary tk-btn--sm tk-bd__chip" type="button" aria-pressed="false">Only my issues</button>
 					@ui.Menu(ui.MenuProps{ID: "sg-board-type", Label: "Type", Caret: true, Size: ui.SizeSM, Variant: ui.Secondary}) {
 						for i, t := range ui.IssueTypes {
 							@ui.MenuItem(ui.MenuItemProps{Label: t.Name(), Checked: ui.Pressed(t == ui.Bug), Autofocus: i == 0})

@@ -9,10 +9,13 @@ import (
 
 // DescEditorMount is where the description's editor goes on the issue's
 // page, with its host: the answer of GET /issues/{id}/description/editor.
-// The host's data-init opens the editor (docs/editor.md).
+// The host's data-init opens the editor (docs/editor.md); the span after
+// it puts the focus in the text once the editor shows it (US-14). Frames
+// patch the host alone, so the span runs once.
 templ DescEditorMount(h EditorHost) {
 	<div id={ DescEditorID } class="tk-issue__descmount" data-typing="description">
 		@EditorHostEl(h)
+		<span hidden data-init={ descFocus }></span>
 	</div>
 }
 

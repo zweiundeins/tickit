@@ -210,6 +210,7 @@ templ issueMain(m Issue) {
 			@ui.Notice(ui.NoticeProps{Tone: ui.ToneDanger, Icon: "trash", Title: "This issue was deleted"}) {
 				<p>{ m.person(m.DeletedBy).Name } deleted it { ui.Ago(m.Deleted, m.Now) }. Its history stays.</p>
 			}
+			<span hidden data-init="$_is.ro = true"></span>
 		}
 		<p class="cluster tk-issue__key">
 			@ui.TypeLabel(uiType(m.Type))
@@ -248,12 +249,7 @@ templ issueMain(m Issue) {
 				<span class="tk-count">{ itoa(len(m.Watchers)) }</span>
 			</button>
 			@ui.Menu(ui.MenuProps{ID: "issue-more", Label: "More actions", Icon: "more", IconOnly: true, Size: ui.SizeSM, Attrs: locked}) {
-				if m.canHaveSubtasks() {
-					@ui.MenuItem(ui.MenuItemProps{Label: "Add subtask", Icon: "plus", Autofocus: true, Attrs: templ.Attributes{"data-on:click": "el.closest('[popover]').hidePopover(), document.getElementById('issue-subtask')?.focus()"}})
-				}
-				@ui.MenuItem(ui.MenuItemProps{Label: "Link issue", Icon: "link", Attrs: templ.Attributes{"data-on:click": "el.closest('[popover]').hidePopover(), document.getElementById('issue-link-key')?.focus()"}})
-				@ui.MenuItem(ui.MenuItemProps{Label: "Link page", Icon: "page", Attrs: templ.Attributes{"data-on:click": "el.closest('[popover]').hidePopover(), document.getElementById('issue-page-q')?.focus()"}})
-				@ui.MenuItem(ui.MenuItemProps{Label: "Move to project…", Icon: "folder", Attrs: templ.Attributes{"data-move": true, "data-on:click": issueMoveOpen}})
+				@ui.MenuItem(ui.MenuItemProps{Label: "Move to project…", Icon: "folder", Autofocus: true, Attrs: templ.Attributes{"data-move": true, "data-on:click": issueMoveOpen}})
 				@ui.MenuSeparator()
 				@ui.MenuItem(ui.MenuItemProps{Label: "Report issue", Icon: "warning", Attrs: ReportAttrs("issue", m.ID)})
 				@ui.MenuItem(ui.MenuItemProps{Label: "Delete issue", Icon: "trash", Danger: true, Attrs: templ.Attributes{"data-del": true, "data-on:click": "el.closest('[popover]').hidePopover(), document.getElementById('issue-delete').showModal()"}})
@@ -356,16 +352,16 @@ templ descEditor(p IssueFrameProps) {
 templ issueHideDialog() {
 	@ui.Dialog(ui.DialogProps{ID: "issue-chide", Title: "Moderate a comment", Description: "Say why: the reason goes into the moderation log.", Size: ui.SizeSM, Footer: issueHideFooter()}) {
 		<form id="issue-chide-form" data-on:submit__prevent={ chideSend }>
-			{{ f := ui.FieldProps{ID: "issue-chide-reason", Label: "Reason", Optional: true} }}
+			{{ f := ui.FieldProps{ID: "issue-chide-reason", Label: "Reason", Optional: true, Hint: "For example spam, abuse or personal data."} }}
 			@ui.Field(f) {
-				@ui.Input(ui.InputProps{ID: f.ID, MaxLength: 200, Placeholder: "Spam, abuse, personal data", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_is.reason"}})
+				@ui.Input(ui.InputProps{ID: f.ID, MaxLength: 200, DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_is.reason"}})
 			}
 		</form>
 	}
 }
 
 templ issueHideFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "issue-chide"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Secondary, Command: "close", CommandFor: "issue-chide"})
 	<button class="tk-btn tk-btn--primary" type="submit" form="issue-chide-form"><span class="tk-btn__label" data-text="$_is.hide.value === 'show' ? 'Show' : 'Hide'">Hide</span></button>
 }
 
@@ -420,7 +416,7 @@ templ issueRelated(m Issue) {
 							<option value={ string(t) }>{ t.Wording(true) }</option>
 						}
 					</select>
-					@ui.Icon("chevron-down")
+					@ui.Icon("caret-down")
 				</span>
 				<label class="visually-hidden" for="issue-link-key">Issue key or summary</label>
 				<input id="issue-link-key" class="tk-input tk-input--sm" data-bind="_is.link.key" placeholder="Another issue's key or summary" list="issue-link-options" autocomplete="off" data-field="link" data-keys="add" data-attr:readonly={ fieldExpr(editReadonly, "link") } data-attr:disabled={ disabledWhile }/>
@@ -611,7 +607,7 @@ templ issueSide(m Issue) {
 templ personLine(p people.Person) {
 	<span class="tk-cell">
 		@ui.Avatar(ui.AvatarProps{Person: UIPerson(p), Size: ui.SizeSM, Decorative: true})
-		<span>{ p.Name }</span>
+		<a href={ templ.SafeURL(PersonHref(p.ID)) }>{ p.Name }</a>
 	</span>
 }
 
@@ -710,7 +706,7 @@ templ commentItem(m Issue, c Comment) {
 		@ui.Avatar(ui.AvatarProps{Person: UIPerson(author), Size: ui.SizeSM, Decorative: true})
 		<div class="tk-feed__text tk-comment__main">
 			<p class="tk-comment__head">
-				<b>{ author.Name }</b>
+				<a class="tk-feed__who" href={ templ.SafeURL(PersonHref(author.ID)) }>{ author.Name }</a>
 				@ui.RelativeTime(at(c.Created), m.Now)
 				if !c.Edited.IsZero() && !c.IsDeleted() {
 					<span class="muted" title={ ui.Absolute(at(c.Edited)) }>edited</span>
@@ -826,7 +822,7 @@ templ historyItem(m Issue, e tracker.Entry) {
 	<li class="tk-feed__item">
 		@ui.Avatar(ui.AvatarProps{Person: UIPerson(who), Size: ui.SizeSM, Decorative: true})
 		<div class="tk-feed__text">
-			<p><b>{ who.Name }</b> { entryText(e) }</p>
+			<p><a class="tk-feed__who" href={ templ.SafeURL(PersonHref(who.ID)) }>{ who.Name }</a> { entryText(e) }</p>
 			<p class="tk-feed__meta">
 				@ui.RelativeTime(at(e.At), m.Now)
 				<span class="mono muted">{ "v" + i64(e.Version) }</span>
@@ -841,7 +837,8 @@ templ historyItem(m Issue, e tracker.Entry) {
 templ issueActivity(m Issue) {
 	<div id="issue-activity" class="tk-issue__activity">
 		<ol class="tk-feed" aria-label="Activity">
-			for _, a := range m.Activity {
+			for i := len(m.Activity) - 1; i >= 0; i-- {
+				{{ a := m.Activity[i] }}
 				if a.Entry != nil {
 					@historyItem(m, *a.Entry)
 				} else if a.Comment != nil {
@@ -849,7 +846,7 @@ templ issueActivity(m Issue) {
 					<li class="tk-feed__item">
 						@ui.Avatar(ui.AvatarProps{Person: UIPerson(who), Size: ui.SizeSM, Decorative: true})
 						<div class="tk-feed__text">
-							<p><b>{ who.Name }</b> commented</p>
+							<p><a class="tk-feed__who" href={ templ.SafeURL(PersonHref(who.ID)) }>{ who.Name }</a> commented</p>
 							if c, ok := m.comment(a.Comment.ID); ok && !c.IsDeleted() && !c.IsHidden() {
 								<div class="prose prose--small">
 									if c.FeedHTML != "" {
@@ -911,7 +908,7 @@ templ IssueAsOfRegion(a IssueAsOf) {
 					<li class="tk-feed__item">
 						@ui.Avatar(ui.AvatarProps{Person: UIPerson(who), Size: ui.SizeSM, Decorative: true})
 						<div class="tk-feed__text">
-							<p><b>{ who.Name }</b> { entryText(e) }</p>
+							<p><a class="tk-feed__who" href={ templ.SafeURL(PersonHref(who.ID)) }>{ who.Name }</a> { entryText(e) }</p>
 							<p class="tk-feed__meta">
 								@ui.RelativeTime(at(e.At), a.Now)
 							</p>
@@ -1009,12 +1006,12 @@ templ issueMoveDialog(to []MoveProject) {
 }
 
 templ moveIssueFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "issue-move"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Secondary, Command: "close", CommandFor: "issue-move"})
 	@ui.Button(ui.ButtonProps{Label: "Move", Variant: ui.Primary, Type: "submit", Attrs: merge(pending("project"), templ.Attributes{"form": "issue-move-form", "data-field": "project"})})
 }
 
 templ deleteFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "issue-delete"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Secondary, Command: "close", CommandFor: "issue-delete"})
 	@ui.Button(ui.ButtonProps{Label: "Delete", Icon: "trash", Variant: ui.Danger, Attrs: merge(pending("delete"), templ.Attributes{"data-field": "delete", "data-on:click": issueDelete})})
 }
 
