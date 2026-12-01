@@ -42,7 +42,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Inconsistent:** the same kinds of value are typed in some places and picked in others: the create dialog takes the parent as a typed key and labels as a comma list, the issue page takes labels in a text box with autocomplete, `/design` shows labels as a multiple picker.
 - **Suggestion:** keep the current value as the input's text and select it on open, so typing replaces it; use the picker for parent and labels in the create dialog too; let the value wrap or show a tooltip with the full name.
 - **Rating:** problem
-- **Partly fixed:** The epic's full name shows as a tooltip on its cut field (`117ccbd`). Not done: parent and labels as pickers in the create dialog (needs a remote search route; see the report's decisions).
+- **Fixed:** The epic's full name shows as a tooltip on its cut field (`117ccbd`). The create dialog's parent and labels are pickers searched on the server, and the issue's label field is the same picker (`9c4e300`); the member to add is searched on the server too (`6d0112d`).
 
 ### Date pickers (`ui.DatePicker`, sb-date-picker)
 - **Does:** an issue's due date, the list's Due, Created and Resolved ranges, a sprint's dates.
@@ -57,7 +57,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Confusing:** In Progress, In Review and Blocked share one blue lozenge (their category), so Blocked does not stand out on cards, lists or in this menu.
 - **Suggestion:** keep the category hue, but give Blocked (or any status a project marks as "attention") the warning marker.
 - **Rating:** ok
-- **Not fixed:** an "attention" mark for Blocked needs a status attribute (see the report's decisions).
+- **Fixed:** in `2996bbb`: a status the workflow marks as needing attention (the seed's Blocked) has the warning lozenge and a "!" marker on the board's lanes, in lists, on the issue, in this menu and in chips.
 
 ### Menus (`ui.Menu`, popovers)
 - **Does:** native popover menus: sort, sprint, components, saved filters, bulk actions, "More actions".
@@ -225,7 +225,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Confusing:** the description is a markup text area here and the rich editor on the issue; parent is a typed key ("WEB-3" as placeholder) where the issue page has an epic picker; labels are a comma list.
 - **Suggestion:** a parent picker filtered to the project's epics (or parents, for a subtask); labels as a picker with autocomplete; a small rich editor or a plain box without the markup hint.
 - **Rating:** minor
-- **Fixed:** Partly, in `58bb38f`: Enter in a one-line field creates (hinted), a parent example with the project's key, words instead of markup in the hint. Parent and labels as pickers are not done (see Pickers).
+- **Fixed:** in `58bb38f`: Enter in a one-line field creates (hinted), words instead of markup in the hint; parent and labels as pickers in `9c4e300` (see Pickers).
 
 ### Project settings
 - **Does:** one page: Details (with Save), Members, Components, Add a member, Add a component, Workflow, Board columns, Add a status, Add a board column, Archive.
