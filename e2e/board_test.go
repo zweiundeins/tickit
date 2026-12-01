@@ -7,6 +7,9 @@ import (
 	"time"
 
 	"github.com/zweiundeins/tickit/internal/browsertest"
+	"github.com/zweiundeins/tickit/internal/people"
+	"github.com/zweiundeins/tickit/internal/tabs"
+	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/tracker/trackertest"
 	"github.com/zweiundeins/tickit/internal/web/webtest"
 )
@@ -380,4 +383,69 @@ func TestBacklogRank(t *testing.T) {
 			t.Errorf("the page reported: %q", errs)
 		}
 	}
+}
+
+// US-47, FR-46: Start sprint opens a dialog with the goal and the dates,
+// today and 14 days on, written "27 Nov 2026"; an end before the start is
+// refused beside the end; started, the board shows the sprint.
+func TestStartSprintDialog(t *testing.T) {
+	e := webtest.Start(t)
+	issueData(t, e)
+	p := browsertest.Start(t).NewPage(t, 1280, 900)
+	p.Navigate(t, e.URL+"/projects/WEB/backlog")
+	p.Wait(t, `document.getElementById('reconnecting')?.hidden && customElements.get('sb-date-picker') && document.querySelector('.tk-blsec__start')`, 10*time.Second)
+	p.Eval(t, `(document.querySelector('.tk-blsec__start').click(), true)`, nil)
+	start, end := time.Now(), time.Now().AddDate(0, 0, 14)
+	field := func(id string) string {
+		return `document.getElementById('` + id + `').shadowRoot.querySelector('[part~=input]')`
+	}
+	p.Wait(t, `document.getElementById('start-sprint').open && document.getElementById('start-sprint-title').textContent === 'Start Sprint 7' && `+field("ss-start")+`.value === '`+start.Format("2 Jan 2006")+`' && `+field("ss-end")+`.value === '`+end.Format("2 Jan 2006")+`'`, 3*time.Second)
+	typeKeys(t, p, "Glide")
+	focusIn(t, p, "ss-end", "[part~=input]")
+	p.Eval(t, `(`+field("ss-end")+`.select(), true)`, nil)
+	typeKeys(t, p, start.AddDate(0, 0, -1).Format("2 Jan 2006"))
+	enter(t, p)
+	p.Eval(t, `(document.querySelector('#start-sprint .tk-btn--primary').click(), true)`, nil)
+	p.Wait(t, `document.getElementById('ss-end-error').textContent === 'A sprint ends after it starts.' && document.getElementById('start-sprint').open`, 5*time.Second)
+	p.Eval(t, `(`+field("ss-end")+`.select(), true)`, nil)
+	focusIn(t, p, "ss-end", "[part~=input]")
+	typeKeys(t, p, end.Format("2 Jan 2006"))
+	enter(t, p)
+	p.Wait(t, `document.getElementById('ss-end-error').textContent === ''`, 2*time.Second)
+	p.Eval(t, `(document.querySelector('#start-sprint .tk-btn--primary').click(), true)`, nil)
+	p.Wait(t, `!document.getElementById('start-sprint').open && document.querySelector('.tk-bl__active')?.textContent.includes('Sprint 7 is active')`, 5*time.Second)
+	var goal string
+	e.DB.R.QueryRow(`SELECT goal FROM sprints WHERE name = 'Sprint 7'`).Scan(&goal)
+	if goal != "Glide" {
+		t.Errorf("the sprint's goal is %q", goal)
+	}
+	noErrors(t, p)
+}
+
+// FR-36 (UI review: Status menu): a status that needs attention shows
+// with the warning lozenge and its "!" marker on the board's lane, in the
+// list and in the issue's status menu, in a hue of its own.
+func TestAttentionLozenge(t *testing.T) {
+	e := webtest.Start(t)
+	d := issueData(t, e)
+	ada := people.Seeded[0]
+	e.Do(t, tracker.SetStatusAttention{By: tabs.By{Actor: ada, Op: "att", At: time.Now()}, Project: d.project, Status: tracker.StatusBlocked, Attention: true})
+	e.Do(t, tracker.SetStatus{By: tabs.By{Actor: ada, Op: "blk", At: time.Now()}, Issue: d.bug, Seen: 1 << 40, Status: tracker.StatusBlocked})
+	b := browsertest.Start(t)
+	p := boardPage(t, b, e.URL+"/projects/WEB/board", 1280, 900)
+	var ok bool
+	p.Eval(t, `((i) => !!i && getComputedStyle(i, '::before').maskImage.includes('svg'))(document.querySelector('.tk-lane[data-lane=blocked] .tk-lane__head i[data-cat=attention]'))`, &ok)
+	if !ok {
+		t.Error("the Blocked lane has no attention marker")
+	}
+	p.Navigate(t, e.URL+"/issues?status=blocked")
+	p.Wait(t, `!!document.querySelector('#issue-list .tk-lozenge[data-cat=attention] i[data-cat=attention]')`, 5*time.Second)
+	var hues []string
+	p.Eval(t, `[getComputedStyle(document.querySelector('#issue-list .tk-lozenge[data-cat=attention]')).color, getComputedStyle(document.querySelector('#issue-list .tk-lozenge:not([data-cat=attention])') || document.body).color]`, &hues)
+	if len(hues) == 2 && hues[0] == hues[1] {
+		t.Errorf("the attention lozenge has the colour of the others: %q", hues)
+	}
+	p.Navigate(t, e.URL+"/WEB-3")
+	p.Wait(t, `!!document.querySelector('#issue-status button[value=blocked] [part~=status-attention]')`, 5*time.Second)
+	noErrors(t, p)
 }

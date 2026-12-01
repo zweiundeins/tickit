@@ -146,8 +146,8 @@ if (b.dataset.start && $_ss.op === '') {
 	$_ss.start = d.from || ymd(new Date())
 	const end = new Date($_ss.start + 'T12:00:00'); end.setDate(end.getDate() + 14)
 	$_ss.end = d.to && d.to >= $_ss.start ? d.to : ymd(end)
-	document.getElementById('ss-start').value = $_ss.start
-	document.getElementById('ss-end').value = $_ss.end
+	document.getElementById('ss-start').setAttribute('value', $_ss.start)
+	document.getElementById('ss-end').setAttribute('value', $_ss.end)
 	document.getElementById('start-sprint').showModal()
 }`
 
