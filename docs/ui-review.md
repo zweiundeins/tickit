@@ -181,7 +181,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 ### Header and shell
 - **Does:** brand, Projects, Spaces, Filters, Dashboards, staff links, search with Ctrl K, Create, bell, display menu, person menu; a menu button and an icon search below 48rem and 30rem.
 - **Confusing:** nothing serious. The display menu (Dark, Light, System, 8-bit, Smooth, Roomy, Compact) sits behind an unlabelled sun icon.
-- **Fixed:** the display menu names its corners Square and Rounded in `f89d19b`; the sidebar's Collapse is "Hide sidebar" in `45662b0`.
+- **Fixed:** the display menu names its corners Square and Rounded in `f89d19b`; the sidebar's Collapse is "Hide sidebar" in `45662b0`; Filters is a menu of the starred filters and All filters in `aa62c6d`.
 - **Rating:** ok
 
 ### Editor toolbar (`ui.EditorToolbar`, sb-rich-editor)
@@ -197,7 +197,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Confusing:** the image library is broken: its thumbnails overlap each other in rows too short for them, and the images carry no names, so nobody can pick one with confidence. The selection bubble ("Comment", "Create issue") stays on top of the link and image popovers and covers their first rows. The link popover asks for an address only, while FR-103.1 has the link dialog search pages; that is a separate "Page link" button.
 - **Inconsistent:** the popovers' Apply and Cancel are plain browser-looking buttons, not tickit's.
 - **Suggestion:** fix the library grid (fixed row height or `grid-auto-rows: auto`) and show each image's name; hide the selection bubble while a popover is open; let the link popover search pages as well as take an address; style its buttons with tickit's classes.
-- **Fixed:** in `d9aa676` the popovers' buttons and the image's Alt text are tickit's buttons, "Upload an image" comes first in the library, and the selection bar hides while a popover or menu is open; the library grid and names since `2a54c71`. The link popover offers "Link a page instead", which opens the page search; a search inside the popover is open (see the decisions).
+- **Fixed:** in `d9aa676` the popovers' buttons and the image's Alt text are tickit's buttons, "Upload an image" comes first in the library, and the selection bar hides while a popover or menu is open; the library grid and names since `2a54c71`. Since `4e897ce` the link popover searches pages by title as one types, by keyboard too, and takes an address as before; "Link a page instead" is gone.
 - **Rating:** problem
 
 ### Comment box
@@ -245,7 +245,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Does:** email and password for staff, with a line that guests need no account.
 - **Confusing:** an empty submit shows the browser's own bubble ("Please fill out this field.") instead of tickit's refusal beside the field.
 - **Suggestion:** `novalidate` and the server's or the field's own message.
-- **Fixed:** `novalidate`, and an empty field or a wrong password is refused at its field in tickit's words, `823e240`.
+- **Fixed:** `novalidate`, and an empty field or a wrong password is refused at its field in tickit's words, `823e240`. "Email or password is wrong." names both fields, so it shows as the form's message since `599d4ff`.
 - **Rating:** ok
 
 ### Account
@@ -259,7 +259,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Does:** a reason field, the newest content from visitors with Hide, open reports, paused guests, the moderation log.
 - **Confusing:** the reason is one field at the top that "goes with the next action into the log", so it silently attaches to whatever the moderator clicks next, perhaps much later, and is invisible from the row being hidden.
 - **Suggestion:** ask for the reason in a small popover on Hide, Delete and Pause, prefilled with the last one.
-- **Fixed:** in `0d1a9a2` Hide, Delete and Block each ask their reason in a dialog that names the thing, prefilled with the last reason (or the report's); the field at the top is gone.
+- **Fixed:** in `0d1a9a2` Hide, Delete and Block each ask their reason in a dialog that names the thing, prefilled with the last reason (or the report's); the field at the top is gone. A page has Hide in place, with its reason in the same kind of dialog, and the log's newest entry of a thing still hidden has Restore (`265871b`).
 - **Rating:** minor
 
 ### Report dialog
@@ -286,7 +286,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 ### Create page and Move page dialogs
 - **Does:** title and template; a tree of places in every space and a place among siblings.
 - **Confusing:** focus on the close button (see Dialogs); see Page tree for the "(top)" rows.
-- **Fixed:** focus since `3a04cf6`; the create dialog says under which page the new one goes (`66247f0`); the Move tree's "Top level of" rows in `2f28d9a`.
+- **Fixed:** focus since `3a04cf6`; the create dialog says under which page the new one goes (`66247f0`); the Move tree's "Top level of" rows in `2f28d9a`; Create page in the space's sidebar opens it, at the top level on the space's home (`f0d6638`).
 - **Rating:** minor
 
 ## Counts
