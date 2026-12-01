@@ -133,7 +133,7 @@ export const statusText = (raw) =>
 		.join('')
 		.trim()
 
-// A date as documents show it (docnodes.DateText): Nov 13, 2026.
+// A date as documents show it (docnodes.DateText): 13 Nov 2026.
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 export function isoDate(raw) {

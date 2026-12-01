@@ -38,7 +38,7 @@ The Go renderer (reader view, comments, descriptions, versions) and the browser'
 | panel | `<div class="doc-panel" data-panel="info" role="note" aria-label="Info">` around its blocks; the kind is `info`, `note`, `warning`, `success` or `error`, which the stylesheet draws as its hue and pixel icon |
 | toc | `<nav class="doc-toc" aria-label="Contents">` holding the document's headings as `<ol>` of `<li><a href="#h-<slug>">Text</a></li>`, a deeper level in an `<ol>` inside the item before it; without headings `<p class="doc-toc__empty">No headings yet</p>`. The editor's node view lists the headings as they are and moves the caret to one on a click |
 | status | `<span class="tk-lozenge doc-status" data-color="green">Done</span>`, the colour one of `neutral`, `purple`, `blue`, `red`, `yellow`, `green` |
-| date | `<time class="doc-date" datetime="2026-11-13">Nov 13, 2026</time>`: the ISO date and the day in English, the same at every render (`docnodes.DateText`) |
+| date | `<time class="doc-date" datetime="2026-11-13">13 Nov 2026</time>`: the ISO date and the day in English, the same at every render (`docnodes.DateText`) |
 | details | `<details class="doc-details" open="">` (`open` when the attribute says so) holding `<summary>` with the summary, `Details` when it is empty, then `<div class="doc-details__body">` with the blocks. The editor's node view is a `div.doc-details.doc-details--edit` instead, its head a toggle button (`aria-expanded`) and a summary field, since a `<summary>` must not hold controls |
 | blockquote | `<blockquote>` |
 | code_block | `<pre data-language="go"><code>…</code></pre>` (`data-language` omitted when empty) |
