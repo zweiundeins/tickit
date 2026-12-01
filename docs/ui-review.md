@@ -1,6 +1,6 @@
 # UI component review
 
-Each component of `internal/ui` and each page-level form, judged on its own for usability and simplicity. Looked at on 30 November 2026 on v0.5.1, in `/design` and on the real pages of a freshly seeded local server, at 1280 and 390 pixels, in the light and the dark theme, as a guest and as a site admin. Ratings: **ok** (keep), **minor** (worth a small change), **problem** (people will stumble). Findings only; nothing in the code was changed.
+Each component of `internal/ui` and each page-level form, judged on its own for usability and simplicity. Looked at on 30 November 2026 on v0.5.1, in `/design` and on the real pages of a freshly seeded local server, at 1280 and 390 pixels, in the light and the dark theme, as a guest and as a site admin. Ratings: **ok** (keep), **minor** (worth a small change), **problem** (people will stumble). Findings as they were; fixes made since are marked in their sections with the commit.
 
 ## Components
 
@@ -9,6 +9,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Confusing:** dialog footers use a ghost "Cancel" in the create-issue dialog, a secondary "Cancel" in the create-page and move dialogs, and "Close" in the report dialog. "Archive project" is a full-width red bar while every other button sizes to its label.
 - **Suggestion:** one footer rule: secondary "Cancel" on the left of the primary action, everywhere. Let danger buttons size to their label like the rest.
 - **Rating:** minor
+- **Fixed:** for the tracker's dialogs in `58bb38f`: secondary "Cancel" before the primary action (create issue, create project, delete, move, complete sprint, save filter, workflow dialogs); the archive buttons size to their label in the settings' danger zone (`4ddd828`). The shared confirmation and the wiki's dialogs are the other side's.
 
 ### Fields, inputs and text areas (`ui.Field`, `ui.Input`, `ui.Textarea`)
 - **Does:** label over the control, hint under it, a polite region for the refusal; required marked with `*`, optional with a muted "(optional)".
@@ -16,6 +17,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Inconsistent:** "(optional)" is muted after most labels and bold inside the label of pickers ("Assignee (optional)", "Lead (optional)").
 - **Suggestion:** placeholders only as "e.g. WEB-3" or not at all; render the picker's optional mark like the field's; replace markup hints with the rich editor (see Comment box) or a one-line "Markdown works".
 - **Rating:** minor
+- **Fixed:** on the tracker's side in `58bb38f`: the create dialog's Parent shows "e.g. WEB-3" with the chosen project's key, the moderation reason on an issue comment has a hint instead of a value-like placeholder, `ui.Picker` takes `Optional` and marks it muted as a field does (Assignee, Lead), and the description and comment hints are words ("Markdown works ...").
 
 ### Fieldsets, checkboxes, toggles, radios, segmented choice
 - **Does:** type and priority as a segmented row with icons; checkbox, switch and radio groups.
@@ -23,6 +25,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Inconsistent:** `/design` shows the board's "Only my issues" as a checkbox; the board renders a toggle button.
 - **Suggestion:** let the segmented row scroll or shrink its labels below 30rem; make `/design` show what the board uses.
 - **Rating:** ok
+- **Fixed:** in `58bb38f`: below 30rem a segmented row stays one row, tighter, and scrolls; `/design`'s board shows the toggle button the board uses.
 
 ### Native selects (`ui.Select`)
 - **Does:** short fixed lists: project role, status category, board column, link type, gadget kind.
@@ -30,6 +33,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Inconsistent:** a chevron on native selects, a filled triangle on pickers and choice menus.
 - **Suggestion:** either show a short "Saved" outcome beside a select that applies at once, or group them under one Save. Use one caret glyph.
 - **Rating:** minor
+- **Fixed:** Fixed: the settings' selects that apply at once say "Saved." under their list (`4ddd828`); native selects, menus and filter buttons share one caret, `caret-down`, drawn as Starbase's (`58bb38f`).
 
 ### Pickers (`ui.Picker`, sb-select)
 - **Does:** searchable single or multiple choice: assignee, epic, lead, member to add, list filters, bulk Assign.
@@ -37,6 +41,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Inconsistent:** the same kinds of value are typed in some places and picked in others: the create dialog takes the parent as a typed key and labels as a comma list, the issue page takes labels in a text box with autocomplete, `/design` shows labels as a multiple picker.
 - **Suggestion:** keep the current value as the input's text and select it on open, so typing replaces it; use the picker for parent and labels in the create dialog too; let the value wrap or show a tooltip with the full name.
 - **Rating:** problem
+- **Partly fixed:** The epic's full name shows as a tooltip on its cut field (`117ccbd`). Not done: parent and labels as pickers in the create dialog (needs a remote search route; see the report's decisions).
 
 ### Date pickers (`ui.DatePicker`, sb-date-picker)
 - **Does:** an issue's due date, the list's Due, Created and Resolved ranges, a sprint's dates.
@@ -44,18 +49,21 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Inconsistent:** three date styles on screen: "Nov 27" (cards, lists), "11/27/2026" (pickers), "31 Oct 2026" (project members).
 - **Suggestion:** show the picker's value as "27 Nov 2026" (or ISO) and use that one format for absolute dates everywhere.
 - **Rating:** minor
+- **Fixed:** in `3c70f62`: every absolute date reads "27 Nov 2026", and the pickers show and take it (static/date.js; en-GB, weeks from Monday).
 
 ### Choice menus (`ui.ChoiceMenu`)
 - **Does:** one value from a short list, shown with its icon or lozenge, pending until the server confirms.
 - **Confusing:** In Progress, In Review and Blocked share one blue lozenge (their category), so Blocked does not stand out on cards, lists or in this menu.
 - **Suggestion:** keep the category hue, but give Blocked (or any status a project marks as "attention") the warning marker.
 - **Rating:** ok
+- **Not fixed:** an "attention" mark for Blocked needs a status attribute (see the report's decisions).
 
 ### Menus (`ui.Menu`, popovers)
 - **Does:** native popover menus: sort, sprint, components, saved filters, bulk actions, "More actions".
 - **Confusing:** the issue's "More actions" offers Add subtask, Link issue and Link page, which already sit as always-open inputs on the same page. Report is the only action found only there.
 - **Suggestion:** keep one way in: either the menu (and fold the empty Subtasks, Links and Pages inputs away) or the inputs (and drop the duplicates from the menu).
 - **Rating:** minor
+- **Fixed:** in `58bb38f`: the issue's "More actions" drops Add subtask, Link issue and Link page, which the always-open inputs do.
 
 ### Context menus (`ui.ContextMenuButton`, sb-context-menu)
 - **Does:** one row menu for every account in admin: site role as radio items, Deactivate, Erase.
@@ -73,12 +81,14 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Confusing:** in the panel the details column stacks under the comments: assignee, priority, type, due date and points start about 1,300 px down (WEB-44), below the comment box. The key shows three times in the first 120 px (panel head, breadcrumb, type line), and the panel's title is the word "Issue".
 - **Suggestion:** in the panel put the details (as a compact two-column grid) right under the status row, before the description; title the panel with the key and drop the other two copies.
 - **Rating:** problem
+- **Fixed:** in `117ccbd`: the details come first, under the status (two a row where they fit), the panel is titled with the key and shows it nowhere else.
 
 ### Tabs (`ui.Tabs`, sb-tabs) and tab navigation (`ui.TabNav`)
 - **Does:** Comments, History and Activity on an issue; project and admin sections as links.
 - **Confusing:** the selected tab is a solid accent block that looks like a primary button, while TabNav marks the current item with an underline. Two looks for "you are here".
 - **Suggestion:** give sb-tabs the TabNav underline style (the semantic difference stays in the markup).
 - **Rating:** minor
+- **Fixed:** in `4ddd828`: sb-tabs underline the selected tab as TabNav does.
 
 ### Toasts (`ui.Toasts`)
 - **Does:** news with no field left to sit by (a saved filter once its dialog closed).
@@ -97,18 +107,21 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Inconsistent:** the list applies each filter at once; admin's account filters and the security log need a "Filter" button.
 - **Suggestion:** show Project, Status, Assignee and Type, put the rest under "More filters", and show active ones as removable chips; rename the saved-filters menu "Saved filters"; below 48rem open all filters in one sheet. Apply admin's filters on change too.
 - **Rating:** problem
+- **Fixed:** in `1582edd`: Project, Status, Assignee, Type and More filters; active filters as removable chips; one sheet from the bottom on phones; "Saved filters". Admin's filters are the other side's.
 
 ### Board quick filters
 - **Does:** assignee faces, Only my issues, five type icons, Labels, Filters (saved), Swimlanes, a text box.
 - **Confusing:** the faces and type icons are unlabelled toggles; the faces look exactly like the presence row at the right end of the same bar, which shows who is on the board. A first-time user cannot tell "filter by Yuki" from "Yuki is here".
 - **Suggestion:** a "Assignee:" label before the filter faces and "Type:" before the icons, or put each group in a menu like Labels; move the presence row up beside the page title, as on issues and pages.
 - **Rating:** problem
+- **Fixed:** in `7638568`: "Assignee" and "Type" name the groups, the presence row moved to the head, the saved filters' menu is "Saved filters" and Swimlanes names the grouping.
 
 ### Tables (`ui.Table`, `ui.SortHeader`)
 - **Does:** plain tables, sortable heads with `aria-sort`, a wash for selected rows, sideways scroll on narrow screens.
 - **Confusing:** labels sit inside the Summary cell and crush the summary to a few characters ("Voucher f…" with two labels). The Type column's head is an icon-less, nameless "TYPE" over icons only.
 - **Suggestion:** give labels a column of their own (or put them under the summary on a second line), and let Summary take the room.
 - **Rating:** minor
+- **Fixed:** in `1582edd`: labels go on a line under the summary.
 
 ### Bulk bar (issue list) and backlog bar
 - **Does:** Set status, Assign, Set priority, Labels, Set sprint, Clear selection for the selected rows; the backlog's Top, Bottom, Move to sprint.
@@ -116,12 +129,14 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Inconsistent:** "Select issues to change several at once." on the list, "Check issues to move several at once." on the backlog.
 - **Suggestion:** show the bar only once a row is selected, sticky at the bottom of the screen with the count; one sentence for both.
 - **Rating:** minor
+- **Fixed:** in `1582edd`: both bars show only with a selection, at the bottom of the screen, "n issues selected" in both; the focus rules hold when they hide. Delete was there already for whoever may delete (`23abfbe`); leads have the right (access table).
 
 ### Board card and lane (`ui.Card`, `ui.BoardCard`, `ui.Lane`)
 - **Does:** type, key, summary, epic, priority, points, due date, labels, assignee; states pending, refused with its reason, landed, picked, dragged; lanes with count, "+", WIP limit.
 - **Confusing:** story points are a bare number in a pill ("5") next to the priority icon, with no unit; priority is an icon without its name. The "…" menu button is invisible (opacity 0) until hover or focus, so mouse users learn of the keyboard menu by chance. In the card menu the card's own column is disabled but drawn like the others, so it does not read as "here now".
 - **Suggestion:** "5 pts" or a points icon; mark the current column with a check; show the "…" at a low contrast instead of hiding it.
 - **Rating:** minor
+- **Fixed:** in `7638568`: points read "5 pts", the "…" shows faintly before a hover, and the card's menu marks its own column "Current".
 
 ### Page tree (`ui.Tree`, sb-tree) and the Move dialog's tree
 - **Does:** the space's pages, current one highlighted, keyboard per the ARIA tree pattern; the Move dialog chooses a place in any space.
@@ -140,6 +155,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Confusing:** it has no visible label anywhere: beside the board's quick filters it looks like more filter faces, above the page tree it looks like a toolbar.
 - **Suggestion:** a small "Here now" eyebrow, or an eye icon before the faces; keep it in one place per page type (top right of the title row).
 - **Rating:** minor
+- **Fixed:** Fixed: a "Here now" caption from the stylesheet (`58bb38f`), and on the board the row sits at the head's end (`7638568`).
 
 ### Notification panel
 - **Does:** the bell's popover: newest first, actor, verb, subject chip, time, Mark read and Dismiss per item, Mark all read and Dismiss all.
@@ -197,18 +213,21 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Confusing:** the description is a markup text area here and the rich editor on the issue; parent is a typed key ("WEB-3" as placeholder) where the issue page has an epic picker; labels are a comma list.
 - **Suggestion:** a parent picker filtered to the project's epics (or parents, for a subtask); labels as a picker with autocomplete; a small rich editor or a plain box without the markup hint.
 - **Rating:** minor
+- **Fixed:** Partly, in `58bb38f`: Enter in a one-line field creates (hinted), a parent example with the project's key, words instead of markup in the hint. Parent and labels as pickers are not done (see Pickers).
 
 ### Project settings
 - **Does:** one page: Details (with Save), Members, Components, Add a member, Add a component, Workflow, Board columns, Add a status, Add a board column, Archive.
 - **Confusing:** one long page with ten sections and no in-page navigation; three save models (Save button, apply on change, Add buttons); the requirement id leaks into the copy ("…default filters (FR-04)."); the archive button is a full-width red bar.
 - **Suggestion:** split into Details, Members, Components, Workflow and board, Archive as TabNav items (as admin does); show "Saved" after an apply-on-change; drop "(FR-04)".
 - **Rating:** problem
+- **Fixed:** in `4ddd828`: tabs (Details, Members, Components, Workflow and board, Danger zone) with the tab in the address, "Saved." for the selects, no "(FR-04)". Space settings match (Details, Members, Templates, Danger zone).
 
 ### Workflow and board columns
 - **Does:** per status a category, a board column, up and down, rename, "which statuses may follow" (a funnel icon), remove; per column statuses, limit, left and right, edit, remove.
 - **Confusing:** the status-to-column mapping can be set in two places (the Board column select per status and the column's own edit); five icon-only buttons per row, of which the funnel for transition rules is not guessable.
 - **Suggestion:** set the mapping in one place (the status row) and show the columns table read-only with its limits; replace the funnel with a labelled "Rules" button.
 - **Rating:** problem
+- **Fixed:** in `4ddd828`: the mapping is set in the status row alone, the columns table says so; "Rules" is a named button; row buttons name a status or a column.
 
 ### Login
 - **Does:** email and password for staff, with a line that guests need no account.
@@ -262,10 +281,10 @@ By user impact against effort (S hours, M a day or two, L more).
 1. **Fix the editor's image library grid and name its images** (Editor dialogs). Inserting an image is broken to the eye today. S.
 2. **Focus the first field in every dialog** (create page, move, report, confirmations), not the close button. S.
 3. **Keep the picker's current value when it opens** (assignee, epic, lead), so an assigned issue never reads "Unassigned". S to M, in Starbase's sb-select or tickit's wrapper.
-4. **Put the issue's details at the top of the side panel** and show the key once. M.
-5. **Label the board's filter faces and type icons, and move the presence row away from them.** S.
-6. **Slim the issue list's filter bar**: four main filters, "More filters", active filters as chips, one sheet on phones; rename the saved-filters menu "Saved filters". M.
+4. **Put the issue's details at the top of the side panel** and show the key once. M. Fixed in `117ccbd`.
+5. **Label the board's filter faces and type icons, and move the presence row away from them.** S. Fixed in `7638568`.
+6. **Slim the issue list's filter bar**: four main filters, "More filters", active filters as chips, one sheet on phones; rename the saved-filters menu "Saved filters". M. Fixed in `1582edd`.
 7. **One editor toolbar with a named Insert menu**, undo and redo first, one save state, popover buttons in tickit's style, selection bubble hidden while a popover is open. M.
-8. **Split project settings into tabs and set the board-column mapping in one place**, with a "Saved" outcome for apply-on-change controls and a named "Rules" button. M.
-9. **One absolute date format** ("27 Nov 2026") in pickers, settings and filters. S.
-10. **Hide the bulk bar until something is selected**, sticky at the bottom with the count, and add Delete for leads (FR-58.1). M.
+8. **Split project settings into tabs and set the board-column mapping in one place**, with a "Saved" outcome for apply-on-change controls and a named "Rules" button. M. Fixed in `4ddd828`.
+9. **One absolute date format** ("27 Nov 2026") in pickers, settings and filters. S. Fixed in `3c70f62`.
+10. **Hide the bulk bar until something is selected**, sticky at the bottom with the count, and add Delete for leads (FR-58.1). M. Fixed in `1582edd`; Delete was there for leads since `23abfbe`.

@@ -36,18 +36,18 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | --- | --- | --- |
 | US-01 | ok | /projects lists key, name, lead and open count; an archived project shows last with an Archived lozenge. |
 | US-02 | ok | A project opens on its board; Board, Backlog, Issues, Activity (and Settings for admins) are tabs under the name. |
-| US-03 | minor | Dialog explains key rules and refuses "The key WEB is taken." in place; no key is suggested from the name, so a first-timer stops at an empty Key field. |
+| US-03 | minor | Fixed in `58bb38f`: the key is proposed from the name until the person types one. Before: Dialog explains key rules and refuses "The key WEB is taken." in place; no key is suggested from the name, so a first-timer stops at an empty Key field. |
 | US-04 | ok | Details form under Settings, Save answers "Saved." beside it. |
 | US-05 | problem | Fixed in `b4ab270`: the settings of an archived project stay open to its admins and site admins and hold Unarchive; its board hides the "+" buttons. Since `3d5e078` they show the whole page read-only, the members still manageable, as an archived space's. Before: Archiving takes effect without a confirm, then Settings says "Not for you" to the lead and to a site admin, so nobody can unarchive; the archived board still shows the "+" create buttons. |
-| US-06 | minor | The person picker offers only people who acted in the project in the last day (in a new project: yourself); "Add a member" sits below Components, and the last-admin refusal appears there, far from the Remove button that caused it. |
-| US-07 | minor | Works with Enter and says "Saved.", but the list (Components) and its form (Add a component) are split by "Add a member". |
-| US-08 | minor | Create opens with the project chosen and focus in Summary, the new issue opens in the panel; plain Enter does nothing (only Ctrl+Enter, not hinted), a refusal stays while you type, and Parent is a free-text key with the placeholder "WEB-3" in any project. |
+| US-06 | minor | The tabs put the members' list, the role outcome and the add form together (`4ddd828`); who the picker offers is unchanged (a decision). Before: The person picker offers only people who acted in the project in the last day (in a new project: yourself); "Add a member" sits below Components, and the last-admin refusal appears there, far from the Remove button that caused it. |
+| US-07 | minor | Fixed in `4ddd828`: the Components tab holds the list and its form. Before: Works with Enter and says "Saved.", but the list (Components) and its form (Add a component) are split by "Add a member". |
+| US-08 | minor | Enter in a one-line field creates, hinted under the summary; the parent's example uses the project's key (`58bb38f`). A refusal stays until the next try by FR-10.4; parent stays a typed key. Before: Create opens with the project chosen and focus in Summary, the new issue opens in the panel; plain Enter does nothing (only Ctrl+Enter, not hinted), a refusal stays while you type, and Parent is a free-text key with the placeholder "WEB-3" in any project. |
 | US-09 | ok | The column "+" opens the same dialog saying "Goes into the column In Review."; the "+" is icon-only with a tooltip. |
 | US-10 | ok | /web-12 opens WEB-12; /WEB-999 says "No issue WEB-999" with a search box filled with the key. |
-| US-11 | minor | Everything is there with names and faces; at 390 px the details column falls below all comments, the link field suggests "WEB-12" even on WEB-12, and the due date field reads mm/dd/yyyy while the page says "Nov 20". |
+| US-11 | minor | Fixed: the details come before the comments (`117ccbd`), the link field no longer suggests WEB-12, the due date reads "20 Nov 2026" (`3c70f62`). Before: Everything is there with names and faces; at 390 px the details column falls below all comments, the link field suggests "WEB-12" even on WEB-12, and the due date field reads mm/dd/yyyy while the page says "Nov 20". |
 | US-12 | ok | A row or card opens the panel at the issue's URL; Escape returns to the list with its filter and focus on the row's link. |
 | US-13 | ok | Pencil opens the field, Enter saves, an empty summary is refused in words with the text kept. |
-| US-14 | minor | Edit opens the rich editor but leaves focus on the page, "Saved" shows twice (above and below the editor), and the create dialog and comment box use Markdown-like markup instead. |
+| US-14 | minor | Edit puts the focus in the text since `58bb38f`; the save state shown twice is the editor's (other side). Before: Edit opens the rich editor but leaves focus on the page, "Saved" shows twice (above and below the editor), and the create dialog and comment box use Markdown-like markup instead. |
 | US-15 | ok | Status menu named "Status: To Do", typed letters jump, pick shows at once. |
 | US-16 | ok | Picker searches names, "Assign to me" one click, × clears. |
 | US-17 | ok | Menu with icon and name; typed letter and Enter work. |
@@ -57,35 +57,35 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | US-21 | ok | "Add subtask" field on the parent, Enter creates WLK-3 with "0 of 1 done". |
 | US-22 | ok | Type, key or summary with suggestions, Link; "An issue cannot link to itself."; the other issue shows "is blocked by" live; × removes. |
 | US-23 | ok | Add a label with Enter; the label links to /issues?label=walk. |
-| US-24 | minor | "Components: None" menu works by mouse and keyboard but closes after each pick, so two components need two trips. |
-| US-25 | minor | Date picker works and overdue shows icon and word; the field's mm/dd/yyyy order is American while every date on the page is "Nov 20" or "30 Nov 2026". |
+| US-24 | minor | Fixed in `58bb38f`: the menu stays open after a pick. Before: "Components: None" menu works by mouse and keyboard but closes after each pick, so two components need two trips. |
+| US-25 | minor | Fixed in `3c70f62`: the field reads "20 Nov 2026" and takes a date typed so. Before: Date picker works and overdue shows icon and word; the field's mm/dd/yyyy order is American while every date on the page is "Nov 20" or "30 Nov 2026". |
 | US-26 | ok | "None, edit" turns into a number field; the estimate placeholder "2h 30m" shows the format. |
 | US-27 | ok | "Watch" becomes "Watching 2" and the Watchers row lists faces and names. |
-| US-28 | minor | "More actions, Delete issue" with a clear confirm; the open page then shows "This issue was deleted" but keeps every edit control live, and the 410 page offers only the home page, not the search box the 404 has. |
+| US-28 | minor | Fixed: the open page turns its controls read-only when the issue is deleted (`58bb38f`), the 410 page offers search (`8bbfd7c`). Before: "More actions, Delete issue" with a clear confirm; the open page then shows "This issue was deleted" but keeps every edit control live, and the 410 page offers only the home page, not the search box the 404 has. |
 | US-29 | problem | Fixed in `15e5138`: "Move to project…" in "More actions" opens a dialog that asks for a status only when the target's workflow lacks the issue's. Before: No way in: "More actions" holds Link issue, Link page, Report issue and Delete issue; nothing moves an issue to another project (FR-29). |
 | US-30 | ok | Copy icon beside the key, named "Copy link", says it copied. |
-| US-31 | minor | Rename dialog is clear; the rest is one dense table of selects and icon buttons where a funnel means "may follow", and status and column buttons share names ("Remove Blocked" twice). |
-| US-32 | minor | Remove asks where the issues go, but preselects Backlog, which is not on the board, so the issue silently leaves the board. |
-| US-33 | minor | Focus on Close fixed in `3a04cf6`. Before: Unticking "Any status" leaves every status ticked: restricting Done to one status takes five more unticks; focus starts on Close. |
+| US-31 | minor | Fixed in `4ddd828`: settings in tabs, a named "Rules" button, buttons that say status or column. Before: Rename dialog is clear; the rest is one dense table of selects and icon buttons where a funnel means "may follow", and status and column buttons share names ("Remove Blocked" twice). |
+| US-32 | minor | Fixed in `4ddd828`: the removal offers the statuses of the same column first, marks those not on the board. Before: Remove asks where the issues go, but preselects Backlog, which is not on the board, so the issue silently leaves the board. |
+| US-33 | minor | Focus on Close fixed in `3a04cf6`; unticking "Any status" unticks every status since `4ddd828`. Before: Unticking "Any status" leaves every status ticked: restricting Done to one status takes five more unticks; focus starts on Close. |
 | US-34 | ok | "Edit column" takes a name and a WIP limit ("Empty or 0: no limit"); the board shows "Limit 1". |
 | US-35 | ok | Columns with counts; cards show type, key, summary, priority, assignee, labels, due, epic and points. |
 | US-36 | ok | Real mouse drag in a second browser moved the card, and the first browser's board showed it within a second. |
 | US-37 | ok | "…" opens "Move or open", lists columns with the current one disabled and forbidden ones hidden; arrows and Enter move, focus stays on the card's button. |
-| US-38 | minor | Not walked with a finger (TestBoardTouchDrag covers it); at 390 px the assignee filter faces and the presence faces sit in two rows that look alike. |
+| US-38 | minor | Fixed in `7638568`: the filter faces sit under "Assignee", the presence row at the head's end. Before: Not walked with a finger (TestBoardTouchDrag covers it); at 390 px the assignee filter faces and the presence faces sit in two rows that look alike. |
 | US-39 | ok | Drag to a forbidden column: card shakes back and "Done can only follow Code review." appears under it. |
-| US-40 | minor | Faces, "Only my issues", types, Labels and Filters work and go into the URL; filter faces look like presence faces, and the board's "Filters" button has the same name as the header's Filters link. |
-| US-41 | minor | Swimlanes menu (None, By epic, By assignee) works; the button never shows which grouping is on. |
+| US-40 | minor | Fixed in `7638568`: labelled groups, the presence row apart, "Saved filters". Before: Faces, "Only my issues", types, Labels and Filters work and go into the URL; filter faces look like presence faces, and the board's "Filters" button has the same name as the header's Filters link. |
+| US-41 | minor | Fixed in `7638568`: the button reads "Swimlanes: By epic". Before: Swimlanes menu (None, By epic, By assignee) works; the button never shows which grouping is on. |
 | US-42 | ok | Moves from another browser arrive within a second, with a glide. |
 | US-43 | ok | Not timed by hand; the refusal text "<name> moved WEB-12 to In Review first." is proved by internal/web/board_test.go and e2e. |
 | US-44 | ok | Dragging a backlog row to the top reorders it for everyone at once. |
 | US-45 | ok | Checkboxes, "2 selected", Move to sprint, "2 issues moved."; focus stays on the first box. |
 | US-46 | ok | Dialog with name, goal and optional dates; the empty sprint says "Drag issues here, or check them and choose Move to sprint." |
 | US-47 | minor | "Start sprint" starts at once with no dialog (14 days by default); the board header then shows days left and points. |
-| US-48 | minor | Complete dialog asks where open issues go; afterwards the header just vanishes with no word of what happened. |
-| US-49 | minor | 25 per page with "Page 1 of 6 · 145 issues"; /issues silently reopens with the tab's last search ("checkout"), which reads as a broken list. |
+| US-48 | minor | Fixed in `58bb38f`: the board says "Sprint 8 is complete. Its open issues went to the backlog." Before: Complete dialog asks where open issues go; afterwards the header just vanishes with no word of what happened. |
+| US-49 | minor | Fixed in `1582edd`: the reopened search shows as a chip with the other active filters. Before: 25 per page with "Page 1 of 6 · 145 issues"; /issues silently reopens with the tab's last search ("checkout"), which reads as a broken list. |
 | US-50 | ok | Each filter is a popover of model values; the button shows a count ("Status 1"); Clear resets. |
 | US-51 | ok | Typing "web-12" leaves only WEB-12; updates as you type. |
-| US-52 | minor | Header buttons with aria-sort; the first click on Priority puts Low first, where people expect Critical. |
+| US-52 | minor | Fixed in `1582edd`: the first click on Priority puts Critical first. Before: Header buttons with aria-sort; the first click on Priority puts Low first, where people expect Critical. |
 | US-53 | ok | The URL holds filter and sort; Back restored the earlier sort; a pasted link shows the same list. |
 | US-54 | ok | Bulk Set status lists per issue: "WLK-4: Done can only follow Code review." |
 | US-55 | problem | Not a missing way in: Delete shows in the bulk bar to those who may delete issues somewhere, which the walk's guest was not; a browser test covers it since `23abfbe`. Before: No way in: the bulk bar has Set status, Assign, Set priority, Labels, Set sprint, Clear selection, no Delete (FR-58.1). |
@@ -103,9 +103,9 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | US-67 | ok | Home has projects, spaces, the notice, the two-window hint and an activity feed. |
 | US-68 | ok | Assigned, due this week, overdue counts and lists of recently edited and viewed. |
 | US-69 | ok | Project Activity tab lists creates and moves with who and when, newest first. |
-| US-70 | minor | Both tabs work, but History is newest first and Activity oldest first. |
+| US-70 | minor | Fixed in `58bb38f`: Activity is newest first, as History. Before: Both tabs work, but History is newest first and Activity oldest first. |
 | US-71 | minor | The version slider exists only after picking History, and then appears at the top of the page far from the tab; the old version is clearly marked with "Now" to return. |
-| US-72 | minor | Person pages exist (/people/s-yuki), but names on issues, comments, feeds and lists are not links; only mentions, a dashboard byline and search facets lead there. |
+| US-72 | minor | Partly fixed in `58bb38f`: names on an issue (reporter, comments, history, activity) lead to the person's page. Before: Person pages exist (/people/s-yuki), but names on issues, comments, feeds and lists are not links; only mentions, a dashboard byline and search facets lead there. |
 | US-73 | ok | Spaces are cards with key, description and page count; a space opens on its home page with the tree beside it. |
 | US-74 | minor | Focus on Close fixed in `3a04cf6`. Before: Dialog says "You become its admin"; a taken key is refused in place ("The key ENG is taken."). But the focus starts on Close, not Name, and the key is not suggested from the name. |
 | US-75 | problem | Fixed in `415fce7`: Settings in the space's sidebar for its Admins, with name, description, members and archive; an archived space's Admins keep it. Before: No way in: no settings, archive or members page for a space; `wiki.EditSpace` and `wiki.ArchiveSpace` have no route. |
@@ -151,7 +151,7 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 | US-115 | ok | A comment on an issue the guest commented on notifies "commented on OPS-46" with the quote. |
 | US-116 | ok | A page comment notifies the page's creator ("commented on Walk retro two"). |
 | US-117 | minor | Mark read and Dismiss per row and for all; "Dismiss all" acts without a confirm or undo; row buttons say "Mark read" and "Dismiss" without naming the row. |
-| US-118 | minor | Faces show on issues, pages and the tree; names only on hover or focus, and the row has no visible caption. Away not walked (5 minutes idle). |
+| US-118 | minor | Fixed: presence rows carry a "Here now" caption (`58bb38f`). Before: Faces show on issues, pages and the tree; names only on hover or focus, and the row has no visible caption. Away not walked (5 minutes idle). |
 | US-119 | ok | "Quiet Lynx is editing the description" shows at the field while they type and goes after 5 s. |
 | US-120 | ok | "Quiet Lynx changed the priority to High 1 second ago. Your Critical was not saved." with "Use Critical anyway", beside the menu. |
 | US-121 | ok | Rate-limited and refused actions keep the input and say why near the control; a network failure not walked. |
@@ -201,8 +201,8 @@ Every story of docs/user-stories.md walked in the running app: v0.5.1 on a fresh
 - **Pickers that only a mouse completes.** The "@" mention picker on issues ignores Down and Enter, page comments have none, and the editor's insert searches need Tab (US-84, US-109, US-157).
 - **Moderation that leaves no trace.** A moderator's in-place Hide of a page comment asks no reason and is not logged; page and inline comments are missing from the moderation queue; blocking a whole address for 24 hours has no confirmation (US-108, US-134, US-136).
 - **Silent outcomes.** Trashing a page leaves the tab on the page with no word; a password change clears the fields without a message; completing a sprint just removes the header; renaming yourself shows elsewhere only after a reload (US-48, US-93, US-125, US-130).
-- **Dates in US order.** Pickers read mm/dd/yyyy while every other date reads "Nov 20" or "30 Nov 2026" (US-11, US-25).
-- **Look-alike faces.** The board's assignee filter faces sit beside the presence row and look the same (US-38, US-40, US-118).
+- **Dates in US order.** Pickers read mm/dd/yyyy while every other date reads "Nov 20" or "30 Nov 2026" (US-11, US-25). Fixed in `3c70f62`: "20 Nov 2026" everywhere.
+- **Look-alike faces.** The board's assignee filter faces sit beside the presence row and look the same (US-38, US-40, US-118). Fixed in `7638568`.
 
 ## Not walked
 
@@ -228,6 +228,6 @@ By user impact against effort (S hours, M a day or two, L more).
 5. **Fix the editor's image library**: overlapping thumbnails, browser-styled buttons, images without names (US-82, US-83). S. The grid and the names are fixed in `2a54c71`.
 6. **Log every moderator action, with a reason**, including the in-place Hide of a page comment, and put page and inline comments in the moderation queue; confirm a block (US-108, US-134, US-136). M. The in-place Hide is fixed in `04f199c` and `dadd945`.
 7. **Give silent actions an outcome**: trashing a page leads to the space with a notice, completing a sprint says where the issues went, a rename reaches open tabs (US-48, US-93, US-125). S.
-8. **Label the board's filter faces and move or caption the presence row** (US-38, US-40, US-118). S.
+8. **Label the board's filter faces and move or caption the presence row** (US-38, US-40, US-118). S. Fixed in `7638568` and `58bb38f`.
 9. **Build or drop the missing ways in**: bulk delete (FR-58.1), space settings (FR-77), page Markdown export (FR-152), moving an issue (FR-29). Decide per requirement; each is M if built. All built: `23abfbe`, `415fce7`, `966dd98`, `15e5138`.
-10. **Show dates as "27 Nov 2026" in pickers**, and sort Priority Critical first on the first click (US-11, US-25, US-52). S.
+10. **Show dates as "27 Nov 2026" in pickers**, and sort Priority Critical first on the first click (US-11, US-25, US-52). S. Fixed in `3c70f62` and `1582edd`.
