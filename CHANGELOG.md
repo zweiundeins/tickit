@@ -11,6 +11,19 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 - Fixed: a change that failed on the server always ends its pending state with a notice, also for project settings, a sprint's start and a password change.
 - Fixed: issue chips in descriptions and comments show a renamed or moved issue, a renamed status and a page's new title without a reload.
 - Screen readers hear "Reconnecting", the new version and a problem line as they appear.
+- docs/user-stories.md: 159 user stories mapped to the requirements, with a UX review of each (docs/ux-review.md) and a UI review of every component and form (docs/ui-review.md). The changes below come from them.
+- New ways in: move an issue to another project, with its old key still opening it (FR-29); space settings with members and archive (FR-77); page templates of a space's own, "Save as template" (FR-92); a colour of one's own (FR-121); a page as Markdown (FR-152); "Create page" in the space sidebar; "Your account" in the person menu; the header's Filters as a menu of starred filters.
+- Workflows: a status can be marked "needs attention", and the seed's Blocked is (migration 093). Start sprint asks for a goal and dates.
+- The create dialog picks a parent and labels by search, and adding a project member searches everyone known.
+- The issue panel shows its details first. The board's filters are labelled. The issue list shows four filters plus "More filters", active filters as chips, and the bulk bar only while something is selected. Project and space settings are split into tabs.
+- Dates read "27 Nov 2026" everywhere, the date pickers included.
+- The editor has one toolbar with an Insert menu and one save state, and its link popover searches pages. A restored version brings its title back.
+- Moderation: Hide on pages and on issue and page comments asks a reason and is logged; moderators and site admins can read a hidden comment's text; page comments have "@" mentions.
+- Chips, issue tables and the issue picker show an issue of a project the reader may not read as its key alone, marked restricted, and views of pages and descriptions render once per set of rights.
+- An issue's history is a projection (migration 092) instead of a replay of its events on every render.
+- A page that fails renders tickit's error page with a request id.
+- Fixed: an archived project locked out its admins; dialogs opened with the focus on Close; a picker showed its placeholder when opened; the "@" picker ignored the keyboard; buttons named their item in Datastar's own `data-ref`, which broke deleting an issue comment; trashing a page gave no feedback; selects kept a refused value; rows that left a list took the focus with them; live regions that screen readers could not hear.
+- lith-coedit v0.2.2: the editor resumes after a lifted pause with the commit it held.
 
 ## v0.5.1 (2026-11-19)
 

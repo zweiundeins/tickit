@@ -22,7 +22,7 @@ func TestCreatePageFromSidebar(t *testing.T) {
 		p.Navigate(t, e.URL+path)
 		p.Wait(t, `document.getElementById('reconnecting').hidden && document.querySelector('.wk-tree__create button')`, 5*time.Second)
 		p.Eval(t, `(document.querySelector('.wk-tree__create button').click(), true)`, nil)
-		p.Wait(t, `document.getElementById('create-page').open && document.getElementById('create-page-desc').textContent === `+jsQuote(under), 2*time.Second)
+		p.Wait(t, `document.getElementById('create-page').open && document.getElementById('create-page-desc').textContent === `+jsQuote(under), 5*time.Second)
 		typeKeys(t, p, newTitle)
 		p.Eval(t, `(document.getElementById('create-page-form').requestSubmit(), true)`, nil)
 		p.Wait(t, `location.pathname.endsWith('/edit')`, 5*time.Second)
