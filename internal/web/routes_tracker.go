@@ -547,7 +547,10 @@ func (r *docResolver) Issue(key string) (docnodes.Chip, bool) {
 		return docnodes.Chip{Restricted: true}, true
 	}
 	cat := string(ref.Category)
-	if ref.Category == tracker.InProgress {
+	switch {
+	case ref.Attention:
+		cat = "attention"
+	case ref.Category == tracker.InProgress:
 		cat = "progress"
 	}
 	return docnodes.Chip{Summary: ref.Summary, Status: ref.StatusName, Category: cat, Type: string(ref.Type), Deleted: ref.Deleted}, true

@@ -140,7 +140,16 @@ if (b.dataset.sprint !== undefined && b.closest('#bl-sprints')) {
 	B.bulk('sprint', b.dataset.sprint) && ` + backlogPost + `
 	return
 }
-if (b.dataset.start) { $_ss.op === '' && ($_ss.msg = '', $_ss.op = ` + newOp + `, tkOps.send($_ss.op, @post('/cmd/sprints/start', {headers: {'Tab-Id': $_tab, 'Op-Id': $_ss.op}, payload: {tab: $_tab, op: $_ss.op, project: el.dataset.project, sprint: b.dataset.start}, requestCancellation: 'disabled'}))) }`
+if (b.dataset.start && $_ss.op === '') {
+	const d = b.dataset, ymd = (x) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0')
+	$_ss.msg = ''; $_ss.field = ''; $_ss.sprint = d.start; $_ss.name = d.name; $_ss.goal = d.goal || ''
+	$_ss.start = d.from || ymd(new Date())
+	const end = new Date($_ss.start + 'T12:00:00'); end.setDate(end.getDate() + 14)
+	$_ss.end = d.to && d.to >= $_ss.start ? d.to : ymd(end)
+	document.getElementById('ss-start').value = $_ss.start
+	document.getElementById('ss-end').value = $_ss.end
+	document.getElementById('start-sprint').showModal()
+}`
 
 // backlogCount counts the checked rows.
 const backlogCount = `evt.target.classList.contains('tk-blrow__check') && ($_bl.n = el.querySelectorAll('.tk-blrow__check:checked').length)`
@@ -178,6 +187,9 @@ $_bl.op = ''
 $_bl.rows = ''`
 
 var (
+	// sprintStart starts the sprint the dialog shows (US-47).
+	sprintStart   = Act("_ss.op", "/cmd/sprints/start", "project: document.querySelector('.tk-bl').dataset.project, sprint: $_ss.sprint, goal: $_ss.goal, start: $_ss.start, end: $_ss.end")
+	sprintStarted = Settle("_ss.op", "o.ok ? ($_ss.msg = '', $_ss.field = '', el.close()) : ($_ss.msg = o.msg, $_ss.field = o.field || '')")
 	sprintCreate  = `$_sp.name.trim() && ` + Act("_sp.op", "/cmd/sprints/create", "project: document.querySelector('.tk-bl').dataset.project, name: $_sp.name, goal: $_sp.goal, start: $_sp.start, end: $_sp.end")
 	sprintSettled = Settle("_sp.op", "o.ok ? ($_sp.msg = '', $_sp.name = '', $_sp.goal = '', $_sp.start = '', $_sp.end = '', ['sp-start', 'sp-end'].forEach(i => document.getElementById(i).value = ''), el.close()) : ($_sp.msg = o.msg)")
 )

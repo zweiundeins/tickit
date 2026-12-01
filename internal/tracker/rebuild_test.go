@@ -94,7 +94,8 @@ func TestRebuild(t *testing.T) {
 	e.must(DeleteComment{By: e.by(sunny), Comment: c})
 	sp2 := e.result(CreateSprint{By: e.by(sunny), Project: e.web, Name: "S2", Goal: "More"})["id"]
 	e.must(SetSprint{By: e.by(sunny), Issue: web4, Seen: 1 << 40, Sprint: e.sprint})
-	e.must(StartSprint{By: e.by(sunny), Project: e.web, Sprint: e.sprint, End: "2026-10-30"})
+	goal := "Ship the cart"
+	e.must(StartSprint{By: e.by(sunny), Project: e.web, Sprint: e.sprint, End: "2026-10-30", Goal: &goal}) // US-47
 	e.must(CompleteSprint{By: e.by(sunny), Project: e.web, Sprint: e.sprint, MoveTo: sp2})
 	e.must(DeleteIssue{By: e.by(admin), Issue: sub})
 	e.must(HideIssue{By: e.by(moderator), Issue: web3, Hidden: true, Reason: "spam"}) // DM-07.1
@@ -108,6 +109,8 @@ func TestRebuild(t *testing.T) {
 	e.result(AddStatus{By: e.by(admin), Project: e.web, Name: "In QA", Category: InProgress})
 	e.must(SetStatus{By: e.by(sunny), Issue: web1, Seen: 1 << 40, Status: "in-qa"})
 	e.must(SetStatusCategory{By: e.by(admin), Project: e.web, Status: "in-qa", Category: Done})
+	e.must(SetStatusAttention{By: e.by(admin), Project: e.web, Status: StatusInReview, Attention: true})
+	e.must(SetStatusAttention{By: e.by(admin), Project: e.web, Status: "in-qa", Attention: true})
 	e.must(RenameStatus{By: e.by(admin), Project: e.web, Status: StatusInReview, Name: "Code review"})
 	e.must(MoveStatus{By: e.by(admin), Project: e.web, Status: StatusToDo, Earlier: true})
 	e.must(SetTransitionRule{By: e.by(admin), Project: e.web, Status: StatusDone, From: []string{StatusInReview, StatusBlocked}})

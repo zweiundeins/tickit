@@ -225,6 +225,10 @@ const (
 	ToDo       StatusCategory = "todo"
 	InProgress StatusCategory = "progress"
 	Done       StatusCategory = "done"
+	// Attention is no category: a status the workflow marks as needing
+	// attention (Blocked) shows with the warning lozenge whatever its
+	// category.
+	Attention StatusCategory = "attention"
 )
 
 // Name is the category's name.
@@ -234,6 +238,8 @@ func (c StatusCategory) Name() string {
 		return "In progress"
 	case Done:
 		return "Done"
+	case Attention:
+		return "Needs attention"
 	}
 	return "To do"
 }

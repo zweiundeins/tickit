@@ -125,9 +125,9 @@ templ activityText(e activity.Entry, who people.Person, glyph bool) {
 			@activityIssue(e, glyph)
 			{ " to " }
 			if glyph {
-				@ui.StatusGlyph(e.Status, uiCategory(e.Category))
+				@ui.StatusGlyph(e.Status, entryCat(e))
 			} else {
-				@ui.StatusLozenge(e.Status, uiCategory(e.Category))
+				@ui.StatusLozenge(e.Status, entryCat(e))
 			}
 		case activity.IssueCommented:
 			commented on { " " }

@@ -771,10 +771,16 @@ func (s *Server) createSprint(w http.ResponseWriter, r *http.Request) {
 // SprintLength is how long a sprint started without dates runs.
 const SprintLength = 14 * 24 * time.Hour
 
+// startSprint is POST /cmd/sprints/start: the dialog sends the goal and
+// the dates (US-47); a sprint started without dates runs from today for
+// SprintLength.
 func (s *Server) startSprint(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		projectRequest
-		Sprint string `json:"sprint"`
+		Sprint string  `json:"sprint"`
+		Goal   *string `json:"goal"`
+		Start  string  `json:"start"`
+		End    string  `json:"end"`
 	}
 	a, ok := s.decode(w, r, classField, &req)
 	if !ok {
@@ -784,14 +790,14 @@ func (s *Server) startSprint(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	cmd := tracker.StartSprint{By: a.By, Project: id, Sprint: req.Sprint}
+	cmd := tracker.StartSprint{By: a.By, Project: id, Sprint: req.Sprint, Goal: req.Goal, Start: req.Start, End: req.End}
 	sprints, err := s.db.ViewValue(r.Context(), func(tx *sql.Tx) ([]tracker.Sprint, error) { return tracker.Sprints(r.Context(), tx, id) })
 	if err != nil {
 		s.failOp(w, r, a, err)
 		return
 	}
 	for _, sp := range sprints {
-		if sp.ID == req.Sprint && sp.Start == "" && sp.End == "" {
+		if sp.ID == req.Sprint && sp.Start == "" && sp.End == "" && req.Start == "" && req.End == "" {
 			cmd.Start, cmd.End = a.By.At.Format(time.DateOnly), a.By.At.Add(SprintLength).Format(time.DateOnly)
 		}
 	}

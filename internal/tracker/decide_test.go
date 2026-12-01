@@ -68,6 +68,12 @@ func TestProjectDeciders(t *testing.T) {
 	start.Given(SprintStarted{Sprint: "s1"}).When(StartSprint{Sprint: "s2"}).ThenError(t, refuse("sprint", "Complete the active sprint first."))
 	start.Given(SprintStarted{Sprint: "s1"}, SprintCompleted{Sprint: "s1"}).When(StartSprint{Sprint: "s1"}).ThenError(t, refuse("sprint", "That sprint is closed."))
 	start.When(StartSprint{Sprint: "s1", End: "soon"}).ThenError(t, refuse("dates", "A date looks like 2026-10-21."))
+	// US-47: the start dialog's goal and dates; an end before the start is refused.
+	goal, long := "Ship it", strings.Repeat("g", MaxSprintGoal+1)
+	start.When(StartSprint{Sprint: "s1", Start: "2026-12-01", End: "2026-12-15", Goal: &goal}).
+		Then(t, SprintStarted{Sprint: "s1", Start: "2026-12-01", End: "2026-12-15", Goal: &goal})
+	start.When(StartSprint{Sprint: "s1", Start: "2026-12-15", End: "2026-12-01"}).ThenError(t, refuse("end", "A sprint ends after it starts."))
+	start.When(StartSprint{Sprint: "s1", Goal: &long}).ThenError(t, refuse("goal", "A goal has at most 500 characters."))
 
 	done := eventstest.For(completeSprint).Given(webCreated, SprintCreated{Sprint: "s1", Name: "One"}, SprintCreated{Sprint: "s2", Name: "Two"})
 	done.When(CompleteSprint{Sprint: "s1"}).ThenError(t, refuse("sprint", "Only the active sprint can be completed."))

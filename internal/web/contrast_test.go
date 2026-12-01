@@ -69,7 +69,7 @@ func TestContrast(t *testing.T) {
 	// The hues: categories, the palette of documents (tokens.css) and the
 	// sixteen of faces.
 	hues := map[string]float64{}
-	for _, name := range []string{"progress", "done", "epic", "story", "task", "bug", "subtask", "low", "medium", "high", "critical",
+	for _, name := range []string{"progress", "done", "attention", "epic", "story", "task", "bug", "subtask", "low", "medium", "high", "critical",
 		"red", "orange", "yellow", "green", "teal", "blue", "purple"} {
 		v, err := strconv.ParseFloat(vars["--tk-hue-"+name], 64)
 		if err != nil {

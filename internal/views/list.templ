@@ -230,7 +230,7 @@ templ listRow(l IssueList, i tracker.Issue) {
 			@ui.PriorityGlyphLabel(ui.Priority(i.Priority))
 		</td>
 		<td>
-			@ui.StatusGlyph(i.StatusName, Category(i.Category))
+			@ui.StatusGlyph(i.StatusName, statusCat(i.Category, i.Attention))
 		</td>
 		<td>
 			if i.Assignee != "" {

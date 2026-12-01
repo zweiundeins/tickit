@@ -43,6 +43,14 @@ func TestWorkflowDeciders(t *testing.T) {
 	cat.When(SetStatusCategory{Status: StatusBlocked, Category: ToDo}).Then(t, StatusCategorySet{Status: StatusBlocked, Category: ToDo})
 	cat.When(SetStatusCategory{Status: StatusBlocked, Category: InProgress}).Then(t)
 
+	// A status that needs attention: set, unset, unchanged, unknown.
+	att := eventstest.For(setStatusAttention).Given(webCreated)
+	att.When(SetStatusAttention{Status: StatusBlocked, Attention: true}).Then(t, StatusAttentionSet{Status: StatusBlocked, Attention: true})
+	att.When(SetStatusAttention{Status: StatusBlocked}).Then(t)
+	att.Given(StatusAttentionSet{Status: StatusBlocked, Attention: true}).When(SetStatusAttention{Status: StatusBlocked}).Then(t, StatusAttentionSet{Status: StatusBlocked})
+	att.Given(StatusAttentionSet{Status: StatusBlocked, Attention: true}).When(SetStatusAttention{Status: StatusBlocked, Attention: true}).Then(t)
+	att.When(SetStatusAttention{Status: "nope", Attention: true}).ThenError(t, errNoStatus)
+
 	mv := eventstest.For(moveStatus).Given(webCreated)
 	order := []string{StatusBacklog, StatusToDo, StatusSelected, StatusInProgress, StatusInReview, StatusBlocked, StatusDone}
 	mv.When(MoveStatus{Status: StatusToDo, Earlier: true}).

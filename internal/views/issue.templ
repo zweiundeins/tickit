@@ -930,7 +930,7 @@ templ IssueAsOfRegion(a IssueAsOf) {
 			<dl class="tk-props tk-box">
 				<dt>Status</dt>
 				<dd>
-					@ui.StatusLozenge(a.Workflow.Name(a.State.Status), uiCat(a.State.Category))
+					@ui.StatusLozenge(a.Workflow.Name(a.State.Status), wfCat(a.Workflow, a.State.Status, a.State.Category))
 				</dd>
 				<dt>Priority</dt>
 				<dd>

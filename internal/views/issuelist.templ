@@ -36,7 +36,7 @@ templ IssueListEmbed(l EmbeddedList) {
 							</td>
 							<td>{ i.Summary }</td>
 							<td>
-								@ui.StatusLozenge(i.StatusName, uiCat(i.Category))
+								@ui.StatusLozenge(i.StatusName, statusCat(i.Category, i.Attention))
 							</td>
 							<td>
 								if p, ok := l.People[i.Assignee]; ok && i.Assignee != "" {

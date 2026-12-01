@@ -141,6 +141,19 @@ func Pending(op string) string { return `$` + op + ` !== ''` }
 // would show as saved.
 func Revert(op string) string { return `$_outcomes, $` + op + ` || (el.value = el.dataset.saved)` }
 
+// RevertCheck is Revert for a checkbox that saves itself: data-saved is
+// "1" when the stored value is checked.
+func RevertCheck(op string) string {
+	return `$_outcomes, $` + op + ` || (el.checked = el.dataset.saved === '1')`
+}
+
+func boolAttr(b bool) string {
+	if b {
+		return "1"
+	}
+	return "0"
+}
+
 // OffKeepFocus disables a control while off holds, and while pending
 // holds unless it has the focus: that one is aria-disabled instead, since
 // Chromium drops the focus of an element that turns disabled.

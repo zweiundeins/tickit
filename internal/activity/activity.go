@@ -69,7 +69,9 @@ type Entry struct {
 	Subject  Subject
 	Status   string // for a move: the new status's name
 	Category string // and its category: "todo", "inprogress", "done"
-	Text     string // a comment's start
+	// Attention: the status needs attention (the warning lozenge).
+	Attention bool
+	Text      string // a comment's start
 	// Edits counts the edits of a page one person made within EditWindow
 	// of each other, shown as one entry (FR-69.3); Since is the oldest.
 	Edits int

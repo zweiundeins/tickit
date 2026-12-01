@@ -51,7 +51,7 @@ templ Backlog(p BacklogPage) {
 		if p.CanEdit {
 			data-edit="1"
 		}
-		data-signals={ `{_bl: {op: '', n: 0, rows: '', say: '', msg: '', move: {}}, _sp: {op: '', name: '', goal: '', start: '', end: '', msg: ''}, _ss: {op: '', msg: ''}}` }
+		data-signals={ `{_bl: {op: '', n: 0, rows: '', say: '', msg: '', move: {}}, _sp: {op: '', name: '', goal: '', start: '', end: '', msg: ''}, _ss: {op: '', msg: '', field: '', sprint: '', name: '', goal: '', start: '', end: ''}}` }
 		data-init={ backlogInit }
 		data-on:pointerdown={ backlogPress }
 		data-on:pointermove={ backlogDrag }
@@ -65,7 +65,6 @@ templ Backlog(p BacklogPage) {
 		data-effect={ backlogSettle }
 	>
 		@ui.Glyphs()
-		<span hidden data-effect={ Settle("_ss.op", "$_ss.msg = o.ok ? '' : o.msg") }></span>
 		<div class="split">
 			<div class="tk-bdhead__title">
 				<p class="tk-eyebrow">{ p.Project.Key } · Backlog</p>
@@ -77,7 +76,6 @@ templ Backlog(p BacklogPage) {
 		<div class="tk-bl__tools">
 			@ui.Button(ui.ButtonProps{Label: "Create sprint", Icon: "plus", Size: ui.SizeSM, Command: "show-modal", CommandFor: "create-sprint"})
 		</div>
-		<p class="tk-outcome tk-bl__msg" data-kind="refused" role="status" data-text="$_ss.msg"></p>
 		@BacklogRegion(p.Data)
 		<div class="tk-selbar__dock">
 			<p class="tk-outcome tk-bl__msg" data-kind="refused" role="status" data-text="$_bl.msg"></p>
@@ -94,6 +92,7 @@ templ Backlog(p BacklogPage) {
 		<div class="tk-bd__ghost" hidden aria-hidden="true" inert></div>
 		<p class="visually-hidden" aria-live="assertive" data-text="$_bl.say"></p>
 		@createSprint()
+		@startSprint()
 	</div>
 	@IssuePanel(p.Me, p.Moderates, p.Deletes)
 }
@@ -144,7 +143,7 @@ templ backlogSection(d BacklogData, id, name, meta string, cards []tracker.Card,
 			<span class="tk-count" aria-label={ plural(len(cards), "issue") }>{ strconv.Itoa(len(cards)) }</span>
 			<span class="muted">{ points(pts) }</span>
 			if sprint != nil && d.View.Active == nil {
-				@ui.Button(ui.ButtonProps{Label: "Start sprint", Size: ui.SizeSM, Class: "tk-blsec__start", Attrs: map[string]any{"data-start": sprint.ID}})
+				@ui.Button(ui.ButtonProps{Label: "Start sprint", Size: ui.SizeSM, Class: "tk-blsec__start", Attrs: map[string]any{"data-start": sprint.ID, "data-name": sprint.Name, "data-goal": sprint.Goal, "data-from": sprint.Start, "data-to": sprint.End, "aria-haspopup": "dialog"}})
 			}
 		</header>
 		<ol class="tk-blsec__rows" role="list">
@@ -176,7 +175,7 @@ templ backlogRow(c tracker.Card, who map[string]people.Person, now time.Time) {
 		if c.Epic != nil {
 			<span class="tk-card__epic" data-hue={ strconv.Itoa(ui.HueOf(c.Epic.Summary)) }><span class="visually-hidden">Epic: </span>{ c.Epic.Summary }</span>
 		}
-		@ui.StatusLozenge(c.StatusName, category(c.Category))
+		@ui.StatusLozenge(c.StatusName, statusCat(c.Category, c.Attention))
 		<i data-prio={ string(c.Priority) } role="img" aria-label={ ui.Priority(c.Priority).Name() + " priority" }></i>
 		if c.Points != nil {
 			@ui.Points(strconv.Itoa(*c.Points))
@@ -209,6 +208,36 @@ templ createSprint() {
 			<p class="tk-outcome" data-kind="refused" role="status" data-text="$_sp.msg"></p>
 		</form>
 	}
+}
+
+// startSprint is the dialog Start sprint opens (US-47): the goal, and
+// the dates, today and two weeks on unless the sprint has its own.
+templ startSprint() {
+	@ui.Dialog(ui.DialogProps{ID: "start-sprint", Title: "Start the sprint", TitleAttrs: templ.Attributes{"data-text": "'Start ' + $_ss.name"}, Footer: startSprintFooter(), Attrs: map[string]any{"data-effect": sprintStarted}}) {
+		<form id="start-sprint-form" class="stack" data-on:submit__prevent={ sprintStart } data-on:datastar-fetch={ Failed("_ss.op") } novalidate>
+			<p class="muted">Its issues go on the board, which shows its days left and points.</p>
+			{{ goal := ui.FieldProps{ID: "ss-goal", Label: "Goal", Optional: true, ErrorAttrs: sprintError("goal")} }}
+			@ui.Field(goal) {
+				@ui.Textarea(ui.TextareaProps{ID: goal.ID, Rows: 2, MaxLength: tracker.MaxSprintGoal, DescribedBy: goal.DescribedBy(), Attrs: map[string]any{"data-bind": "_ss.goal", "data-attr:readonly": Pending("_ss.op"), "autofocus": true}})
+			}
+			<div class="cluster">
+				@ui.DatePicker(ui.DatePickerProps{ID: "ss-start", Label: "Starts", Name: "start", Class: "tk-bl__date", Attrs: map[string]any{"data-on:sb-change": "$_ss.start = evt.detail.value, $_ss.field === 'end' && ($_ss.msg = '', $_ss.field = '')"}})
+				@ui.DatePicker(ui.DatePickerProps{ID: "ss-end", Label: "Ends", Name: "end", Class: "tk-bl__date", Attrs: map[string]any{"data-on:sb-change": "$_ss.end = evt.detail.value, $_ss.field === 'end' && ($_ss.msg = '', $_ss.field = '')", "aria-describedby": "ss-end-error"}})
+			</div>
+			<p id="ss-end-error" class="tk-field__error" aria-live="polite" { sprintError("end")... }></p>
+			<p class="tk-outcome" data-kind="refused" role="status" data-text="$_ss.field !== 'goal' && $_ss.field !== 'end' ? $_ss.msg : ''"></p>
+		</form>
+	}
+}
+
+templ startSprintFooter() {
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Secondary, Command: "close", CommandFor: "start-sprint"})
+	@ui.Button(ui.ButtonProps{Label: "Start sprint", Variant: ui.Primary, Type: "submit", Attrs: map[string]any{"form": "start-sprint-form", "data-attr:aria-busy": Busy("_ss.op")}})
+}
+
+// sprintError is the start dialog's refusal of a field.
+func sprintError(field string) templ.Attributes {
+	return templ.Attributes{"data-text": "$_ss.field === '" + field + "' ? $_ss.msg : ''"}
 }
 
 templ createSprintFooter() {

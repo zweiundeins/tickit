@@ -46,6 +46,12 @@ type (
 		Status   string   `json:"status"`
 		Category Category `json:"category"`
 	}
+	// StatusAttentionSet marks a status as needing attention, or no
+	// longer: its lozenge is the warning one wherever it shows.
+	StatusAttentionSet struct {
+		Status    string `json:"status"`
+		Attention bool   `json:"attention,omitempty"`
+	}
 	// StatusesOrdered is the workflow's new order, every status once.
 	StatusesOrdered struct {
 		Order []string `json:"order"`
@@ -87,31 +93,33 @@ type (
 	}
 )
 
-func (StatusAdded) projectEvent()       {}
-func (StatusRenamed) projectEvent()     {}
-func (StatusCategorySet) projectEvent() {}
-func (StatusesOrdered) projectEvent()   {}
-func (StatusRemoved) projectEvent()     {}
-func (TransitionRuleSet) projectEvent() {}
-func (ColumnAdded) projectEvent()       {}
-func (ColumnRenamed) projectEvent()     {}
-func (ColumnsOrdered) projectEvent()    {}
-func (ColumnRemoved) projectEvent()     {}
-func (StatusMapped) projectEvent()      {}
+func (StatusAdded) projectEvent()        {}
+func (StatusRenamed) projectEvent()      {}
+func (StatusCategorySet) projectEvent()  {}
+func (StatusAttentionSet) projectEvent() {}
+func (StatusesOrdered) projectEvent()    {}
+func (StatusRemoved) projectEvent()      {}
+func (TransitionRuleSet) projectEvent()  {}
+func (ColumnAdded) projectEvent()        {}
+func (ColumnRenamed) projectEvent()      {}
+func (ColumnsOrdered) projectEvent()     {}
+func (ColumnRemoved) projectEvent()      {}
+func (StatusMapped) projectEvent()       {}
 
 // The workflow's event types; the names are what the log stores.
 var (
-	StatusAddedType       = defineProject[StatusAdded]("project.status_added")
-	StatusRenamedType     = defineProject[StatusRenamed]("project.status_renamed")
-	StatusCategorySetType = defineProject[StatusCategorySet]("project.status_category_set")
-	StatusesOrderedType   = defineProject[StatusesOrdered]("project.statuses_ordered")
-	StatusRemovedType     = defineProject[StatusRemoved]("project.status_removed")
-	TransitionRuleSetType = defineProject[TransitionRuleSet]("project.transition_rule_set")
-	ColumnAddedType       = defineProject[ColumnAdded]("project.column_added")
-	ColumnRenamedType     = defineProject[ColumnRenamed]("project.column_renamed")
-	ColumnsOrderedType    = defineProject[ColumnsOrdered]("project.columns_ordered")
-	ColumnRemovedType     = defineProject[ColumnRemoved]("project.column_removed")
-	StatusMappedType      = defineProject[StatusMapped]("project.status_mapped")
+	StatusAddedType        = defineProject[StatusAdded]("project.status_added")
+	StatusRenamedType      = defineProject[StatusRenamed]("project.status_renamed")
+	StatusCategorySetType  = defineProject[StatusCategorySet]("project.status_category_set")
+	StatusAttentionSetType = defineProject[StatusAttentionSet]("project.status_attention_set")
+	StatusesOrderedType    = defineProject[StatusesOrdered]("project.statuses_ordered")
+	StatusRemovedType      = defineProject[StatusRemoved]("project.status_removed")
+	TransitionRuleSetType  = defineProject[TransitionRuleSet]("project.transition_rule_set")
+	ColumnAddedType        = defineProject[ColumnAdded]("project.column_added")
+	ColumnRenamedType      = defineProject[ColumnRenamed]("project.column_renamed")
+	ColumnsOrderedType     = defineProject[ColumnsOrdered]("project.columns_ordered")
+	ColumnRemovedType      = defineProject[ColumnRemoved]("project.column_removed")
+	StatusMappedType       = defineProject[StatusMapped]("project.status_mapped")
 )
 
 // cloned copies the workflow and the board, so that an evolve changes no
@@ -159,6 +167,8 @@ func evolveWorkflow(s ProjectState, e ProjectEvent) ProjectState {
 		status(e.Status, func(st *Status) { st.Name = e.Name })
 	case StatusCategorySet:
 		status(e.Status, func(st *Status) { st.Category = e.Category })
+	case StatusAttentionSet:
+		status(e.Status, func(st *Status) { st.Attention = e.Attention })
 	case StatusesOrdered:
 		var order []Status
 		for _, id := range e.Order {
@@ -493,6 +503,36 @@ var recategorizeDecider = issueDecider(func(c recategorize, s IssueState) ([]Iss
 	}
 	return []IssueEvent{CategoryChanged{Status: c.Status, From: s.Category, To: c.To}}, nil
 })
+
+// SetStatusAttention marks a status as needing attention or not: such a
+// status shows with the warning lozenge on boards, lists, issues and
+// chips. Issues hold the status's id, so none changes.
+type SetStatusAttention struct {
+	By        tabs.By
+	Project   string
+	Status    string
+	Attention bool
+}
+
+func (c SetStatusAttention) Validate() error { return checkBy(c.By) }
+
+var setStatusAttention = projectDecider(func(c SetStatusAttention, s ProjectState) ([]ProjectEvent, error) {
+	if !s.Exists {
+		return nil, errNoProject
+	}
+	st, ok := s.Workflow.Status(c.Status)
+	switch {
+	case !ok:
+		return nil, errNoStatus
+	case st.Attention == c.Attention:
+		return nil, nil
+	}
+	return []ProjectEvent{StatusAttentionSet{Status: st.ID, Attention: c.Attention}}, nil
+})
+
+func (c SetStatusAttention) Apply(tx *writer.Tx) error {
+	return workflowCommand(tx, c.By, c.Project, setStatusAttention, c)
+}
 
 // MoveStatus moves a status one place earlier or later in the workflow
 // (FR-36.1). A board whose columns were in workflow order stays in it
@@ -889,9 +929,9 @@ func Rules(w Workflow, board []BoardColumn) map[string][]string {
 var workflowHandlers = []events.Handler[string, ProjectEvent]{
 	events.Handle(StatusAddedType, func(tx *writer.Tx, r events.Record[string, StatusAdded]) error {
 		st := r.Data.Status
-		_, err := tx.Exec(`INSERT INTO statuses (project_id, id, name, category, position, board_column)
-			VALUES (?1, ?2, ?3, ?4, (SELECT coalesce(max(position), 0) + 1 FROM statuses WHERE project_id = ?1), ?5)`,
-			r.ID, st.ID, st.Name, string(st.Category), r.Data.Column)
+		_, err := tx.Exec(`INSERT INTO statuses (project_id, id, name, category, position, board_column, attention)
+			VALUES (?1, ?2, ?3, ?4, (SELECT coalesce(max(position), 0) + 1 FROM statuses WHERE project_id = ?1), ?5, ?6)`,
+			r.ID, st.ID, st.Name, string(st.Category), r.Data.Column, st.Attention)
 		touchWorkflow(tx, r.ID)
 		return err
 	}),
@@ -902,6 +942,11 @@ var workflowHandlers = []events.Handler[string, ProjectEvent]{
 	}),
 	events.Handle(StatusCategorySetType, func(tx *writer.Tx, r events.Record[string, StatusCategorySet]) error {
 		_, err := tx.Exec(`UPDATE statuses SET category = ? WHERE project_id = ? AND id = ?`, string(r.Data.Category), r.ID, r.Data.Status)
+		touchWorkflow(tx, r.ID)
+		return err
+	}),
+	events.Handle(StatusAttentionSetType, func(tx *writer.Tx, r events.Record[string, StatusAttentionSet]) error {
+		_, err := tx.Exec(`UPDATE statuses SET attention = ? WHERE project_id = ? AND id = ?`, r.Data.Attention, r.ID, r.Data.Status)
 		touchWorkflow(tx, r.ID)
 		return err
 	}),

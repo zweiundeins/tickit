@@ -11,9 +11,9 @@ templ WorkflowRegion(w WorkflowLive) {
 	<div id={ WorkflowID } class="stack">
 		<section class="tk-settings__part tk-wf" aria-labelledby="set-workflow">
 			<h2 id="set-workflow">Workflow</h2>
-			<p class="muted">Menus, lists and the board show statuses in this order. Issues keep a status by its id, so a rename changes none of them.</p>
+			<p class="muted">Menus, lists and the board show statuses in this order. Issues keep a status by its id, so a rename changes none of them. A status that needs attention, such as Blocked, shows with the warning lozenge and its "!" marker everywhere.</p>
 			@ui.Table(ui.TableProps{Caption: "Statuses", HideCaption: true}) {
-				<thead><tr><th scope="col" class="tk-grow">Status</th><th scope="col">Category</th><th scope="col">May follow</th><th scope="col">Board column</th><th scope="col" class="tk-num">Issues</th><th scope="col"><span class="visually-hidden">Change</span></th></tr></thead>
+				<thead><tr><th scope="col" class="tk-grow">Status</th><th scope="col">Category</th><th scope="col">Attention</th><th scope="col">May follow</th><th scope="col">Board column</th><th scope="col" class="tk-num">Issues</th><th scope="col"><span class="visually-hidden">Change</span></th></tr></thead>
 				<tbody id="wf-statuses" { RowsAttrs("wf-sname")... }>
 					for i, st := range w.Statuses {
 						<tr
@@ -28,11 +28,15 @@ templ WorkflowRegion(w WorkflowLive) {
 							}
 						>
 							<td class="tk-grow">
-								@ui.StatusLozenge(st.Name, category(st.Category))
+								@ui.StatusLozenge(st.Name, statusCat(st.Category, st.Attention))
 							</td>
 							<td>
 								@ui.Select(ui.SelectProps{ID: "wf-cat-" + st.ID, Size: ui.SizeSM, Options: categoryOptions(st.Category),
 									Disabled: w.ReadOnly, Attrs: merge(templ.Attributes{"aria-label": "Category of " + st.Name, "aria-describedby": "wf-outcome", "data-on:change": wfCategory, "data-saved": string(st.Category), "data-effect": Revert("_wf.op")}, OffKeepFocus("false", Pending("_wf.op")))})
+							</td>
+							<td>
+								@ui.Checkbox(ui.CheckboxProps{ID: "wf-att-" + st.ID, Label: st.Name + " needs attention", HideLabel: true, Checked: st.Attention, Disabled: w.ReadOnly,
+									Attrs: merge(templ.Attributes{"aria-describedby": "wf-outcome", "data-on:change": wfAttention, "data-saved": boolAttr(st.Attention), "data-effect": RevertCheck("_wf.op")}, OffKeepFocus("false", Pending("_wf.op")))})
 							</td>
 							<td class="tk-wf__follows">{ followsText(w, st) }</td>
 							<td>

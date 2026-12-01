@@ -163,7 +163,7 @@ templ searchHit(r SearchResults, h search.Hit) {
 			@snippet(h)
 			if ok {
 				<p class="search-hit__meta">
-					@ui.StatusLozenge(i.StatusName, Category(i.Category))
+					@ui.StatusLozenge(i.StatusName, statusCat(i.Category, i.Attention))
 					@ui.PriorityLabel(ui.Priority(i.Priority))
 					<span>{ i.ProjectName }</span>
 					<span>Updated</span>

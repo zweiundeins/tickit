@@ -326,11 +326,25 @@ func TestSprints(t *testing.T) {
 	two := fmt.Sprintf(`[{"issue":%q,"seen":%d},{"issue":%q,"seen":%d}]`, pr.Keys[1], versionOf(page, pr.Keys[1]), pr.Keys[2], versionOf(page, pr.Keys[2]))
 	post("/cmd/backlog/plan", `{"tab":"tab1","op":"op2","project":"WEB","issues":`+two+`,"sprint":"`+sprint+`"}`, http.StatusNoContent)
 	webtest.Next(t, events, `"op2":{"ok":true`)
-	post("/cmd/sprints/start", `{"tab":"tab1","op":"op3","project":"WEB","sprint":"`+sprint+`"}`, http.StatusNoContent)
+	// US-47: Start sprint opens a dialog with the sprint's goal and dates;
+	// an end before the start is refused on the end's field.
+	if !strings.Contains(page, `id="start-sprint"`) || !strings.Contains(f, `data-start="`+sprint+`"`) || !strings.Contains(f, `data-goal="Ship the board"`) {
+		t.Fatal("no start dialog, or a Start sprint without the sprint's goal")
+	}
+	post("/cmd/sprints/start", `{"tab":"tab1","op":"op3a","project":"WEB","sprint":"`+sprint+`","goal":"Ship it","start":"2026-12-15","end":"2026-12-01"}`, http.StatusNoContent)
+	webtest.Next(t, events, `"op3a":{"ok":false,"msg":"A sprint ends after it starts.","field":"end"}`)
+	today := time.Now()
+	start, end := today.Format(time.DateOnly), today.AddDate(0, 0, 14).Format(time.DateOnly)
+	post("/cmd/sprints/start", `{"tab":"tab1","op":"op3","project":"WEB","sprint":"`+sprint+`","goal":"Ship the cart","start":"`+start+`","end":"`+end+`"}`, http.StatusNoContent)
 	webtest.Next(t, events, `"op3":{"ok":true`)
 	_, board := webtest.Get(t, c, e.URL+"/projects/WEB/board")
 	if n := strings.Count(board, `class="tk-card"`); n != 2 || !strings.Contains(board, "14 days left") || !strings.Contains(board, "Sprint 1") {
 		t.Errorf("the sprint's board: %d cards", n)
+	}
+	var goal string
+	e.DB.R.QueryRow(`SELECT goal FROM sprints WHERE id = ?`, sprint).Scan(&goal)
+	if goal != "Ship the cart" {
+		t.Errorf("US-47: the sprint's goal is %q", goal)
 	}
 	post("/cmd/sprints/complete", `{"tab":"tab1","op":"op4","project":"WEB","sprint":"`+sprint+`","move_to":""}`, http.StatusNoContent)
 	webtest.Next(t, events, `"op4":{"ok":true`)

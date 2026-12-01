@@ -15,6 +15,7 @@ import (
 //	/cmd/projects/status            {project, name, category}
 //	/cmd/projects/status/rename     {project, status, name}
 //	/cmd/projects/status/category   {project, status, category}
+//	/cmd/projects/status/attention  {project, status, attention}
 //	/cmd/projects/status/move       {project, status, earlier}
 //	/cmd/projects/status/remove     {project, status, move_to}
 //	/cmd/projects/status/rule       {project, status, any, from}
@@ -32,6 +33,9 @@ func (s *Server) routesWorkflow() {
 	}))
 	s.post("POST /cmd/projects/status/category", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.SetStatusCategory{By: a.By, Project: project, Status: q.Status, Category: tracker.Category(q.Category)}
+	}))
+	s.post("POST /cmd/projects/status/attention", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
+		return tracker.SetStatusAttention{By: a.By, Project: project, Status: q.Status, Attention: q.Attention}
 	}))
 	s.post("POST /cmd/projects/status/move", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.MoveStatus{By: a.By, Project: project, Status: q.Status, Earlier: q.Earlier}
@@ -63,15 +67,16 @@ func (s *Server) routesWorkflow() {
 // fields it names.
 type workflowRequest struct {
 	projectRequest
-	Status   string   `json:"status"`
-	Column   string   `json:"column"`
-	Name     string   `json:"name"`
-	Category string   `json:"category"`
-	Earlier  bool     `json:"earlier"`
-	MoveTo   string   `json:"move_to"`
-	Any      bool     `json:"any"`
-	From     []string `json:"from"`
-	Limit    int      `json:"limit"`
+	Status    string   `json:"status"`
+	Column    string   `json:"column"`
+	Name      string   `json:"name"`
+	Category  string   `json:"category"`
+	Earlier   bool     `json:"earlier"`
+	Attention bool     `json:"attention"`
+	MoveTo    string   `json:"move_to"`
+	Any       bool     `json:"any"`
+	From      []string `json:"from"`
+	Limit     int      `json:"limit"`
 }
 
 // valid checks the ids a request names: a status, a column or a target

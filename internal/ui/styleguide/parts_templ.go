@@ -826,7 +826,7 @@ func overlays(p Props) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = ui.ChoiceMenu(ui.ChoiceProps{Label: "Status", Name: "status", Value: "inprogress", Variant: ui.Secondary, Choices: []ui.Choice{ui.ChoiceHeading("Move to"), ui.StatusChoice("todo", "To Do", ui.ToDo), ui.StatusChoice("inprogress", "In Progress", ui.InProgress), ui.StatusChoice("done", "Done", ui.Done)}}).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.ChoiceMenu(ui.ChoiceProps{Label: "Status", Name: "status", Value: "inprogress", Variant: ui.Secondary, Choices: []ui.Choice{ui.ChoiceHeading("Move to"), ui.StatusChoice("todo", "To Do", ui.ToDo), ui.StatusChoice("inprogress", "In Progress", ui.InProgress), ui.StatusChoice("blocked", "Blocked", ui.Attention), ui.StatusChoice("done", "Done", ui.Done)}}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1799,13 +1799,17 @@ func issueParts(p Props) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
+				templ_7745c5c3_Err = ui.StatusLozenge("Blocked", ui.Attention).Render(ctx, templ_7745c5c3_Buffer)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
 				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = spec("Status lozenges: the name and the category's marker", "@ui.StatusLozenge(\"In Review\", ui.InProgress)").Render(templ.WithChildren(ctx, templ_7745c5c3_Var61), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = spec("Status lozenges: the name and the category's marker; a status that needs attention has the warning one, whatever its category", "@ui.StatusLozenge(\"In Review\", ui.InProgress)").Render(templ.WithChildren(ctx, templ_7745c5c3_Var61), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
