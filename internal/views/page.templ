@@ -56,7 +56,6 @@ templ WikiPage(p PageProps) {
 				@p.Activity
 			</section>
 		}
-		@createPageDialog(p.Space.ID, p.Page.Title, p.Templates, p.SpaceTemplates)
 		if p.CanConfigure && p.Page.State == wiki.Current {
 			@saveTemplateDialog(p)
 		}
@@ -148,7 +147,7 @@ templ pageActions(p PageProps) {
 	<div class="wk-actions" data-page={ p.Page.ID }>
 		if p.CanEdit && p.Page.State == wiki.Current {
 			@ui.Button(ui.ButtonProps{Label: "Edit", Icon: "edit", Variant: ui.Primary, Size: ui.SizeSM, Href: wiki.EditURL(p.Space.Key, p.Page.ID), Shortcut: "E"})
-			@ui.Button(ui.ButtonProps{Label: "Create child page", Icon: "plus", Size: ui.SizeSM, Command: "show-modal", CommandFor: "create-page", Attrs: templ.Attributes{"data-parent": p.Page.ID, "data-on:click": childOf}})
+			@ui.Button(ui.ButtonProps{Label: "Create child page", Icon: "plus", Size: ui.SizeSM, Command: "show-modal", CommandFor: CreatePageID, Attrs: templ.Attributes{"data-parent": p.Page.ID, "data-from": p.Page.ID, "data-under": "It goes under " + p.Page.Title + ".", "data-on:click": childOf}})
 		}
 		@ui.Button(ui.ButtonProps{Icon: "watch", Size: ui.SizeSM, Pressed: boolText(p.Watching), Class: "wk-watch", Attrs: templ.Attributes{"data-page": p.Page.ID, "data-watch": "", "data-on:click": watchPage, "data-effect": watchSettled, "data-attr:aria-busy": Busy("_wk.watch.op")}}) {
 			<span class="tk-btn__label wk-watch__off">Watch</span>
@@ -379,25 +378,35 @@ templ commentEditFooter() {
 	@ui.Button(ui.ButtonProps{Label: "Save", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"form": "comment-edit-form", "data-attr:aria-busy": Busy("_wk.cedit.op")}})
 }
 
-// createPageDialog creates a page in the space, blank or from a template
-// (FR-81, FR-92), under the page that shows it: Create child page opens it.
-templ createPageDialog(space, parent string, templates []wiki.Template, own []wiki.SpaceTemplate) {
-	@ui.Dialog(ui.DialogProps{ID: "create-page", Title: "Create a page", Description: "It goes under " + parent + ".", Footer: createPageFooter()}) {
-		<form id="create-page-form" class="stack" data-space={ space } data-on:submit__prevent={ createPage } data-effect={ createPageSettled } data-on:datastar-fetch={ createPageFailed }>
+// CreatePageButton is the sidebar's Create page (US-79): under the page
+// in view, or at the top level on the space's home and its other pages.
+templ CreatePageButton(c CreatePage) {
+	<div class="wk-tree__create">
+		@ui.Button(ui.ButtonProps{Label: "Create page", Icon: "plus", Size: ui.SizeSM, Command: "show-modal", CommandFor: CreatePageID, Attrs: templ.Attributes{"data-parent": c.Parent, "data-from": c.From, "data-under": c.Under, "data-on:click": childOf}})
+	</div>
+}
+
+// CreatePageDialog creates a page in the space, blank or from a template
+// (FR-81, FR-92), where the button that opens it says: Create child page,
+// or the sidebar's Create page. It sits in main, which a phone shows.
+templ CreatePageDialog(c CreatePage) {
+	@ui.Dialog(ui.DialogProps{ID: CreatePageID, Title: "Create a page", Description: c.Under, DescriptionAttrs: templ.Attributes{"data-text": "$_wk.create.under"}, Footer: createPageFooter(),
+		Attrs: templ.Attributes{"data-signals__ifmissing": createPageSignals}}) {
+		<form id="create-page-form" class="stack" data-space={ c.Space } data-on:submit__prevent={ createPage } data-effect={ createPageSettled } data-on:datastar-fetch={ createPageFailed }>
 			{{ f := ui.FieldProps{ID: "page-new-title", Label: "Title", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_wk.create.msg"}} }}
 			@ui.Field(f) {
 				@ui.Input(ui.InputProps{ID: f.ID, Required: true, MaxLength: 255, Autocomplete: "off", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_wk.create.title", "data-attr:readonly": Pending("_wk.create.op")}})
 			}
 			{{ t := ui.FieldProps{ID: "create-template", Label: "Start from"} }}
 			@ui.Field(t) {
-				@TemplateChoice(templates, own)
+				@TemplateChoice(c.Templates, c.Own)
 			}
 		</form>
 	}
 }
 
 templ createPageFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: "create-page"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: CreatePageID})
 	@ui.Button(ui.ButtonProps{Label: "Create", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"form": "create-page-form", "data-attr:aria-busy": Busy("_wk.create.op")}})
 }
 
@@ -466,7 +475,10 @@ templ moveFooter() {
 
 // SpaceTree is the sidebar's tree of a space, with the faces of the
 // people on its pages above it when presence names its row's id (MP-02.1).
-templ SpaceTree(t TreeProps, presence string) {
+templ SpaceTree(t TreeProps, presence string, create *CreatePage) {
+	if create != nil {
+		@CreatePageButton(*create)
+	}
 	if presence != "" {
 		<div class="wk-tree__presence">
 			@Presence(presence, nil)

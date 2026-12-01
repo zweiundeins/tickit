@@ -307,7 +307,7 @@ func (s *Server) pageView(ctx context.Context, q sqlite.Querier, me people.Perso
 	if props.Mentionable, err = wiki.Mentionable(ctx, q, sp.ID, time.Now()); err != nil {
 		return Page{}, err
 	}
-	sidebar, err := s.sidebar(ctx, q, sp, p.ID, section)
+	sidebar, create, err := s.sidebar(ctx, q, sp, p.ID, section)
 	if err != nil {
 		return Page{}, err
 	}
@@ -331,7 +331,7 @@ func (s *Server) pageView(ctx context.Context, q sqlite.Querier, me people.Perso
 		Views:      pageViews,
 		Scripts:    scripts,
 		Components: components,
-		Body:       templ.Join(views.WikiPage(props), views.Viewed(recent.Page, p.ID)),
+		Body:       withCreate(templ.Join(views.WikiPage(props), views.Viewed(recent.Page, p.ID)), create),
 	}, nil
 }
 
@@ -543,12 +543,28 @@ var treeComponents = []string{"tree"}
 // treeScripts are the scripts of a page with a space's sidebar.
 var treeScripts = []string{views.TreeScript}
 
-// sidebar is the space, its overview and trash, and the page tree, which
-// the tree view patches.
-func (s *Server) sidebar(ctx context.Context, q sqlite.Querier, sp wiki.Space, current, section string) (templ.Component, error) {
+// sidebar is the space, its overview and trash, Create page, and the page
+// tree, which the tree view patches. create is the create page dialog for
+// the page's body, nil for those who may not create pages (US-79).
+func (s *Server) sidebar(ctx context.Context, q sqlite.Querier, sp wiki.Space, current, section string) (nav, create templ.Component, err error) {
 	tree, err := spaceTree(ctx, q, sp, current)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	var cp *views.CreatePage
+	if canIn(ctx, q, people.Actor(ctx), access.EditIssues, sp.ID) { // a member's, never in an archived space
+		c := views.CreatePage{Space: sp.ID, From: sp.Home, Under: "It goes at the top level of " + sp.Name + ".", Templates: wiki.Templates()}
+		if current != "" && section != "home" {
+			p, err := wiki.PageByID(ctx, q, current)
+			if err != nil {
+				return nil, nil, err
+			}
+			c.From, c.Parent, c.Under = p.ID, p.ID, "It goes under "+p.Title+"."
+		}
+		if c.Own, err = wiki.SpaceTemplates(ctx, q, sp.ID); err != nil {
+			return nil, nil, err
+		}
+		cp, create = &c, views.CreatePageDialog(c)
 	}
 	presenceRow := "" // a page's tree has the space's presence row (MP-02.1)
 	if current != "" {
@@ -564,9 +580,18 @@ func (s *Server) sidebar(ctx context.Context, q sqlite.Querier, sp wiki.Space, c
 	return ui.SideNav(ui.SideNavProps{
 		Title: sp.Name, Key: sp.Key, Href: "/spaces/" + sp.Key,
 		Sections:    []ui.NavSection{{Items: items}},
-		Extra:       views.SpaceTree(tree, presenceRow),
+		Extra:       views.SpaceTree(tree, presenceRow, cp),
 		Collapsible: true,
-	}), nil
+	}), create, nil
+}
+
+// withCreate is a page's body and, for those who may create pages, the
+// create page dialog the sidebar's button opens.
+func withCreate(body, create templ.Component) templ.Component {
+	if create == nil {
+		return body
+	}
+	return templ.Join(body, create)
 }
 
 // spaceTree is a space's tree with the current page highlighted and its
@@ -943,12 +968,12 @@ func (s *Server) historyPage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		sidebar, err := s.sidebar(ctx, q, sp, p.ID, "")
+		sidebar, create, err := s.sidebar(ctx, q, sp, p.ID, "")
 		if err != nil {
 			return Page{}, err
 		}
 		return Page{Title: "History of " + p.Title, Nav: "spaces", Sidebar: sidebar, SidebarLabel: "Space",
-			Views: []string{"history:" + p.ID, "tree:" + p.ID}, Components: treeComponents, Scripts: treeScripts, Body: views.History(views.VersionsProps{PageProps: props, Versions: vs})}, nil
+			Views: []string{"history:" + p.ID, "tree:" + p.ID}, Components: treeComponents, Scripts: treeScripts, Body: withCreate(views.History(views.VersionsProps{PageProps: props, Versions: vs}), create)}, nil
 	})
 }
 
@@ -1095,7 +1120,7 @@ func (s *Server) oldVersion(w http.ResponseWriter, r *http.Request, from, n int)
 		} else {
 			vp.HTML = docnodes.RenderHTML(d, docnodes.As(docnodes.DocName("p", p.ID), lists))
 		}
-		sidebar, err := s.sidebar(ctx, q, sp, p.ID, "")
+		sidebar, create, err := s.sidebar(ctx, q, sp, p.ID, "")
 		if err != nil {
 			return Page{}, err
 		}
@@ -1104,7 +1129,7 @@ func (s *Server) oldVersion(w http.ResponseWriter, r *http.Request, from, n int)
 			title = "Versions " + strconv.Itoa(from) + " and " + strconv.Itoa(n) + " of " + p.Title
 		}
 		return Page{Title: title, Nav: "spaces", Sidebar: sidebar, SidebarLabel: "Space",
-			Views: []string{"tree:" + p.ID}, Components: treeComponents, Scripts: treeScripts, Body: views.OldVersion(vp)}, nil
+			Views: []string{"tree:" + p.ID}, Components: treeComponents, Scripts: treeScripts, Body: withCreate(views.OldVersion(vp), create)}, nil
 	})
 }
 
@@ -1125,12 +1150,12 @@ func (s *Server) trashPage(w http.ResponseWriter, r *http.Request) {
 			return Page{}, err
 		}
 		props.CanAdmin = canIn(ctx, q, me, access.TrashPage, sp.ID)
-		sidebar, err := s.sidebar(ctx, q, sp, "", "trash")
+		sidebar, create, err := s.sidebar(ctx, q, sp, "", "trash")
 		if err != nil {
 			return Page{}, err
 		}
 		return Page{Title: "Trash of " + sp.Name, Nav: "spaces", Sidebar: sidebar, SidebarLabel: "Space",
-			Views: []string{"trash:" + sp.ID}, Components: treeComponents, Scripts: treeScripts, Body: views.Trash(props)}, nil
+			Views: []string{"trash:" + sp.ID}, Components: treeComponents, Scripts: treeScripts, Body: withCreate(views.Trash(props), create)}, nil
 	})
 }
 

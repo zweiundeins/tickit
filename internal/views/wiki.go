@@ -350,6 +350,21 @@ type VersionProps struct {
 	Deleted  int
 }
 
+// CreatePageID is the id of the create page dialog.
+const CreatePageID = "create-page"
+
+// CreatePage is the create page dialog and the sidebar's button for it
+// (FR-81, US-79): where the page goes, and the templates it offers.
+type CreatePage struct {
+	Space  string // the space's id
+	From   string // a page of the space, which GET /pages/{id}/templates names
+	Parent string // the page it goes under, "" for the top level
+	Under  string // where it goes, in words
+	// Templates are the seeded ones, Own the space's (FR-92).
+	Templates []wiki.Template
+	Own       []wiki.SpaceTemplate
+}
+
 // TrashProps is a space's trash (FR-94.2).
 type TrashProps struct {
 	Space    wiki.Space
@@ -402,7 +417,7 @@ var pageMentionPick = `((t) => t && ` + pageMentions.Pick("t") + `)(evt.target.c
 // ids reach them through data attributes, never inside an expression
 // (NFR-13).
 var (
-	wikiSignals = `{_wk: {create: {op: '', title: '', template: '', parent: '', msg: ''}, space: {op: '', key: '', name: '', description: '', msg: '', keyed: false},` +
+	wikiSignals = `{_wk: {create: {op: '', title: '', template: '', parent: '', under: '', msg: ''}, space: {op: '', key: '', name: '', description: '', msg: '', keyed: false},` +
 		` move: {op: '', target: '', place: 'last', msg: ''}, label: {op: '', name: '', msg: ''}, watch: {op: ''}, trash: {op: '', msg: ''},` +
 		` comment: {op: '', body: '', to: '', toName: '', msg: '', mq: false}, cmod: {op: '', msg: ''}, chide: {op: '', id: '', hidden: true, reason: '', msg: ''}, phide: {op: '', reason: '', msg: ''}, cedit: {op: '', id: '', body: '', msg: ''}, version: {op: '', message: '', msg: ''}, restore: {op: '', msg: ''}}}`
 
@@ -421,8 +436,12 @@ var (
 	createPageFailed  = Failed("_wk.create.op")
 	// ctrlEnterSends sends a comment box's form with Ctrl Enter.
 	ctrlEnterSends = `(evt.ctrlKey || evt.metaKey) && evt.key === 'Enter' && (evt.preventDefault(), el.form.requestSubmit())`
-	// childOf sets the new page's parent from the button.
-	childOf = `$_wk.create.parent = el.dataset.parent, $_wk.create.title = '', $_wk.create.template = '', $_wk.create.msg = '', @get('/pages/' + el.dataset.parent + '/templates', {requestCancellation: 'auto'})`
+	// childOf sets the new page's parent and the line that says where it
+	// goes from the button, and asks a page of the space for the templates.
+	childOf = `$_wk.create.parent = el.dataset.parent, $_wk.create.under = el.dataset.under, $_wk.create.title = '', $_wk.create.template = '', $_wk.create.msg = '', @get('/pages/' + el.dataset.from + '/templates', {requestCancellation: 'auto'})`
+	// createPageSignals are the create dialog's, for a page of the space
+	// without the rest of the wiki's (the trash, the settings).
+	createPageSignals = `{_wk: {create: {op: '', title: '', template: '', parent: '', under: '', msg: ''}}}`
 
 	movePage        = Act("_wk.move.op", "/cmd/pages/move", "page: el.dataset.page, target: $_wk.move.target, place: $_wk.move.place")
 	movePageSettled = Settle("_wk.move.op", "o.ok ? document.getElementById('move').close() : ($_wk.move.msg = o.msg)")

@@ -105,7 +105,7 @@ func (s *Server) editorPage(w http.ResponseWriter, r *http.Request) {
 			// The script must not hold "</script": < goes out as \u003c.
 			Doc: strings.ReplaceAll(string(raw), "<", `\u003c`),
 		}
-		sidebar, err := s.sidebar(ctx, q, sp, p.ID, "")
+		sidebar, create, err := s.sidebar(ctx, q, sp, p.ID, "")
 		if err != nil {
 			return Page{}, err
 		}
@@ -114,7 +114,7 @@ func (s *Server) editorPage(w http.ResponseWriter, r *http.Request) {
 			Views:      []string{"pagepeople:" + p.ID, "carets:" + p.ID, "editchips:" + p.ID, "editcomments:" + p.ID, "pagetitle:" + p.ID, "inline:" + p.ID, "tree:" + p.ID, "pagelists:" + p.ID},
 			Scripts:    []string{"editor/sb-rich-editor.min.js", inlineScript, views.TreeScript},
 			Components: []string{"tree", "date-picker"},
-			Body:       views.EditorPage(views.EditorProps{PageProps: props, Host: host}),
+			Body:       withCreate(views.EditorPage(views.EditorProps{PageProps: props, Host: host}), create),
 		}, nil
 	})
 }

@@ -81,7 +81,8 @@ func TestSpaceSettings(t *testing.T) {
 	if code, page := webtest.Get(t, admin, e.URL+"/spaces/ENG/settings"); code != http.StatusOK || !strings.Contains(page, "Unarchive") || strings.Contains(page, "Rename Kept") || !strings.Contains(page, "Kept") {
 		t.Errorf("an archived space's settings: %d", code)
 	}
-	if code, page := webtest.Get(t, other, e.URL+"/spaces/ENG"); code != http.StatusOK || !strings.Contains(page, "This space is archived") || strings.Contains(page, "Create child page") {
+	if code, page := webtest.Get(t, other, e.URL+"/spaces/ENG"); code != http.StatusOK || !strings.Contains(page, "This space is archived") || strings.Contains(page, "Create child page") ||
+		strings.Contains(page, "wk-tree__create") || strings.Contains(page, `id="create-page"`) { // US-79: no Create page in an archived space
 		t.Errorf("an archived space's page: %d", code)
 	}
 	if code, _ := act(t, e, admin, "/cmd/spaces/archive", "tab1", map[string]any{"space": "ENG", "archived": false, "op": "a2"}); code != http.StatusNoContent {

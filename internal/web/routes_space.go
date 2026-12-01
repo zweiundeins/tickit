@@ -92,13 +92,13 @@ func (s *Server) spaceSettingsPage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		sidebar, err := s.sidebar(ctx, q, sp, "", "settings")
+		sidebar, create, err := s.sidebar(ctx, q, sp, "", "settings")
 		if err != nil {
 			return Page{}, err
 		}
 		return Page{Title: sp.Name + " settings", Nav: "spaces", Sidebar: sidebar, SidebarLabel: "Space",
 			Views: []string{"spacesettings:" + sp.Key}, Components: append([]string{"select", "tabs"}, treeComponents...), Scripts: treeScripts,
-			Body: views.SpaceSettingsPage(views.SpaceSettings{Space: sp, Live: live, Candidates: cands})}, nil
+			Body: withCreate(views.SpaceSettingsPage(views.SpaceSettings{Space: sp, Live: live, Candidates: cands}), create)}, nil
 	})
 }
 

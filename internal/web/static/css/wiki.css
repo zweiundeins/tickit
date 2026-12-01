@@ -281,6 +281,11 @@
 		margin-block-end: var(--tk-space-2);
 	}
 
+	/* Create page above the tree (US-79). */
+	.wk-tree__create {
+		margin-block-end: var(--tk-space-2);
+	}
+
 	/* The Move dialog's places: a box of its own that scrolls. */
 	.wk-move__tree {
 		max-block-size: min(20rem, 50dvb);
