@@ -331,12 +331,9 @@ class Editor {
 				return this.updateToolbar()
 			}
 			case 'resumed':
-				// The pause's words are over too; the commit that met the
-				// pause goes out again (the session's resume sends only new
-				// steps).
+				// The pause's words are over too.
 				this.clearNotice('stopped')
 				this.clearNotice('refusal')
-				if (this.session.inflight) this.session.resend()
 				this.updateStatus()
 				this.updateToolbar()
 				return this.emit('sb-resumed', { page: this.page, unsaved: this.session.unsaved() + this.uploading })
