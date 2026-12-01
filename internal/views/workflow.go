@@ -12,8 +12,12 @@ import (
 // and the forms and dialogs of the page, which the region's rows fill
 // from their data attributes when they open one.
 
-// WorkflowID is the id of the workflow's region.
-const WorkflowID = "project-workflow"
+// WorkflowID is the id of the workflow's region; ColumnsID of the board
+// columns'.
+const (
+	WorkflowID = "project-workflow"
+	ColumnsID  = "project-columns"
+)
 
 // WorkflowLive is what the workflow's region shows: the statuses in
 // order with their rules and columns, the board's columns, and how many
@@ -80,7 +84,7 @@ func columnStatuses(c tracker.Column) string {
 const wfRow = `el.closest('tr').dataset`
 
 var (
-	wfSignals = `{_wf: {op: '', msg: '', status: '', column: '', was: '', name: '', held: 0, to: '', any: true, limit: '', sname: '', scat: 'todo', cname: ''}}`
+	wfSignals = `{_wf: {op: '', msg: '', ok: false, status: '', column: '', was: '', name: '', held: 0, to: '', any: true, limit: '', sname: '', scat: 'todo', cname: ''}}`
 
 	wfAddStatus = `$_wf.sname.trim() && ` + Act("_wf.op", "/cmd/projects/status", "project: "+settingsProject+", name: $_wf.sname, category: $_wf.scat")
 	wfAddColumn = `$_wf.cname.trim() && ` + Act("_wf.op", "/cmd/projects/column", "project: "+settingsProject+", name: $_wf.cname")
@@ -106,9 +110,13 @@ document.getElementById('wf-rule-from').replaceChildren(...[...document.querySel
 	return l
 }))
 document.getElementById('wf-rule').showModal()`
+	// The removal offers the statuses of the same column first, then
+	// those on the board, then the rest (US-32).
 	wfRemoveOpen = wfOpen + `$_wf.held = +d.held
 const me = el.closest('tr'), sel = document.getElementById('wf-move-to')
-sel.replaceChildren(...[...document.querySelectorAll('#wf-statuses tr[data-status]')].filter((r) => r !== me).map((r) => new Option(r.dataset.name, r.dataset.status)))
+const rank = (r) => (r.dataset.col && r.dataset.col === d.col ? 0 : r.dataset.col ? 1 : 2)
+sel.replaceChildren(...[...document.querySelectorAll('#wf-statuses tr[data-status]')].filter((r) => r !== me).sort((a, b) => rank(a) - rank(b)).map((r) => new Option(r.dataset.name + (r.dataset.col ? '' : ' (not on the board)'), r.dataset.status)))
+sel.value = sel.options[0]?.value ?? ''
 $_wf.to = sel.value
 document.getElementById('wf-remove').showModal()`
 
@@ -117,8 +125,13 @@ document.getElementById('wf-remove').showModal()`
 	wfRemove = Act("_wf.op", "/cmd/projects/status/remove", "project: "+settingsProject+", status: $_wf.status, move_to: $_wf.held ? $_wf.to : ''")
 	wfColumn = Act("_wf.op", "/cmd/projects/column/edit", "project: "+settingsProject+", column: $_wf.column, name: $_wf.name, limit: +($_wf.limit || 0)")
 
-	wfSettled = Settle("_wf.op", "o.ok ? ($_wf.msg = '', $_wf.sname = '', $_wf.cname = '', document.querySelectorAll('.tk-wf-dialog[open]').forEach((d) => d.close())) : ($_wf.msg = o.msg)")
-	wfFailed  = Failed("_wf.op")
+	// wfSettled closes the dialog of a change that went through and says
+	// "Saved." under the list, as a select that applies at once has no
+	// button to answer it.
+	wfSettled = Settle("_wf.op", "$_wf.ok = o.ok, o.ok ? ($_wf.msg = 'Saved.', $_wf.sname = '', $_wf.cname = '', document.querySelectorAll('.tk-wf-dialog[open]').forEach((d) => d.close())) : ($_wf.msg = o.msg)")
+	// wfAnyOff starts a rule from no status ticked (US-33).
+	wfAnyOff = `$_wf.any || document.querySelectorAll('#wf-rule-from input').forEach((i) => i.checked = false)`
+	wfFailed = Failed("_wf.op")
 
 	wfRemoveText = `$_wf.held ? 'Its ' + ($_wf.held === 1 ? 'issue moves' : $_wf.held + ' issues move') + ' to the status you pick, each with the change in its history.' : 'No issue holds it.'`
 )

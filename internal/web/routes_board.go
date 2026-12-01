@@ -882,7 +882,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 			}
 			leads = append(slices.Clip(leads), lead)
 		}
-		return Page{Title: p.Name + " settings", Nav: "projects", Views: []string{"settings:" + p.Key}, Components: []string{"select"},
+		return Page{Title: p.Name + " settings", Nav: "projects", Views: []string{"settings:" + p.Key}, Components: []string{"select", "tabs"},
 			Body: views.SettingsPage(views.Settings{Project: p, Live: live, Workflow: wf, Leads: leads, Candidates: humans})}, nil
 	})
 }
@@ -953,7 +953,7 @@ func (s *Server) settingsView(ctx context.Context, q sqlite.Querier, actor peopl
 			if err != nil {
 				return nil, err
 			}
-			return patches(ctx, views.SettingsRegion(l), views.WorkflowRegion(wf))
+			return patches(ctx, views.MembersRegion(l), views.ComponentsRegion(l), views.WorkflowRegion(wf), views.ColumnsRegion(wf))
 		},
 	}, nil
 }

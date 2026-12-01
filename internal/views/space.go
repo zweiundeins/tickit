@@ -34,6 +34,9 @@ type SpaceSettingsLive struct {
 	Archived bool
 }
 
+// spaceSettingsTabs are the tabs of a space's settings, as a project's.
+var spaceSettingsTabs = []string{"Details", "Members", "Templates", "Danger zone"}
+
 const spaceSettingsKey = `el.closest('.tk-settings').dataset.space`
 
 var (

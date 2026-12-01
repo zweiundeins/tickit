@@ -22,7 +22,7 @@ func TestWorkflowRuleLive(t *testing.T) {
 	b := browsertest.Start(t)
 
 	admin := b.NewPage(t, 1280, 900)
-	admin.Navigate(t, e.URL+"/login?next=/projects/WEB/settings")
+	admin.Navigate(t, e.URL+"/login?next=/projects/WEB/settings%23workflow-and-board")
 	admin.Eval(t, `(() => {
 		for (const [id, v] of [['login-email', 'ada@example.com'], ['login-password', 'correct horse battery']]) {
 			const input = document.getElementById(id)
@@ -33,6 +33,7 @@ func TestWorkflowRuleLive(t *testing.T) {
 		return true
 	})()`, nil)
 	admin.Wait(t, `location.pathname === '/projects/WEB/settings' && document.querySelector('#wf-statuses tr[data-status="done"]') !== null`, 5*time.Second)
+	admin.Eval(t, `(location.hash = 'workflow-and-board', true)`, nil)
 
 	board := boardPage(t, b, e.URL+"/projects/WEB/board", 1600, 1000)
 	key := pr.Keys[1] // in To Do
@@ -44,7 +45,7 @@ func TestWorkflowRuleLive(t *testing.T) {
 
 	// The admin sets the rule through the dialog, as a person would.
 	admin.Eval(t, `(() => {
-		document.querySelector('#wf-statuses tr[data-status="done"] [aria-label="Which statuses Done may follow"]').click()
+		document.querySelector('#wf-statuses tr[data-status="done"] [aria-label="Rules: which statuses Done may follow"]').click()
 		return true
 	})()`, nil)
 	admin.Wait(t, `document.getElementById('wf-rule').open && document.querySelectorAll('#wf-rule-from input').length === 6`, 3*time.Second)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,7 +13,7 @@ import (
 )
 
 // NFR-46, FR-05, FR-36, FR-43: a project's settings tables (members,
-// statuses, board columns) take the page's width and scroll sideways only
+// statuses, board columns), each in its tab, take the page's width and scroll sideways only
 // when the window cannot hold them: none at 1280 pixels and more, the
 // statuses' six columns at 768; every select in them shows its longest
 // option beside its arrow. SETTINGS_SHOTS names a folder for screenshots.
@@ -26,15 +27,18 @@ func TestSettingsTablesFit(t *testing.T) {
 		p.Navigate(t, e.URL+"/projects/WEB/settings")
 		p.Wait(t, `document.getElementById('reconnecting')?.hidden && document.fonts.status === 'loaded' && document.querySelector('#wf-statuses tr')`, 10*time.Second)
 		p.Eval(t, `(document.querySelector('#first-visit:not([hidden]) button')?.click(), true)`, nil)
-		time.Sleep(300 * time.Millisecond)
-		var bad []string
-		names, wide := fit[width]
-		p.Eval(t, settingsFit(wide, names), &bad)
-		for _, s := range bad {
-			t.Errorf("%d px: %s", width, s)
-		}
-		if dir != "" {
-			p.Screenshot(t, filepath.Join(dir, fmt.Sprintf("settings-%d.png", width)), true)
+		for _, tab := range []string{"members", "workflow-and-board"} {
+			p.Eval(t, `(location.hash = '`+tab+`', true)`, nil)
+			time.Sleep(300 * time.Millisecond)
+			var bad []string
+			names, wide := fit[width]
+			p.Eval(t, settingsFit(wide, names), &bad)
+			for _, s := range bad {
+				t.Errorf("%d px, %s: %s", width, tab, s)
+			}
+			if dir != "" {
+				p.Screenshot(t, filepath.Join(dir, fmt.Sprintf("settings-%s-%d.png", tab, width)), true)
+			}
 		}
 		if errs := p.Errors(); len(errs) > 0 {
 			t.Errorf("%d px: the page reported %q", width, errs)
@@ -53,8 +57,8 @@ func settingsFit(wide bool, names []string) string {
 	const wide = ` + fmt.Sprint(wide) + `, only = ` + string(only) + `;
 	const out = [];
 	if (document.documentElement.scrollWidth > innerWidth) out.push('the page is ' + document.documentElement.scrollWidth + ' px wide');
-	const tables = document.querySelectorAll('.tk-settings .tk-table-wrap');
-	if (tables.length < 3) out.push('only ' + tables.length + ' tables');
+	const tables = [...document.querySelectorAll('.tk-settings .tk-table-wrap')].filter((w) => w.checkVisibility());
+	if (tables.length < 1) out.push('no table shows');
 	for (const w of tables) {
 		const name = w.querySelector('caption')?.textContent.trim();
 		if (only && !only.includes(name)) continue;
@@ -63,7 +67,7 @@ func settingsFit(wide bool, names []string) string {
 		if (wide && w.getBoundingClientRect().width < room - 1) out.push(name + ' is ' + Math.round(w.getBoundingClientRect().width) + ' px of ' + Math.round(room));
 	}
 	const ctx = document.createElement('canvas').getContext('2d');
-	for (const s of document.querySelectorAll('.tk-settings .tk-table select')) {
+	for (const s of [...document.querySelectorAll('.tk-settings .tk-table select')].filter((s) => s.checkVisibility())) {
 		const c = getComputedStyle(s);
 		ctx.font = c.font;
 		const text = Math.max(...[...s.options].map((o) => ctx.measureText(o.text).width));
@@ -107,5 +111,60 @@ func TestSettingsLeadLive(t *testing.T) {
 		if errs := p.Errors(); len(errs) > 0 {
 			t.Errorf("the page reported %q", errs)
 		}
+	}
+}
+
+// FR-03, FR-36, FR-37 (UI review, Project settings; US-31 to US-33): the
+// settings are tabs whose fragment opens them; a status's category applies
+// as it changes and says "Saved." under the list; "Rules" is a named
+// button whose dialog starts from no status ticked once "Any status" is
+// unticked; removing a status offers the statuses of its column first.
+func TestSettingsTabs(t *testing.T) {
+	e, _ := seededDemo(t)
+	b := browsertest.Start(t)
+	p := staffPage(t, e, b, "ada@example.com", 1280)
+	p.Navigate(t, e.URL+"/projects/WEB/settings")
+	p.Wait(t, `document.getElementById('reconnecting')?.hidden && customElements.get('sb-tabs') && document.getElementById('pd-name')?.checkVisibility()`, 10*time.Second)
+	var tabs []string
+	p.Eval(t, `[...document.querySelector('.tk-settings__tabs').shadowRoot.querySelectorAll('[role=tab]')].map((t) => t.textContent.trim())`, &tabs)
+	if strings.Join(tabs, "|") != "Details|Members|Components|Workflow and board|Danger zone" {
+		t.Errorf("the tabs: %q", tabs)
+	}
+	// A tab changes the address's fragment, and the fragment opens a tab.
+	p.Eval(t, `(document.querySelector('.tk-settings__tabs').shadowRoot.querySelectorAll('[role=tab]')[4].click(), true)`, nil)
+	p.Wait(t, `location.hash === '#danger-zone' && document.querySelector('[data-archived=true]').checkVisibility() && !document.getElementById('pd-name').checkVisibility()`, 2*time.Second)
+	var full bool
+	p.Eval(t, `document.querySelector('[data-archived=true]').getBoundingClientRect().width > document.querySelector('.tk-settings__danger').getBoundingClientRect().width / 2`, &full)
+	if full {
+		t.Error("the archive button is a full-width bar")
+	}
+	p.Eval(t, `(location.hash = 'workflow-and-board', true)`, nil)
+	p.Wait(t, `document.querySelector('#wf-statuses tr[data-status="blocked"]')?.checkVisibility()`, 3*time.Second)
+
+	p.Eval(t, `((s) => (s.value = 'todo', s.dispatchEvent(new Event('change', {bubbles: true})), true))(document.getElementById('wf-cat-blocked'))`, nil)
+	p.Wait(t, `document.getElementById('wf-outcome').textContent === 'Saved.' && document.getElementById('wf-outcome').dataset.kind === 'ok'`, 5*time.Second)
+
+	var rules string
+	p.Eval(t, `document.querySelector('#wf-statuses tr[data-status="done"] [aria-label^="Rules"]').textContent.trim()`, &rules)
+	if rules != "Rules" {
+		t.Errorf("the rules button reads %q", rules)
+	}
+	p.Eval(t, `(document.querySelector('#wf-statuses tr[data-status="done"] [aria-label^="Rules"]').click(), true)`, nil)
+	p.Wait(t, `document.getElementById('wf-rule').open && document.getElementById('wf-any').checked && [...document.querySelectorAll('#wf-rule-from input')].every((i) => i.checked)`, 3*time.Second)
+	p.Eval(t, `(document.getElementById('wf-any').click(), true)`, nil)
+	p.Wait(t, `!document.getElementById('wf-any').checked && [...document.querySelectorAll('#wf-rule-from input')].every((i) => !i.checked)`, 2*time.Second)
+	p.Eval(t, `(document.getElementById('wf-rule').close(), true)`, nil)
+
+	p.Eval(t, `(document.querySelector('#wf-statuses tr[data-status="inreview"] [data-removes=status]').click(), true)`, nil)
+	var first string
+	p.Wait(t, `document.getElementById('wf-remove').open`, 3*time.Second)
+	p.Eval(t, `document.getElementById('wf-move-to').value`, &first)
+	var same string
+	p.Eval(t, `document.querySelector('#wf-statuses tr[data-status="`+first+`"]').dataset.col`, &same)
+	if same == "" {
+		t.Errorf("the removal offers %s first, which is not on the board", first)
+	}
+	if errs := p.Errors(); len(errs) > 0 {
+		t.Errorf("the page reported %q", errs)
 	}
 }

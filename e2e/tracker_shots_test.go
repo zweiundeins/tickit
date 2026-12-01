@@ -40,7 +40,10 @@ func TestTrackerUIShots(t *testing.T) {
 		{name: "list-more", path: "/issues?project=WEB", then: `[...document.querySelectorAll('[data-only=more], [data-only=all]')].find((b) => b.checkVisibility())?.click()`},
 		{name: "backlog", path: "/projects/WEB/backlog", full: true},
 		{name: "settings", path: "/projects/WEB/settings", admin: true, full: true},
-		{name: "workflow", path: "/projects/WEB/settings/workflow", admin: true, full: true},
+		{name: "settings-members", path: "/projects/WEB/settings#members", admin: true, full: true},
+		{name: "settings-workflow", path: "/projects/WEB/settings#workflow-and-board", admin: true, full: true},
+		{name: "settings-danger", path: "/projects/WEB/settings#danger-zone", admin: true, full: true},
+		{name: "space-settings", path: "/spaces/ENG/settings#members", admin: true, full: true},
 		{name: "create", path: "/projects/WEB/board", then: `document.querySelector('[commandfor=create], [data-create]')?.click()`},
 	}
 	for _, s := range steps {

@@ -139,16 +139,17 @@ templ ProjectActivity(p ProjectPage) {
 	@Activity(p.Feed)
 }
 
-// SettingsPage is a project's settings, for its Admins: name,
-// description and lead (FR-03), archive (FR-04), members and roles
-// (FR-05), components (FR-24), the workflow (FR-36, FR-37) and the
-// board's columns (FR-43). Forms keep
-// what the person types; the region below them shows what is stored now.
+// SettingsPage is a project's settings, for its Admins, in tabs: Details
+// (name, description, lead: FR-03), Members (FR-05), Components (FR-24),
+// Workflow and board (FR-36, FR-37, FR-43) and Danger zone (archive:
+// FR-04). Each list sits above the form that adds to it. Forms keep what
+// the person types; the regions show what is stored now. The tab shows
+// in the address's fragment, so a link opens it.
 templ SettingsPage(s Settings) {
 	<div
 		class="tk-settings stack"
 		data-project={ s.Project.Key }
-		data-signals={ `{_pd: {op: '', msg: '', field: '', name: ` + jsString(s.Project.Name) + `, description: ` + jsString(s.Project.Description) + `, lead: ` + jsString(s.Project.Lead) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member'}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: '', name: '', description: ''}, _cx: {op: '', msg: ''}}` }
+		data-signals={ `{_pd: {op: '', msg: '', field: '', name: ` + jsString(s.Project.Name) + `, description: ` + jsString(s.Project.Description) + `, lead: ` + jsString(s.Project.Lead) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member'}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: '', name: '', description: ''}, _cx: {op: '', msg: ''}, _stab: 0}` }
 	>
 		@ProjectHead(s.Project, "settings", true)
 		<span hidden data-effect={ detailsSettled }></span>
@@ -158,79 +159,118 @@ templ SettingsPage(s Settings) {
 		<span hidden data-effect={ memberRemoved }></span>
 		<span hidden data-effect={ componentRemoved }></span>
 		<span hidden data-effect={ componentsSettled }></span>
-		<section class="tk-settings__part" aria-labelledby="set-details">
-			<h2 id="set-details">Details</h2>
-			<form class="stack" data-on:submit__prevent={ saveDetails } data-on:datastar-fetch={ Failed("_pd.op") }>
-				{{ name := ui.FieldProps{ID: "pd-name", Label: "Name", Required: true} }}
-				@ui.Field(name) {
-					@ui.Input(ui.InputProps{ID: name.ID, MaxLength: tracker.MaxProjectName, Required: true, Disabled: s.Project.Archived, Attrs: map[string]any{"data-bind": "_pd.name", "data-attr:readonly": Pending("_pd.op")}})
+		@ui.Tabs(ui.TabsProps{Labels: settingsTabs, Class: "tk-settings__tabs", Attrs: SettingsTabsAttrs(settingsTabs)}) {
+			@ui.TabPanel("Details") {
+				@detailsPart(s)
+			}
+			@ui.TabPanel("Members") {
+				@MembersRegion(s.Live)
+				@addMemberPart(s)
+			}
+			@ui.TabPanel("Components") {
+				@ComponentsRegion(s.Live)
+				if !s.Project.Archived {
+					@addComponentPart()
 				}
-				{{ desc := ui.FieldProps{ID: "pd-description", Label: "Description", Optional: true} }}
-				@ui.Field(desc) {
-					@ui.Textarea(ui.TextareaProps{ID: desc.ID, Rows: 3, MaxLength: tracker.MaxDescription, Disabled: s.Project.Archived, Attrs: map[string]any{"data-bind": "_pd.description", "data-attr:readonly": Pending("_pd.op")}})
-				}
-				<div class="tk-field">
-					@ui.Picker(ui.PickerProps{ID: "pd-lead", Label: "Lead (optional)", Name: "lead", Options: pickPeople(s.Leads), Value: s.Project.Lead, Placeholder: "Nobody", Searchable: true, Clearable: true, Disabled: s.Project.Archived, Attrs: map[string]any{"data-on:sb-change": "$_pd.lead = evt.detail.value"}})
-					<p class="tk-field__error" aria-live="polite" data-text="$_pd.field === 'lead' ? $_pd.msg : ''"></p>
+			}
+			@ui.TabPanel("Workflow and board") {
+				<div class="stack" data-signals={ wfSignals } data-on:datastar-fetch={ wfFailed }>
+					<span hidden data-effect={ wfSettled }></span>
+					@WorkflowRegion(s.Workflow)
+					if !s.Project.Archived {
+						@addStatusPart()
+					}
+					<p id="wf-outcome" class="tk-outcome" role="status" data-attr:data-kind="$_wf.ok ? 'ok' : 'refused'" data-text="$_wf.msg"></p>
+					@ColumnsRegion(s.Workflow)
+					if !s.Project.Archived {
+						@addColumnPart()
+						@workflowDialogs()
+					}
 				</div>
-				<div class="cluster">
-					@ui.Button(ui.ButtonProps{Label: "Save", Variant: ui.Primary, Type: "submit", Disabled: s.Project.Archived, Attrs: map[string]any{"data-attr:aria-busy": Busy("_pd.op")}})
-					<p class="tk-outcome" role="status" data-text="$_pd.field === 'lead' ? '' : $_pd.msg"></p>
-				</div>
-				if s.Project.Archived {
-					<p class="muted">An archived project's settings are read-only but for its members: unarchive it to change the rest.</p>
-				} else {
-					<p class="muted">The key { s.Project.Key } stays: issue keys and links never change.</p>
-				}
-			</form>
-		</section>
-		@SettingsRegion(s.Live)
-		<section class="tk-settings__part" aria-labelledby="set-add-member">
-			<h2 id="set-add-member">Add a member</h2>
-			<form class="cluster" data-on:submit__prevent={ addMember } data-on:datastar-fetch={ Failed("_ms.op") }>
-				@ui.Picker(ui.PickerProps{ID: "ms-person", Label: "Person", HideLabel: true, Name: "person", Options: pickPeople(s.Candidates), Placeholder: "Choose a person", Searchable: true, Class: "tk-settings__person", Attrs: map[string]any{"data-on:sb-change": "$_ms.person = evt.detail.value"}})
-				@ui.Select(ui.SelectProps{ID: "ms-role", Options: roleOptions(access.Member), Attrs: map[string]any{"data-bind": "_ms.role", "aria-label": "Role"}})
-				@ui.Button(ui.ButtonProps{Label: "Add", Type: "submit", Attrs: map[string]any{"data-attr:aria-busy": Busy("_ms.op")}})
-				<p class="tk-outcome" role="status" data-text="$_ms.msg"></p>
-			</form>
-			<p class="muted">The list offers the project's members and the people who acted in it in the last day. In an open project everyone works as a Member; roles raise someone to Admin.</p>
-		</section>
-		if !s.Project.Archived {
-			<section class="tk-settings__part" aria-labelledby="set-add-component">
-				<h2 id="set-add-component">Add a component</h2>
-				<form class="cluster" data-on:submit__prevent={ addComponent } data-on:datastar-fetch={ Failed("_cs.op") }>
-					@ui.Input(ui.InputProps{ID: "cs-name", Placeholder: "Name", MaxLength: tracker.MaxComponent, Required: true, Attrs: map[string]any{"data-bind": "_cs.name", "aria-label": "Component name", "data-attr:readonly": Pending("_cs.op")}})
-					@ui.Input(ui.InputProps{ID: "cs-description", Placeholder: "Description (optional)", Attrs: map[string]any{"data-bind": "_cs.description", "aria-label": "Component description", "data-attr:readonly": Pending("_cs.op")}})
-					@ui.Button(ui.ButtonProps{Label: "Add", Type: "submit", Attrs: map[string]any{"data-attr:aria-busy": Busy("_cs.op")}})
-					<p class="tk-outcome" role="status" data-text="$_cs.msg"></p>
-				</form>
-			</section>
+			}
+			@ui.TabPanel("Danger zone") {
+				@archivePart(s.Project)
+			}
 		}
-		@WorkflowRegion(s.Workflow)
-		if !s.Project.Archived {
-			@workflowForms()
-		}
-		@archivePart(s.Project)
 	</div>
 }
 
+templ detailsPart(s Settings) {
+	<section class="tk-settings__part" aria-labelledby="set-details">
+		<h2 id="set-details">Details</h2>
+		<form class="stack" data-on:submit__prevent={ saveDetails } data-on:datastar-fetch={ Failed("_pd.op") }>
+			{{ name := ui.FieldProps{ID: "pd-name", Label: "Name", Required: true} }}
+			@ui.Field(name) {
+				@ui.Input(ui.InputProps{ID: name.ID, MaxLength: tracker.MaxProjectName, Required: true, Disabled: s.Project.Archived, Attrs: map[string]any{"data-bind": "_pd.name", "data-attr:readonly": Pending("_pd.op")}})
+			}
+			{{ desc := ui.FieldProps{ID: "pd-description", Label: "Description", Optional: true} }}
+			@ui.Field(desc) {
+				@ui.Textarea(ui.TextareaProps{ID: desc.ID, Rows: 3, MaxLength: tracker.MaxDescription, Disabled: s.Project.Archived, Attrs: map[string]any{"data-bind": "_pd.description", "data-attr:readonly": Pending("_pd.op")}})
+			}
+			<div class="tk-field">
+				@ui.Picker(ui.PickerProps{ID: "pd-lead", Label: "Lead", Name: "lead", Options: pickPeople(s.Leads), Value: s.Project.Lead, Placeholder: "Nobody", Searchable: true, Clearable: true, Disabled: s.Project.Archived, Attrs: map[string]any{"data-on:sb-change": "$_pd.lead = evt.detail.value"}})
+				<p class="tk-field__error" aria-live="polite" data-text="$_pd.field === 'lead' ? $_pd.msg : ''"></p>
+			</div>
+			<div class="cluster">
+				@ui.Button(ui.ButtonProps{Label: "Save", Variant: ui.Primary, Type: "submit", Disabled: s.Project.Archived, Attrs: map[string]any{"data-attr:aria-busy": Busy("_pd.op")}})
+				<p class="tk-outcome" role="status" data-text="$_pd.field === 'lead' ? '' : $_pd.msg"></p>
+			</div>
+			if s.Project.Archived {
+				<p class="muted">An archived project's settings are read-only but for its members: unarchive it to change the rest.</p>
+			} else {
+				<p class="muted">The key { s.Project.Key } stays: issue keys and links never change.</p>
+			}
+		</form>
+	</section>
+}
+
+templ addMemberPart(s Settings) {
+	<section class="tk-settings__part" aria-labelledby="set-add-member">
+		<h2 id="set-add-member">Add a member</h2>
+		<form class="cluster" data-on:submit__prevent={ addMember } data-on:datastar-fetch={ Failed("_ms.op") }>
+			@ui.Picker(ui.PickerProps{ID: "ms-person", Label: "Person", HideLabel: true, Name: "person", Options: pickPeople(s.Candidates), Placeholder: "Choose a person", Searchable: true, Class: "tk-settings__person", Attrs: map[string]any{"data-on:sb-change": "$_ms.person = evt.detail.value"}})
+			@ui.Select(ui.SelectProps{ID: "ms-role", Options: roleOptions(access.Member), Attrs: map[string]any{"data-bind": "_ms.role", "aria-label": "Role"}})
+			@ui.Button(ui.ButtonProps{Label: "Add", Type: "submit", Attrs: map[string]any{"data-attr:aria-busy": Busy("_ms.op")}})
+			<p class="tk-outcome" role="status" data-text="$_ms.msg"></p>
+		</form>
+		<p class="muted">The list offers the project's members and the people who acted in it in the last day. In an open project everyone works as a Member; roles raise someone to Admin.</p>
+	</section>
+}
+
+templ addComponentPart() {
+	<section class="tk-settings__part" aria-labelledby="set-add-component">
+		<h2 id="set-add-component">Add a component</h2>
+		<form class="cluster" data-on:submit__prevent={ addComponent } data-on:datastar-fetch={ Failed("_cs.op") }>
+			@ui.Input(ui.InputProps{ID: "cs-name", Placeholder: "Name", MaxLength: tracker.MaxComponent, Required: true, Attrs: map[string]any{"data-bind": "_cs.name", "aria-label": "Component name", "data-attr:readonly": Pending("_cs.op")}})
+			@ui.Input(ui.InputProps{ID: "cs-description", Placeholder: "Description (optional)", Attrs: map[string]any{"data-bind": "_cs.description", "aria-label": "Component description", "data-attr:readonly": Pending("_cs.op")}})
+			@ui.Button(ui.ButtonProps{Label: "Add", Type: "submit", Attrs: map[string]any{"data-attr:aria-busy": Busy("_cs.op")}})
+			<p class="tk-outcome" role="status" data-text="$_cs.msg"></p>
+		</form>
+	</section>
+}
+
 templ archivePart(p tracker.Project) {
-	<section class="tk-settings__part" aria-labelledby="set-archive">
+	<section class="tk-settings__part tk-settings__danger" aria-labelledby="set-archive">
 		<h2 id="set-archive">Archive</h2>
 		if p.Archived {
 			<p>This project is archived: its issues are read-only and it takes no new ones. It stays reachable by its address and its issue keys.</p>
-			@ui.Button(ui.ButtonProps{Label: "Unarchive", Attrs: map[string]any{"data-archived": "false", "data-on:click": archive, "data-attr:aria-busy": Busy("_ar.op"), "data-on:datastar-fetch": Failed("_ar.op")}})
+			<div>
+				@ui.Button(ui.ButtonProps{Label: "Unarchive", Attrs: map[string]any{"data-archived": "false", "data-on:click": archive, "data-attr:aria-busy": Busy("_ar.op"), "data-on:datastar-fetch": Failed("_ar.op")}})
+			</div>
 		} else {
-			<p>An archived project's issues are read-only, and it leaves pickers and default filters (FR-04).</p>
-			@ui.Button(ui.ButtonProps{Label: "Archive project", Variant: ui.Danger, Attrs: map[string]any{"data-archived": "true", "data-on:click": archive, "data-attr:aria-busy": Busy("_ar.op"), "data-on:datastar-fetch": Failed("_ar.op")}})
+			<p>An archived project's issues are read-only, and it leaves pickers and default filters. Its admins can unarchive it here.</p>
+			<div>
+				@ui.Button(ui.ButtonProps{Label: "Archive project", Variant: ui.Danger, Attrs: map[string]any{"data-archived": "true", "data-on:click": archive, "data-attr:aria-busy": Busy("_ar.op"), "data-on:datastar-fetch": Failed("_ar.op")}})
+			</div>
 		}
 		<p class="tk-outcome" role="status" data-text="$_ar.msg"></p>
 	</section>
 }
 
-// SettingsRegion is the settings' shared region: members with their
-// roles and the components.
-templ SettingsRegion(l SettingsLive) {
+// MembersRegion is a shared region of the settings: the members with
+// their roles; a role applies as it changes and says "Saved." under the
+// list.
+templ MembersRegion(l SettingsLive) {
 	<div id={ SettingsID } class="stack">
 		<section class="tk-settings__part" aria-labelledby="set-members">
 			<h2 id="set-members">Members</h2>
@@ -247,7 +287,7 @@ templ SettingsRegion(l SettingsLive) {
 							</td>
 							<td>
 								@ui.Select(ui.SelectProps{ID: "role-" + m.Person, Size: ui.SizeSM, Options: roleOptions(m.Role),
-									Attrs: merge(templ.Attributes{"aria-label": "Role of " + l.People[m.Person].Name, "data-person": m.Person, "data-on:change": setRole,
+									Attrs: merge(templ.Attributes{"aria-label": "Role of " + l.People[m.Person].Name, "aria-describedby": "role-outcome", "data-person": m.Person, "data-on:change": setRole,
 										"data-saved": string(m.Role), "data-effect": Revert("_mr.op")}, OffKeepFocus("false", Pending("_mr.op")))})
 							</td>
 							<td class="muted">{ since(m.AddedAt) }</td>
@@ -259,8 +299,14 @@ templ SettingsRegion(l SettingsLive) {
 					}
 				</tbody>
 			}
-			<p id="role-outcome" class="tk-outcome" role="status" data-ignore-morph data-text="$_mr.msg"></p>
+			<p id="role-outcome" class="tk-outcome" role="status" data-ignore-morph data-attr:data-kind="$_mr.msg === 'Saved.' ? 'ok' : 'refused'" data-text="$_mr.msg"></p>
 		</section>
+	</div>
+}
+
+// ComponentsRegion is a shared region of the settings: the components.
+templ ComponentsRegion(l SettingsLive) {
+	<div id={ ComponentsID } class="stack">
 		<section class="tk-settings__part" aria-labelledby="set-components">
 			<h2 id="set-components">Components</h2>
 			if len(l.Components) == 0 {

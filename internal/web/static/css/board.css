@@ -1101,6 +1101,20 @@
 		}
 	}
 
+	/* The danger zone: what cannot be undone at a glance, framed in the
+	 * danger hue; its button keeps its label's width. */
+	.tk-settings__danger {
+		padding: var(--tk-space-4);
+		border: 1px solid var(--tk-danger);
+		border-radius: calc(var(--tk-radius-md) * (1 - var(--tk-notch)));
+	}
+
+	/* The parts of a settings tab, one under the other. */
+	.tk-settings__tabs .tk-tabs__panel {
+		display: grid;
+		gap: var(--tk-space-6);
+	}
+
 	/* A part with a table takes the page's width; its text keeps the
 	 * measure. */
 	.tk-settings__part:has(> .tk-table-wrap) {

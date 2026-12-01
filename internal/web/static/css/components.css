@@ -1444,6 +1444,43 @@
 		display: block;
 	}
 
+	/* The selected tab is underlined as TabNav's current link, not filled
+	 * like a primary button: one look for "you are here". */
+	sb-tabs.tk-tabs::part(tablist) {
+		display: flex;
+		gap: var(--tk-space-1);
+		padding: 0;
+		border: 0;
+		border-block-end: 1px solid var(--tk-border-subtle);
+		border-radius: 0;
+		background: none;
+	}
+
+	sb-tabs.tk-tabs::part(tab) {
+		padding: var(--tk-space-2) var(--tk-space-3);
+		border: 0;
+		border-radius: 0;
+		color: var(--tk-text-2);
+		font-family: var(--tk-font-mono);
+		font-size: var(--tk-text-xs);
+		box-shadow: inset 0 -3px 0 transparent;
+	}
+
+	sb-tabs.tk-tabs::part(tab):hover {
+		color: var(--tk-text-1);
+	}
+
+	sb-tabs.tk-tabs::part(selected) {
+		background: none;
+		color: var(--tk-text-1);
+		box-shadow: inset 0 -3px 0 var(--tk-accent);
+	}
+
+	sb-tabs.tk-tabs::part(tab):focus-visible {
+		outline: 2px solid var(--tk-focus);
+		outline-offset: -2px;
+	}
+
 	.tk-tabs__panel {
 		padding-block-start: var(--tk-space-4);
 	}

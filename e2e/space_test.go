@@ -82,8 +82,8 @@ func TestSpaceTemplateLive(t *testing.T) {
 		const i = document.getElementById('page-new-title'); i.value = 'Deploy the shop'; i.dispatchEvent(new Event('input', {bubbles: true})); i.form.requestSubmit(); return true })()`, nil)
 	p.Wait(t, `location.pathname.endsWith('/edit') && document.getElementById('editor')?.view?.state.doc.textContent.includes('production')`, 10*time.Second)
 
-	p.Navigate(t, e.URL+"/spaces/ENG/settings")
-	p.Wait(t, `document.getElementById('reconnecting')?.hidden && document.querySelector('#space-templates [data-name=Runbook]') !== null`, 10*time.Second)
+	p.Navigate(t, e.URL+"/spaces/ENG/settings#templates")
+	p.Wait(t, `document.getElementById('reconnecting')?.hidden && document.querySelector('#space-templates [data-name=Runbook]')?.checkVisibility()`, 10*time.Second)
 	p.Eval(t, `(document.querySelector('#space-templates [data-name=Runbook]').click(), true)`, nil)
 	p.Wait(t, `document.getElementById('template-rename').open && document.getElementById('template-new-name').value === 'Runbook'`, 5*time.Second)
 	p.Eval(t, `(() => { const i = document.getElementById('template-new-name'); i.value = 'Release runbook'; i.dispatchEvent(new Event('input', {bubbles: true})); i.form.requestSubmit(); return true })()`, nil)

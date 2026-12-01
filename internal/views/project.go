@@ -1,7 +1,11 @@
 package views
 
 import (
+	"strings"
 	"time"
+
+	"github.com/a-h/templ"
+	"github.com/zweiundeins/starbase/templ/sb"
 
 	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/people"
@@ -48,8 +52,32 @@ type SettingsLive struct {
 	Components []tracker.Component
 }
 
-// SettingsID is the id of the settings' region.
-const SettingsID = "project-settings"
+// SettingsID is the id of the settings' members region; ComponentsID of
+// their components.
+const (
+	SettingsID   = "project-settings"
+	ComponentsID = "project-components"
+)
+
+// settingsTabs are the tabs of a project's settings.
+var settingsTabs = []string{"Details", "Members", "Components", "Workflow and board", "Danger zone"}
+
+// SettingsTabsAttrs keep a settings page's tab in the address's fragment
+// (#members), so a link and Back open it: the slug of each label.
+func SettingsTabsAttrs(labels []string) templ.Attributes {
+	slugs := make([]string, len(labels))
+	for i, l := range labels {
+		slugs[i] = `'` + sb.TabSlug(l) + `'`
+	}
+	list := `[` + strings.Join(slugs, ", ") + `]`
+	return templ.Attributes{
+		"aria-label":                 "Settings",
+		"data-init":                  `$_stab = Math.max(0, ` + list + `.indexOf(location.hash.slice(1)))`,
+		"data-attr:selected":         `$_stab`,
+		"data-on:sb-tab-change":      `$_stab = evt.detail.index, history.replaceState(null, '', '#' + ` + list + `[evt.detail.index])`,
+		"data-on:hashchange__window": `$_stab = Math.max(0, ` + list + `.indexOf(location.hash.slice(1)))`,
+	}
+}
 
 // ProjectPage is a project's Activity tab: its feed (FR-69.1).
 type ProjectPage struct {

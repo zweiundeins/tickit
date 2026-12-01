@@ -62,8 +62,8 @@ func TestRowsLeaveWithFocus(t *testing.T) {
 	}
 	b := browsertest.Start(t)
 	p := staffPage(t, e, b, "ada@example.com", 1280)
-	p.Navigate(t, e.URL+"/projects/WEB/settings")
-	p.Wait(t, `document.getElementById('reconnecting')?.hidden && document.querySelector('[data-row="Gamma"]')`, 10*time.Second)
+	p.Navigate(t, e.URL+"/projects/WEB/settings#members")
+	p.Wait(t, `document.getElementById('reconnecting')?.hidden && document.querySelector('[data-row="Gamma"]') && document.getElementById('role-outcome').checkVisibility()`, 10*time.Second)
 
 	// A refused role: the seeded admin made a member (only guests and
 	// accounts are members, and the last admin stays).
@@ -104,6 +104,8 @@ func TestRowsLeaveWithFocus(t *testing.T) {
 
 	// A component removed keeps the add form's text; the last one leaves
 	// the focus in the add field.
+	p.Eval(t, `(location.hash = 'components', true)`, nil)
+	p.Wait(t, `document.getElementById('cs-name').checkVisibility()`, 2*time.Second)
 	p.Eval(t, `(() => { const i = document.getElementById('cs-name'); i.value = 'Draft'; i.dispatchEvent(new Event('input', {bubbles: true})); return true })()`, nil)
 	var components []string
 	p.Eval(t, `[...document.querySelectorAll('[aria-labelledby=set-components] [data-row]')].map((r) => r.dataset.row)`, &components)

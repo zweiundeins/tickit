@@ -97,7 +97,7 @@ func (s *Server) spaceSettingsPage(w http.ResponseWriter, r *http.Request) {
 			return Page{}, err
 		}
 		return Page{Title: sp.Name + " settings", Nav: "spaces", Sidebar: sidebar, SidebarLabel: "Space",
-			Views: []string{"spacesettings:" + sp.Key}, Components: append([]string{"select"}, treeComponents...), Scripts: treeScripts,
+			Views: []string{"spacesettings:" + sp.Key}, Components: append([]string{"select", "tabs"}, treeComponents...), Scripts: treeScripts,
 			Body: views.SpaceSettingsPage(views.SpaceSettings{Space: sp, Live: live, Candidates: cands})}, nil
 	})
 }

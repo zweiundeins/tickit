@@ -386,8 +386,8 @@ func TestFocusAfterOwnAction(t *testing.T) {
 	e, ids := seededDemo(t)
 	b := browsertest.Start(t)
 	p := staffPage(t, e, b, "ada@example.com", 1280)
-	p.Navigate(t, e.URL+"/projects/WEB/settings")
-	p.Wait(t, `document.getElementById('reconnecting')?.hidden && document.querySelector('select[id^="role-"]')`, 10*time.Second)
+	p.Navigate(t, e.URL+"/projects/WEB/settings#members")
+	p.Wait(t, `document.getElementById('reconnecting')?.hidden && document.querySelector('select[id^="role-"]')?.checkVisibility()`, 10*time.Second)
 	var sel string
 	p.Eval(t, `((s) => (s.focus(), s.id))(document.querySelector('select[id^="role-"]:not([id$="`+ids["ada"]+`"])') || document.querySelector('select[id^="role-"]'))`, &sel)
 	// The change the keyboard makes on a closed select.
