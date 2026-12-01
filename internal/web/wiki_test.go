@@ -471,3 +471,25 @@ func TestPickPagesJSON(t *testing.T) {
 		t.Error("the page search has no limit")
 	}
 }
+
+// FR-100.1, NFR-06: the editor's issue picker offers issues of projects
+// the reader may read alone; a closed project's summaries stay out.
+func TestPickIssuesReadable(t *testing.T) {
+	e := seededEnv(t)
+	g := webtest.Client(t)
+	webtest.Get(t, g, e.URL+"/")
+	var project, summary string
+	if err := e.DB.R.QueryRow(`SELECT project_id, summary FROM issues WHERE key = 'WEB-1'`).Scan(&project, &summary); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := webtest.Get(t, g, e.URL+"/wiki/pick?kind=issue&q=web-1"); !strings.Contains(body, "WEB-1") {
+		t.Fatalf("an open project's issue not offered: %s", body)
+	}
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		_, err := tx.Exec(`UPDATE scopes SET open = 0 WHERE id = ?`, project)
+		return err
+	}))
+	if _, body := webtest.Get(t, g, e.URL+"/wiki/pick?kind=issue&q=web-1"); strings.Contains(body, "WEB-1") || strings.Contains(body, summary) {
+		t.Errorf("a closed project's issue offered to a guest: %s", body)
+	}
+}

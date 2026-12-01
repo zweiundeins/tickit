@@ -645,8 +645,14 @@ func (s *Server) pick(w http.ResponseWriter, r *http.Request) {
 				items = append(items, views.PickItem{Kind: "person", ID: id, Label: who[id].Name})
 			}
 		case "issue":
-			rows, err := tx.QueryContext(ctx, `SELECT key, summary FROM issues WHERE deleted_at IS NULL AND (instr(lower(key), ?) > 0 OR instr(search, ?) > 0)
-				ORDER BY instr(lower(key), ?) != 1, updated_at DESC LIMIT 8`, low, low, low)
+			readable, err := tracker.Readable(ctx, tx, me)
+			if err != nil {
+				return err
+			}
+			ids, _ := json.Marshal(readable)
+			rows, err := tx.QueryContext(ctx, `SELECT key, summary FROM issues WHERE deleted_at IS NULL AND project_id IN (SELECT value FROM json_each(?))
+				AND (instr(lower(key), ?) > 0 OR instr(search, ?) > 0)
+				ORDER BY instr(lower(key), ?) != 1, updated_at DESC LIMIT 8`, string(ids), low, low, low)
 			if err != nil {
 				return err
 			}
