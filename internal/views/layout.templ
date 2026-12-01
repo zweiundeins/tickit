@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/zweiundeins/tickit/internal/people"
+	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/ui"
 )
 
@@ -112,6 +113,30 @@ templ Layout(s Shell) {
 	</html>
 }
 
+// mainNav is the header's links, Filters a menu of the person's starred
+// saved filters and all of them (US-58).
+func mainNav(s Shell) []ui.NavItem {
+	items := ui.MainNav(s.Nav)
+	for i := range items {
+		if items[i].Href == "/filters" {
+			items[i].Menu = filtersMenu(s.Starred)
+		}
+	}
+	return items
+}
+
+templ filtersMenu(starred []tracker.SavedFilter) {
+	@ui.MenuLabel("Starred filters")
+	for i, f := range starred {
+		@ui.MenuItem(ui.MenuItemProps{Label: f.Name, Icon: "star", Href: savedHref(f), Autofocus: i == 0})
+	}
+	if len(starred) == 0 {
+		<p class="tk-menu__note">Star a saved filter to find it here.</p>
+	}
+	@ui.MenuSeparator()
+	@ui.MenuItem(ui.MenuItemProps{Label: "All filters", Icon: "filter", Href: "/filters", Autofocus: len(starred) == 0})
+}
+
 // header is the header of the document's person (FR-137).
 func header(s Shell) ui.HeaderProps {
 	var admin []ui.NavItem
@@ -122,7 +147,7 @@ func header(s Shell) ui.HeaderProps {
 		admin = append(admin, ui.NavItem{Label: "Admin", Href: "/admin", Icon: "settings", Current: s.Nav == "admin"})
 	}
 	return ui.HeaderProps{
-		Nav:   ui.MainNav(s.Nav),
+		Nav:   mainNav(s),
 		Admin: admin,
 		Query: s.Query,
 		// The search box's typeahead (rw/list: views/search.go).

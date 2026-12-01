@@ -20,6 +20,7 @@ import (
 	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tabs"
+	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/views"
 )
 
@@ -181,6 +182,12 @@ func (s *Server) shell(r *http.Request, q sqlite.Querier, p Page) (views.Shell, 
 	if err != nil {
 		return views.Shell{}, err
 	}
+	var starred []tracker.SavedFilter
+	if p.Refresh == 0 { // the resetting page reads none of the demo's content
+		if starred, err = starredFilters(ctx, q, me); err != nil {
+			return views.Shell{}, err
+		}
+	}
 	return views.Shell{
 		Title:        p.Title,
 		Nav:          p.Nav,
@@ -208,6 +215,7 @@ func (s *Server) shell(r *http.Request, q sqlite.Querier, p Page) (views.Shell, 
 		DemoAlert:    demoAlert(s.demo.Status(time.Now())),
 		Prefs:        prefs,
 		Bell:         bell,
+		Starred:      starred,
 		Path:         path,
 		Refresh:      p.Refresh,
 	}, nil
@@ -273,4 +281,23 @@ func (s *Server) gone(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusGone, func(context.Context, sqlite.Querier) (Page, error) {
 		return Page{Title: "Deleted", Body: views.Gone()}, nil
 	})
+}
+
+// starredFilters are the saved filters the person starred, at most 10,
+// for the header's Filters menu (US-58).
+func starredFilters(ctx context.Context, q sqlite.Querier, me people.Person) ([]tracker.SavedFilter, error) {
+	if me.IsZero() {
+		return nil, nil
+	}
+	all, err := tracker.SavedFilters(ctx, q, me.ID)
+	if err != nil {
+		return nil, err
+	}
+	var out []tracker.SavedFilter
+	for _, f := range all {
+		if f.Starred && len(out) < 10 {
+			out = append(out, f)
+		}
+	}
+	return out, nil
 }

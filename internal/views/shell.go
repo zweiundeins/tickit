@@ -17,6 +17,7 @@ import (
 
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tabs"
+	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/ui"
 )
 
@@ -63,9 +64,12 @@ type Shell struct {
 	NextReset              string // when the demo resets: "5 h" (DM-10.1)
 	DemoAlert              string // the reset's warning, or that it is under way (DM-03.2, DM-03.4)
 	Prefs                  tabs.Prefs
-	Bell                   Bell   // the bell's count and panel (notify, web.Server.bell)
-	Path                   string // the page's path and query, for the way back after a login
-	Refresh                int    // seconds after which the document loads again, 0 for never
+	Bell                   Bell // the bell's count and panel (notify, web.Server.bell)
+	// Starred are the saved filters the person starred, which the
+	// header's Filters menu lists (US-58).
+	Starred []tracker.SavedFilter
+	Path    string // the page's path and query, for the way back after a login
+	Refresh int    // seconds after which the document loads again, 0 for never
 }
 
 // CreateID is the id of the create dialog.

@@ -120,6 +120,45 @@
 				outline-offset: -4px;
 			}
 		}
+
+		/* Filters as a menu (US-58): its button reads as the links do. */
+		& .tk-header__navmenu {
+			position: relative;
+			block-size: 100%;
+			padding-inline: var(--tk-space-2_5);
+			border-color: transparent;
+			border-radius: 0;
+			background: transparent;
+			color: var(--tk-text-2);
+			font-size: var(--tk-text-xs);
+
+			& .tk-icon:first-child {
+				display: none;
+			}
+
+			&:hover,
+			&[aria-expanded="true"] {
+				color: var(--tk-text-1);
+			}
+
+			&:focus-visible {
+				outline-offset: -4px;
+			}
+		}
+
+		& .tk-header__navmenu--current {
+			color: var(--tk-text-1);
+			box-shadow: inset 0 -3px var(--tk-accent);
+		}
+	}
+
+	/* A line in a menu that is no item: why it is empty. */
+	.tk-menu__note {
+		max-inline-size: 16rem;
+		margin: 0;
+		padding: var(--tk-space-1) var(--tk-space-2) var(--tk-space-2);
+		color: var(--tk-text-2);
+		font-size: var(--tk-text-sm);
 	}
 
 	/* Search: the field with its Ctrl K hint, which fades on focus. */

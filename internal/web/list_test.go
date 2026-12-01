@@ -385,6 +385,22 @@ func TestSavedFilters(t *testing.T) {
 	if !strings.Contains(page, "My bugs") {
 		t.Errorf("the list's Filters menu lacks it")
 	}
+	// US-58: the header's Filters is a menu of the starred filters and
+	// all of them, on every page.
+	header := func(c *http.Client) string {
+		_, page := webtest.Get(t, c, e.URL+"/projects")
+		i := strings.Index(page, `id="tk-nav-filters"`)
+		if i < 0 {
+			t.Fatalf("the header's Filters is no menu")
+		}
+		return page[i : i+strings.Index(page[i:], "</div>")]
+	}
+	if menu := header(other); !strings.Contains(menu, "My bugs") || !strings.Contains(menu, html.EscapeString("/issues?assignee=me&dir=asc&sort=key&type=bug")) || !strings.Contains(menu, `href="/filters"`) {
+		t.Errorf("the starring person's Filters menu:\n%s", menu)
+	}
+	if menu := header(owner); strings.Contains(menu, "My bugs") || !strings.Contains(menu, "Star a saved filter to find it here.") {
+		t.Errorf("the menu of someone who starred nothing:\n%s", menu)
+	}
 	if code := post(owner, "/cmd/filters/rename", `{"tab":"t1","op":"o4","filter":"`+id+`","name":"Bugs of mine"}`); code != http.StatusNoContent {
 		t.Errorf("rename: %d", code)
 	}

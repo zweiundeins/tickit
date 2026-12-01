@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/a-h/templ"
 )
 
 // Size is a component's size.
@@ -58,6 +60,9 @@ type NavItem struct {
 	Current bool
 	// Count shows after the label when it is not nil (issues in a filter).
 	Count *int
+	// Menu makes the header's link a menu of these items (MenuItem,
+	// MenuLabel); the menu panel keeps the plain link.
+	Menu templ.Component
 }
 
 // Count returns a pointer to n, for NavItem.Count.

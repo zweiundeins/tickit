@@ -126,6 +126,14 @@ templ navLink(it NavItem) {
 	</a>
 }
 
+// navMenu is a header link with a menu: Filters, with the saved filters
+// a person starred (US-58).
+templ navMenu(it NavItem) {
+	@Menu(MenuProps{ID: "tk-nav-" + slug(it.Label), Label: it.Label, Icon: it.Icon, Caret: true, Class: classes("tk-header__navmenu", when(it.Current, "tk-header__navmenu--current"))}) {
+		@it.Menu
+	}
+}
+
 // HeaderProps is the header's content (FR-137.1).
 type HeaderProps struct {
 	Home string // "/" by default
@@ -185,7 +193,11 @@ templ Header(p HeaderProps, sidebar bool) {
 		@Brand(iconOr(p.Home, "/"))
 		<nav class="tk-header__nav" aria-label="Main">
 			for _, it := range p.Nav {
-				@navLink(it)
+				if it.Menu != nil {
+					@navMenu(it)
+				} else {
+					@navLink(it)
+				}
 			}
 			for _, it := range p.Admin {
 				@navLink(it)
