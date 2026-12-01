@@ -1960,6 +1960,7 @@
 
 		&:has(> li)::before {
 			content: "Here now" / "";
+			order: -2;
 			color: var(--tk-text-muted);
 			font-family: var(--tk-font-mono);
 			font-size: var(--tk-text-2xs);
@@ -2140,6 +2141,7 @@
 
 	.tk-points {
 		--_n: calc(1px * var(--tk-notch));
+		flex: none;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
