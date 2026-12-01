@@ -211,8 +211,8 @@ func TestLogin(t *testing.T) {
 	unknownCode, unknown := webtest.Post(t, c, e.URL+"/cmd/login", `{"tab":"lt","op":"u1","email":"nobody@example.com","password":"wrong horse battery","next":"/"}`)
 	unknownFrame := webtest.Next(t, events, `"u1"`)
 	if wrongCode != http.StatusNoContent || wrong != "" || wrongCode != unknownCode || unknown != "" ||
-		!strings.Contains(wrongFrame, `"w1":{"ok":false,"msg":"Email or password is wrong.","field":"password"}`) ||
-		!strings.Contains(unknownFrame, `"u1":{"ok":false,"msg":"Email or password is wrong.","field":"password"}`) {
+		!strings.Contains(wrongFrame, `"w1":{"ok":false,"msg":"Email or password is wrong.","field":""}`) ||
+		!strings.Contains(unknownFrame, `"u1":{"ok":false,"msg":"Email or password is wrong.","field":""}`) {
 		t.Errorf("a wrong password: %d %s\n%s\nan unknown email: %d %s\n%s", wrongCode, wrong, wrongFrame, unknownCode, unknown, unknownFrame)
 	}
 	if cookie(c, e.URL) != guest {

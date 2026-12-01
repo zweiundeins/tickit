@@ -161,7 +161,8 @@ func (s *Server) loginRefused(w http.ResponseWriter, r *http.Request, a action, 
 				return err
 			}
 		}
-		return tabs.Act{Session: a.Session, Tab: a.Tab, By: a.By, Cmd: refuse("password", msg)}.Apply(tx)
+		// The form's own message, not the password's: it names both fields (US-125).
+		return tabs.Act{Session: a.Session, Tab: a.Tab, By: a.By, Cmd: refuse("", msg)}.Apply(tx)
 	}))
 	if err != nil {
 		s.failOp(w, r, a, err)

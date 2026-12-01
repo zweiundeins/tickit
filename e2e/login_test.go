@@ -34,8 +34,10 @@ func TestLogin(t *testing.T) {
 	p.Wait(t, `document.getElementById('reconnecting')?.hidden`, 5*time.Second)
 	p.Eval(t, `(document.querySelector('.tk-login button[type=submit]').click(), true)`, nil)
 	p.Wait(t, `document.getElementById('login-email-error').textContent === 'Enter your email address.' && document.activeElement?.id === 'login-email' && document.getElementById('login-email').getAttribute('aria-invalid') === 'true' && document.getElementById('login-problem').textContent === ''`, 5*time.Second)
+	// US-125: the wrong password's message names both fields, so it is the
+	// form's, not the password field's.
 	login("wrong horse battery")
-	p.Wait(t, `document.getElementById('login-password-error').textContent === 'Email or password is wrong.' && document.activeElement?.id === 'login-password' && document.getElementById('login-password').value === ''`, 5*time.Second)
+	p.Wait(t, `document.getElementById('login-problem').textContent === 'Email or password is wrong.' && document.getElementById('login-password-error').textContent === '' && document.getElementById('login-password').getAttribute('aria-invalid') !== 'true' && document.activeElement?.id === 'login-password' && document.getElementById('login-password').value === ''`, 5*time.Second)
 	login("correct horse battery")
 	p.Wait(t, `location.pathname === '/privacy' && document.getElementById('logout') !== null`, 5*time.Second)
 	p.Wait(t, `document.getElementById('tk-me-label').textContent === 'mod'`, 5*time.Second)
