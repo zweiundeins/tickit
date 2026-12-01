@@ -8,8 +8,9 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Does:** four variants (primary, secondary, ghost, danger), three sizes, icon-only with a tooltip, pending with the walking pixel.
 - **Confusing:** dialog footers use a ghost "Cancel" in the create-issue dialog, a secondary "Cancel" in the create-page and move dialogs, and "Close" in the report dialog. "Archive project" is a full-width red bar while every other button sizes to its label.
 - **Suggestion:** one footer rule: secondary "Cancel" on the left of the primary action, everywhere. Let danger buttons size to their label like the rest.
+- **Fixed:** pages, dashboards and the confirm dialog give Cancel the secondary look, left of the primary action, in `d35b3b4`.
 - **Rating:** minor
-- **Fixed:** for the tracker's dialogs in `58bb38f`: secondary "Cancel" before the primary action (create issue, create project, delete, move, complete sprint, save filter, workflow dialogs); the archive buttons size to their label in the settings' danger zone (`4ddd828`). The shared confirmation and the wiki's dialogs are the other side's.
+- **Fixed:** for the tracker's dialogs in `58bb38f`: secondary "Cancel" before the primary action (create issue, create project, delete, move, complete sprint, save filter, workflow dialogs); the archive buttons size to their label in the settings' danger zone (`4ddd828`).
 
 ### Fields, inputs and text areas (`ui.Field`, `ui.Input`, `ui.Textarea`)
 - **Does:** label over the control, hint under it, a polite region for the refusal; required marked with `*`, optional with a muted "(optional)".
@@ -74,6 +75,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Does:** modal `<dialog>`s: create issue, create page, move page, report, delete confirmations, save filter, gadget settings.
 - **Confusing:** only the create-issue dialog puts the focus in its first field. The create-page, move, report and delete-dashboard dialogs open with the focus on the close button, which also shows its "Close" tooltip over the title, so a keyboard user's first Enter closes the dialog. design-system.md asks for `autofocus` on the first field.
 - **Suggestion:** autofocus the first field, or the safe action (Cancel) in a confirmation; suppress the tooltip on programmatic focus.
+- **Fixed:** the first field (or the footer's first button, Cancel in a confirmation) takes the focus since `3a04cf6`; the Close button's tooltip shows on keyboard focus only (`:focus-visible`). Cancel is a secondary button in `d35b3b4`.
 - **Rating:** problem
 
 ### Side panel (`ui.SidePanel`)
@@ -87,13 +89,15 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Does:** Comments, History and Activity on an issue; project and admin sections as links.
 - **Confusing:** the selected tab is a solid accent block that looks like a primary button, while TabNav marks the current item with an underline. Two looks for "you are here".
 - **Suggestion:** give sb-tabs the TabNav underline style (the semantic difference stays in the markup).
+- **Fixed:** sb-tabs draws the selected tab with TabNav's underline through its parts in `7574d29`.
 - **Rating:** minor
-- **Fixed:** in `4ddd828`: sb-tabs underline the selected tab as TabNav does.
+- **Fixed:** the settings use the same tabs (`4ddd828`).
 
 ### Toasts (`ui.Toasts`)
 - **Does:** news with no field left to sit by (a saved filter once its dialog closed).
 - **Confusing:** the icon is a plus-like pixel glyph in both tones; it does not say info or warning. The first-visit hint uses the same corner on every page and covers the last board column and table rows until dismissed.
 - **Suggestion:** use the notice icons (info, warning) in toasts; let the first-visit hint dismiss itself after the first page change or sit in the page flow on the home page only.
+- **Fixed:** the first-visit hint shows on the first page a tab opens and steps aside on the next in `f324abb`. The toast's marker is sb-toast's own status light, which has no part to restyle: an icon per tone needs a change in Starbase.
 - **Rating:** minor
 
 ### Notices and outcomes (`ui.Notice`, `ui.Outcome`)
@@ -142,12 +146,14 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Does:** the space's pages, current one highlighted, keyboard per the ARIA tree pattern; the Move dialog chooses a place in any space.
 - **Confusing:** titles cut at the 15rem sidebar ("Restore a databas…", "Deploy to product…") without a tooltip. In the Move dialog "Engineering handbook (top)" and the home page "Engineering handbook" sit one under the other.
 - **Suggestion:** a `title` with the full name on cut rows; call the top level "Top level of Engineering handbook".
+- **Fixed:** the tree's links carry the full title as their tooltip since `b3a163a`; the Move dialog says "Top level of Engineering handbook" in `2f28d9a`.
 - **Rating:** minor
 
 ### Outline (sb-toc in `.wk-outline`)
 - **Does:** "On this page" with the current heading and "1/5", a bar above the text below 100rem, a column beside it above.
 - **Confusing:** below 100rem the bar is sticky inside a wrapper of its own height, so it scrolls away with the first screen and is gone when it would help (postmortem page, 1280 px). Pages that hold a table-of-contents block get no outline at all, by design.
 - **Suggestion:** make the bar sticky against the document column, not its 48 px wrapper.
+- **Fixed:** the outline shares one grid item with the text and stays stuck all the way down in `a761020`, which also mends the text squeezed into the 18rem column between 64rem and 100rem.
 - **Rating:** minor
 
 ### Presence row (`ui.PresenceRow`)
@@ -162,17 +168,20 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Confusing:** per item, two icon-only buttons (a check and an ×); the × reads as "close the panel". The bell's accessible name is "Notifications0", the label and the count without a space.
 - **Inconsistent:** `/design` shows "Mark all as read" and an "All notifications" link to a page that does not exist; the app says "Mark all read" and has no such page.
 - **Suggestion:** label the × "Dismiss" visibly on hover or use a trash icon; fix the name's space; bring `/design` in line.
+- **Fixed:** in `3861087` the row buttons are named for their notification ("Dismiss: Quick Seal moved WEB-4 to In Review"), Dismiss shows a trash can, Dismiss all asks first, and `/design` draws the panel as the app does ("Mark all read", no "All notifications"). The bell's name was already "Notifications" or "Notifications 3" (checked through the accessibility tree in `TestBellLive`).
 - **Rating:** minor
 
 ### Empty states (`ui.EmptyState`)
 - **Does:** pixel picture, title, a sentence, an action.
 - **Confusing:** a new dashboard tells its own owner "Its owner adds gadgets…" and does not point at the "Add a gadget" bar above the title.
 - **Suggestion:** address the owner ("Add your first gadget above") and give the empty state the Add action itself.
+- **Fixed:** a new dashboard tells its owner "Add your first gadget above" in `cc99d27`.
 - **Rating:** ok
 
 ### Header and shell
 - **Does:** brand, Projects, Spaces, Filters, Dashboards, staff links, search with Ctrl K, Create, bell, display menu, person menu; a menu button and an icon search below 48rem and 30rem.
 - **Confusing:** nothing serious. The display menu (Dark, Light, System, 8-bit, Smooth, Roomy, Compact) sits behind an unlabelled sun icon.
+- **Fixed:** the display menu names its corners Square and Rounded in `f89d19b`; the sidebar's Collapse is "Hide sidebar" in `45662b0`.
 - **Rating:** ok
 
 ### Editor toolbar (`ui.EditorToolbar`, sb-rich-editor)
@@ -180,6 +189,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Confusing:** inserts live in two places (the INSERT row and the toolbar). Two native selects sit among icon buttons. At 1280 px the toolbar wraps and leaves undo and redo alone on a second line. Status, table of contents, collapsible section and date are icons few people recognise. The page shows the save state twice ("Saved" above the title and under the document).
 - **Inconsistent:** `/design` shows another toolbar (one "H" button, a person icon for mentions, no selects).
 - **Suggestion:** one toolbar: text styles, lists, then one "Insert" menu with names (Issue, Mention, Page link, Issue list, Table, Image, Status, Date, Panel, Table of contents, Collapsible section); undo and redo first; one save state.
+- **Fixed:** one toolbar in `d9aa676`: Undo and Redo first, H1 to H3 and an H4+ menu, the marks, Link, a Text colour menu, the lists, Quote, Code block, then a named Insert menu (Issue, Mention, Page link, Issue list, Table, Image, Divider, Status, Date, Panel, Table of contents, Collapsible section, with a line that a pasted key becomes a chip). No native selects among the buttons; a Panel group with its kinds and Remove panel shows while the caret is in a panel. The page's INSERT row is gone, Saved shows once (beside Done), and `/design` shows the same toolbar. In a column of about 600 px it takes two rows, never undo and redo alone.
 - **Rating:** problem
 
 ### Editor dialogs (link, image, status, date; insert issue, mention, page link)
@@ -187,12 +197,14 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Confusing:** the image library is broken: its thumbnails overlap each other in rows too short for them, and the images carry no names, so nobody can pick one with confidence. The selection bubble ("Comment", "Create issue") stays on top of the link and image popovers and covers their first rows. The link popover asks for an address only, while FR-103.1 has the link dialog search pages; that is a separate "Page link" button.
 - **Inconsistent:** the popovers' Apply and Cancel are plain browser-looking buttons, not tickit's.
 - **Suggestion:** fix the library grid (fixed row height or `grid-auto-rows: auto`) and show each image's name; hide the selection bubble while a popover is open; let the link popover search pages as well as take an address; style its buttons with tickit's classes.
+- **Fixed:** in `d9aa676` the popovers' buttons and the image's Alt text are tickit's buttons, "Upload an image" comes first in the library, and the selection bar hides while a popover or menu is open; the library grid and names since `2a54c71`. The link popover offers "Link a page instead", which opens the page search; a search inside the popover is open (see the decisions).
 - **Rating:** problem
 
 ### Comment box
 - **Does:** issue and page comments: a text area with Markdown-like markup, "@" for mentions, Ctrl Enter sends.
 - **Confusing:** descriptions and pages use the rich editor; comments take a markup syntax whose hint is a line of symbols. Inline comments show Report on one line and Reply and Resolve on the next.
 - **Suggestion:** reuse the editor in a small mode for comments (bold, italic, code, link, list, mention); put every comment action in one row.
+- **Fixed:** page comments go with Ctrl Enter and say so, and an inline comment's Reply and Resolve share one row with Report in `3b1db4e`. The rich editor for comments is open (a decision: comments are stored as markup today).
 - **Rating:** minor
 
 ### Chips, lozenges, labels, due dates, points
@@ -233,41 +245,48 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Does:** email and password for staff, with a line that guests need no account.
 - **Confusing:** an empty submit shows the browser's own bubble ("Please fill out this field.") instead of tickit's refusal beside the field.
 - **Suggestion:** `novalidate` and the server's or the field's own message.
+- **Fixed:** `novalidate`, and an empty field or a wrong password is refused at its field in tickit's words, `823e240`.
 - **Rating:** ok
 
 ### Account
 - **Does:** change password (current, new twice) and the list of login sessions with End.
 - **Confusing:** nothing links to `/account` (the person menu has the name and Log out only), a successful change clears the fields without a word, and refusals sit under the form instead of at their field. The hint states the rule well ("8 to 128 characters; every one counts.").
 - **Suggestion:** "Your account" in the person menu for staff; "Password changed. Your other sessions ended." after a change; each refusal at its field.
+- **Fixed:** in `26c34f4` each refusal sits at its field and takes the focus, the server checks the repeated password, "Your password is changed. Your other sessions ended." stays on screen, and the login list is live with this browser marked; "Your account" in the person menu since `fed1c13`.
 - **Rating:** minor
 
 ### Moderation
 - **Does:** a reason field, the newest content from visitors with Hide, open reports, paused guests, the moderation log.
 - **Confusing:** the reason is one field at the top that "goes with the next action into the log", so it silently attaches to whatever the moderator clicks next, perhaps much later, and is invisible from the row being hidden.
 - **Suggestion:** ask for the reason in a small popover on Hide, Delete and Pause, prefilled with the last one.
+- **Fixed:** in `0d1a9a2` Hide, Delete and Block each ask their reason in a dialog that names the thing, prefilled with the last reason (or the report's); the field at the top is gone.
 - **Rating:** minor
 
 ### Report dialog
 - **Does:** a reason for moderators about an issue, page, comment or image.
 - **Confusing:** focus starts on the close button, the reason's placeholder looks like a value, and the footer says "Close" rather than "Cancel".
 - **Suggestion:** autofocus the reason, placeholder "What is wrong with it?", "Cancel".
+- **Fixed:** in `f2382cd` and `1262f52`: the title says what is reported, the reason takes the focus, the placeholder is "What is wrong with it?", the footer says Cancel, and once sent the dialog keeps the thanks with the reason read-only and one Close.
 - **Rating:** minor
 
 ### Admin: new account and filters
 - **Does:** email, username, full name, site role, first password; search, role and status filters.
 - **Confusing:** the role defaults to Moderator, the first item, rather than "No role"; the filters need a Filter button.
 - **Suggestion:** default to No role; apply filters on change.
+- **Fixed:** in `fe247d6` a new account starts with No role, refusals sit at their field, and the account and security log filters apply on change.
 - **Rating:** minor
 
 ### Dashboard owner bar
 - **Does:** Add a gadget (a select and Add), Rename, Delete.
 - **Confusing:** the bar sits above the dashboard's title, so the page starts with tools before saying what it is.
 - **Suggestion:** title first, then the owner's tools on the title row.
+- **Fixed:** the title comes first with Rename and Delete on its row, the Add a gadget bar under it, in `cc99d27`; a missing project or filter is refused at its picker.
 - **Rating:** minor
 
 ### Create page and Move page dialogs
 - **Does:** title and template; a tree of places in every space and a place among siblings.
 - **Confusing:** focus on the close button (see Dialogs); see Page tree for the "(top)" rows.
+- **Fixed:** focus since `3a04cf6`; the create dialog says under which page the new one goes (`66247f0`); the Move tree's "Top level of" rows in `2f28d9a`.
 - **Rating:** minor
 
 ## Counts
@@ -278,13 +297,13 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 
 By user impact against effort (S hours, M a day or two, L more).
 
-1. **Fix the editor's image library grid and name its images** (Editor dialogs). Inserting an image is broken to the eye today. S.
-2. **Focus the first field in every dialog** (create page, move, report, confirmations), not the close button. S.
+1. **Fix the editor's image library grid and name its images** (Editor dialogs). Inserting an image is broken to the eye today. S. Fixed in `2a54c71`.
+2. **Focus the first field in every dialog** (create page, move, report, confirmations), not the close button. S. Fixed in `3a04cf6`.
 3. **Keep the picker's current value when it opens** (assignee, epic, lead), so an assigned issue never reads "Unassigned". S to M, in Starbase's sb-select or tickit's wrapper.
 4. **Put the issue's details at the top of the side panel** and show the key once. M. Fixed in `117ccbd`.
 5. **Label the board's filter faces and type icons, and move the presence row away from them.** S. Fixed in `7638568`.
 6. **Slim the issue list's filter bar**: four main filters, "More filters", active filters as chips, one sheet on phones; rename the saved-filters menu "Saved filters". M. Fixed in `1582edd`.
-7. **One editor toolbar with a named Insert menu**, undo and redo first, one save state, popover buttons in tickit's style, selection bubble hidden while a popover is open. M.
+7. **One editor toolbar with a named Insert menu**, undo and redo first, one save state, popover buttons in tickit's style, selection bubble hidden while a popover is open. M. Fixed in `d9aa676`.
 8. **Split project settings into tabs and set the board-column mapping in one place**, with a "Saved" outcome for apply-on-change controls and a named "Rules" button. M. Fixed in `4ddd828`.
 9. **One absolute date format** ("27 Nov 2026") in pickers, settings and filters. S. Fixed in `3c70f62`.
 10. **Hide the bulk bar until something is selected**, sticky at the bottom with the count, and add Delete for leads (FR-58.1). M. Fixed in `1582edd`; Delete was there for leads since `23abfbe`.

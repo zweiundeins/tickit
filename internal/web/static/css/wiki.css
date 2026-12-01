@@ -246,6 +246,7 @@
 
 	.wk-comment__actions {
 		display: flex;
+		flex-wrap: wrap;
 		gap: var(--tk-space-1);
 		padding-inline-start: calc(1.5rem + var(--tk-space-1));
 	}
@@ -466,6 +467,11 @@
 		min-inline-size: 0;
 	}
 
+	/* The page says Saved once, by Done (.wk-status). */
+	.wk-editing .wk-editor::part(saved) {
+		display: none;
+	}
+
 	.wk-editor .pm-mount {
 		min-block-size: 20rem;
 		padding: var(--tk-space-4) var(--tk-space-1);
@@ -571,7 +577,7 @@
 		align-items: start;
 	}
 
-	@container page (width >= 64rem) {
+	@container page (width >= 58rem) {
 		.wk-docgrid {
 			grid-template-columns: minmax(0, 1fr) 18rem;
 		}
@@ -585,15 +591,30 @@
 	}
 
 	/* The page's outline (sb-toc): a bar above the text, sticky under the
-	 * header, until a wide screen gives it a column of its own. */
+	 * header, until a wide screen gives it a column of its own. It shares
+	 * .wk-doc with the text, so it stays stuck all the way down the text. */
+	/* Watch says Watching while the viewer watches the page. */
+	.wk-watch:not([aria-pressed="true"]) .wk-watch__on,
+	.wk-watch[aria-pressed="true"] .wk-watch__off {
+		display: none;
+	}
+
+	.wk-doc {
+		min-inline-size: 0;
+	}
+
 	.wk-outline:empty {
 		display: none;
 	}
 
-	.wk-outline > sb-toc {
+	.wk-outline {
 		position: sticky;
 		inset-block-start: var(--tk-header-height);
 		z-index: var(--tk-z-sticky);
+		margin-block-end: var(--tk-space-4);
+	}
+
+	.wk-outline > sb-toc {
 		display: block;
 		max-inline-size: 100%;
 		--sb-brand: var(--tk-accent);
@@ -611,18 +632,29 @@
 
 	/* A jump to a heading lands below the outline's bar too. */
 	@media (max-width: 99.99rem) {
-		.wk-docgrid:has(> .wk-outline > sb-toc) .prose :is(h2, h3, h4, h5, h6, [role="heading"]) {
+		.wk-doc:has(> .wk-outline > sb-toc) .prose :is(h2, h3, h4, h5, h6, [role="heading"]) {
 			scroll-margin-block-start: calc(var(--tk-header-height) + var(--tk-space-16));
 		}
 	}
 
 	@media (min-width: 100rem) {
-		.wk-docgrid:has(> .wk-outline > sb-toc) {
-			grid-template-columns: 13rem minmax(0, 1fr) 18rem;
+		.wk-page--inline:has(.wk-outline > sb-toc) {
+			max-inline-size: calc(var(--tk-prose-max) + 33rem + 2 * var(--tk-space-6));
+		}
+
+		.wk-doc:has(> .wk-outline > sb-toc) {
+			display: grid;
+			grid-template-columns: 13rem minmax(0, 1fr);
+			gap: var(--tk-space-6);
+			align-items: start;
+		}
+
+		.wk-outline {
+			inset-block-start: calc(var(--tk-header-height) + var(--tk-space-3));
+			margin-block-end: 0;
 		}
 
 		.wk-outline > sb-toc {
-			inset-block-start: calc(var(--tk-header-height) + var(--tk-space-3));
 			max-block-size: calc(100vh - var(--tk-header-height) - var(--tk-space-6));
 			overflow-y: auto;
 		}
@@ -726,12 +758,6 @@
 
 	.wk-ic__resolved {
 		font-size: var(--tk-text-sm);
-	}
-
-	.wk-ic__actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--tk-space-1);
 	}
 
 	/* The highlights, in the reader and in the editor (wiki/inline.js

@@ -5,6 +5,13 @@
  * light-DOM chrome uses. Carets and selections are ProseMirror decorations
  * in the light-DOM mount, so they are styled here. */
 @layer components {
+	/* An image's "Alt text" button, a tickit button over its corner. */
+	.tk-btn.doc-image__alt {
+		position: absolute;
+		inset-block-start: var(--tk-space-2);
+		inset-inline-end: var(--tk-space-2);
+	}
+
 	.tk-editor {
 		--_n: calc(3px * var(--tk-notch));
 		display: grid;
@@ -109,6 +116,24 @@
 		&:disabled {
 			opacity: 0.4;
 		}
+
+		& .tk-icon + .tk-icon {
+			inline-size: 0.75rem;
+			block-size: 0.75rem;
+		}
+	}
+
+	/* A button with words (H1, Insert) or a menu's caret: as wide as they
+	 * are. */
+	.tk-toolbar__btn--text,
+	.tk-toolbar__btn[aria-haspopup] {
+		display: inline-flex;
+		gap: var(--tk-space-1);
+		inline-size: auto;
+		padding-inline: var(--tk-space-1_5);
+		font-family: var(--tk-font-mono);
+		font-size: var(--tk-text-xs);
+		font-weight: var(--tk-weight-semibold);
 	}
 
 	.tk-toolbar__sep {

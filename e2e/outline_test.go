@@ -70,6 +70,30 @@ func TestPageOutline(t *testing.T) {
 			}
 		}
 	}
+	// Scrolled down to the last section, the outline is still on screen,
+	// as a bar at 1280 px and as a column at 1700 px; at 1500 px the text
+	// keeps the wide column and the inline comments the narrow one.
+	for _, w := range []int{1280, 1500, 1700} {
+		p := reader
+		if w != 1700 {
+			p = br.NewPage(t, w, 800)
+			p.Navigate(t, s.URL+"/pages/"+page)
+			p.Wait(t, `document.querySelector('#page-outline sb-toc')?.shadowRoot`, 10*time.Second)
+		}
+		p.Eval(t, `(document.querySelector('#page-body [id$="-section-6"]').scrollIntoView(), window.scrollBy(0, 300), true)`, nil)
+		p.Wait(t, `(() => { const r = document.getElementById('page-outline').getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight })()`, 2*time.Second)
+		var top, header float64
+		p.Eval(t, `document.getElementById('page-outline').getBoundingClientRect().top`, &top)
+		p.Eval(t, `document.querySelector('.tk-header').getBoundingClientRect().bottom`, &header)
+		if top < header-1 {
+			t.Errorf("at %d px the outline is at %.0f, under the header at %.0f", w, top, header)
+		}
+		var narrow bool
+		p.Eval(t, `(() => { const b = document.getElementById('page-body').getBoundingClientRect(), c = document.querySelector('.wk-ic-panel').getBoundingClientRect(); return c.left >= b.right && b.width < 2 * c.width })()`, &narrow)
+		if narrow {
+			t.Errorf("at %d px the text is in the narrow column beside the comments", w)
+		}
+	}
 	// At 320 px the outline is a bar, and nothing scrolls sideways.
 	narrow := br.NewPage(t, 320, 700)
 	narrow.Navigate(t, s.URL+"/pages/"+page)

@@ -238,6 +238,9 @@ func (c CreateAccount) Validate() error {
 	return nil
 }
 
+// ValidUsername reports whether s is a username an account may take.
+func ValidUsername(s string) bool { return validUsername(s) }
+
 func validUsername(s string) bool {
 	if len(s) < MinUsername || len(s) > MaxUsername {
 		return false
@@ -251,7 +254,7 @@ func (c CreateAccount) Apply(tx *writer.Tx) error {
 		c.Email, c.Email, c.Username).Scan(&taken)
 	switch {
 	case err == nil:
-		return &writer.Refusal{Msg: "An account with this " + taken + " exists already."}
+		return &fieldRefusal{field: taken, Refusal: writer.Refusal{Msg: "An account with this " + taken + " exists already."}}
 	case !errors.Is(err, sql.ErrNoRows):
 		return err
 	}

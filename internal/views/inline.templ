@@ -140,6 +140,21 @@ func inlineState(c InlineItem) string {
 // inlineCard is one inline comment with its replies: the text it is on
 // (a button to it while the text is there), the comment as page comments
 // show it, Reply and Resolve or Reopen.
+// inlineActions are an inline comment's Reply and Resolve, first in the
+// row of its actions.
+templ inlineActions(c InlineItem) {
+	if !c.Resolved {
+		<button class="tk-btn tk-btn--ghost tk-btn--sm" type="button" data-c={ c.ID } data-name={ c.Author.Name } data-on:click={ icReply }>Reply</button>
+	}
+	<button class="tk-btn tk-btn--ghost tk-btn--sm" type="button" data-c={ c.ID } data-resolved={ boolText(c.Resolved) } data-on:click={ icResolve } data-on:datastar-fetch={ icRFailed }>
+		if c.Resolved {
+			Reopen
+		} else {
+			Resolve
+		}
+	</button>
+}
+
 templ inlineCard(c InlineItem, now time.Time) {
 	<li id={ "ic-" + c.ID } class="wk-comment wk-ic" data-author={ c.Author.ID } data-c={ c.ID } data-state={ inlineState(c) }>
 		if c.Detached || c.Resolved {
@@ -147,26 +162,12 @@ templ inlineCard(c InlineItem, now time.Time) {
 		} else {
 			<button type="button" class="wk-ic__quote" data-c={ c.ID } data-ic-go aria-label={ "Go to the text: " + c.Quote }><q class="wk-ic__text">{ c.Quote }</q></button>
 		}
-		@commentBody(c.CommentItem, now, false)
+		@commentBodyWith(c.CommentItem, now, false, inlineActions(c))
 		if c.Resolved {
 			<p class="wk-ic__resolved muted">
 				Resolved by { c.ResolvedBy.Name }
 				@ui.RelativeTime(c.ResolvedAt, now)
 			</p>
-		}
-		if !c.Deleted {
-			<div class="wk-ic__actions">
-				if !c.Resolved {
-					<button class="tk-btn tk-btn--ghost tk-btn--sm" type="button" data-c={ c.ID } data-name={ c.Author.Name } data-on:click={ icReply }>Reply</button>
-				}
-				<button class="tk-btn tk-btn--ghost tk-btn--sm" type="button" data-c={ c.ID } data-resolved={ boolText(c.Resolved) } data-on:click={ icResolve } data-on:datastar-fetch={ icRFailed }>
-					if c.Resolved {
-						Reopen
-					} else {
-						Resolve
-					}
-				</button>
-			</div>
 		}
 		if len(c.Replies) > 0 {
 			<ol class="wk-replies" role="list">

@@ -220,6 +220,12 @@ func Watching(ctx context.Context, q sqlite.Querier, page, person string) (bool,
 	return n > 0, err
 }
 
+// SpaceLabels are the labels of a space's pages, by name, for the label
+// field's suggestions (FR-93).
+func SpaceLabels(ctx context.Context, q sqlite.Querier, space string) ([]string, error) {
+	return strings2(ctx, q, `SELECT DISTINCT label FROM page_labels WHERE space_id = ? ORDER BY label LIMIT 200`, space)
+}
+
 // Watchers are the people who watch a page, for notifications (FR-114).
 func Watchers(ctx context.Context, q sqlite.Querier, page string) ([]string, error) {
 	return strings2(ctx, q, `SELECT person_id FROM page_watchers WHERE page_id = ? ORDER BY since`, page)

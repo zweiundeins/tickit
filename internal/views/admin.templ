@@ -19,7 +19,7 @@ templ Admin(tab AdminTab) {
 				<p class="tk-eyebrow">Site admin</p>
 				<h1>Administration</h1>
 			</div>
-			@ui.Outcome(ui.OutcomeProps{ID: "admin-outcome", Attrs: templ.Attributes{"data-text": "$_admin.msg", "data-attr:data-kind": adminKind}})
+			@ui.Outcome(ui.OutcomeProps{ID: "admin-outcome", Attrs: templ.Attributes{"data-text": "$_admin.field ? '' : $_admin.msg", "data-attr:data-kind": adminKind}})
 		</header>
 		@ui.TabNav("Administration", adminTabs(tab))
 		<div class="tk-admin__body">
@@ -33,7 +33,7 @@ templ Admin(tab AdminTab) {
 templ AdminAccountsTab(a AdminAccounts) {
 	<div class="tk-admin__grid">
 		<div class="stack">
-			<form class="tk-admin__filter cluster" method="get" action="/admin" role="search">
+			<form class="tk-admin__filter cluster" method="get" action="/admin" role="search" data-on:change="el.submit()">
 				{{ q := ui.FieldProps{ID: "admin-q", Label: "Search accounts", HideLabel: true} }}
 				@ui.Field(q) {
 					@ui.Input(ui.InputProps{ID: q.ID, Name: "q", Type: "search", Value: a.Filter.Search, Placeholder: "Name or email", Icon: "search", MaxLength: 100, Size: ui.SizeSM})
@@ -56,7 +56,6 @@ templ AdminAccountsTab(a AdminAccounts) {
 						{Value: "pending", Label: "Pending", Selected: a.Filter.Status == "pending"},
 					}})
 				}
-				@ui.Button(ui.ButtonProps{Label: "Filter", Icon: "filter", Type: "submit", Size: ui.SizeSM})
 			</form>
 			@AdminAccountsTable(a)
 			@adminMenu()
@@ -76,10 +75,10 @@ templ AdminAccountsTable(a AdminAccounts) {
 				<thead>
 					<tr>
 						<th scope="col">Name</th>
-						<th scope="col">Email</th>
+						<th scope="col" class="tk-admin__wide">Email</th>
 						<th scope="col">Site role</th>
 						<th scope="col">Status</th>
-						<th scope="col">Last login</th>
+						<th scope="col" class="tk-admin__wide">Last login</th>
 						<th scope="col"><span class="visually-hidden">Actions</span></th>
 					</tr>
 				</thead>
@@ -95,7 +94,7 @@ templ AdminAccountsTable(a AdminAccounts) {
 									</span>
 								</span>
 							</td>
-							<td class="truncate">{ r.Email }</td>
+							<td class="truncate tk-admin__wide">{ r.Email }</td>
 							<td>{ siteRoleName(r.Person.Role) }</td>
 							<td>
 								<span class={ "tk-admin__status tk-admin__status--" + string(statusTone(r.Status)) }>
@@ -105,7 +104,7 @@ templ AdminAccountsTable(a AdminAccounts) {
 									<span class="tk-admin__sub">first password</span>
 								}
 							</td>
-							<td>
+							<td class="tk-admin__wide">
 								if r.LastLogin.IsZero() {
 									<span class="muted">never</span>
 								} else {
@@ -158,6 +157,7 @@ templ adminMenu() {
 		</template>
 	}
 	<button id={ AdminMenuID + "-erase" } type="button" hidden data-on:click={ adminErase } data-on:datastar-fetch={ adminFailed }></button>
+	<button id={ AdminMenuID + "-deactivate" } type="button" hidden data-on:click={ adminDeactivate } data-on:datastar-fetch={ adminFailed }></button>
 }
 
 func statusLabel(s string) string {
@@ -174,30 +174,30 @@ templ adminCreateForm() {
 		<header>
 			<h2 class="tk-eyebrow" id="admin-create">New account</h2>
 		</header>
-		<form class="stack" data-on:submit__prevent={ adminCreate } data-on:datastar-fetch={ adminFailed }>
-			{{ email := ui.FieldProps{ID: "new-email", Label: "Email", Required: true} }}
+		<form class="stack" novalidate data-on:submit__prevent={ adminCreate } data-on:datastar-fetch={ adminFailed }>
+			{{ email := ui.FieldProps{ID: "new-email", Label: "Email", Required: true, ErrorAttrs: FieldError("_admin", "email")} }}
 			@ui.Field(email) {
-				@ui.Input(ui.InputProps{ID: email.ID, Type: "email", Autocomplete: "off", Required: true, MaxLength: 254, Size: ui.SizeSM, DescribedBy: email.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_admin.email"}})
+				@ui.Input(ui.InputProps{ID: email.ID, Type: "email", Autocomplete: "off", MaxLength: 254, Size: ui.SizeSM, DescribedBy: email.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_admin.email"}, invalidIf("_admin", "email")), required)})
 			}
-			{{ username := ui.FieldProps{ID: "new-username", Label: "Username", Required: true, Hint: "2 to 50 letters, digits, . - _"} }}
+			{{ username := ui.FieldProps{ID: "new-username", Label: "Username", Required: true, Hint: "2 to 50 letters, digits, . - _", ErrorAttrs: FieldError("_admin", "username")} }}
 			@ui.Field(username) {
-				@ui.Input(ui.InputProps{ID: username.ID, Autocomplete: "off", Required: true, MaxLength: 50, Size: ui.SizeSM, DescribedBy: username.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_admin.username"}})
+				@ui.Input(ui.InputProps{ID: username.ID, Autocomplete: "off", MaxLength: 50, Size: ui.SizeSM, DescribedBy: username.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_admin.username"}, invalidIf("_admin", "username")), required)})
 			}
-			{{ name := ui.FieldProps{ID: "new-name", Label: "Full name", Optional: true} }}
+			{{ name := ui.FieldProps{ID: "new-name", Label: "Full name", Optional: true, ErrorAttrs: FieldError("_admin", "name")} }}
 			@ui.Field(name) {
 				@ui.Input(ui.InputProps{ID: name.ID, Autocomplete: "off", MaxLength: 100, Size: ui.SizeSM, DescribedBy: name.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_admin.name"}})
 			}
-			{{ role := ui.FieldProps{ID: "new-role", Label: "Site role"} }}
+			{{ role := ui.FieldProps{ID: "new-role", Label: "Site role", ErrorAttrs: FieldError("_admin", "role")} }}
 			@ui.Field(role) {
 				@ui.Select(ui.SelectProps{ID: role.ID, Size: ui.SizeSM, DescribedBy: role.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_admin.role"}, Options: []ui.Option{
-					{Value: "moderator", Label: "Moderator", Selected: true},
+					{Value: "none", Label: "No role", Selected: true},
+					{Value: "moderator", Label: "Moderator"},
 					{Value: "admin", Label: "Site admin"},
-					{Value: "none", Label: "No role"},
 				}})
 			}
-			{{ pw := ui.FieldProps{ID: "new-password", Label: "First password", Required: true, Hint: "8 to 128 characters. They change it when they first log in."} }}
+			{{ pw := ui.FieldProps{ID: "new-password", Label: "First password", Required: true, Hint: "8 to 128 characters. They change it when they first log in.", ErrorAttrs: FieldError("_admin", "password")} }}
 			@ui.Field(pw) {
-				@ui.Input(ui.InputProps{ID: pw.ID, Type: "password", Autocomplete: "new-password", Required: true, MaxLength: 128, Size: ui.SizeSM, DescribedBy: pw.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_admin.password", "minlength": "8"}})
+				@ui.Input(ui.InputProps{ID: pw.ID, Type: "password", Autocomplete: "new-password", MaxLength: 128, Size: ui.SizeSM, DescribedBy: pw.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_admin.password"}, invalidIf("_admin", "password")), required)})
 			}
 			@ui.Button(ui.ButtonProps{Label: "Create account", Icon: "plus", Type: "submit", Variant: ui.Primary, Size: ui.SizeSM, Attrs: templ.Attributes{"data-attr:aria-busy": adminBusy}})
 		</form>
@@ -255,15 +255,18 @@ templ AdminStatsTab(s AdminStats) {
 		</section>
 		<section class="tk-box" aria-labelledby="stats-writer">
 			<header><h2 class="tk-eyebrow" id="stats-writer">Writer</h2></header>
+			<p class="muted">Every change anyone makes is a command, and one writer saves them in turn: the commands that arrive together go into the database as one batch. The queue is how many wait. Commit p99 is how long 99 of 100 batches took to save at most.</p>
 			@ui.Stats(s.Writer)
 		</section>
 		<section class="tk-box" aria-labelledby="stats-hub">
 			<header><h2 class="tk-eyebrow" id="stats-hub">Render loop</h2></header>
+			<p class="muted">Open pages show views: parts such as a board or a page's comments, which the server draws once for everyone who looks at them after a change and sends to each open page as a frame. A tick is one round of drawing, twenty a second; an overrun is a tick that took longer than its 50 milliseconds. A frame is dropped when a newer one replaces it before it went out.</p>
 			@ui.Stats(s.Hub)
 		</section>
 		if len(s.Views) > 0 {
 			<section class="tk-box" aria-labelledby="stats-views">
 				<header><h2 class="tk-eyebrow" id="stats-views">Renders per view</h2></header>
+				<p class="muted">How often each view was drawn since someone first opened it: the busiest parts of tickit.</p>
 				@ui.Table(ui.TableProps{Caption: "The views rendered most since they were first watched", HideCaption: true, Class: "tk-admin__table"}) {
 					<thead>
 						<tr>
@@ -289,7 +292,7 @@ templ AdminStatsTab(s AdminStats) {
 // (FR-156.2).
 templ AdminSecurityTab(s AdminSecurity) {
 	<div class="stack">
-		<form class="tk-admin__filter cluster" method="get" action="/admin/security">
+		<form class="tk-admin__filter cluster" method="get" action="/admin/security" data-on:change="el.submit()">
 			{{ acc := ui.FieldProps{ID: "sec-account", Label: "Account", HideLabel: true} }}
 			@ui.Field(acc) {
 				@ui.Select(ui.SelectProps{ID: acc.ID, Name: "account", Size: ui.SizeSM, Options: accountOptions(s)})
@@ -298,7 +301,6 @@ templ AdminSecurityTab(s AdminSecurity) {
 			@ui.Field(kind) {
 				@ui.Select(ui.SelectProps{ID: kind.ID, Name: "kind", Size: ui.SizeSM, Options: kindOptions(s.Filter.Kind)})
 			}
-			@ui.Button(ui.ButtonProps{Label: "Filter", Icon: "filter", Type: "submit", Size: ui.SizeSM})
 			<p class="muted tk-admin__note">Entries go after 90 days.</p>
 		</form>
 		if len(s.Entries) == 0 {

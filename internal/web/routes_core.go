@@ -93,6 +93,14 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !s.connected(w, r, a.By.Actor, a.Tab) {
 		return
 	}
+	switch {
+	case strings.TrimSpace(req.Email) == "":
+		s.act(w, r, a, refuse("email", "Enter your email address."))
+		return
+	case req.Password == "":
+		s.act(w, r, a, refuse("password", "Enter your password."))
+		return
+	}
 	key := people.LockoutKey(req.Email, addr)
 	if s.lockout.Locked(key, now) {
 		s.loginFailed(w, r, a, people.LogSecurity{Kind: people.EventLogin, Outcome: people.OutcomeLocked, At: now}, people.MsgLocked)

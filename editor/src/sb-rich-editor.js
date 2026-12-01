@@ -43,51 +43,79 @@ const I = {
 	status: 'M2 4h12v1h1v6h-1v1H2v-1H1V5h1zM3 6v4h10V6zM4 7h6v2H4z',
 	undo: 'M5 3h1v2h5v1h1v1h1v4h-1v1h-1v1H7v-2h4V7H6v2H5V8H4V7H3V6h1V5h1z',
 	redo: 'M11 3h-1v2H5v1H4v1H3v4h1v1h1v1h4v-2H5V7h5v2h1V8h1V7h1V6h-1V5h-1z',
+	plus: 'M7 2h2v5h5v2H9v5H7V9H2V7h5z',
+	color: 'M7 1h2v1h1v2h1v2h1v2h1v2h-2V9H5v1H3V8h1V6h1V4h1V2h1zM7 4v1H6v2h4V5H9V4zM2 12h12v3H2z',
 }
 // A button: value is the command, keys its shortcut (Mod is Ctrl or Cmd).
 const btn = (value, label, content, { keys, toggle = true } = {}) =>
 	`<button type="button" value="${value}" aria-label="${label}"${toggle ? ' aria-pressed="false"' : ''}${keys ? ` data-keys="${keys}" aria-keyshortcuts="${keys.replace('Mod', 'Control')}"` : ''} tabindex="-1">${content}</button>`
-// A select of the toolbar, named by a hidden label; core.js fills it.
-const sel = (id, label) => `<label class="vh" for="${id}">${label}</label><select id="${id}" tabindex="-1"></select>`
-const txt = (value, label) => `<button type="button" value="${value}" class="text" tabindex="-1">${label}</button>`
+const txt = (value, label, pressed) => `<button type="button" value="${value}" class="text"${pressed ? ' aria-pressed="false"' : ''} tabindex="-1">${label}</button>`
+const caret = '<svg class="caret" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 6h8v1h-1v1h-1v1H9v1H7V9H6V8H5V7H4z"/></svg>'
+// A menu of the toolbar: its button is one stop of the toolbar, its items
+// move with Up and Down. radio marks the one current choice (aria-checked).
+const menu = (id, label, content, items, { radio = false, text = false, foot = '' } = {}) =>
+	`<span class="menu-wrap"><button type="button" class="trigger${text ? ' text' : ''}" id="${id}-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="${id}"${text ? '' : ` aria-label="${label}"`} tabindex="-1">${content}${caret}</button>` +
+	`<div class="menu" id="${id}" role="menu" aria-label="${label}" hidden>` +
+	items.map(([value, name, extra = '']) => (value === '-' ? '<hr role="separator">' : `<button type="button" role="${radio ? 'menuitemradio' : 'menuitem'}" value="${value}"${radio ? ' aria-checked="false"' : ''}${extra} tabindex="-1">${name}</button>`)).join('') +
+	foot + '</div></span>'
+// The Insert menu's items; data-host marks those the page provides (the
+// host's inserts attribute names them), which go out as sb-insert.
+const INSERTS = [
+	['insert:issue', 'Issue', ' data-host="issue"'],
+	['insert:person', 'Mention', ' data-host="person"'],
+	['insert:page', 'Page link', ' data-host="page"'],
+	['insert:list', 'Issue list', ' data-host="list"'],
+	['-', '', ' data-host-sep'],
+	['table', 'Table'],
+	['image', 'Image'],
+	['rule', 'Divider'],
+	['-'],
+	['status', 'Status'],
+	['date', 'Date'],
+	['panel', 'Panel'],
+	['toc', 'Table of contents'],
+	['details', 'Collapsible section'],
+]
 
 const MARKUP = `<div class="toolbar" part="toolbar" role="toolbar" aria-label="Formatting">
-<span class="group">${btn('h1', 'Heading H1', 'H1')}${btn('h2', 'Heading H2', 'H2')}${btn('h3', 'Heading H3', 'H3')}${sel('heading-more', 'Headings H4 to H6')}</span>
-<span class="group">${btn('strong', 'Bold', '<b>B</b>', { keys: 'Mod+B' })}${btn('em', 'Italic', '<i>I</i>', { keys: 'Mod+I' })}${btn('strike', 'Strikethrough', '<s>S</s>', { keys: 'Mod+Shift+S' })}${btn('code', 'Inline code', '<code>&lt;/&gt;</code>', { keys: 'Mod+E' })}${btn('link', 'Link', icon(I.link), { keys: 'Mod+K', toggle: false })}${sel('color', 'Text colour')}</span>
-<span class="group">${btn('bullet', 'Bulleted list', icon(I.bullet))}${btn('ordered', 'Numbered list', icon(I.ordered))}${btn('task', 'Task list', icon(I.task))}</span>
-<span class="group">${btn('quote', 'Quote', icon(I.quote))}${btn('codeblock', 'Code block', icon(I.codeblock))}${btn('rule', 'Horizontal rule', icon(I.rule), { toggle: false })}${btn('table', 'Table', icon(I.table), { toggle: false })}${btn('image', 'Image', icon(I.image), { toggle: false })}</span>
-<span class="group">${sel('panel', 'Panel')}${btn('status', 'Status', icon(I.status), { toggle: false })}${btn('toc', 'Table of contents', icon(I.toc), { toggle: false })}${btn('details', 'Collapsible section', icon(I.details), { toggle: false })}${btn('date', 'Date', icon(I.date), { toggle: false })}</span>
-<span class="group group--code" hidden><label class="vh" for="lang">Code language</label><select id="lang" tabindex="-1"></select></span>
-<span class="group group--table" hidden aria-label="Table">${txt('rowBefore', 'Row above')}${txt('rowAfter', 'Row below')}${txt('rowDelete', 'Delete row')}${txt('colBefore', 'Column left')}${txt('colAfter', 'Column right')}${txt('colDelete', 'Delete column')}${txt('headerRow', 'Header row')}${txt('tableDelete', 'Delete table')}</span>
 <span class="group">${btn('undo', 'Undo', icon(I.undo), { keys: 'Mod+Z', toggle: false })}${btn('redo', 'Redo', icon(I.redo), { keys: 'Mod+Shift+Z', toggle: false })}</span>
+<span class="group">${btn('h1', 'Heading H1', 'H1')}${btn('h2', 'Heading H2', 'H2')}${btn('h3', 'Heading H3', 'H3')}${menu('heading-more', 'More headings', 'H4+', [['h4', 'Heading H4'], ['h5', 'Heading H5'], ['h6', 'Heading H6']], { radio: true, text: true })}</span>
+<span class="group">${btn('strong', 'Bold', '<b>B</b>', { keys: 'Mod+B' })}${btn('em', 'Italic', '<i>I</i>', { keys: 'Mod+I' })}${btn('strike', 'Strikethrough', '<s>S</s>', { keys: 'Mod+Shift+S' })}${btn('code', 'Inline code', '<code>&lt;/&gt;</code>', { keys: 'Mod+E' })}${btn('link', 'Link', icon(I.link), { keys: 'Mod+K', toggle: false })}${menu('color', 'Text colour', icon(I.color), [], { radio: true })}</span>
+<span class="group">${btn('bullet', 'Bulleted list', icon(I.bullet))}${btn('ordered', 'Numbered list', icon(I.ordered))}${btn('task', 'Task list', icon(I.task))}</span>
+<span class="group">${btn('quote', 'Quote', icon(I.quote))}${btn('codeblock', 'Code block', icon(I.codeblock))}</span>
+<span class="group">${menu('insert', 'Insert', icon(I.plus) + '<span>Insert</span>', INSERTS, { text: true, foot: '<p class="menu-hint" role="none">Paste an issue key, such as WEB-12, to make a chip.</p>' })}</span>
+<span class="group group--code" hidden><label class="vh" for="lang">Code language</label><select id="lang" tabindex="-1"></select></span>
+<span class="group group--panel" hidden role="group" aria-label="Panel"><span class="ctx" aria-hidden="true">Panel</span></span>
+<span class="group group--table" hidden role="group" aria-label="Table">${txt('rowBefore', 'Row above')}${txt('rowAfter', 'Row below')}${txt('rowDelete', 'Delete row')}${txt('colBefore', 'Column left')}${txt('colAfter', 'Column right')}${txt('colDelete', 'Delete column')}${txt('headerRow', 'Header row')}${txt('tableDelete', 'Delete table')}</span>
 </div>
 <form class="dialog" id="link-dialog" part="dialog" role="dialog" aria-label="Link" hidden>
 <label for="href">Link address</label><input id="href" name="href" type="text" inputmode="url" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="https://">
 <p class="error" id="link-error" aria-live="polite"></p>
-<div class="actions"><button value="apply">Apply</button><button value="unlink">Remove link</button><button value="cancel">Cancel</button></div>
+<div class="actions"><button value="apply" class="primary">Apply</button><button value="unlink">Remove link</button><button value="page" type="button" class="page">Link a page instead</button><button value="cancel">Cancel</button></div>
 </form>
 <form class="dialog" id="alt-dialog" part="dialog" role="dialog" aria-label="Alt text" hidden>
 <label for="alt">Alt text: what the image shows</label><input id="alt" name="alt" type="text" maxlength="500" autocomplete="off">
-<div class="actions"><button value="apply">Apply</button><button value="cancel">Cancel</button></div>
+<div class="actions"><button value="apply" class="primary">Apply</button><button value="cancel">Cancel</button></div>
 </form>
 <form class="dialog" id="status-dialog" part="dialog" role="dialog" aria-label="Status" hidden>
 <label for="status-text">Status text</label><input id="status-text" name="text" type="text" maxlength="40" autocomplete="off">
 <label for="status-color">Colour</label><select id="status-color" name="color"></select>
 <p class="error" id="status-error" aria-live="polite"></p>
-<div class="actions"><button value="apply">Apply</button><button value="remove">Remove status</button><button value="cancel">Cancel</button></div>
+<div class="actions"><button value="apply" class="primary">Apply</button><button value="remove">Remove status</button><button value="cancel">Cancel</button></div>
 </form>
 <form class="dialog" id="date-dialog" part="dialog" role="dialog" aria-label="Date" hidden>
 <sb-date-picker id="date-pick" class="tk-date" label="Date" lang="en-GB" placeholder="e.g. 27 Nov 2026" error="Type a date such as 27 Nov 2026."></sb-date-picker><label for="date-input" hidden>Date</label><input id="date-input" name="date" type="date" hidden>
 <p class="error" id="date-error" aria-live="polite"></p>
-<div class="actions"><button value="apply">Apply</button><button value="remove">Remove date</button><button value="cancel">Cancel</button></div>
+<div class="actions"><button value="apply" class="primary">Apply</button><button value="remove">Remove date</button><button value="cancel">Cancel</button></div>
 </form>
 <div class="dialog" id="image-dialog" part="dialog" role="dialog" aria-label="Insert an image" hidden>
+<div class="actions actions--top"><button type="button" value="upload" class="primary">Upload an image</button><span class="hint">or pick one from the library:</span></div>
 <div class="images"></div><input type="file" id="image-file" class="vh" tabindex="-1" aria-hidden="true" accept="image/png,image/jpeg,image/webp">
-<div class="actions"><button type="button" value="upload">Upload an image</button><button type="button" value="cancel">Cancel</button></div>
+<div class="actions"><button type="button" value="cancel">Cancel</button></div>
 </div>
 <div class="body" part="body"><slot></slot></div>
 <div class="statusbar" part="status">
-<span class="saved" id="saved"></span>
+<span class="saved" id="saved" part="saved"></span>
 <div class="notice" id="notice" role="status" aria-live="polite" hidden><span id="notice-text"></span> <button type="button" id="notice-act" hidden></button> <button type="button" id="notice-close" hidden>Dismiss</button></div>
 </div>`
 
@@ -143,11 +171,43 @@ button.text { font-size: var(--tk-text-xs, .75rem); padding-inline: var(--tk-spa
 .dialog[hidden] { display: none; }
 .dialog select { justify-content: start; min-block-size: var(--tk-control-md, 2rem); }
 .dialog input { font: inherit; color: inherit; background: var(--tk-surface-inset, #fff); border: 1px solid var(--_border); border-radius: var(--_radius); min-block-size: var(--tk-control-md, 2rem); padding: 0 var(--tk-space-2, .5rem); }
-.dialog .actions { display: flex; gap: var(--tk-space-2, .5rem); flex-wrap: wrap; }
-.dialog .actions button { border-color: var(--_border); }
-.dialog .actions button:first-child { background: var(--_accent); color: var(--tk-on-accent, #fff); border-color: var(--_accent); }
-.dialog .actions button[hidden] { display: none; }
+.dialog .actions { display: flex; gap: var(--tk-space-2, .5rem); flex-wrap: wrap; align-items: center; }
+.dialog .actions[hidden], .dialog .actions button[hidden] { display: none; }
+.dialog .hint { color: var(--_muted); font-size: var(--tk-text-sm, .8125rem); }
+/* tickit's buttons (components.css .tk-btn): secondary plates, the first
+ * action primary. */
+.dialog .actions button, .notice button {
+	min-block-size: var(--tk-control-sm, 1.75rem); padding-inline: var(--tk-space-2, .5rem);
+	background: var(--tk-surface-2, #f1f3f6); color: var(--_text); border-color: var(--tk-border-strong, var(--_border));
+	font: var(--tk-weight-semibold, 600) var(--tk-text-xs, .75rem)/1.2 var(--tk-font-mono, ui-monospace, monospace); letter-spacing: .01em; white-space: nowrap;
+}
+.dialog .actions button:hover, .notice button:hover { background: var(--tk-surface-hover, #e6e9ee); border-color: var(--_muted); }
+.dialog .actions button.primary { background: var(--_accent); color: var(--tk-on-accent, #fff); border-color: var(--tk-accent-edge, var(--_accent)); }
+.dialog .actions button.primary:hover { background: var(--tk-accent-strong, var(--_accent)); }
+.dialog .actions button:active, .notice button:active { translate: 0 1px; }
+.menu-wrap { position: relative; display: inline-flex; }
+.trigger .caret { inline-size: .75rem; block-size: .75rem; margin-inline-start: -2px; }
+.toolbar button[aria-expanded="true"] { background: var(--_wash); color: var(--tk-accent-text, var(--_text)); }
+.menu {
+	position: absolute; inset-block-start: calc(100% + 4px); inset-inline-start: 0; z-index: var(--tk-z-dropdown, 20);
+	display: grid; min-inline-size: 12rem; max-inline-size: min(20rem, 90vw); padding: var(--tk-space-1, .25rem);
+	background: var(--tk-surface-overlay, var(--_bg)); border: 1px solid var(--tk-border-strong, var(--_border)); border-radius: var(--_radius);
+	box-shadow: var(--tk-shadow-2, 0 10px 30px -12px rgb(0 0 0 / .3));
+	font: var(--tk-text-md, .875rem)/var(--tk-leading-ui, 1.45) var(--tk-font-ui, system-ui, sans-serif);
+}
+.menu[hidden] { display: none; }
+.menu--end { inset-inline: auto 0; }
+.menu button { justify-content: start; inline-size: 100%; min-block-size: var(--tk-control-md, 2rem); padding-inline: var(--tk-space-2, .5rem); text-align: start; white-space: nowrap; }
+.menu button[hidden], .menu hr[hidden] { display: none; }
+.menu button:hover:not(:disabled), .menu button:focus-visible { background: var(--tk-surface-hover, rgb(0 0 0 / .06)); }
+/* The current choice's check, drawn: two borders of a turned box. */
+.menu button[role="menuitemradio"]::before { content: ""; flex: none; inline-size: .375rem; block-size: .625rem; margin-inline: .25rem .375rem; }
+.menu button[aria-checked="true"]::before { border: solid var(--tk-accent-text, var(--_accent)); border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -2px; }
+.menu hr { inline-size: 100%; margin: var(--tk-space-1, .25rem) 0; border: 0; border-block-start: 1px solid var(--tk-border-subtle, var(--_border)); }
+.menu-hint { margin: var(--tk-space-1, .25rem) var(--tk-space-2, .5rem) 0; max-inline-size: 16rem; color: var(--_muted); font-size: var(--tk-text-xs, .75rem); white-space: normal; }
+.ctx { color: var(--_muted); font-size: var(--tk-text-xs, .75rem); padding-inline-end: var(--tk-space-1, .25rem); }
 .error { margin: 0; color: var(--_danger); min-block-size: 1.2em; }
+.actions--top { padding-block-end: var(--tk-space-1, .25rem); }
 .images { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); grid-auto-rows: max-content; gap: var(--tk-space-2, .5rem); max-block-size: 20rem; overflow: auto; }
 .images button { display: grid; grid-template-rows: 6rem auto; gap: var(--tk-space-1, .25rem); justify-items: stretch; min-inline-size: 0; border-color: var(--_border); padding: var(--tk-space-1, .25rem); font-size: var(--tk-text-xs, .75rem); text-align: start; }
 .images img { inline-size: 100%; block-size: 100%; object-fit: cover; }
@@ -157,7 +217,6 @@ button.text { font-size: var(--tk-text-xs, .75rem); padding-inline: var(--tk-spa
 .notice { color: var(--_text); font-family: var(--tk-font-ui, system-ui, sans-serif); font-size: var(--tk-text-sm, .8125rem); }
 .notice[hidden] { display: none; }
 .notice[data-kind="refusal"], .notice[data-kind="stopped"], .notice[data-kind="limit"] { color: var(--_danger); }
-.notice button { border-color: var(--_border); min-block-size: var(--tk-control-sm, 1.75rem); color: var(--_text); }
 @media (forced-colors: active) { .toolbar button[aria-pressed="true"] { outline: 2px solid Highlight; } }
 `
 
@@ -181,6 +240,7 @@ rocket('sb-rich-editor', {
 		label: string.default('Page content').docs({ description: 'Accessible name of the editing area.' }),
 		lists: string.docs({ description: 'Id of the page element whose [data-list] children hold the issue lists\' rows and whose [data-filters] the saved filters (FR-104).' }),
 		limits: string.docs({ description: 'Optional JSON {storedBytes, blocks}: a private instance\'s page sizes in place of schema.json\'s (PI-18).' }),
+		inserts: string.docs({ description: 'Optional: what the page inserts for the Insert menu, of issue, person, page and list; choosing one emits sb-insert {page, kind}.' }),
 	}),
 	manifest: {
 		slots: [{ name: 'default', description: 'The server-rendered <script type="application/json" data-ignore-morph> and <div class="pm-mount prose" data-ignore-morph data-ignore>.' }],
@@ -194,6 +254,7 @@ rocket('sb-rich-editor', {
 			{ name: 'sb-limit', kind: 'custom-event', bubbles: true, composed: true, description: '{page, limit, max, value, message}: input stopped at a DM-05 limit.' },
 			{ name: 'sb-insert-image', kind: 'custom-event', bubbles: true, composed: true, description: 'Image button without an images library or upload; cancel it and call insertImage(id, alt).' },
 			{ name: 'sb-uploaded', kind: 'custom-event', bubbles: true, composed: true, description: '{page, id, width, height}: an uploaded image went into the document.' },
+			{ name: 'sb-insert', kind: 'custom-event', bubbles: true, composed: true, description: '{page, kind}: the Insert menu asks the page for an issue, a person, a page or an issue list (the inserts attribute).' },
 			{ name: 'sb-select', kind: 'custom-event', bubbles: true, composed: true, description: '{page, empty, text, top, left, bottom}: where a selection of text is, in viewport pixels (FR-105).' },
 		],
 	},
@@ -206,7 +267,7 @@ rocket('sb-rich-editor', {
 			peek(() => ({
 				page: props.page, epoch: props.epoch, client: props.client, tab: props.tab, base: props.base, head: props.head,
 				batches: props.batches, carets: props.carets, comments: props.comments, chips: props.chips, state: props.state, refusal: props.refusal,
-				readonly: props.readonly, images: props.images, upload: props.upload, label: props.label, lists: props.lists, limits: props.limits,
+				readonly: props.readonly, images: props.images, upload: props.upload, label: props.label, lists: props.lists, limits: props.limits, inserts: props.inserts,
 			}))
 		// One sync for a morph's burst of attribute writes.
 		let queued = false

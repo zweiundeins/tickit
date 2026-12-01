@@ -56,6 +56,10 @@ type PageProps struct {
 	CanTrash bool
 	CanAdmin bool // the space's Admin or a moderator: comments, trash
 	Watching bool
+	// Watchers counts who watches the page as it loaded.
+	Watchers int
+	// Labels are the space's labels, which the label field suggests.
+	Labels []string
 	// Head is the shared head: breadcrumbs, title, labels, byline.
 	Head PageHead
 	// Body is the document's HTML for the first paint.
@@ -293,6 +297,15 @@ func (h EditorHost) lists() string {
 	return ""
 }
 
+// inserts are what the page's Insert menu adds through the page's own
+// pickers: a page's (FR-67, FR-100.1, FR-103.1, FR-104).
+func (h EditorHost) inserts() string {
+	if h.Cmd == "" {
+		return "issue person page list"
+	}
+	return ""
+}
+
 func (h EditorHost) label() string {
 	if h.Label == "" {
 		return "Page content"
@@ -379,17 +392,25 @@ var pageMentionPick = `((t) => t && ` + pageMentions.Pick("t") + `)(evt.target.c
 // ids reach them through data attributes, never inside an expression
 // (NFR-13).
 var (
-	wikiSignals = `{_wk: {create: {op: '', title: '', template: '', parent: '', msg: ''}, space: {op: '', key: '', name: '', description: '', msg: ''},` +
+	wikiSignals = `{_wk: {create: {op: '', title: '', template: '', parent: '', msg: ''}, space: {op: '', key: '', name: '', description: '', msg: '', keyed: false},` +
 		` move: {op: '', target: '', place: 'last', msg: ''}, label: {op: '', name: '', msg: ''}, watch: {op: ''}, trash: {op: '', msg: ''},` +
 		` comment: {op: '', body: '', to: '', toName: '', msg: '', mq: false}, cmod: {op: '', msg: ''}, chide: {op: '', id: '', hidden: true, reason: '', msg: ''}, cedit: {op: '', id: '', body: '', msg: ''}, version: {op: '', message: '', msg: ''}, restore: {op: '', msg: ''}}}`
 
-	createSpace        = Act("_wk.space.op", "/cmd/spaces/create", "key: $_wk.space.key, name: $_wk.space.name, description: $_wk.space.description")
+	createSpace = Act("_wk.space.op", "/cmd/spaces/create", "key: $_wk.space.key, name: $_wk.space.name, description: $_wk.space.description")
+	// spaceKeyFromName proposes a key from the name (US-74), the initials
+	// of its words or a one-word name's first four letters, until the
+	// person types a key of their own.
+	spaceKeyFromName = `!$_wk.space.keyed && ($_wk.space.key = ((w) => (w.length > 1 ? w.map((x) => x[0]).join('') : (w[0] || '').slice(0, 4)).slice(0, 10))` +
+		`($_wk.space.name.normalize('NFD').replace(/[^A-Za-z ]+/g, '').toUpperCase().split(' ').filter(Boolean)))`
+	spaceKeyTyped      = `$_wk.space.key = $_wk.space.key.toUpperCase().replace(/[^A-Z]/g, ''), $_wk.space.keyed = $_wk.space.key !== ''`
 	createSpaceSettled = Settle("_wk.space.op", "$_wk.space.msg = o.ok ? '' : o.msg")
 	createSpaceFailed  = Failed("_wk.space.op")
 
 	createPage        = Act("_wk.create.op", "/cmd/pages/create", "space: el.dataset.space, parent: $_wk.create.parent, title: $_wk.create.title, template: $_wk.create.template")
 	createPageSettled = Settle("_wk.create.op", "$_wk.create.msg = o.ok ? '' : o.msg")
 	createPageFailed  = Failed("_wk.create.op")
+	// ctrlEnterSends sends a comment box's form with Ctrl Enter.
+	ctrlEnterSends = `(evt.ctrlKey || evt.metaKey) && evt.key === 'Enter' && (evt.preventDefault(), el.form.requestSubmit())`
 	// childOf sets the new page's parent from the button.
 	childOf = `$_wk.create.parent = el.dataset.parent, $_wk.create.title = '', $_wk.create.template = '', $_wk.create.msg = '', @get('/pages/' + el.dataset.parent + '/templates', {requestCancellation: 'auto'})`
 
@@ -400,12 +421,14 @@ var (
 	// focus takes the tree's first row.
 	moveOpened = `evt.newState === 'open' && document.getElementById('move-target')?.shadowRoot?.querySelector('[aria-selected=true]')?.focus()`
 
-	addLabel       = `$_wk.label.name.trim() && ` + Act("_wk.label.op", "/cmd/pages/labels", "page: el.dataset.page, add: [$_wk.label.name]")
-	removeLabel    = Act("_wk.label.op", "/cmd/pages/labels", "page: el.closest('[data-page]').dataset.page, remove: [el.dataset.label]")
-	labelSettled   = Settle("_wk.label.op", "o.ok ? ($_wk.label.name = '', $_wk.label.msg = '') : ($_wk.label.msg = o.msg)")
-	labelFailed    = Failed("_wk.label.op")
-	watchPage      = Act("_wk.watch.op", "/cmd/pages/watch", "page: el.dataset.page, watch: el.getAttribute('aria-pressed') !== 'true'")
-	watchSettled   = Settle("_wk.watch.op", "o.ok && document.querySelectorAll('[data-watch]').forEach(b => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'))")
+	addLabel     = `$_wk.label.name.trim() && ` + Act("_wk.label.op", "/cmd/pages/labels", "page: el.dataset.page, add: [$_wk.label.name]")
+	removeLabel  = Act("_wk.label.op", "/cmd/pages/labels", "page: el.closest('[data-page]').dataset.page, remove: [el.dataset.label]")
+	labelSettled = Settle("_wk.label.op", "o.ok ? ($_wk.label.name = '', $_wk.label.msg = '') : ($_wk.label.msg = o.msg)")
+	labelFailed  = Failed("_wk.label.op")
+	watchPage    = Act("_wk.watch.op", "/cmd/pages/watch", "page: el.dataset.page, watch: el.getAttribute('aria-pressed') !== 'true'")
+	// watchSettled turns the button and moves its count by the viewer's own
+	// change.
+	watchSettled   = Settle("_wk.watch.op", "o.ok && document.querySelectorAll('[data-watch]').forEach(b => { const on = b.getAttribute('aria-pressed') !== 'true', n = b.querySelector('.tk-count'); b.setAttribute('aria-pressed', on ? 'true' : 'false'); n && (n.textContent = Math.max(0, +n.textContent + (on ? 1 : -1))) })")
 	trashPage      = Ask("Move this page to the trash? Its child pages move up to its parent.", "Move to the trash", Act("_wk.trash.op", "/cmd/pages/trash", "page: el.dataset.page"))
 	restoreTrashed = Act("_wk.trash.op", "/cmd/pages/restore", "page: el.dataset.page")
 	deleteTrashed  = Ask("Delete this page for good? This cannot be undone.", "Delete for good", Act("_wk.trash.op", "/cmd/pages/delete", "page: el.dataset.page"))

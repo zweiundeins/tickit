@@ -6,10 +6,15 @@ import "strconv"
 type ToolButton struct {
 	Name string // what it does: "Bold"
 	Icon string
+	// Text shows in place of the icon, or after it: "H1", "Insert".
+	Text string
 	Keys string // its shortcut, for the tooltip: "Ctrl B"
 	// Pressed is the mark's or block's state at the caret (aria-pressed,
-	// NFR-49.1); nil for buttons that act once (Undo).
+	// NFR-49.1); nil for buttons that act once (Undo) and menus.
 	Pressed *bool
+	// Menu marks a button that opens a menu (More headings, Text colour,
+	// Insert): aria-haspopup, a caret after it.
+	Menu bool
 	// Command names the editor command, for the component that wires it.
 	Command string
 }
@@ -20,21 +25,23 @@ type ToolGroup []ToolButton
 // Pressed returns a pointer to b, for ToolButton.Pressed.
 func Pressed(b bool) *bool { return &b }
 
-// DefaultToolbar is the rich-text toolbar of pages, descriptions and
-// comments.
+// DefaultToolbar is the rich-text toolbar of pages and descriptions, in
+// sb-rich-editor's order: undo and redo, headings, marks and link, lists,
+// blocks, then one Insert menu with the rest by name.
 var DefaultToolbar = []ToolGroup{
 	{{Name: "Undo", Icon: "undo", Keys: "Ctrl Z", Command: "undo"}, {Name: "Redo", Icon: "redo", Keys: "Ctrl Shift Z", Command: "redo"}},
-	{{Name: "Heading", Icon: "heading", Keys: "Ctrl Alt 1", Command: "heading", Pressed: Pressed(false)}},
-	{{Name: "Bold", Icon: "bold", Keys: "Ctrl B", Command: "strong", Pressed: Pressed(false)}, {Name: "Italic", Icon: "italic", Keys: "Ctrl I", Command: "em", Pressed: Pressed(false)}, {Name: "Strikethrough", Icon: "strike", Keys: "Ctrl Shift S", Command: "strike", Pressed: Pressed(false)}, {Name: "Inline code", Icon: "code", Keys: "Ctrl E", Command: "code", Pressed: Pressed(false)}},
-	{{Name: "Bulleted list", Icon: "list-bullet", Command: "bullet_list", Pressed: Pressed(false)}, {Name: "Numbered list", Icon: "list-numbered", Command: "ordered_list", Pressed: Pressed(false)}, {Name: "Task list", Icon: "list-task", Command: "task_list", Pressed: Pressed(false)}},
-	{{Name: "Quote", Icon: "quote", Command: "blockquote", Pressed: Pressed(false)}, {Name: "Code block", Icon: "code-block", Command: "code_block", Pressed: Pressed(false)}, {Name: "Divider", Icon: "rule", Command: "horizontal_rule"}, {Name: "Table", Icon: "table", Command: "table"}},
-	{{Name: "Link", Icon: "link", Keys: "Ctrl K", Command: "link", Pressed: Pressed(false)}, {Name: "Image", Icon: "image", Command: "image"}, {Name: "Issue", Icon: "board", Command: "issue_chip"}, {Name: "Mention", Icon: "user", Command: "mention"}},
+	{{Name: "Heading H1", Text: "H1", Command: "h1", Pressed: Pressed(false)}, {Name: "Heading H2", Text: "H2", Command: "h2", Pressed: Pressed(false)}, {Name: "Heading H3", Text: "H3", Command: "h3", Pressed: Pressed(false)}, {Name: "More headings", Text: "H4+", Menu: true}},
+	{{Name: "Bold", Icon: "bold", Keys: "Ctrl B", Command: "strong", Pressed: Pressed(false)}, {Name: "Italic", Icon: "italic", Keys: "Ctrl I", Command: "em", Pressed: Pressed(false)}, {Name: "Strikethrough", Icon: "strike", Keys: "Ctrl Shift S", Command: "strike", Pressed: Pressed(false)}, {Name: "Inline code", Icon: "code", Keys: "Ctrl E", Command: "code", Pressed: Pressed(false)}, {Name: "Link", Icon: "link", Keys: "Ctrl K", Command: "link"}, {Name: "Text colour", Icon: "edit", Menu: true}},
+	{{Name: "Bulleted list", Icon: "list-bullet", Command: "bullet", Pressed: Pressed(false)}, {Name: "Numbered list", Icon: "list-numbered", Command: "ordered", Pressed: Pressed(false)}, {Name: "Task list", Icon: "list-task", Command: "task", Pressed: Pressed(false)}},
+	{{Name: "Quote", Icon: "quote", Command: "quote", Pressed: Pressed(false)}, {Name: "Code block", Icon: "code-block", Command: "codeblock", Pressed: Pressed(false)}},
+	{{Name: "Insert", Icon: "plus", Text: "Insert", Menu: true}},
 }
 
 // EditorToolbar is the toolbar's markup: role=toolbar, one tab stop, Left
 // and Right along it, every button named and its state pressed or not
-// (NFR-49.1). sb-rich-editor renders the same classes in its shadow root;
-// this is the reference, and the styleguide's.
+// (NFR-49.1); a menu button opens with Down. sb-rich-editor renders the
+// same order in its shadow root; this is the reference, and the
+// styleguide's.
 templ EditorToolbar(label string, groups []ToolGroup) {
 	<div class="tk-toolbar" role="toolbar" aria-label={ label } data-on:keydown={ toolbarKeys }>
 		for gi, g := range groups {
@@ -44,9 +51,11 @@ templ EditorToolbar(label string, groups []ToolGroup) {
 			for bi, b := range g {
 				@Tip(tipText(b)) {
 					<button
-						class="tk-toolbar__btn"
+						class={ classes("tk-toolbar__btn", when(b.Text != "", "tk-toolbar__btn--text")) }
 						type="button"
-						aria-label={ b.Name }
+						if b.Text == "" || b.Text != b.Name {
+							aria-label={ b.Name }
+						}
 						if b.Keys != "" {
 							aria-keyshortcuts={ b.Keys }
 						}
@@ -58,11 +67,23 @@ templ EditorToolbar(label string, groups []ToolGroup) {
 						if b.Pressed != nil {
 							aria-pressed={ boolString(*b.Pressed) }
 						}
+						if b.Menu {
+							aria-haspopup="menu"
+							aria-expanded="false"
+						}
 						if b.Command != "" {
 							data-command={ b.Command }
 						}
 					>
-						@Icon(b.Icon)
+						if b.Icon != "" {
+							@Icon(b.Icon)
+						}
+						if b.Text != "" {
+							<span>{ b.Text }</span>
+						}
+						if b.Menu {
+							@Icon("chevron-down")
+						}
 					</button>
 				}
 			}

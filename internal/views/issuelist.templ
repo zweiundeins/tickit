@@ -119,6 +119,6 @@ templ PageIssueUI(p PageIssueProps) {
 }
 
 templ pageIssueFooter(page string) {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: PageIssueID})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: PageIssueID})
 	@ui.Button(ui.ButtonProps{Label: "Create issue", Icon: "plus", Variant: ui.Primary, Attrs: templ.Attributes{"data-page": page, "data-on:click": pageIssueCreate, "data-attr:aria-busy": Busy("_pissue.op")}})
 }

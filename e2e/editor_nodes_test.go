@@ -23,10 +23,11 @@ func toolbar(t *testing.T, p *browsertest.Page, script string) {
 			v.focus()
 			v.dispatch(tr)
 		}
+		// pick clicks the item of a toolbar menu (#id) or contextual group
+		// (.group--id) with value, its state brought up to date first.
 		const pick = (id, value) => {
-			const s = ui.getElementById(id)
-			s.value = value
-			s.dispatchEvent(new Event('change', { bubbles: true }))
+			ed.editor.syncToolbar()
+			ui.querySelector('#' + id + ' [value="' + value + '"], .group--' + id + ' [value="' + value + '"]').click()
 		}
 		`+script+`
 		return true
@@ -46,13 +47,13 @@ func TestEditorNewNodes(t *testing.T) {
 	reader.Navigate(t, s.URL+"/pages/"+page)
 	reader.Wait(t, `document.getElementById('page-body')`, 10*time.Second)
 	typeText(t, editor, "Intro")
-	toolbar(t, editor, `pick('heading-more', '4')`)
-	toolbar(t, editor, `append('Careful now'); pick('panel', 'warning')`)
-	toolbar(t, editor, `append('Purple prose'); v.dispatch(v.state.tr.setSelection(v.state.selection.constructor.create(v.state.doc, v.state.doc.content.size - 13, v.state.doc.content.size - 7))); pick('color', 'purple')`)
+	toolbar(t, editor, `pick('heading-more', 'h4')`)
+	toolbar(t, editor, `append('Careful now'); pick('insert', 'panel'); pick('panel', 'panel:warning')`)
+	toolbar(t, editor, `append('Purple prose'); v.dispatch(v.state.tr.setSelection(v.state.selection.constructor.create(v.state.doc, v.state.doc.content.size - 13, v.state.doc.content.size - 7))); pick('color', 'color:purple')`)
 	toolbar(t, editor, `append('State: '); ui.querySelector('button[value=status]').click(); const d = ui.getElementById('status-dialog'); d.elements.text.value = 'Done'; d.elements.color.value = 'green'; d.requestSubmit(d.querySelector('[value=apply]'))`)
 	toolbar(t, editor, `append(''); ui.querySelector('button[value=toc]').click()`)
-	toolbar(t, editor, `append('Sixth'); pick('heading-more', '6')`)
-	toolbar(t, editor, `append('Fifth'); pick('heading-more', '5')`)
+	toolbar(t, editor, `append('Sixth'); pick('heading-more', 'h6')`)
+	toolbar(t, editor, `append('Fifth'); pick('heading-more', 'h5')`)
 	toolbar(t, editor, `append('Due '); ui.querySelector('button[value=date]').click(); const d = ui.getElementById('date-dialog'); ui.getElementById('date-pick').value = '2026-11-13'; ui.getElementById('date-input').value = '2026-11-13'; d.requestSubmit(d.querySelector('[value=apply]'))`)
 	toolbar(t, editor, `append('Hidden words'); ui.querySelector('button[value=details]').click()`)
 	editor.Wait(t, `document.querySelector('.pm-mount .doc-details__summary')`, 5*time.Second)

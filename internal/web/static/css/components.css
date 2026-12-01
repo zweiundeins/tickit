@@ -1376,6 +1376,11 @@
 		background: var(--tk-surface-2);
 	}
 
+	/* A footer whose actions all went (a report sent) takes no room. */
+	.tk-dialog__foot:not(:has(> :not([style*="display: none"]))) {
+		display: none;
+	}
+
 	/* A side panel: a sheet along the inline end, full height. */
 	.tk-panel {
 		position: fixed;
@@ -1459,8 +1464,8 @@
 		display: block;
 	}
 
-	/* The selected tab is underlined as TabNav's current link, not filled
-	 * like a primary button: one look for "you are here". */
+	/* "You are here" as TabNav draws it: an underline, not a filled
+	 * button; the markup keeps the tab semantics. */
 	sb-tabs.tk-tabs::part(tablist) {
 		display: flex;
 		gap: var(--tk-space-1);
@@ -1474,11 +1479,19 @@
 	sb-tabs.tk-tabs::part(tab) {
 		padding: var(--tk-space-2) var(--tk-space-3);
 		border: 0;
+		border-block-end: 3px solid transparent;
+		margin-block-end: -1px;
 		border-radius: 0;
+		background: none;
+		box-shadow: none;
 		color: var(--tk-text-2);
 		font-family: var(--tk-font-mono);
 		font-size: var(--tk-text-xs);
-		box-shadow: inset 0 -3px 0 transparent;
+		font-weight: var(--tk-weight-semibold);
+	}
+
+	sb-tabs.tk-tabs::part(panel) {
+		padding-block-start: 0;
 	}
 
 	sb-tabs.tk-tabs::part(tab):hover {
@@ -1486,14 +1499,14 @@
 	}
 
 	sb-tabs.tk-tabs::part(selected) {
-		background: none;
+		border-block-end-color: var(--tk-accent);
 		color: var(--tk-text-1);
-		box-shadow: inset 0 -3px 0 var(--tk-accent);
 	}
 
 	sb-tabs.tk-tabs::part(tab):focus-visible {
 		outline: 2px solid var(--tk-focus);
 		outline-offset: -2px;
+		box-shadow: none;
 	}
 
 	.tk-tabs__panel {
@@ -2530,17 +2543,6 @@
 	.tk-feed__text {
 		color: var(--tk-text-2);
 		font-size: var(--tk-text-sm);
-
-		/* A person's name that leads to their page reads as a name. */
-		& .tk-feed__who {
-			color: var(--tk-text-1);
-			font-weight: var(--tk-weight-semibold);
-			text-decoration: none;
-
-			&:hover {
-				text-decoration: underline;
-			}
-		}
 
 		& b,
 		& strong {

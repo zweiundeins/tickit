@@ -135,16 +135,16 @@ func dayPairs(days []tracker.DayCount) []ui.DayPair {
 // to a site admin; the grid is the same for every viewer.
 func dashStyle(me string, admin bool) templ.Component {
 	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
-		sel := ""
+		grid := ""
 		switch {
 		case admin:
-			sel = `.tk-dash .tk-gadget__own`
+			grid = `.tk-dash`
 		case people.ValidID(me):
-			sel = `.tk-dash [data-owner="` + me + `"] .tk-gadget__own`
+			grid = `.tk-dash [data-owner="` + me + `"]`
 		default:
 			return nil
 		}
-		_, err := io.WriteString(w, `<style>`+sel+`{display:inline-flex}</style>`)
+		_, err := io.WriteString(w, `<style>`+grid+` .tk-gadget__own{display:inline-flex}`+grid+` .tk-dash__mine{display:block}`+grid+` .tk-dash__others{display:none}</style>`)
 		return err
 	})
 }
@@ -188,7 +188,7 @@ func dashFaces(l DashboardList) []ui.Person {
 // does in data-act and the gadget in data-g; the page's one handler posts
 // it (NFR-13: no person's value in an expression).
 var (
-	dashSignals = `{_dash: {op: '', msg: '', name: '', kind: '', project: '', filter: '', g: ''}}`
+	dashSignals = `{_dash: {op: '', msg: '', field: '', name: '', kind: '', project: '', filter: '', g: ''}}`
 	dashCreate  = `$_dash.name.trim() && ` + `$_dash.op === '' && ($_problem = '', $_dash.op = ` + newOp + `, ` + Send(`$_dash.op`, `@post('/cmd/dashboards/create', {headers: {'Tab-Id': $_tab, 'Op-Id': $_dash.op}, payload: {tab: $_tab, op: $_dash.op, name: $_dash.name}, requestCancellation: 'disabled'})`) + `)`
 	dashRename  = `$_dash.name.trim() && $_dash.op === '' && ($_problem = '', $_dash.op = ` + newOp + `, ` + Send(`$_dash.op`, `@post('/cmd/dashboards/rename', {headers: {'Tab-Id': $_tab, 'Op-Id': $_dash.op}, payload: {tab: $_tab, op: $_dash.op, dashboard: el.dataset.d, name: $_dash.name}, requestCancellation: 'disabled'})`) + `)`
 	dashDelete  = `$_dash.op === '' && ($_problem = '', $_dash.op = ` + newOp + `, ` + Send(`$_dash.op`, `@post('/cmd/dashboards/delete', {headers: {'Tab-Id': $_tab, 'Op-Id': $_dash.op}, payload: {tab: $_tab, op: $_dash.op, dashboard: el.dataset.d}, requestCancellation: 'disabled'})`) + `)`
@@ -197,10 +197,12 @@ var (
 	dashClick = `((b) => b && $_dash.op === '' && ($_problem = '', $_dash.g = b.dataset.g, $_dash.op = ` + newOp + `,
 	tkOps.send($_dash.op, b.dataset.act === 'gremove' ? @post('/cmd/dashboards/gadget/remove', {headers: {'Tab-Id': $_tab, 'Op-Id': $_dash.op}, payload: {tab: $_tab, op: $_dash.op, dashboard: el.dataset.d, gadget: $_dash.g}, requestCancellation: 'disabled'})
 	: @post('/cmd/dashboards/gadget/move', {headers: {'Tab-Id': $_tab, 'Op-Id': $_dash.op}, payload: {tab: $_tab, op: $_dash.op, dashboard: el.dataset.d, gadget: $_dash.g, earlier: b.dataset.act === 'gearlier'}, requestCancellation: 'disabled'}))))(evt.target.closest('button[data-act]'))`
-	dashSettled  = Settle("_dash.op", "$_dash.msg = o.ok ? '' : o.msg, o.ok && ($_dash.kind = '', document.querySelectorAll('#dash-rename[open], #dash-delete[open]').forEach((d) => d.close()))")
-	dashFailed   = `$_dash.op !== '' && ` + Ended + ` && ($_dash.op = '', $_problem = ` + problem + `)`
-	dashBusy     = `$_dash.op !== '' ? 'true' : false`
-	dashPending  = `$_dash.op !== ''`
+	dashSettled = Settle("_dash.op", "$_dash.msg = o.ok ? '' : o.msg, $_dash.field = o.ok ? '' : (o.field || ''), o.ok && ($_dash.kind = '', document.querySelectorAll('#dash-rename[open], #dash-delete[open]').forEach((d) => d.close()))")
+	dashFailed  = `$_dash.op !== '' && ` + Ended + ` && ($_dash.op = '', $_problem = ` + problem + `)`
+	dashBusy    = `$_dash.op !== '' ? 'true' : false`
+	dashPending = `$_dash.op !== ''`
+	// dashKindMsg is a refusal of the bar but the picker's own.
+	dashKindMsg  = `['project', 'filter'].includes($_dash.field) ? '' : $_dash.msg`
 	needsProject = `$_dash.kind === 'status' || $_dash.kind === 'created'`
 	needsFilter  = `$_dash.kind === 'filter'`
 )

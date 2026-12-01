@@ -4,7 +4,9 @@ import "github.com/zweiundeins/tickit/internal/ui"
 
 // Account is an account's own page: its password (FR-125) and its login
 // sessions (FR-129). An account whose first password a site admin set
-// lands here first (FR-141.1).
+// lands here first (FR-141.1). The notice and the sessions are the
+// account view's (AccountLive), so a login elsewhere, a session ended and
+// a changed password show without a reload.
 templ Account(a AccountPage) {
 	<div class="tk-account" data-signals={ accountSignals } data-effect={ pwSettled }>
 		<header class="tk-pagehead">
@@ -13,52 +15,71 @@ templ Account(a AccountPage) {
 				<h1>Your account</h1>
 			</div>
 		</header>
-		if a.Me.MustChange {
+		@accountNotice(a.Me.MustChange)
+		<div class="tk-admin__grid">
+			<section class="tk-box" aria-labelledby="account-password">
+				<header><h2 class="tk-eyebrow" id="account-password">Change password</h2></header>
+				<form class="stack" novalidate data-on:submit__prevent={ pwChange } data-on:datastar-fetch={ pwFailed }>
+					{{ cur := ui.FieldProps{ID: "pw-current", Label: "Current password", Required: true, ErrorAttrs: FieldError("_pw", "current")} }}
+					@ui.Field(cur) {
+						@ui.Input(ui.InputProps{ID: cur.ID, Type: "password", Autocomplete: "current-password", MaxLength: 128, DescribedBy: cur.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_pw.current"}, invalidIf("_pw", "current")), required)})
+					}
+					{{ pw := ui.FieldProps{ID: "pw-new", Label: "New password", Required: true, Hint: "8 to 128 characters; every one counts.", ErrorAttrs: FieldError("_pw", "password")} }}
+					@ui.Field(pw) {
+						@ui.Input(ui.InputProps{ID: pw.ID, Type: "password", Autocomplete: "new-password", MaxLength: 128, DescribedBy: pw.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_pw.password"}, invalidIf("_pw", "password")), required)})
+					}
+					{{ again := ui.FieldProps{ID: "pw-again", Label: "New password again", Required: true, ErrorAttrs: FieldError("_pw", "again")} }}
+					@ui.Field(again) {
+						@ui.Input(ui.InputProps{ID: again.ID, Type: "password", Autocomplete: "new-password", MaxLength: 128, DescribedBy: again.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_pw.again"}, invalidIf("_pw", "again")), required)})
+					}
+					@ui.Outcome(ui.OutcomeProps{ID: "pw-outcome", Attrs: templ.Attributes{"data-text": "$_pw.field ? '' : $_pw.msg", "data-attr:data-kind": pwKind}})
+					@ui.Button(ui.ButtonProps{Label: "Change password", Icon: "lock", Type: "submit", Variant: ui.Primary, Attrs: templ.Attributes{"data-attr:aria-busy": pwBusy}})
+				</form>
+			</section>
+			@AccountSessions(a)
+		</div>
+	</div>
+}
+
+// AccountLive is what the account view renders again: the notice to
+// choose a password and the sessions.
+templ AccountLive(a AccountPage) {
+	@accountNotice(a.Me.MustChange)
+	@AccountSessions(a)
+}
+
+templ accountNotice(must bool) {
+	<div id="account-notice">
+		if must {
 			@ui.Notice(ui.NoticeProps{Tone: ui.ToneInfo, Icon: "lock", Title: "Choose your own password"}) {
 				<p>A site admin set your first password. Choose one of your own before you go on.</p>
 			}
 		}
-		<div class="tk-admin__grid">
-			<section class="tk-box" aria-labelledby="account-password">
-				<header><h2 class="tk-eyebrow" id="account-password">Change password</h2></header>
-				<form class="stack" data-on:submit__prevent={ pwChange } data-on:datastar-fetch={ pwFailed }>
-					{{ cur := ui.FieldProps{ID: "pw-current", Label: "Current password", Required: true} }}
-					@ui.Field(cur) {
-						@ui.Input(ui.InputProps{ID: cur.ID, Type: "password", Autocomplete: "current-password", Required: true, MaxLength: 128, DescribedBy: cur.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_pw.current"}})
-					}
-					{{ pw := ui.FieldProps{ID: "pw-new", Label: "New password", Required: true, Hint: "8 to 128 characters; every one counts."} }}
-					@ui.Field(pw) {
-						@ui.Input(ui.InputProps{ID: pw.ID, Type: "password", Autocomplete: "new-password", Required: true, MaxLength: 128, DescribedBy: pw.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_pw.password", "minlength": "8"}})
-					}
-					{{ again := ui.FieldProps{ID: "pw-again", Label: "New password again", Required: true} }}
-					@ui.Field(again) {
-						@ui.Input(ui.InputProps{ID: again.ID, Type: "password", Autocomplete: "new-password", Required: true, MaxLength: 128, DescribedBy: again.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_pw.again", "minlength": "8"}})
-					}
-					@ui.Outcome(ui.OutcomeProps{ID: "pw-outcome", Attrs: templ.Attributes{"data-text": "$_pw.msg", "data-attr:data-kind": pwKind}})
-					@ui.Button(ui.ButtonProps{Label: "Change password", Icon: "lock", Type: "submit", Variant: ui.Primary, Attrs: templ.Attributes{"data-attr:aria-busy": pwBusy}})
-				</form>
-			</section>
-			<section class="tk-box" aria-labelledby="account-sessions">
-				<header><h2 class="tk-eyebrow" id="account-sessions">Where you are logged in</h2></header>
-				<ul class="tk-modlog" role="list">
-					for _, s := range a.Sessions {
-						<li class="split">
-							<div>
-								<p class="truncate">{ browserName(s.UserAgent) }</p>
-								<p class="muted">
-									if s.Current {
-										This browser ·
-									}
-									since { ui.Ago(s.Created, a.Now) }, last seen { ui.Ago(s.Seen, a.Now) }
-								</p>
-							</div>
-							if !s.Current {
-								@ui.Button(ui.ButtonProps{Label: "End", Icon: "logout", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-session": s.ID, "data-on:click": sessionEnd, "data-on:datastar-fetch": pwFailed}})
-							}
-						</li>
-					}
-				</ul>
-			</section>
-		</div>
 	</div>
+}
+
+// AccountSessions lists the account's login sessions, this browser's
+// first marked; ending another asks first.
+templ AccountSessions(a AccountPage) {
+	<section id="account-sessions" class="tk-box" aria-labelledby="account-sessions-title">
+		<header><h2 class="tk-eyebrow" id="account-sessions-title">Where you are logged in</h2></header>
+		<ul class="tk-modlog" role="list">
+			for _, s := range a.Sessions {
+				<li class="split">
+					<div>
+						<p class="truncate">
+							{ browserName(s.UserAgent) }
+							if s.Current {
+								<span class="tk-admin__status tk-admin__status--ok">This browser</span>
+							}
+						</p>
+						<p class="muted">since { ui.Ago(s.Created, a.Now) }, last seen { ui.Ago(s.Seen, a.Now) }</p>
+					</div>
+					if !s.Current {
+						@ui.Button(ui.ButtonProps{Label: "End", Name: "End the session in " + browserName(s.UserAgent) + ", last seen " + ui.Ago(s.Seen, a.Now), Icon: "logout", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-session": s.ID, "data-on:click": sessionEnd, "data-on:datastar-fetch": pwFailed}})
+					}
+				</li>
+			}
+		</ul>
+	</section>
 }

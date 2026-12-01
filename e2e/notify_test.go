@@ -118,6 +118,9 @@ func TestBellLive(t *testing.T) {
 	for _, page := range []*browsertest.Page{p, other} {
 		page.Wait(t, `document.getElementById('tk-bell-count').hidden && document.getElementById('reconnecting').hidden`, 5*time.Second)
 	}
+	if got := axName(t, p, ".tk-bell"); got != "Notifications" {
+		t.Errorf("the bell is named %q", got)
+	}
 
 	sunny := people.GuestOf("e2e-sunny")
 	k := &tracked{t: t, e: e}
@@ -136,12 +139,19 @@ func TestBellLive(t *testing.T) {
 	if got := evalString(t, other, `document.title`); got != "Privacy · tickit (1)" {
 		t.Errorf("title %q", got)
 	}
+	if got := axName(t, p, ".tk-bell"); got != "Notifications 1" {
+		t.Errorf("the bell is named %q", got)
+	}
 	// The home page's work shows the issue, live.
 	p.Wait(t, `document.querySelector('#home-work')?.textContent.includes('Broken login')`, 5*time.Second)
 
 	// Mark it read in one tab, by keyboard-free clicks in the open panel.
 	p.Eval(t, `(document.querySelector('.tk-bell').click(), true)`, nil)
 	p.Wait(t, `document.getElementById('tk-notifications').matches(':popover-open') && document.querySelector('.tk-bell').getAttribute('aria-expanded') === 'true'`, 5*time.Second)
+	// A row's buttons name the notification they act on (US-117).
+	if got := axName(t, p, "#tk-notify-panel .tk-notif__actions .tk-tip:last-child button"); got != "Dismiss: "+sunny.Name+" assigned WEB-2 to you" {
+		t.Errorf("the row's Dismiss is named %q", got)
+	}
 	p.Eval(t, `(document.querySelector('#tk-notify-panel .tk-notif__actions button').click(), true)`, nil)
 	for _, page := range []*browsertest.Page{p, other} {
 		page.Wait(t, `document.getElementById('tk-bell-count').hidden && !document.title.includes('(') && !document.querySelector('#tk-notify-panel [data-unread]')`, 5*time.Second)
@@ -150,8 +160,10 @@ func TestBellLive(t *testing.T) {
 	if !evalBool(t, p, `document.getElementById('tk-notifications').matches(':popover-open')`) {
 		t.Error("the frame closed the panel")
 	}
-	// Dismiss all empties both panels.
+	// Dismiss all asks first, then empties both panels.
 	p.Eval(t, `([...document.querySelectorAll('#tk-notify-panel .tk-notif__head button')].find(b => b.textContent.includes('Dismiss all')).click(), true)`, nil)
+	p.Wait(t, `document.getElementById('tk-confirm').open && document.querySelector('#tk-notify-panel .tk-feed__item')`, 5*time.Second)
+	p.Eval(t, `(document.querySelector('#tk-confirm [data-confirm]').click(), true)`, nil)
 	other.Wait(t, `document.querySelector('#tk-notify-panel .tk-empty') !== null`, 5*time.Second)
 	for _, page := range []*browsertest.Page{p, other} {
 		if errs := page.Errors(); len(errs) > 0 {

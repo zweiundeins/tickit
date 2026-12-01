@@ -90,6 +90,13 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* Columns a phone leaves out: the name, role, status and actions fit. */
+	@container page (width < 40rem) {
+		.tk-admin__wide {
+			display: none;
+		}
+	}
+
 	.tk-admin__actions {
 		inline-size: 1%;
 		text-align: end;

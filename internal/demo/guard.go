@@ -190,6 +190,12 @@ func (d *Demo) Check(ctx context.Context, q sqlite.Querier, actor people.Person,
 	return nil
 }
 
+// IsBlocked reports whether a guest's changes are paused at now; a view
+// that shows it declares ModerationTopic, which Unblock touches.
+func IsBlocked(ctx context.Context, q sqlite.Querier, person string, now time.Time) (bool, error) {
+	return isBlocked(ctx, q, person, now)
+}
+
 // isBlocked reports whether a guest's changes are paused at now.
 func isBlocked(ctx context.Context, q sqlite.Querier, person string, now time.Time) (bool, error) {
 	var until int64

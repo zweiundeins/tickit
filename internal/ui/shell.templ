@@ -337,7 +337,7 @@ var displayGroups = []struct {
 	choices []choice
 }{
 	{"Theme", []choice{{"theme", "dark", "Dark", "moon"}, {"theme", "light", "Light", "sun"}, {"theme", "system", "System", "system"}}},
-	{"Corners", []choice{{"style", "pixel", "8-bit", "pixel"}, {"style", "smooth", "Smooth", "smooth"}}},
+	{"Corners", []choice{{"style", "pixel", "Square", "pixel"}, {"style", "smooth", "Rounded", "smooth"}}},
 	{"Density", []choice{{"density", "comfortable", "Roomy", "list"}, {"density", "compact", "Compact", "menu"}}},
 }
 
@@ -454,7 +454,8 @@ templ SideNav(p SideNavProps) {
 		if p.Collapsible {
 			<button class="tk-sidenav__collapse tk-btn tk-btn--ghost tk-btn--sm" type="button" aria-controls="tk-sidebar" aria-expanded="true" data-on:click={ toggleSidebar }>
 				@Icon("sidebar")
-				<span class="tk-btn__label">Collapse</span>
+				<span class="tk-btn__label tk-sidenav__hide">Hide sidebar</span>
+				<span class="visually-hidden tk-sidenav__show">Show sidebar</span>
 			</button>
 		}
 	</div>

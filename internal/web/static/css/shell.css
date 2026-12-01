@@ -567,6 +567,10 @@
 		margin-block-start: auto;
 	}
 
+	.tk-app:not([data-sidebar="collapsed"]) .tk-sidenav__show {
+		display: none;
+	}
+
 	/* Collapsed: icons only. */
 	.tk-app[data-sidebar="collapsed"] .tk-sidebar {
 		& .tk-sidenav {

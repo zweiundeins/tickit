@@ -237,13 +237,21 @@ type SessionInfo struct {
 // Sessions are an account's login sessions that have not expired, the
 // newest first; sid is the asking session's id, marked Current.
 func Sessions(ctx context.Context, q sqlite.Querier, person, sid string, now time.Time) ([]SessionInfo, error) {
+	return SessionsMarked(ctx, q, person, sidHash(sid), now)
+}
+
+// CurrentSession is the asking session's SessionInfo.ID.
+func CurrentSession(sid string) string { return sidHash(sid) }
+
+// SessionsMarked are Sessions with the row whose ID is cur marked
+// Current: for a view, which knows the session by that id alone.
+func SessionsMarked(ctx context.Context, q sqlite.Querier, person, cur string, now time.Time) ([]SessionInfo, error) {
 	rows, err := q.QueryContext(ctx, `SELECT sid_hash, user_agent, created_at, last_seen_at, expires_at FROM login_sessions
 		WHERE person_id = ? AND expires_at > ? ORDER BY created_at DESC`, person, now.Unix())
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	cur := sidHash(sid)
 	var out []SessionInfo
 	for rows.Next() {
 		var s SessionInfo
@@ -255,6 +263,17 @@ func Sessions(ctx context.Context, q sqlite.Querier, person, sid string, now tim
 		out = append(out, s)
 	}
 	return out, rows.Err()
+}
+
+// MustChangePassword reports whether an account still has to choose its
+// own password (FR-141.1).
+func MustChangePassword(ctx context.Context, q sqlite.Querier, person string) (bool, error) {
+	var must bool
+	err := q.QueryRowContext(ctx, `SELECT must_change_password FROM accounts WHERE person_id = ?`, person).Scan(&must)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return must, err
 }
 
 // EndSession ends one of the account's own login sessions (FR-129.1): a

@@ -152,3 +152,38 @@ func TestReports(t *testing.T) {
 		t.Errorf("a guest dismisses a report: %d", code)
 	}
 }
+
+// US-134, US-137: a visitor's page comment is in the moderation queue,
+// linked to its page, and hiding it writes the comment, not its id, into
+// the security log.
+func TestModerationQueuePageComments(t *testing.T) {
+	e := seededEnv(t)
+	e.Account(t, "mo@example.com", "correct horse battery", people.Moderator)
+	mo, g := webtest.Client(t), webtest.Client(t)
+	e.Login(t, mo, "mo@example.com", "correct horse battery")
+	webtest.Get(t, g, e.URL+"/")
+	var page string
+	if err := e.DB.R.QueryRow(`SELECT id FROM pages WHERE home = 0 ORDER BY id LIMIT 1`).Scan(&page); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := act(t, e, g, "/cmd/pages/comment", "tab1", map[string]any{"page": page, "body": "Buy cheap watches"}); code != http.StatusNoContent {
+		t.Fatalf("comment: %d %s", code, body)
+	}
+	var id string
+	if err := e.DB.R.QueryRow(`SELECT id FROM comments WHERE subject = 'page' AND subject_id = ?`, page).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, html := webtest.Get(t, mo, e.URL+"/moderation"); !strings.Contains(html, "Buy cheap watches") || !strings.Contains(html, `href="/pages/`+page+`"`) || !strings.Contains(html, `data-id="`+id+`"`) {
+		t.Fatal("the moderation page does not list the page comment")
+	}
+	if code, b := webtest.Post(t, mo, e.URL+"/cmd/moderation/act", `{"tab":"mt","op":"m1","action":"hide","kind":"comment","id":"`+id+`","reason":"spam"}`); code != http.StatusNoContent {
+		t.Fatalf("hide: %d %s", code, b)
+	}
+	var detail string
+	if err := e.DB.R.QueryRow(`SELECT detail FROM security_log WHERE kind = ? ORDER BY id DESC LIMIT 1`, people.EventModeration).Scan(&detail); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(detail, id) || !strings.Contains(detail, "Buy cheap watches") {
+		t.Errorf("the security log says %q", detail)
+	}
+}

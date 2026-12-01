@@ -345,8 +345,16 @@ func (s *Server) pageProps(ctx context.Context, q sqlite.Querier, me people.Pers
 	if err != nil {
 		return views.PageProps{}, err
 	}
+	watchers, err := wiki.Watchers(ctx, q, p.ID)
+	if err != nil {
+		return views.PageProps{}, err
+	}
+	labels, err := wiki.SpaceLabels(ctx, q, sp.ID)
+	if err != nil {
+		return views.PageProps{}, err
+	}
 	props := views.PageProps{
-		Page: p, Space: sp, URL: wiki.PageURL(sp.Key, p.ID, p.Title), Me: me, Head: head, Watching: watching,
+		Page: p, Space: sp, URL: wiki.PageURL(sp.Key, p.ID, p.Title), Me: me, Head: head, Watching: watching, Watchers: len(watchers), Labels: labels,
 		CanEdit:   canIn(ctx, q, me, access.EditIssues, sp.ID),
 		CanAdmin:  canIn(ctx, q, me, access.TrashPage, sp.ID),
 		Templates: wiki.Templates(), Now: time.Now(),
@@ -500,7 +508,7 @@ func moveTargets(ctx context.Context, q sqlite.Querier, me people.Person, page s
 		if sp.Archived || !canIn(ctx, q, me, access.EditIssues, sp.ID) {
 			continue
 		}
-		out = append(out, views.MoveTarget{Value: "space:" + sp.ID, Label: sp.Name + " (top)"})
+		out = append(out, views.MoveTarget{Value: "space:" + sp.ID, Label: "Top level of " + sp.Name})
 		nodes, err := wiki.Tree(ctx, q, sp.ID)
 		if err != nil {
 			return nil, err

@@ -51,7 +51,7 @@ func TestIssueDeletedAndActivity(t *testing.T) {
 		t.Error("the Activity tab is not newest first")
 	}
 	var href string
-	p.Eval(t, `document.querySelector('#issue-activity a.tk-feed__who')?.getAttribute('href') || ''`, &href)
+	p.Eval(t, `document.querySelector('#issue-activity a.tk-who')?.getAttribute('href') || ''`, &href)
 	if len(href) < len("/people/x") || href[:8] != "/people/" {
 		t.Errorf("a name in the activity links %q", href)
 	}

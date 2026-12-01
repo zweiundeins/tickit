@@ -171,6 +171,9 @@ func ReportAttrs(kind, id string) templ.Attributes {
 // ModerationID is the id of the moderation page's live region.
 const ModerationID = "moderation"
 
+// ModAskID is the id of the dialog that asks for a moderation's reason.
+const ModAskID = "mod-ask"
+
 // siteRoleName is a site role as pages say it.
 func siteRoleName(r people.SiteRole) string {
 	switch r {
@@ -243,47 +246,77 @@ func adminHidden(r people.AccountRow, me string) string {
 
 // The admin's and the moderator's actions: one pending op each page.
 var (
-	adminSignals = `{_admin: {op: '', ok: false, msg: '', email: '', username: '', name: '', role: 'moderator', password: ''}}`
-	adminSettled = Settle("_admin.op", "$_admin.ok = o.ok, $_admin.msg = o.ok ? 'Done.' : o.msg, o.ok && ($_admin.password = '')")
+	adminSignals = `{_admin: {op: '', ok: false, msg: '', field: '', email: '', username: '', name: '', role: 'none', password: ''}}`
+	adminSettled = Settle("_admin.op", "$_admin.ok = o.ok, $_admin.msg = o.ok ? 'Done.' : o.msg, $_admin.field = o.ok ? '' : (o.field || ''), o.ok && ($_admin.password = '')")
 	adminFailed  = Failed("_admin.op")
 	adminBusy    = Busy("_admin.op")
-	adminKind    = `$_admin.msg ? ($_admin.ok ? 'ok' : 'refused') : false`
+	adminKind    = `$_admin.msg && !$_admin.field ? ($_admin.ok ? 'ok' : 'refused') : false`
 	adminCreate  = Act("_admin.op", "/cmd/admin/create", "email: $_admin.email, username: $_admin.username, name: $_admin.name, role: $_admin.role, password: $_admin.password")
 	adminRole    = Act("_admin.op", "/cmd/admin/role", "account: el.dataset.account, role: el.dataset.role")
 	adminActive  = Act("_admin.op", "/cmd/admin/active", "account: el.dataset.account, active: el.dataset.active === 'true'")
 	// adminMenuAction runs the row menu's action for the account it opened
-	// for; Erase asks first, through the hidden button beside the menu.
+	// for; Deactivate and Erase ask first, through the hidden buttons
+	// beside the menu.
 	adminMenuAction = `((a, id) => a.startsWith('role:') ? ` + Act("_admin.op", "/cmd/admin/role", "account: id, role: a.slice(5)") +
-		` : a === 'reactivate' || a === 'deactivate' ? ` + Act("_admin.op", "/cmd/admin/active", "account: id, active: a === 'reactivate'") +
-		` : a === 'erase' && ((b) => (b.dataset.account = id, b.click()))(document.getElementById('` + AdminMenuID + `-erase')))(evt.detail.action, evt.detail.contextId)`
-	adminErase = Ask("Erase this account? Its email, username, name and sessions are deleted for good, and what it did shows as by \"Deleted person\".", "Erase", Act("_admin.op", "/cmd/admin/erase", "account: el.dataset.account"))
-	adminReset = Ask("Reset the demo now? Every visitor's changes are deleted, and every open page shows the fresh demo.", "Reset now", Act("_admin.op", "/cmd/admin/reset", ""))
-	modSignals = `{_mod: {op: '', ok: false, msg: '', reason: ''}}`
-	modSettled = Settle("_mod.op", "$_mod.ok = o.ok, $_mod.msg = o.ok ? 'Done.' : o.msg")
-	modFailed  = Failed("_mod.op")
-	modBusy    = Busy("_mod.op")
-	modKind    = `$_mod.msg ? ($_mod.ok ? 'ok' : 'refused') : false`
-	modAct     = Act("_mod.op", "/cmd/moderation/act", "action: el.dataset.action, kind: el.dataset.kind, id: el.dataset.id, reason: $_mod.reason")
-	modDelete  = Ask("Delete this for good? It cannot be restored.", "Delete for good", modAct)
-	modBlock   = Act("_mod.op", "/cmd/moderation/block", "person: el.dataset.person, reason: $_mod.reason")
-	modUnblock = Act("_mod.op", "/cmd/moderation/unblock", "person: el.dataset.person")
-	modDismiss = Act("_mod.op", "/cmd/moderation/dismiss", "report: +el.dataset.report")
+		` : a === 'reactivate' ? ` + Act("_admin.op", "/cmd/admin/active", "account: id, active: true") +
+		` : (a === 'erase' || a === 'deactivate') && ((b) => (b.dataset.account = id, b.click()))(document.getElementById('` + AdminMenuID + `-' + a)))(evt.detail.action, evt.detail.contextId)`
+	adminDeactivate = Ask("Deactivate this account? It is logged out everywhere and cannot log in until a site admin reactivates it.", "Deactivate", Act("_admin.op", "/cmd/admin/active", "account: el.dataset.account, active: false"))
+	adminErase      = Ask("Erase this account? Its email, username, name and sessions are deleted for good, and what it did shows as by \"Deleted person\".", "Erase", Act("_admin.op", "/cmd/admin/erase", "account: el.dataset.account"))
+	adminReset      = Ask("Reset the demo now? Every visitor's changes are deleted, and every open page shows the fresh demo.", "Reset now", Act("_admin.op", "/cmd/admin/reset", ""))
+	modSignals      = `{_mod: {op: '', ok: false, msg: '', field: '', reason: '', action: '', kind: '', id: '', person: '', label: ''}}`
+	modSettled      = Settle("_mod.op", "$_mod.ok = o.ok, $_mod.msg = o.ok ? 'Done.' : o.msg, $_mod.field = o.ok ? '' : (o.field || ''), $_mod.field === 'reason' || document.getElementById('"+ModAskID+"').close()")
+	modFailed       = Failed("_mod.op")
+	modBusy         = Busy("_mod.op")
+	modKind         = `$_mod.msg ? ($_mod.ok ? 'ok' : 'refused') : false`
+	modAct          = Act("_mod.op", "/cmd/moderation/act", "action: el.dataset.action, kind: el.dataset.kind, id: el.dataset.id, reason: ''")
+	// modOpen asks for the reason of a hide, a delete or a block; the
+	// reason a report gave, or the last one typed, is already there.
+	modOpen = `$_mod.action = el.dataset.action, $_mod.kind = el.dataset.kind || '', $_mod.id = el.dataset.id || '', $_mod.person = el.dataset.person || '', ` +
+		`$_mod.label = el.dataset.label || '', $_mod.field = '', $_mod.msg = '', el.dataset.reason && ($_mod.reason = el.dataset.reason), document.getElementById('` + ModAskID + `').showModal()`
+	modSend = `$_mod.action === 'block' ? ` + Act("_mod.op", "/cmd/moderation/block", "person: $_mod.person, reason: $_mod.reason") +
+		` : ` + Act("_mod.op", "/cmd/moderation/act", "action: $_mod.action, kind: $_mod.kind, id: $_mod.id, reason: $_mod.reason")
+	modAskTitle = `($_mod.action === 'delete' ? 'Delete ' + $_mod.label + ' for good?' : $_mod.action === 'block' ? 'Block ' + $_mod.label + ' for 24 hours?' : 'Hide ' + $_mod.label + '?')`
+	modAskText  = `({hide: 'Visitors no longer see it. You can restore it from this page.', delete: 'It cannot be restored.', block: 'Their changes, and those from the address they last used, pause for 24 hours. They can still read.'})[$_mod.action] || ''`
+	modAskLabel = `({hide: 'Hide', delete: 'Delete for good', block: 'Block for 24 hours'})[$_mod.action] || 'Hide'`
+	modUnblock  = Act("_mod.op", "/cmd/moderation/unblock", "person: el.dataset.person")
+	modDismiss  = Act("_mod.op", "/cmd/moderation/dismiss", "report: +el.dataset.report")
 	// The report dialog (DM-08), which a Report button opens with its
 	// thing's kind and id in data-report-kind and data-report-id.
 	reportSignals = `{_report: {op: '', kind: '', id: '', reason: '', msg: '', ok: false}}`
 	reportOpen    = `$_report.kind = el.dataset.reportKind, $_report.id = el.dataset.reportId, $_report.reason = '', $_report.msg = '', $_report.ok = false, el.closest('[popover]')?.hidePopover(), document.getElementById('` + ReportID + `').showModal()`
-	reportSend    = `$_report.reason.trim() && ` + Act("_report.op", "/cmd/report", "kind: $_report.kind, id: $_report.id, reason: $_report.reason")
-	// A report sent disables Report: the focus goes to Close, the one thing left.
-	reportSettled  = Settle("_report.op", "$_report.ok = o.ok, $_report.msg = o.ok ? 'Thank you. A moderator will look at it.' : o.msg, o.ok && el.querySelector('[commandfor="+ReportID+"]').focus()")
+	reportTitle   = `'Report this ' + ({issue: 'issue', page: 'page', comment: 'comment', image: 'image', upload: 'image', version: 'page version'}[$_report.kind] || 'content')`
+	reportSend    = Act("_report.op", "/cmd/report", "kind: $_report.kind, id: $_report.id, reason: $_report.reason")
+	// A report sent leaves the thanks and Close: the focus goes there.
+	reportSettled  = Settle("_report.op", "$_report.ok = o.ok, $_report.msg = o.ok ? 'Thank you. A moderator will look at it.' : o.msg, o.ok && el.querySelector('.tk-dialog__close [commandfor="+ReportID+"]').focus()")
 	reportFailed   = Failed("_report.op")
-	accountSignals = `{_pw: {op: '', ok: false, msg: '', current: '', password: '', again: ''}}`
-	pwChange       = `$_pw.password !== $_pw.again ? ($_pw.ok = false, $_pw.msg = 'The new passwords differ.') : ` + Act("_pw.op", "/cmd/account/password", "current: $_pw.current, password: $_pw.password")
-	pwSettled      = Settle("_pw.op", "$_pw.ok = o.ok, $_pw.msg = o.ok ? 'Your password is changed. Your other sessions ended.' : o.msg, o.ok && ($_pw.current = '', $_pw.password = '', $_pw.again = '', $_goto = '/account')")
+	accountSignals = `{_pw: {op: '', ok: false, msg: '', field: '', current: '', password: '', again: ''}}`
+	pwChange       = `$_pw.field = '', ` + Act("_pw.op", "/cmd/account/password", "current: $_pw.current, password: $_pw.password, again: $_pw.again")
+	pwSettled      = Settle("_pw.op", "$_pw.ok = o.ok, $_pw.msg = o.ok ? 'Your password is changed. Your other sessions ended.' : o.msg, $_pw.field = o.ok ? '' : (o.field || ''), o.ok && ($_pw.current = '', $_pw.password = '', $_pw.again = ''), o.field && document.getElementById({current: 'pw-current', password: 'pw-new', again: 'pw-again'}[o.field])?.focus()")
 	pwFailed       = `evt.detail.el === el && ` + Ended + ` && ($_pw.op = '', $_pw.ok = false, $_pw.msg = ` + problem + `)`
 	pwBusy         = Busy("_pw.op")
 	pwKind         = `$_pw.msg ? ($_pw.ok ? 'ok' : 'refused') : false`
-	sessionEnd     = Act("_pw.op", "/cmd/account/end-session", "session: el.dataset.session")
+	sessionEnd     = Ask("End this session? That browser is logged out and continues as a guest.", "End session", Act("_pw.op", "/cmd/account/end-session", "session: el.dataset.session"))
 )
+
+// FieldError wires a field's message to the refusal of the group's op
+// that names it ($group.field, $group.msg), as Apply's tabs.Refuse.
+func FieldError(group, field string) templ.Attributes {
+	return fieldMsg(group, "msg", field)
+}
+
+func fieldMsg(group, msg, field string) templ.Attributes {
+	return templ.Attributes{"data-text": `$` + group + `.field === '` + field + `' ? $` + group + `.` + msg + ` : ''`}
+}
+
+// required marks a control of a novalidate form as required for
+// assistive technology, without :user-invalid styling the browser would
+// put on it before tickit's refusal names it.
+var required = templ.Attributes{"aria-required": "true"}
+
+// invalidIf marks a control invalid while the group's refusal names it.
+func invalidIf(group, field string) templ.Attributes {
+	return templ.Attributes{"data-attr:aria-invalid": `$` + group + `.field === '` + field + `' ? 'true' : false`}
+}
 
 // zurich is the demo's time zone, for times of day (Q21).
 var zurich = func() *time.Location {

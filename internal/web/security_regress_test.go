@@ -384,9 +384,9 @@ func TestPasswordChangeLockout(t *testing.T) {
 	c := webtest.Client(t)
 	e.Login(t, c, "ada@example.com", "correct horse battery")
 	for i := range 5 {
-		webtest.Post(t, c, e.URL+"/cmd/account/password", fmt.Sprintf(`{"tab":"tab1","op":"w%d","current":"guess %d","password":"a new password"}`, i, i))
+		webtest.Post(t, c, e.URL+"/cmd/account/password", fmt.Sprintf(`{"tab":"tab1","op":"w%d","current":"guess %d","password":"a new password","again":"a new password"}`, i, i))
 	}
-	webtest.Post(t, c, e.URL+"/cmd/account/password", `{"tab":"tab1","op":"right","current":"correct horse battery","password":"a new password"}`)
+	webtest.Post(t, c, e.URL+"/cmd/account/password", `{"tab":"tab1","op":"right","current":"correct horse battery","password":"a new password","again":"a new password"}`)
 	if o := outcome(t, e, people.Person{ID: ada, Kind: people.Account}, "right"); o.OK || o.Msg != people.MsgLocked {
 		t.Errorf("the right password after 5 wrong ones: %+v", o)
 	}

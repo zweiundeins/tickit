@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/zweiundeins/tickit/internal/activity"
+	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/ui"
 )
 
@@ -86,7 +87,7 @@ templ feedEntry(f ActivityFeed, i int, e activity.Entry) {
 		<i class="tk-av tk-av--sm" data-face={ ui.FaceRef(UIPerson(who).Seed) }></i>
 		<div class="tk-vfeed__body">
 			<p class="tk-vfeed__text" id={ id + "-t" }>
-				@activityText(e, who.Name, true)
+				@activityText(e, who, true)
 			</p>
 			<p class="tk-vfeed__meta" id={ id + "-m" }>
 				<a href={ templ.SafeURL(e.Subject.Href) }>
@@ -103,7 +104,7 @@ templ feedEntry(f ActivityFeed, i int, e activity.Entry) {
 templ activityItem(f ActivityFeed, e activity.Entry) {
 	{{ who := f.person(e.Actor) }}
 	@ui.FeedItem(ui.FeedItemProps{Person: UIPerson(who), At: e.At, Now: f.Now, Href: e.Subject.Href}) {
-		@activityText(e, who.Name, false)
+		@activityText(e, who, false)
 		if e.Text != "" {
 			<q class="tk-activity__quote">{ e.Text }</q>
 		}
@@ -112,8 +113,9 @@ templ activityItem(f ActivityFeed, e activity.Entry) {
 
 // activityText says who did what: glyph draws the issue's type and the
 // status as masks of ui.Glyphs.
-templ activityText(e activity.Entry, name string, glyph bool) {
-	<b>{ name }</b> { " " }
+templ activityText(e activity.Entry, who people.Person, glyph bool) {
+	@WhoLink(who)
+	{ " " }
 	switch e.Action {
 		case activity.IssueCreated:
 			created { " " }

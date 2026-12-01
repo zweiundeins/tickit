@@ -41,6 +41,12 @@ func TestHome(t *testing.T) {
 			return true
 		})()`, nil)
 	}
+	// The field holds the current name as its value, not as a placeholder.
+	var shown string
+	p.Eval(t, `((i) => i.value === document.getElementById('tk-me-name').textContent.trim() && !i.placeholder ? 'ok' : i.value + '|' + i.placeholder)(document.getElementById('rename-name'))`, &shown)
+	if shown != "ok" {
+		t.Errorf("the name field shows %q", shown)
+	}
 	rename("A")
 	p.Wait(t, `document.getElementById('rename-outcome').textContent === 'A name has 2 to 30 characters.' && document.getElementById('rename-outcome').dataset.kind === 'refused'`, 5*time.Second)
 	p.Wait(t, `!document.getElementById('rename-name').readOnly`, 5*time.Second)

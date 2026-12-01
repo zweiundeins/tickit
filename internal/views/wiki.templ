@@ -72,11 +72,11 @@ templ createSpaceDialog() {
 		<form id="create-space-form" class="stack" data-on:submit__prevent={ createSpace } data-effect={ createSpaceSettled } data-on:datastar-fetch={ createSpaceFailed }>
 			{{ n := ui.FieldProps{ID: "space-name", Label: "Name", Required: true} }}
 			@ui.Field(n) {
-				@ui.Input(ui.InputProps{ID: n.ID, Required: true, MaxLength: 100, Autocomplete: "off", Attrs: templ.Attributes{"data-bind": "_wk.space.name", "data-attr:readonly": Pending("_wk.space.op")}})
+				@ui.Input(ui.InputProps{ID: n.ID, Required: true, MaxLength: 100, Autocomplete: "off", Attrs: templ.Attributes{"data-bind": "_wk.space.name", "data-on:input": spaceKeyFromName, "data-attr:readonly": Pending("_wk.space.op")}})
 			}
-			{{ k := ui.FieldProps{ID: "space-key", Label: "Key", Hint: "2 to 10 letters A to Z, unique. Addresses use it.", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_wk.space.msg"}} }}
+			{{ k := ui.FieldProps{ID: "space-key", Label: "Key", Hint: "2 to 10 letters A to Z, unique. Addresses use it. Proposed from the name until you type one.", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_wk.space.msg"}} }}
 			@ui.Field(k) {
-				@ui.Input(ui.InputProps{ID: k.ID, Required: true, MaxLength: 10, Autocomplete: "off", DescribedBy: k.DescribedBy(), Class: "mono", Attrs: templ.Attributes{"data-bind": "_wk.space.key", "data-on:input": "$_wk.space.key = $_wk.space.key.toUpperCase().replace(/[^A-Z]/g, '')", "data-attr:readonly": Pending("_wk.space.op")}})
+				@ui.Input(ui.InputProps{ID: k.ID, Required: true, MaxLength: 10, Autocomplete: "off", DescribedBy: k.DescribedBy(), Class: "mono", Attrs: templ.Attributes{"data-bind": "_wk.space.key", "data-on:input": spaceKeyTyped, "data-attr:readonly": Pending("_wk.space.op")}})
 			}
 			{{ d := ui.FieldProps{ID: "space-description", Label: "Description", Optional: true} }}
 			@ui.Field(d) {
@@ -167,8 +167,8 @@ templ HistoryRegion(p VersionsProps) {
 					<th scope="col">Editors</th>
 					<th scope="col">When</th>
 					<th scope="col">Message</th>
-					<th scope="col">From</th>
-					<th scope="col">To</th>
+					<th scope="col">Compare from</th>
+					<th scope="col">to</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -204,7 +204,10 @@ templ HistoryRegion(p VersionsProps) {
 			</tbody>
 		}
 		if len(p.Versions) > 1 {
-			@ui.Button(ui.ButtonProps{Label: "Compare", Type: "submit", Size: ui.SizeSM})
+			<div class="cluster">
+				@ui.Button(ui.ButtonProps{Label: "Compare", Type: "submit", Size: ui.SizeSM, Attrs: templ.Attributes{"aria-describedby": HistoryID + "-pair"}})
+				<span id={ HistoryID + "-pair" } class="muted" data-text="'Version ' + $_wk.cmp.from + ' against version ' + $_wk.cmp.to + '. Pick others in the last two columns.'"></span>
+			</div>
 		}
 	</form>
 }

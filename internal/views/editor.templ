@@ -52,7 +52,9 @@ const (
 	// pageStoppedSay is what the stopped notices say, in the live region
 	// that is on the page from the start: a notice shown with its text is
 	// often silent.
-	pageStoppedSay = `({reset: 'Your last changes were not saved. This page was reset.', gone: 'Your last changes were not saved. This page was moved to the trash or deleted.', ` +
+	pageStoppedSay = `($_editor.unsaved === 0 && ({reset: 'This page was reset. Your changes are saved.', gone: 'This page was moved to the trash or deleted. Your changes are saved.', ` +
+		`diverged: 'The editor lost track of the page. Your changes are saved; load it again to keep editing.'})[$_editor.stopped]) || ` +
+		`({reset: 'Your last changes were not saved. This page was reset.', gone: 'Your last changes were not saved. This page was moved to the trash or deleted.', ` +
 		`diverged: 'Your last changes were not saved. The editor lost track of the page. Reload it; copy your text first.', ` +
 		`readonly: 'Your changes are not saved. ' + ($_editor.reason || 'You cannot change this page.') + ' Your text stays in this tab only.', ` +
 		`gap: $_editor.unsaved > 0 ? 'This tab fell too far behind to merge your changes. Your text stays beside the page: load the page again and take what you need from it.' : 'This tab fell too far behind. Load the page again to keep editing.'})[$_editor.stopped] || ''`
@@ -65,8 +67,13 @@ const (
 	// the field (FR-86.2: a refused title stays as typed).
 	titleSync = `$_wkTitle && !$_title.focus && $_title.msg === '' && ($_title.value = $_wkTitle)`
 
-	insertList = `document.getElementById('` + EditorID + `').insertIssueList()`
-	pickOpen   = `$_pick.kind = el.dataset.kind, $_pick.label = el.dataset.label, $_pick.q = '', document.getElementById('pick').showModal(), ` + pickSearch
+	pickOpen = `$_pick.kind = el.dataset.kind, $_pick.label = el.dataset.label, $_pick.q = '', document.getElementById('pick').showModal(), ` + pickSearch
+	// editorInsert answers the Insert menu's issue, mention, page link and
+	// issue list (sb-insert): the pick dialog, or the list at once.
+	editorInsert = `evt.detail.kind === 'list' ? el.insertIssueList() : ((k) => k && ($_pick.kind = evt.detail.kind, $_pick.label = k, $_pick.q = '', document.getElementById('pick').showModal(), ` + pickSearch + `))` +
+		`(({issue: 'Find an issue', person: 'Find a person', page: 'Find a page by its title'})[evt.detail.kind])`
+	// editorResumed: the editor sends again (a guest unblocked, MP-14.1).
+	editorResumed = `$_editor.stopped = '', $_editor.reason = '', $_editor.unsaved = evt.detail.unsaved`
 	pickSearch = `@get('/wiki/pick?kind=' + $_pick.kind + '&q=' + encodeURIComponent($_pick.q))`
 	pickInsert = `((ed) => el.dataset.kind === 'page' ? ed.insertPageLink(el.dataset.id) : el.dataset.kind === 'person' ? ed.insertMention(el.dataset.id, el.dataset.label) : ed.insertChip(el.dataset.id))` +
 		`(document.getElementById('editor')), document.getElementById('pick').close(), document.getElementById('editor').focus()`
@@ -130,11 +137,18 @@ templ EditorPage(p EditorProps) {
 			<p id="page-title-error" class="wk-problem" role="status" data-text="$_title.msg"></p>
 		</div>
 		<p class="visually-hidden" role="alert" data-text={ pageStoppedSay }></p>
-		<div class="wk-stopped" style="display: none" data-show="$_editor.stopped === 'reset' || $_editor.stopped === 'gone' || $_editor.stopped === 'diverged'">
+		<div class="wk-stopped" style="display: none" data-show="$_editor.unsaved > 0 && ($_editor.stopped === 'reset' || $_editor.stopped === 'gone' || $_editor.stopped === 'diverged')">
 			@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Title: "Your last changes were not saved", Action: ui.Button(ui.ButtonProps{Label: "Copy my text", Icon: "copy", Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": copyEdits}})}) {
 				<p data-show="$_editor.stopped === 'reset'">This page was reset. Your last changes were not saved.</p>
 				<p data-show="$_editor.stopped === 'gone'" style="display: none">This page was moved to the trash or deleted. Your last changes were not saved.</p>
 				<p data-show="$_editor.stopped === 'diverged'" style="display: none">The editor lost track of the page. Reload it; copy your text first.</p>
+			}
+		</div>
+		<div class="wk-stopped" style="display: none" data-show="$_editor.unsaved === 0 && ($_editor.stopped === 'reset' || $_editor.stopped === 'gone' || $_editor.stopped === 'diverged')">
+			@ui.Notice(ui.NoticeProps{Tone: ui.ToneInfo, Title: "Your changes are saved", Action: ui.Button(ui.ButtonProps{Label: "Load the page again", Icon: "restore", Size: ui.SizeSM, Attrs: templ.Attributes{"data-on:click": reloadPage}})}) {
+				<p data-show="$_editor.stopped === 'reset'">This page was reset, so the editor stopped.</p>
+				<p data-show="$_editor.stopped === 'gone'" style="display: none">This page was moved to the trash or deleted, so the editor stopped.</p>
+				<p data-show="$_editor.stopped === 'diverged'" style="display: none">The editor lost track of the page. Load it again to keep editing.</p>
 			}
 		</div>
 		<div class="wk-stopped" style="display: none" data-show="$_editor.stopped === 'readonly'">
@@ -149,13 +163,6 @@ templ EditorPage(p EditorProps) {
 			}
 		</div>
 		<p class="wk-problem wk-editor-problem" role="alert" data-text="$_editor.problem"></p>
-		<div class="wk-insert" role="group" aria-label="Insert">
-			<span class="tk-eyebrow">Insert</span>
-			@ui.Button(ui.ButtonProps{Label: "Issue", Icon: "issues", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-kind": "issue", "data-label": "Find an issue", "data-on:click": pickOpen}})
-			@ui.Button(ui.ButtonProps{Label: "Mention", Icon: "user", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-kind": "person", "data-label": "Find a person", "data-on:click": pickOpen}})
-			@ui.Button(ui.ButtonProps{Label: "Page link", Icon: "page", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-kind": "page", "data-label": "Find a page by its title", "data-on:click": pickOpen}})
-			@ui.Button(ui.ButtonProps{Label: "Issue list", Icon: "table", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-on:click": insertList}})
-		</div>
 		<div class="wk-docgrid">
 			<div class="wk-editarea">
 				@EditorHostEl(p.Host)
@@ -218,6 +225,11 @@ templ EditorHostEl(h EditorHost) {
 		data-on:sb-presence={ editorPresence }
 		data-on:sb-status={ editorStatus }
 		data-on:sb-stopped={ editorStopped }
+		data-on:sb-resumed={ editorResumed }
+		if i := h.inserts(); i != "" {
+			inserts={ i }
+			data-on:sb-insert={ editorInsert }
+		}
 		data-on:datastar-fetch={ editorFetch }
 		data-effect={ editorOutcomes }
 	>

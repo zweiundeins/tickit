@@ -248,11 +248,15 @@ templ ActionMenu(p ActionMenuProps) {
 type DialogProps struct {
 	ID    string
 	Title string
+	// TitleAttrs go on the title: data-text for one that names what the
+	// dialog acts on.
+	TitleAttrs templ.Attributes
 	// Description is a line under the title, read with it.
 	Description string
 	// Size is SizeSM (24rem), SizeMD (32rem, the default) or SizeLG (48rem).
 	Size Size
-	// Footer holds the actions: Cancel first, the primary action last.
+	// Footer holds the actions: a secondary Cancel first, the primary
+	// action last.
 	Footer templ.Component
 	// Dismissible closes the dialog on a click outside it too.
 	Dismissible bool
@@ -277,7 +281,7 @@ templ Dialog(p DialogProps) {
 	>
 		<header class="tk-dialog__head">
 			<div>
-				<h2 class="tk-dialog__title" id={ p.ID + "-title" }>{ p.Title }</h2>
+				<h2 class="tk-dialog__title" id={ p.ID + "-title" } { p.TitleAttrs... }>{ p.Title }</h2>
 				if p.Description != "" {
 					<p class="tk-dialog__desc" id={ p.ID + "-desc" }>{ p.Description }</p>
 				}

@@ -37,8 +37,10 @@ templ WikiPage(p PageProps) {
 		}
 		@pageActions(p)
 		<div class="wk-docgrid">
-			@PageOutlineRegion(p.Body)
-			@PageBodyRegion(p.Body)
+			<div class="wk-doc">
+				@PageOutlineRegion(p.Body)
+				@PageBodyRegion(p.Body)
+			</div>
 			@InlinePanel(p.Page.ID, p.Page.State == wiki.Current, p.Inline, p.Now)
 			@SelectionBar(p.Page.State == wiki.Current, len(p.Issue.Projects) > 0)
 		</div>
@@ -59,7 +61,7 @@ templ WikiPage(p PageProps) {
 				@p.Activity
 			</section>
 		}
-		@createPageDialog(p.Space.ID, p.Templates, p.SpaceTemplates)
+		@createPageDialog(p.Space.ID, p.Page.Title, p.Templates, p.SpaceTemplates)
 		if p.CanConfigure && p.Page.State == wiki.Current {
 			@saveTemplateDialog(p)
 		}
@@ -85,11 +87,14 @@ templ PageHeadRegion(h PageHead) {
 			<p class="wk-byline">
 				@ui.Avatar(ui.AvatarProps{Person: UIPerson(h.Editor), Size: ui.SizeSM, Decorative: true})
 				<span>
-					<span class="wk-byline__name">{ h.Editor.Name }</span>
+					<span class="wk-byline__name">
+						@WhoLink(h.Editor)
+					</span>
 					edited
 					@ui.RelativeTime(h.Edited, h.Now)
 					<span class="wk-sep" aria-hidden="true">·</span>
-					created by { h.Creator.Name }
+					created by
+					@WhoLink(h.Creator)
 					@ui.RelativeTime(h.Created, h.Now)
 					<span class="wk-sep" aria-hidden="true">·</span>
 					<a href={ templ.SafeURL(h.History) }>Version { itoa(h.Versions) }</a>
@@ -118,7 +123,11 @@ templ pageActions(p PageProps) {
 			@ui.Button(ui.ButtonProps{Label: "Edit", Icon: "edit", Variant: ui.Primary, Size: ui.SizeSM, Href: wiki.EditURL(p.Space.Key, p.Page.ID), Shortcut: "E"})
 			@ui.Button(ui.ButtonProps{Label: "Create child page", Icon: "plus", Size: ui.SizeSM, Command: "show-modal", CommandFor: "create-page", Attrs: templ.Attributes{"data-parent": p.Page.ID, "data-on:click": childOf}})
 		}
-		@ui.Button(ui.ButtonProps{Label: "Watch", Icon: "watch", Size: ui.SizeSM, Pressed: boolText(p.Watching), Attrs: templ.Attributes{"data-page": p.Page.ID, "data-watch": "", "data-on:click": watchPage, "data-effect": watchSettled, "data-attr:aria-busy": Busy("_wk.watch.op")}})
+		@ui.Button(ui.ButtonProps{Icon: "watch", Size: ui.SizeSM, Pressed: boolText(p.Watching), Class: "wk-watch", Attrs: templ.Attributes{"data-page": p.Page.ID, "data-watch": "", "data-on:click": watchPage, "data-effect": watchSettled, "data-attr:aria-busy": Busy("_wk.watch.op")}}) {
+			<span class="tk-btn__label wk-watch__off">Watch</span>
+			<span class="tk-btn__label wk-watch__on">Watching</span>
+			<span class="tk-count">{ itoa(p.Watchers) }</span>
+		}
 		@ui.Button(ui.ButtonProps{Label: "History", Icon: "history", Size: ui.SizeSM, Variant: ui.Ghost, Href: p.Head.History})
 		@ui.CopyButton(ui.CopyProps{Label: "Copy link to this page", Path: p.URL, Copied: "Link copied"})
 		@ui.Button(ui.ButtonProps{Label: "Download Markdown", Icon: "page", Size: ui.SizeSM, Variant: ui.Ghost, Href: "/pages/" + p.Page.ID + "/markdown", Attrs: templ.Attributes{"download": true}})
@@ -126,7 +135,12 @@ templ pageActions(p PageProps) {
 		if p.CanEdit && p.Page.State == wiki.Current {
 			<form class="wk-addlabel" data-page={ p.Page.ID } data-on:submit__prevent={ addLabel } data-effect={ labelSettled } data-on:datastar-fetch={ labelFailed }>
 				<label class="visually-hidden" for="label-name">Add a label</label>
-				@ui.Input(ui.InputProps{ID: "label-name", Placeholder: "Add a label", Size: ui.SizeSM, MaxLength: 50, Icon: "tag", Attrs: templ.Attributes{"data-bind": "_wk.label.name", "data-attr:readonly": Pending("_wk.label.op")}})
+				@ui.Input(ui.InputProps{ID: "label-name", Placeholder: "Add a label", Size: ui.SizeSM, MaxLength: 50, Icon: "tag", Autocomplete: "off", Attrs: templ.Attributes{"data-bind": "_wk.label.name", "data-attr:readonly": Pending("_wk.label.op"), "list": "label-options"}})
+				<datalist id="label-options">
+					for _, l := range p.Labels {
+						<option value={ l }></option>
+					}
+				</datalist>
 				<span class="wk-problem" role="status" data-text="$_wk.label.msg"></span>
 			</form>
 		}
@@ -231,9 +245,15 @@ templ CommentsRegion(list []CommentItem, now time.Time) {
 }
 
 templ commentBody(c CommentItem, now time.Time, top bool) {
+	@commentBodyWith(c, now, top, nil)
+}
+
+// commentBodyWith is a comment with lead before its own actions, in one
+// row: an inline comment's Reply and Resolve.
+templ commentBodyWith(c CommentItem, now time.Time, top bool, lead templ.Component) {
 	<div class="wk-comment__head">
 		@ui.Avatar(ui.AvatarProps{Person: UIPerson(c.Author), Size: ui.SizeSM, Decorative: true})
-		<b>{ c.Author.Name }</b>
+		@WhoLink(c.Author)
 		@ui.RelativeTime(c.CreatedAt, now)
 		if !c.EditedAt.IsZero() && !c.Deleted {
 			<span class="muted">edited</span>
@@ -252,6 +272,9 @@ templ commentBody(c CommentItem, now time.Time, top bool) {
 	}
 	if !c.Deleted {
 		<div class="wk-comment__actions">
+			if lead != nil {
+				@lead
+			}
 			if top {
 				<button class="tk-btn tk-btn--ghost tk-btn--sm" type="button" data-comment={ c.ID } data-name={ c.Author.Name } data-on:click={ replyTo }>Reply</button>
 			}
@@ -282,10 +305,10 @@ templ pageCommentForm(p PageProps) {
 		{{ f := ui.FieldProps{ID: "comment-body", Label: "Add a comment", HideLabel: true, ErrorAttrs: templ.Attributes{"data-text": "$_wk.comment.msg"}} }}
 		@ui.Field(f) {
 			@ui.Textarea(ui.TextareaProps{ID: f.ID, Placeholder: "Add a comment", Rows: 3, MaxLength: 10000, DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_wk.comment.body", "data-attr:readonly": Pending("_wk.comment.op"),
-				"aria-controls": pageMentions.List, "data-on:input": pageMentions.Input(), "data-on:keydown": pageMentions.Keys() + " || " + pageMentions.Escape()}})
+				"aria-controls": pageMentions.List, "data-on:input": pageMentions.Input(), "data-on:keydown": pageMentions.Keys() + " || " + pageMentions.Escape() + " || " + ctrlEnterSends}})
 		}
 		@MentionList(pageMentions, p.Mentionable, nil, templ.Attributes{"data-on:click": pageMentionPick})
-		<p class="tk-field__hint">{ "@ to mention someone." }</p>
+		<p class="tk-field__hint">{ "@ mentions someone. Ctrl Enter sends." }</p>
 		@ui.Button(ui.ButtonProps{Label: "Comment", Type: "submit", Size: ui.SizeSM, Variant: ui.Primary, Attrs: templ.Attributes{"data-attr:aria-busy": Busy("_wk.comment.op")}})
 	</form>
 }
@@ -304,7 +327,7 @@ templ commentHideDialog() {
 }
 
 templ commentHideFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "comment-hide"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: "comment-hide"})
 	<button class="tk-btn tk-btn--primary" type="submit" form="comment-hide-form" data-attr:aria-busy={ Busy("_wk.chide.op") }><span class="tk-btn__label" data-text="$_wk.chide.hidden ? 'Hide' : 'Show'">Hide</span></button>
 }
 
@@ -322,14 +345,14 @@ templ commentEditDialog() {
 }
 
 templ commentEditFooter() {
-	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Ghost, Command: "close", CommandFor: "comment-edit"})
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: "comment-edit"})
 	@ui.Button(ui.ButtonProps{Label: "Save", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"form": "comment-edit-form", "data-attr:aria-busy": Busy("_wk.cedit.op")}})
 }
 
 // createPageDialog creates a page in the space, blank or from a template
-// (FR-81, FR-92); the parent comes from the button that opened it.
-templ createPageDialog(space string, templates []wiki.Template, own []wiki.SpaceTemplate) {
-	@ui.Dialog(ui.DialogProps{ID: "create-page", Title: "Create a page", Footer: createPageFooter()}) {
+// (FR-81, FR-92), under the page that shows it: Create child page opens it.
+templ createPageDialog(space, parent string, templates []wiki.Template, own []wiki.SpaceTemplate) {
+	@ui.Dialog(ui.DialogProps{ID: "create-page", Title: "Create a page", Description: "It goes under " + parent + ".", Footer: createPageFooter()}) {
 		<form id="create-page-form" class="stack" data-space={ space } data-on:submit__prevent={ createPage } data-effect={ createPageSettled } data-on:datastar-fetch={ createPageFailed }>
 			{{ f := ui.FieldProps{ID: "page-new-title", Label: "Title", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_wk.create.msg"}} }}
 			@ui.Field(f) {

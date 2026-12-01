@@ -541,24 +541,6 @@
 		box-shadow: var(--tk-shadow-overlay);
 	}
 
-	.sg-notif__head,
-	.sg-notif__foot {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: var(--tk-space-2) var(--tk-space-3);
-	}
-
-	.sg-notif__head {
-		border-block-end: 1px solid var(--tk-border-subtle);
-	}
-
-	.sg-notif__foot {
-		justify-content: center;
-		border-block-start: 1px solid var(--tk-border-subtle);
-		font-size: var(--tk-text-sm);
-	}
-
 	.sg-home {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
