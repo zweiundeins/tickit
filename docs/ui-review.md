@@ -173,6 +173,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Confusing:** inserts live in two places (the INSERT row and the toolbar). Two native selects sit among icon buttons. At 1280 px the toolbar wraps and leaves undo and redo alone on a second line. Status, table of contents, collapsible section and date are icons few people recognise. The page shows the save state twice ("Saved" above the title and under the document).
 - **Inconsistent:** `/design` shows another toolbar (one "H" button, a person icon for mentions, no selects).
 - **Suggestion:** one toolbar: text styles, lists, then one "Insert" menu with names (Issue, Mention, Page link, Issue list, Table, Image, Status, Date, Panel, Table of contents, Collapsible section); undo and redo first; one save state.
+- **Fixed:** one toolbar in `d9aa676`: Undo and Redo first, H1 to H3 and an H4+ menu, the marks, Link, a Text colour menu, the lists, Quote, Code block, then a named Insert menu (Issue, Mention, Page link, Issue list, Table, Image, Divider, Status, Date, Panel, Table of contents, Collapsible section, with a line that a pasted key becomes a chip). No native selects among the buttons; a Panel group with its kinds and Remove panel shows while the caret is in a panel. The page's INSERT row is gone, Saved shows once (beside Done), and `/design` shows the same toolbar. In a column of about 600 px it takes two rows, never undo and redo alone.
 - **Rating:** problem
 
 ### Editor dialogs (link, image, status, date; insert issue, mention, page link)
@@ -180,6 +181,7 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Confusing:** the image library is broken: its thumbnails overlap each other in rows too short for them, and the images carry no names, so nobody can pick one with confidence. The selection bubble ("Comment", "Create issue") stays on top of the link and image popovers and covers their first rows. The link popover asks for an address only, while FR-103.1 has the link dialog search pages; that is a separate "Page link" button.
 - **Inconsistent:** the popovers' Apply and Cancel are plain browser-looking buttons, not tickit's.
 - **Suggestion:** fix the library grid (fixed row height or `grid-auto-rows: auto`) and show each image's name; hide the selection bubble while a popover is open; let the link popover search pages as well as take an address; style its buttons with tickit's classes.
+- **Fixed:** in `d9aa676` the popovers' buttons and the image's Alt text are tickit's buttons, "Upload an image" comes first in the library, and the selection bar hides while a popover or menu is open; the library grid and names since `2a54c71`. The link popover offers "Link a page instead", which opens the page search; a search inside the popover is open (see the decisions).
 - **Rating:** problem
 
 ### Comment box
@@ -224,30 +226,35 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 - **Does:** email and password for staff, with a line that guests need no account.
 - **Confusing:** an empty submit shows the browser's own bubble ("Please fill out this field.") instead of tickit's refusal beside the field.
 - **Suggestion:** `novalidate` and the server's or the field's own message.
+- **Fixed:** `novalidate`, and an empty field or a wrong password is refused at its field in tickit's words, `823e240`.
 - **Rating:** ok
 
 ### Account
 - **Does:** change password (current, new twice) and the list of login sessions with End.
 - **Confusing:** nothing links to `/account` (the person menu has the name and Log out only), a successful change clears the fields without a word, and refusals sit under the form instead of at their field. The hint states the rule well ("8 to 128 characters; every one counts.").
 - **Suggestion:** "Your account" in the person menu for staff; "Password changed. Your other sessions ended." after a change; each refusal at its field.
+- **Fixed:** in `26c34f4` each refusal sits at its field and takes the focus, the server checks the repeated password, "Your password is changed. Your other sessions ended." stays on screen, and the login list is live with this browser marked; "Your account" in the person menu since `fed1c13`.
 - **Rating:** minor
 
 ### Moderation
 - **Does:** a reason field, the newest content from visitors with Hide, open reports, paused guests, the moderation log.
 - **Confusing:** the reason is one field at the top that "goes with the next action into the log", so it silently attaches to whatever the moderator clicks next, perhaps much later, and is invisible from the row being hidden.
 - **Suggestion:** ask for the reason in a small popover on Hide, Delete and Pause, prefilled with the last one.
+- **Fixed:** in `0d1a9a2` Hide, Delete and Block each ask their reason in a dialog that names the thing, prefilled with the last reason (or the report's); the field at the top is gone.
 - **Rating:** minor
 
 ### Report dialog
 - **Does:** a reason for moderators about an issue, page, comment or image.
 - **Confusing:** focus starts on the close button, the reason's placeholder looks like a value, and the footer says "Close" rather than "Cancel".
 - **Suggestion:** autofocus the reason, placeholder "What is wrong with it?", "Cancel".
+- **Fixed:** in `f2382cd` and `1262f52`: the title says what is reported, the reason takes the focus, the placeholder is "What is wrong with it?", the footer says Cancel, and once sent the dialog keeps the thanks with the reason read-only and one Close.
 - **Rating:** minor
 
 ### Admin: new account and filters
 - **Does:** email, username, full name, site role, first password; search, role and status filters.
 - **Confusing:** the role defaults to Moderator, the first item, rather than "No role"; the filters need a Filter button.
 - **Suggestion:** default to No role; apply filters on change.
+- **Fixed:** in `fe247d6` a new account starts with No role, refusals sit at their field, and the account and security log filters apply on change.
 - **Rating:** minor
 
 ### Dashboard owner bar
@@ -271,13 +278,13 @@ Each component of `internal/ui` and each page-level form, judged on its own for 
 
 By user impact against effort (S hours, M a day or two, L more).
 
-1. **Fix the editor's image library grid and name its images** (Editor dialogs). Inserting an image is broken to the eye today. S.
-2. **Focus the first field in every dialog** (create page, move, report, confirmations), not the close button. S.
+1. **Fix the editor's image library grid and name its images** (Editor dialogs). Inserting an image is broken to the eye today. S. Fixed in `2a54c71`.
+2. **Focus the first field in every dialog** (create page, move, report, confirmations), not the close button. S. Fixed in `3a04cf6`.
 3. **Keep the picker's current value when it opens** (assignee, epic, lead), so an assigned issue never reads "Unassigned". S to M, in Starbase's sb-select or tickit's wrapper.
 4. **Put the issue's details at the top of the side panel** and show the key once. M.
 5. **Label the board's filter faces and type icons, and move the presence row away from them.** S.
 6. **Slim the issue list's filter bar**: four main filters, "More filters", active filters as chips, one sheet on phones; rename the saved-filters menu "Saved filters". M.
-7. **One editor toolbar with a named Insert menu**, undo and redo first, one save state, popover buttons in tickit's style, selection bubble hidden while a popover is open. M.
+7. **One editor toolbar with a named Insert menu**, undo and redo first, one save state, popover buttons in tickit's style, selection bubble hidden while a popover is open. M. Fixed in `d9aa676`.
 8. **Split project settings into tabs and set the board-column mapping in one place**, with a "Saved" outcome for apply-on-change controls and a named "Rules" button. M.
 9. **One absolute date format** ("27 Nov 2026") in pickers, settings and filters. S.
 10. **Hide the bulk bar until something is selected**, sticky at the bottom with the count, and add Delete for leads (FR-58.1). M.
