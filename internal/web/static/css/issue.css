@@ -377,6 +377,11 @@
 		}
 	}
 
+	/* The description says Saved once, in its bar, as a page by Done. */
+	.tk-issue__desceditor .wk-editor::part(saved) {
+		display: none;
+	}
+
 	/* The panel's title is the key, so the line under it names the type. */
 	.tk-issue-panel .tk-issue__keytext {
 		display: none;

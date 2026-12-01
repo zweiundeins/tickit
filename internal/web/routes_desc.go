@@ -330,7 +330,17 @@ func descHost(ctx context.Context, q sqlite.Querier, actor people.Person, issue,
 	host.Client, host.Epoch, host.Base, host.Refusal = row.Client, row.Epoch, row.Ack, row.Refusal
 	paused, isPaused := collab.Paused(row.Refusal) // MP-14.1
 	if isPaused {
-		host.Refusal = paused
+		// A pause the moderators lifted ends here: the editor resumes
+		// without a reload, as a page's does.
+		live.Depends(ctx, demo.ModerationTopic)
+		var err error
+		if isPaused, err = demo.IsBlocked(ctx, q, actor.ID, time.Now()); err != nil {
+			return host, err
+		}
+		host.Refusal = ""
+		if isPaused {
+			host.Refusal = paused
+		}
 	}
 	d, err := tracker.IssueDetail(ctx, q, issue)
 	if err != nil || !d.Deleted.IsZero() || d.Hidden {

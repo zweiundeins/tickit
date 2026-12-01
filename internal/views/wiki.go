@@ -298,10 +298,14 @@ func (h EditorHost) lists() string {
 }
 
 // inserts are what the page's Insert menu adds through the page's own
-// pickers: a page's (FR-67, FR-100.1, FR-103.1, FR-104).
+// pickers: a page's (FR-67, FR-100.1, FR-103.1, FR-104), and an issue
+// description's, without issue lists.
 func (h EditorHost) inserts() string {
-	if h.Cmd == "" {
+	switch {
+	case h.Cmd == "":
 		return "issue person page list"
+	case strings.HasPrefix(h.Cmd, "/cmd/issues/"):
+		return "issue person page"
 	}
 	return ""
 }

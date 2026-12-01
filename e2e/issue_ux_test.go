@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -103,5 +104,30 @@ func TestCreateIssueEnter(t *testing.T) {
 	typeKeys(t, p, "Made by Enter")
 	enter(t, p)
 	p.Wait(t, `!document.getElementById('create').open && document.getElementById('issue-panel').open && document.querySelector('#issue-panel .tk-issue__title')?.textContent.trim() === 'Made by Enter'`, 5*time.Second)
+	noErrors(t, p)
+}
+
+// FR-15, FR-100.1 (as pages since the single toolbar): the description's
+// editor inserts an issue, a mention or a page link from its toolbar's
+// Insert menu, with no row of its own, and says "Saved" once.
+func TestDescriptionInsertMenu(t *testing.T) {
+	e := webtest.Start(t)
+	issueData(t, e)
+	p := openIssue(t, e, 1280, 900)
+	p.Eval(t, `(document.querySelector('#issue-desc [data-act="desc-edit"]').click(), true)`, nil)
+	p.Wait(t, `!!document.querySelector('#issue-desc-editor .ProseMirror')`, 10*time.Second)
+	var got []string
+	p.Eval(t, `[...document.getElementById('editor').shadowRoot.querySelectorAll('#insert [value^="insert:"]')].filter((b) => !b.hidden).map((b) => b.value).filter((v) => ['insert:issue', 'insert:person', 'insert:page', 'insert:list'].includes(v))`, &got)
+	if strings.Join(got, " ") != "insert:issue insert:person insert:page" {
+		t.Errorf("the Insert menu offers %q", got)
+	}
+	var rows, saved int
+	p.Eval(t, `document.querySelectorAll('.tk-issue__desceditor .wk-insert').length`, &rows)
+	p.Eval(t, `[...document.querySelectorAll('.tk-issue__desceditor .wk-status > span'), document.getElementById('editor').shadowRoot.querySelector('[part~=saved]')].filter((s) => s && s.checkVisibility() && s.textContent.includes('Saved')).length`, &saved)
+	if rows != 0 || saved != 1 {
+		t.Errorf("%d insert rows, Saved %d times", rows, saved)
+	}
+	insertMenu(t, p, "insert:issue")
+	p.Wait(t, `document.getElementById('pick').open`, 2*time.Second)
 	noErrors(t, p)
 }

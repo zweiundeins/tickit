@@ -457,7 +457,7 @@ func joinComma(list []string) string { return strings.Join(list, ", ") }
 // The hints under the text fields, in words rather than markup.
 const (
 	markupHint  = "Markdown works, and an issue's key in double brackets links it."
-	commentHint = "Markdown works; @ mentions someone. Ctrl Enter sends."
+	commentHint = "@ mentions someone. Ctrl Enter sends."
 )
 
 // hiddenText says who hid an issue, when and why, to the moderators who

@@ -318,17 +318,13 @@ templ descEditor(p IssueFrameProps) {
 	<div class="tk-issue__desceditor" data-signals={ descEditorSignals } data-init={ descEditInit } { showIf("$_is.desc")... }>
 		<div class="tk-issue__descbar">
 			<p class="wk-status" data-attr:data-state="$_editor.status">
-				<span data-show="$_editor.status === 'saving'" style="display: none"><span class="tk-editor__dot" aria-hidden="true"></span> Saving</span>
-				<span data-show="$_editor.status !== 'saving'">
+				<span data-show="$_editor.status === 'saving' && !$_editor.stopped" style="display: none"><span class="tk-editor__dot" aria-hidden="true"></span> Saving</span>
+				<span data-show="!!$_editor.stopped && $_editor.unsaved > 0" style="display: none">Not saved</span>
+				<span data-show="$_editor.status !== 'saving' || (!!$_editor.stopped && $_editor.unsaved === 0)">
 					@ui.Icon("check")
 					Saved
 				</span>
 			</p>
-			<div class="wk-insert" role="group" aria-label="Insert">
-				@ui.Button(ui.ButtonProps{Label: "Issue", Icon: "issues", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-kind": "issue", "data-label": "Find an issue", "data-on:click": pickOpen}})
-				@ui.Button(ui.ButtonProps{Label: "Mention", Icon: "user", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-kind": "person", "data-label": "Find a person", "data-on:click": pickOpen}})
-				@ui.Button(ui.ButtonProps{Label: "Page link", Icon: "page", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-kind": "page", "data-label": "Find a page by its title", "data-on:click": pickOpen}})
-			</div>
 			@ui.Button(ui.ButtonProps{Label: "Done", Icon: "check", Variant: ui.Primary, Size: ui.SizeSM, Attrs: templ.Attributes{"data-act": "desc-done"}})
 		</div>
 		<p class="visually-hidden" role="alert" data-text={ descStoppedSay }></p>
