@@ -532,3 +532,44 @@ func TestArchivedProjectSettings(t *testing.T) {
 		t.Errorf("the unarchived settings: %d", code)
 	}
 }
+
+// FR-05 (US-06): "Add a member" searches, on the server, every active
+// account and every guest who acted anywhere in the last day, but the
+// members; anyone who may not change the settings finds nobody.
+func TestMemberCandidates(t *testing.T) {
+	e, _ := boardEnv(t, 4)
+	e.Account(t, "ada@example.com", "correct horse battery", people.Admin)
+	e.Account(t, "bea@example.com", "correct horse battery", people.NoRole)
+	c := webtest.Client(t)
+	e.Login(t, c, "ada@example.com", "correct horse battery")
+	now := time.Now()
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		_, err := tx.Exec(`INSERT INTO people (id, kind, display_name, hue, created_at, last_seen_at) VALUES
+			('g-aaaaaaaaaaaaaaaaaaaa', 'guest', 'Quick Otter', 1, ?1, ?1), ('g-bbbbbbbbbbbbbbbbbbbb', 'guest', 'Slow Otter', 2, ?2, ?2)`, now.Unix(), now.Add(-49*time.Hour).Unix())
+		return err
+	}))
+	get := func(cl *http.Client, q string) string {
+		t.Helper()
+		code, body := webtest.Get(t, cl, e.URL+"/projects/WEB/people?q="+q)
+		if code != http.StatusOK {
+			t.Fatalf("people: %d", code)
+		}
+		return body
+	}
+	all := get(c, "")
+	if !strings.Contains(all, `"label":"Quick Otter","description":"Guest"`) || strings.Contains(all, "Slow Otter") || !strings.Contains(all, `"description":"Account"`) {
+		t.Errorf("the candidates: %s", all)
+	}
+	if b := get(c, "otter"); !strings.Contains(b, "Quick Otter") || strings.Contains(b, `"description":"Account"`) {
+		t.Errorf("searched for otter: %s", b)
+	}
+	if code, msg := webtest.Post(t, c, e.URL+"/cmd/projects/member", `{"tab":"tab1","op":"m1","project":"WEB","person":"g-aaaaaaaaaaaaaaaaaaaa","role":"admin"}`); code != http.StatusNoContent {
+		t.Fatalf("member: %d %s", code, msg)
+	}
+	if b := get(c, "otter"); strings.Contains(b, "Quick Otter") {
+		t.Errorf("a member is offered again: %s", b)
+	}
+	if b := get(webtest.Client(t), ""); !strings.Contains(b, `"pres":[]`) {
+		t.Errorf("a guest finds people: %s", b)
+	}
+}

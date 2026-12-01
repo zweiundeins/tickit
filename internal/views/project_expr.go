@@ -30,7 +30,7 @@ var (
 	removeMember   = Act("_mx.op", "/cmd/projects/member/remove", "project: "+settingsProject+", person: el.dataset.person")
 	memberRemoved  = Settle("_mx.op", "$_mr.msg = o.ok ? '' : o.msg") // tkRows says what left
 	addMember      = `$_ms.person && ` + Act("_ms.op", "/cmd/projects/member", "project: "+settingsProject+", person: $_ms.person, role: $_ms.role")
-	membersSettled = Settle("_ms.op", "$_ms.msg = o.ok ? 'Saved.' : o.msg")
+	membersSettled = Settle("_ms.op", "o.ok ? ($_ms.msg = 'Saved.', $_ms.person = '', $_ms.pres = [], document.getElementById('ms-person').value = '') : ($_ms.msg = o.msg)")
 
 	addComponent      = `$_cs.name.trim() && ` + Act("_cs.op", "/cmd/projects/component", "project: "+settingsProject+", name: $_cs.name, description: $_cs.description")
 	removeComponent   = Act("_cx.op", "/cmd/projects/component/remove", "project: "+settingsProject+", name: el.dataset.name")

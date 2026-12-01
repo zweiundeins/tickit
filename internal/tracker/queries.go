@@ -1,6 +1,7 @@
 package tracker
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -843,6 +844,56 @@ func Labels(ctx context.Context, q sqlite.Querier, project, prefix string) ([]st
 		out = append(out, n)
 	}
 	return out, rows.Err()
+}
+
+// MemberKnown is how far back a guest who acted anywhere stays someone
+// a project's Admin may add as a member (US-06).
+const MemberKnown = 24 * time.Hour
+
+// memberScan bounds what MemberCandidates reads before it filters by
+// name: the accounts and the day's guests, newest first.
+const memberScan = 5000
+
+// MemberCandidates are whom a project's "Add a member" offers (FR-05,
+// US-06): every active account and every guest who acted anywhere since
+// now less MemberKnown, but the project's members, whose names contain
+// query without regard to case, by name, at most n.
+func MemberCandidates(ctx context.Context, q sqlite.Querier, project, query string, now time.Time, n int) ([]people.Person, error) {
+	rows, err := q.QueryContext(ctx, `SELECT p.id FROM people p LEFT JOIN accounts a ON a.person_id = p.id
+		WHERE ((p.kind = 'account' AND a.status = 'active') OR (p.kind = 'guest' AND p.last_seen_at >= ?1))
+		AND p.id NOT IN (SELECT person_id FROM memberships WHERE scope_kind = 'project' AND scope_id = ?2)
+		ORDER BY p.last_seen_at DESC LIMIT ?3`, now.Add(-MemberKnown).Unix(), project, memberScan)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	found, err := people.Lookup(ctx, q, ids...)
+	if err != nil {
+		return nil, err
+	}
+	needle := strings.ToLower(strings.TrimSpace(query))
+	var out []people.Person
+	for _, p := range found {
+		if p.Kind != people.Deleted && !p.Inactive && strings.Contains(strings.ToLower(p.Name), needle) {
+			out = append(out, p)
+		}
+	}
+	slices.SortFunc(out, func(a, b people.Person) int {
+		return cmp.Or(strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.ID, b.ID))
+	})
+	return out[:min(len(out), n)], nil
 }
 
 // Assignable lists who the assignee picker offers in a project (FR-17.1):

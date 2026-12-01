@@ -42,6 +42,7 @@ func (s *Server) routesBoard() {
 	s.get("GET /projects/{key}/backlog", http.HandlerFunc(s.backlogPage), "/projects/WEB/backlog")
 	s.get("GET /projects/{key}/activity", http.HandlerFunc(s.activityPage), "/projects/WEB/activity")
 	s.get("GET /projects/{key}/settings", http.HandlerFunc(s.settingsPage), "/projects/WEB/settings")
+	s.get("GET /projects/{key}/people", http.HandlerFunc(s.memberPick), "/projects/WEB/people?q=", "/projects/WEB/people?q=ad", "/projects/NOPE/people?q=")
 
 	s.post("POST /cmd/projects/create", s.createProject)
 	s.post("POST /cmd/projects/edit", s.editProject)
@@ -889,8 +890,38 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 			leads = append(slices.Clip(leads), lead)
 		}
 		return Page{Title: p.Name + " settings", Nav: "projects", Views: []string{"settings:" + p.Key}, Components: []string{"select", "tabs"},
-			Body: views.SettingsPage(views.Settings{Project: p, Live: live, Workflow: wf, Leads: leads, Candidates: humans})}, nil
+			Body: views.SettingsPage(views.Settings{Project: p, Live: live, Workflow: wf, Leads: leads})}, nil
 	})
+}
+
+// memberPick answers "Add a member"'s search (US-06) for whoever may
+// change the project's settings: tracker.MemberCandidates for the text,
+// at most pickLimit, in the signal $_ms.pres; nobody for anyone else.
+func (s *Server) memberPick(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	me := people.Actor(ctx)
+	text := clip(r.URL.Query().Get("q"), 100)
+	list, err := s.db.ViewValue(ctx, func(tx *sql.Tx) ([]pickOption, error) {
+		out := []pickOption{}
+		p, err := readableProject(ctx, tx, me, r.PathValue("key"))
+		if err != nil || !can(ctx, tx, me, access.ArchiveScope, p.ID) {
+			return out, nil
+		}
+		found, err := tracker.MemberCandidates(ctx, tx, p.ID, text, time.Now(), pickLimit)
+		for _, c := range found {
+			kind := "Guest"
+			if c.Kind == people.Account {
+				kind = "Account"
+			}
+			out = append(out, pickOption{Value: c.ID, Label: c.Name, Description: kind})
+		}
+		return out, err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.signals(w, map[string]any{"_ms": map[string]any{"pres": list}})
 }
 
 func readSettings(ctx context.Context, q sqlite.Querier, p tracker.Project) (views.SettingsLive, error) {
