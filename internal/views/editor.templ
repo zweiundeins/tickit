@@ -226,6 +226,9 @@ templ EditorHostEl(h EditorHost) {
 		data-on:sb-status={ editorStatus }
 		data-on:sb-stopped={ editorStopped }
 		data-on:sb-resumed={ editorResumed }
+		if pg := h.pages(); pg != "" {
+			pages={ pg }
+		}
 		if i := h.inserts(); i != "" {
 			inserts={ i }
 			data-on:sb-insert={ editorInsert }

@@ -45,6 +45,12 @@ const image = (id) =>
 
 const hits = { drop: 0 }
 
+const pages = [
+	{ id: 'pg-deploy', label: 'Deploy to production', meta: 'ENG' },
+	{ id: 'pg-onboard', label: 'Onboarding', meta: 'ENG' },
+	{ id: 'pg-depends', label: 'Dependencies we keep', meta: 'OPS' },
+]
+
 export function startServer(port = 0) {
 	const server = createServer(async (req, res) => {
 		const url = new URL(req.url, 'http://x')
@@ -57,6 +63,12 @@ export function startServer(port = 0) {
 				return
 			}
 			if (p === '/cmd/test/drop') return void (hits.drop++, req.socket.destroy())
+			// The link dialog's page search: tickit's /wiki/pick?kind=page&as=json.
+			if (p === '/pick/pages') {
+				const q = (url.searchParams.get('q') ?? '').toLowerCase()
+				const list = pages.filter((pg) => pg.label.toLowerCase().includes(q))
+				return void res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(list))
+			}
 			if (p === '/cmd/test/hits') return void res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(hits))
 			if (p.startsWith('/img/lib/')) return void res.writeHead(200, { 'Content-Type': 'image/svg+xml' }).end(image(p.slice(9)))
 			if (unhash(p) === '/static/vendor/datastar-rocket.js') return void res.writeHead(200, { 'Content-Type': types['.js'], 'Cache-Control': 'no-cache' }).end(await readFile(datastar))

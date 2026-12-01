@@ -427,3 +427,47 @@ func TestPageTreeLazy(t *testing.T) {
 		t.Errorf("no such page: %d", code)
 	}
 }
+
+// FR-103.1: the editor's link dialog searches pages through the page
+// picker's JSON: pages the reader may read alone, limited as one types.
+func TestPickPagesJSON(t *testing.T) {
+	e := seededEnv(t)
+	g := webtest.Client(t)
+	webtest.Get(t, g, e.URL+"/")
+	var page, space string
+	if err := e.DB.R.QueryRow(`SELECT id, space_id FROM pages WHERE title = 'Deploy to production'`).Scan(&page, &space); err != nil {
+		t.Fatal(err)
+	}
+	pick := func() (int, []map[string]string) {
+		t.Helper()
+		code, body := webtest.Get(t, g, e.URL+"/wiki/pick?kind=page&as=json&q=deploy%20to")
+		var list []map[string]string
+		if code == http.StatusOK {
+			if err := json.Unmarshal([]byte(body), &list); err != nil {
+				t.Fatalf("not JSON: %s", body)
+			}
+		}
+		return code, list
+	}
+	code, list := pick()
+	if code != http.StatusOK || len(list) == 0 || list[0]["id"] != page || list[0]["label"] != "Deploy to production" || list[0]["meta"] == "" {
+		t.Fatalf("the pages found: %d %v", code, list)
+	}
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		_, err := tx.Exec(`UPDATE scopes SET open = 0 WHERE id = ?`, space)
+		return err
+	}))
+	if _, list = pick(); len(list) != 0 {
+		t.Errorf("a closed space's page found by a guest: %v", list)
+	}
+	limited := false
+	for range 40 {
+		if code, _ := pick(); code == http.StatusTooManyRequests {
+			limited = true
+			break
+		}
+	}
+	if !limited {
+		t.Error("the page search has no limit")
+	}
+}

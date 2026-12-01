@@ -44,7 +44,7 @@ import (
 // commits a second rewrite no tab row and send no outcome.
 func (s *Server) routesEditor() {
 	s.get("GET /spaces/{key}/pages/{id}/edit", http.HandlerFunc(s.editorPage), "/spaces/ENG/pages/0192d000-0000-7000-8000-000000000001/edit")
-	s.get("GET /wiki/pick", http.HandlerFunc(s.pick), "/wiki/pick?kind=page&q=dep", "/wiki/pick?kind=person&q=a", "/wiki/pick?kind=issue&q=web")
+	s.get("GET /wiki/pick", http.HandlerFunc(s.pick), "/wiki/pick?kind=page&q=dep", "/wiki/pick?kind=page&q=dep&as=json", "/wiki/pick?kind=person&q=a", "/wiki/pick?kind=issue&q=web")
 	s.post("POST /cmd/pages/{id}/open", s.openEditor)
 	s.post("POST /cmd/pages/{id}/commit", s.commit)
 	s.post("POST /cmd/pages/{id}/presence", s.presence)
@@ -596,6 +596,9 @@ func (s *Server) titleView(ctx context.Context, q sqlite.Querier, actor people.P
 // title, people by name, issues by key or summary. It reads, never
 // writes: simple matches for now; search brings ranked ones.
 func (s *Server) pick(w http.ResponseWriter, r *http.Request) {
+	if !s.allow(w, r, classRead) { // a read that runs as one types
+		return
+	}
 	kind, text := r.URL.Query().Get("kind"), strings.TrimSpace(r.URL.Query().Get("q"))
 	if r := []rune(text); len(r) > 100 {
 		text = string(r[:100])
@@ -662,6 +665,22 @@ func (s *Server) pick(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if r.URL.Query().Get("as") == "json" { // the editor's link popover (FR-103.1)
+		type found struct {
+			ID    string `json:"id"`
+			Label string `json:"label"`
+			Meta  string `json:"meta,omitempty"`
+		}
+		list := make([]found, 0, len(items))
+		for _, it := range items {
+			list = append(list, found{it.ID, it.Label, it.Meta})
+		}
+		h := w.Header()
+		h.Set("Content-Type", "application/json")
+		h.Set("Cache-Control", "no-store")
+		json.NewEncoder(w).Encode(list)
 		return
 	}
 	var buf bytes.Buffer

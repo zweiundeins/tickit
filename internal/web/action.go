@@ -84,9 +84,12 @@ var (
 	// classView is for watching and unwatching side panels, which DM-04
 	// does not name.
 	classView = class{name: "view", every: time.Second / 5, burst: 20, body: 2 << 10}
+	// classRead is for reads that run as a person types (the editor's
+	// pickers, FR-103.1): apart from the actions' limit of an address.
+	classRead = class{name: "read", every: time.Second / 10, burst: 20, separate: true}
 )
 
-var classes = []class{classCreate, classComment, classField, classEditBatch, classCaret, classCreateScope, classUpload, classView, classBulk}
+var classes = []class{classCreate, classComment, classField, classEditBatch, classCaret, classCreateScope, classUpload, classView, classBulk, classRead}
 
 // What the notice of an op that reached no outcome says (tabs.Notice): a
 // request over a limit (DM-04.2), a failed write, the demo's reset, a

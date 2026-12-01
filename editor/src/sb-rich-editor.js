@@ -89,9 +89,11 @@ const MARKUP = `<div class="toolbar" part="toolbar" role="toolbar" aria-label="F
 <span class="group group--table" hidden role="group" aria-label="Table">${txt('rowBefore', 'Row above')}${txt('rowAfter', 'Row below')}${txt('rowDelete', 'Delete row')}${txt('colBefore', 'Column left')}${txt('colAfter', 'Column right')}${txt('colDelete', 'Delete column')}${txt('headerRow', 'Header row')}${txt('tableDelete', 'Delete table')}</span>
 </div>
 <form class="dialog" id="link-dialog" part="dialog" role="dialog" aria-label="Link" hidden>
-<label for="href">Link address</label><input id="href" name="href" type="text" inputmode="url" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="https://">
+<label for="href" id="href-label">Link address</label><input id="href" name="href" type="text" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="https://" aria-controls="link-pages" aria-autocomplete="list" aria-expanded="false">
+<ul class="picks" id="link-pages" role="listbox" aria-label="Pages" hidden></ul>
+<p class="hint" id="link-found" aria-live="polite"></p>
 <p class="error" id="link-error" aria-live="polite"></p>
-<div class="actions"><button value="apply" class="primary">Apply</button><button value="unlink">Remove link</button><button value="page" type="button" class="page">Link a page instead</button><button value="cancel">Cancel</button></div>
+<div class="actions"><button value="apply" class="primary">Apply</button><button value="unlink">Remove link</button><button value="cancel">Cancel</button></div>
 </form>
 <form class="dialog" id="alt-dialog" part="dialog" role="dialog" aria-label="Alt text" hidden>
 <label for="alt">Alt text: what the image shows</label><input id="alt" name="alt" type="text" maxlength="500" autocomplete="off">
@@ -207,6 +209,14 @@ button.text { font-size: var(--tk-text-xs, .75rem); padding-inline: var(--tk-spa
 .menu-hint { margin: var(--tk-space-1, .25rem) var(--tk-space-2, .5rem) 0; max-inline-size: 16rem; color: var(--_muted); font-size: var(--tk-text-xs, .75rem); white-space: normal; }
 .ctx { color: var(--_muted); font-size: var(--tk-text-xs, .75rem); padding-inline-end: var(--tk-space-1, .25rem); }
 .error { margin: 0; color: var(--_danger); min-block-size: 1.2em; }
+.dialog .hint:empty { display: none; }
+/* The link dialog's pages (FR-103.1): a listbox under the field. */
+.picks { display: grid; margin: 0; padding: var(--tk-space-1, .25rem); list-style: none; max-block-size: 14rem; overflow: auto; border: 1px solid var(--tk-border-subtle, var(--_border)); border-radius: var(--_radius); }
+.picks[hidden] { display: none; }
+.picks li { display: flex; gap: var(--tk-space-2, .5rem); justify-content: space-between; align-items: baseline; padding: var(--tk-space-1, .25rem) var(--tk-space-2, .5rem); border-radius: var(--_radius); cursor: pointer; }
+.picks li:hover, .picks li[aria-selected="true"] { background: var(--_wash); }
+.picks li[aria-selected="true"] { outline: 2px solid var(--_focus); outline-offset: -2px; }
+.picks .meta { color: var(--_muted); font-size: var(--tk-text-xs, .75rem); white-space: nowrap; }
 .actions--top { padding-block-end: var(--tk-space-1, .25rem); }
 .images { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); grid-auto-rows: max-content; gap: var(--tk-space-2, .5rem); max-block-size: 20rem; overflow: auto; }
 .images button { display: grid; grid-template-rows: 6rem auto; gap: var(--tk-space-1, .25rem); justify-items: stretch; min-inline-size: 0; border-color: var(--_border); padding: var(--tk-space-1, .25rem); font-size: var(--tk-text-xs, .75rem); text-align: start; }
@@ -241,6 +251,7 @@ rocket('sb-rich-editor', {
 		lists: string.docs({ description: 'Id of the page element whose [data-list] children hold the issue lists\' rows and whose [data-filters] the saved filters (FR-104).' }),
 		limits: string.docs({ description: 'Optional JSON {storedBytes, blocks}: a private instance\'s page sizes in place of schema.json\'s (PI-18).' }),
 		inserts: string.docs({ description: 'Optional: what the page inserts for the Insert menu, of issue, person, page and list; choosing one emits sb-insert {page, kind}.' }),
+		pages: string.docs({ description: 'Optional: the URL the link dialog searches pages at, with &q= added; it answers JSON [{id, label, meta}] (FR-103.1).' }),
 	}),
 	manifest: {
 		slots: [{ name: 'default', description: 'The server-rendered <script type="application/json" data-ignore-morph> and <div class="pm-mount prose" data-ignore-morph data-ignore>.' }],
@@ -267,7 +278,7 @@ rocket('sb-rich-editor', {
 			peek(() => ({
 				page: props.page, epoch: props.epoch, client: props.client, tab: props.tab, base: props.base, head: props.head,
 				batches: props.batches, carets: props.carets, comments: props.comments, chips: props.chips, state: props.state, refusal: props.refusal,
-				readonly: props.readonly, images: props.images, upload: props.upload, label: props.label, lists: props.lists, limits: props.limits, inserts: props.inserts,
+				readonly: props.readonly, images: props.images, upload: props.upload, label: props.label, lists: props.lists, limits: props.limits, inserts: props.inserts, pages: props.pages,
 			}))
 		// One sync for a morph's burst of attribute writes.
 		let queued = false

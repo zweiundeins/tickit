@@ -58,7 +58,8 @@ The page loads `/static/editor/sb-rich-editor.min.<hash>.js` (from `static.URL("
 | `upload` | Optional. The URL image files go to (FR-85): a file pasted, dropped or chosen with the Image dialog's "Upload an image" is posted there as `multipart/form-data` with `tab`, `op` and `file`, and the header `Datastar-Request: true`. Needs `tab`. A placeholder shows the progress where the image goes; the answer `{id, width, height}` puts the image there, any other answer's text shows as a refusal. |
 | `label` | Accessible name of the text area (default "Page content"). |
 | `limits` | Optional: JSON `{storedBytes, blocks}`, a private instance's page sizes in place of schema.json's (PI-18). |
-| `inserts` | Optional: what the page inserts through its own pickers, of `issue`, `person`, `page` and `list`, space-separated. Those items show in the Insert menu (and "Link a page instead" in the link dialog, with `page`); choosing one emits `sb-insert`. |
+| `inserts` | Optional: what the page inserts through its own pickers, of `issue`, `person`, `page` and `list`, space-separated. Those items show in the Insert menu; choosing one emits `sb-insert`. |
+| `pages` | Optional: the URL where the link dialog searches pages by title (FR-103.1), tickit's `/wiki/pick?kind=page&as=json`. The dialog adds `&q=` and expects JSON `[{id, label, meta}]`. Text that is no address (no scheme, no `www.`, no dot, slash or `@` in one word) of two characters or more searches, 200 ms after the last key; the field is a combobox, Up and Down choose among the pages, Enter or a click links the one chosen: a page link at an empty selection, a link to `/pages/<id>` over selected text. An address links as without it. |
 | `lists` | Optional: the id of the page's element whose `[data-list]` children hold each issue list's rows by `savedFilter|filter|limit` and whose `[data-filters] > [data-id]` the saved filters (FR-104). Without it an issue list shows no rows. |
 
 ## Events
@@ -157,8 +158,8 @@ Sizes of the current build (brotli at quality 11, gzip at level 9):
 
 | File | Minified | gzip | brotli |
 | --- | --- | --- | --- |
-| `sb-rich-editor.min.js` | 17.0 KB | 6.0 KB | 5.1 KB |
-| `pm-core.min.js` | 319.4 KB | 99.6 KB | 86.2 KB |
+| `sb-rich-editor.min.js` | 23.1 KB | 7.5 KB | 6.5 KB |
+| `pm-core.min.js` | 327.6 KB | 102.1 KB | 88.4 KB |
 
 Pinned versions are in `package.json`: prosemirror-model 1.25.13, -transform 1.12.5, -view 1.42.9, -state 1.4.4, -tables 1.8.5, -history 1.5.1, -commands 1.7.2, -keymap 1.2.3, -inputrules 1.6.0, -schema-list 1.6.0, -gapcursor 1.4.1, -dropcursor 1.8.4. collab-commit is a dev dependency for its licence text: lith-coedit's `editor/src/collab.js` holds the adapted code, because the package's `main` names a missing `dist/index.js` and the editor needs per-step tags its state does not carry. lith-coedit's modules import prosemirror-model, -state, -transform and -view, which the build takes from this folder, so the bundle holds one copy of each; keep the versions equal to lith-coedit's `editor/package.json`.
 
@@ -183,7 +184,7 @@ Results on 2026-10-20 (Intel i5-13500, headless Chromium 154, 25 ms each way, a 
 
 Every run ended with identical documents in every tab and in the writer, holding every typed character as often as it was typed, with no resend and no resync.
 
-The other browser tests cover: the HTML that `toDOM` writes against docs/editor.md's table; a reconnect with unconfirmed steps (the same ref goes out again and applies once); a reset (the editor stops sending, keeps its text and copies it); frames, a morph of the region around the editor and a signal patch, which leave content, caret, focus and the ProseMirror view untouched (Appendix B, done 3); undo of own changes only; input rules and shortcuts; paste of hostile HTML, and the chip and page-link offers; the 200 KB and 50-row limits; the toolbar's names, `aria-pressed`, single tab stop and keyboard path, the Insert menu by keyboard and the panel's group; remote carets and selections; the link dialog's scheme check; the task checkbox; a refused commit; the `readonly` and `gone` states; and what `@post` returns.
+The other browser tests cover: the HTML that `toDOM` writes against docs/editor.md's table; a reconnect with unconfirmed steps (the same ref goes out again and applies once); a reset (the editor stops sending, keeps its text and copies it); frames, a morph of the region around the editor and a signal patch, which leave content, caret, focus and the ProseMirror view untouched (Appendix B, done 3); undo of own changes only; input rules and shortcuts; paste of hostile HTML, and the chip and page-link offers; the 200 KB and 50-row limits; the toolbar's names, `aria-pressed`, single tab stop and keyboard path, the Insert menu by keyboard and the panel's group; remote carets and selections; the link dialog's scheme check and its page search by keyboard and pointer; the task checkbox; a refused commit; the `readonly` and `gone` states; and what `@post` returns.
 
 ## Keyboard
 

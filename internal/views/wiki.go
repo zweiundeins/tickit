@@ -316,6 +316,18 @@ func (h EditorHost) inserts() string {
 	return ""
 }
 
+// PickPages is where the editor's link dialog searches pages by title
+// (FR-103.1): the page picker's JSON.
+const PickPages = "/wiki/pick?kind=page&as=json"
+
+// pages is the link dialog's page search, where the page inserts pages.
+func (h EditorHost) pages() string {
+	if strings.Contains(h.inserts(), "page") {
+		return PickPages
+	}
+	return ""
+}
+
 func (h EditorHost) label() string {
 	if h.Label == "" {
 		return "Page content"

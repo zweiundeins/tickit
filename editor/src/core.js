@@ -98,6 +98,12 @@ function markExtent(doc, pos, type) {
 }
 
 // What a pasted text could become: an issue chip or a page link (FR-82.3).
+// looksLikeAddress: text the link dialog takes as an address, never as a
+// page's title to search.
+function looksLikeAddress(text) {
+	return /^[a-z][a-z0-9+.-]*:/i.test(text) || /^www\./i.test(text) || (!/\s/.test(text) && /[./@]/.test(text))
+}
+
 function pasteTarget(text) {
 	if (ISSUE_KEY.test(text)) return { kind: 'chip', key: text }
 	let url
@@ -418,7 +424,15 @@ class Editor {
 		})
 		const outside = (e) => this.openMenu && !e.composedPath().includes(this.openMenu.parentElement) && this.closeMenus(false)
 		on(document, 'pointerdown', outside)
-		on(ui.getElementById('link-dialog')?.querySelector('[value=page]'), 'click', () => (this.closeDialogs(false), this.askPage('page')))
+		const href = ui.getElementById('href')
+		on(href, 'input', () => this.searchPages())
+		on(href, 'keydown', (e) => this.pageKeys(e))
+		// A press on a page keeps the focus in the field; the click picks it.
+		on(ui.getElementById('link-pages'), 'mousedown', (e) => e.preventDefault())
+		on(ui.getElementById('link-pages'), 'click', (e) => {
+			const li = e.target.closest('[role=option]')
+			if (li) this.linkPage(li.dataset.id)
+		})
 		on(lang, 'change', () => {
 			setLanguage(lang.value)(this.view.state, this.view.dispatch)
 			this.view.focus()
@@ -592,8 +606,6 @@ class Editor {
 		for (const b of this.ui.querySelectorAll('.toolbar [data-host]')) b.hidden = !inserts.includes(b.dataset.host)
 		const sep = this.ui.querySelector('.toolbar [data-host-sep]')
 		if (sep) sep.hidden = !inserts.length
-		const page = this.ui.querySelector('#link-dialog [value=page]')
-		if (page) page.hidden = !inserts.includes('page')
 		for (const b of this.ui.querySelectorAll('.toolbar button[value]')) {
 			const c = command(b.value)
 			const on = !!c?.active?.(state)
@@ -690,17 +702,113 @@ class Editor {
 		const d = this.ui.getElementById('link-dialog')
 		this.showDialog(d)
 		const input = d.elements.href
+		const pages = !!this.read().pages
+		this.ui.getElementById('href-label').textContent = pages ? 'Link address, or search pages by title' : 'Link address'
+		input.placeholder = pages ? 'https:// or a page title' : 'https://'
+		if (pages) input.setAttribute('role', 'combobox')
+		else input.removeAttribute('role')
+		input.inputMode = pages ? 'text' : 'url'
 		input.value = ext?.mark.attrs.href ?? ''
 		d.querySelector('[value=unlink]').hidden = !ext && !state.doc.rangeHasMark(from, to, schema.marks.link)
 		this.ui.getElementById('link-error').textContent = ''
+		this.showPages([])
 		input.focus()
 		input.select()
+	}
+
+	// --- The link dialog's page search (FR-103.1): typing that is no
+	// address searches pages by title at the host's pages URL; Up and Down
+	// move through them, Enter or a click links the one chosen. ----------
+
+	searchPages() {
+		const url = this.read().pages
+		const text = this.ui.getElementById('href').value.trim()
+		clearTimeout(this.pageTimer)
+		const n = (this.pageSearch = (this.pageSearch ?? 0) + 1)
+		if (!url || text.length < 2 || looksLikeAddress(text)) return this.showPages([])
+		this.pageTimer = setTimeout(async () => {
+			let list = []
+			try {
+				const res = await fetch(url + (url.includes('?') ? '&' : '?') + 'q=' + encodeURIComponent(text), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+				if (res.ok) list = await res.json()
+			} catch {}
+			if (n === this.pageSearch && !this.ui.getElementById('link-dialog').hidden) this.showPages(Array.isArray(list) ? list : [], text)
+		}, 200)
+	}
+
+	showPages(list, text = '') {
+		const ul = this.ui.getElementById('link-pages')
+		const input = this.ui.getElementById('href')
+		const found = this.ui.getElementById('link-found')
+		if (!ul || !input) return
+		this.pages = list
+		ul.replaceChildren(
+			...list.map((p, i) => {
+				const li = document.createElement('li')
+				li.id = 'link-page-' + i
+				li.setAttribute('role', 'option')
+				li.dataset.id = p.id
+				const label = document.createElement('span')
+				label.textContent = p.label
+				li.append(label)
+				if (p.meta) {
+					const meta = document.createElement('span')
+					meta.className = 'meta'
+					meta.textContent = p.meta
+					li.append(meta)
+				}
+				return li
+			}),
+		)
+		ul.hidden = !list.length
+		input.setAttribute('aria-expanded', list.length ? 'true' : 'false')
+		if (found) found.textContent = !text ? '' : list.length ? `${list.length} ${list.length === 1 ? 'page' : 'pages'}. Up and Down choose, Enter links.` : 'No page has that title.'
+		this.activePage(list.length ? 0 : -1)
+	}
+
+	activePage(i) {
+		const items = [...this.ui.querySelectorAll('#link-pages [role=option]')]
+		const input = this.ui.getElementById('href')
+		this.pageIndex = i
+		items.forEach((li, j) => li.setAttribute('aria-selected', j === i ? 'true' : 'false'))
+		if (i >= 0 && items[i]) {
+			input.setAttribute('aria-activedescendant', items[i].id)
+			items[i].scrollIntoView({ block: 'nearest' })
+		} else input.removeAttribute('aria-activedescendant')
+	}
+
+	pageKeys(e) {
+		const n = this.pages?.length ?? 0
+		if (!n || !['ArrowDown', 'ArrowUp'].includes(e.key)) return
+		e.preventDefault()
+		const i = this.pageIndex ?? -1
+		this.activePage(e.key === 'ArrowDown' ? (i + 1) % n : (i - 1 + n) % n)
+	}
+
+	// linkPage links the page with id: a page link at an empty selection,
+	// which shows the page's title as it changes; selected text becomes a
+	// link to the page's address, which follows a rename too.
+	linkPage(id) {
+		const r = this.linkRange
+		if (!r || !ID.test(String(id))) return
+		const { state } = this.view
+		if (r.from === r.to) {
+			this.view.dispatch(state.tr.insert(r.from, schema.nodes.page_link.create({ pageId: id })).scrollIntoView())
+		} else {
+			const link = schema.marks.link
+			const mark = link.create({ href: location.origin + '/pages/' + encodeURIComponent(id) })
+			this.view.dispatch(state.tr.removeMark(r.from, r.to, link).addMark(r.from, r.to, mark).scrollIntoView())
+		}
+		this.showPages([])
+		this.closeDialogs()
 	}
 
 	applyLink(action) {
 		const d = this.ui.getElementById('link-dialog')
 		const r = this.linkRange
 		if (action === 'cancel' || !r) return this.closeDialogs()
+		const chosen = this.pages?.[this.pageIndex ?? -1]
+		if (action === 'apply' && chosen) return this.linkPage(chosen.id)
 		const { state } = this.view
 		const link = schema.marks.link
 		if (action === 'unlink') {
