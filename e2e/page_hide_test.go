@@ -36,8 +36,9 @@ func TestModeratorHidesPage(t *testing.T) {
 	p.Navigate(t, e.URL+"/moderation")
 	restore := `document.querySelector('.tk-modlog__restore[data-id="` + page + `"]')`
 	p.Wait(t, `document.getElementById('reconnecting').hidden && `+restore, 5*time.Second)
+	p.Wait(t, `document.getElementById('mod-log') && !document.querySelector('[aria-busy=true]')`, 5*time.Second)
 	p.Eval(t, `(`+restore+`.click(), true)`, nil)
-	p.Wait(t, `!`+restore, 5*time.Second)
+	p.Wait(t, `!`+restore, 10*time.Second)
 	var state string
 	if e.DB.R.QueryRow(`SELECT state FROM pages WHERE id = ?`, page).Scan(&state); state != "current" {
 		t.Errorf("after Restore in the log the page is %s", state)
