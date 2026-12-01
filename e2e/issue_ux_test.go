@@ -93,8 +93,8 @@ func TestCreateIssueEnter(t *testing.T) {
 	p.Eval(t, `(document.querySelector('[commandfor=create]').click(), true)`, nil)
 	p.Wait(t, `document.getElementById('create').open && document.activeElement?.id === 'create-summary'`, 2*time.Second)
 	var got []string
-	p.Eval(t, `[document.getElementById('create-keys').textContent, document.querySelector('#create span.tk-field__label')?.textContent.replace(/\s+/g, ' ').trim(), document.getElementById('create-description-hint')?.textContent, document.getElementById('create-parent').placeholder]`, &got)
-	want := []string{"Enter in a one-line field creates the issue; Ctrl Enter anywhere.", "Assignee (optional)", "Markdown works, and an issue's key in double brackets links it.", "e.g. WEB-3"}
+	p.Eval(t, `[document.getElementById('create-keys').textContent, document.querySelector('#create span.tk-field__label')?.textContent.replace(/\s+/g, ' ').trim(), document.getElementById('create-description-hint')?.textContent, document.getElementById('create-parent-hint').textContent]`, &got)
+	want := []string{"Enter in a one-line field creates the issue; Ctrl Enter anywhere.", "Assignee (optional)", "Markdown works, and an issue's key in double brackets links it.", "The epic it belongs to."}
 	for i := range want {
 		if i >= len(got) || got[i] != want[i] {
 			t.Errorf("the dialog shows %q, want %q", got, want)

@@ -40,7 +40,7 @@ func issueSignals(id, key, me string, readOnly, moderates bool) string {
 		"id": id, "key": key, "me": me, "ro": readOnly, "mod": moderates,
 		"edit": "", "val": "", "orig": "", "seen": 0, "ref": "", "desc": false,
 		"ops": per(""), "last": per(""), "msg": per(""), "fail": per(""), "conflict": per(false), "want": per(""), "sent": per(0), "refs": per(""),
-		"lq": "", "pq": "", "mseen": 0, "sub": "", "link": map[string]any{"type": "blocks", "key": ""},
+		"lq": "", "lres": []any{}, "lfor": "", "pq": "", "mseen": 0, "sub": "", "link": map[string]any{"type": "blocks", "key": ""},
 		"draft": "", "mq": false, "cedit": "", "ctext": "", "reason": "", "hide": map[string]any{"ref": "", "value": ""},
 		"tab": "comments", "at": 0, "max": 1, "back": "", "pop": false,
 	}})
@@ -75,7 +75,15 @@ const mentionIDs = `((s) => { const m = new Map(); document.querySelectorAll('#i
 // the page showed when the picker took the focus (issuePickFocus), as a
 // menu keeps the one it opened at (MP-08.2). A pick while the field waits
 // for an outcome goes back to the server's value.
-const issuePick = `((t) => { if (!t) return; const f = t.dataset.field; if ($_is.ro || $_is.ops[f] !== '') return t.revert?.(); ` + issueSendFn + `(f, evt.detail.value ?? '', $_is.mseen || ` + curVersion + `, '') })(evt.target.closest?.('[data-act=pick]'))`
+const issuePick = `((t) => { if (!t) return; const f = t.dataset.field; if ($_is.ro || $_is.ops[f] !== '') return t.revert?.(); const v = evt.detail.value ?? ''; if (t.dataset.to) { t.value = ''; if (!v) return } ` + issueSendFn + `(f, v, $_is.mseen || ` + curVersion + `, t.dataset.to ?? '') })(evt.target.closest?.('[data-act=pick]'))`
+
+// The label picker (FR-23) searches the issue's project's labels on the
+// server, GET /issues/labels, which also offers what is typed as a new
+// one; it adds the label it picks and empties itself (issuePick).
+const (
+	issueLabelSearch = `@get('/issues/labels?for=is&project=' + document.getElementById('issue-main')?.dataset.pid + '&q=' + encodeURIComponent(evt.detail.query))`
+	issueLabelFocus  = `((pid) => pid && $_is.lfor !== pid && ($_is.lfor = pid, @get('/issues/labels?for=is&project=' + pid + '&q=')))(document.getElementById('issue-main')?.dataset.pid)`
+)
 
 // issuePickFocus keeps the version a picker showed when it took the focus.
 // An open menu keeps the one it opened at (sb-open), also when its rows
@@ -362,22 +370,40 @@ const (
 const (
 	// newRefusedHere: a refusal that names no field of the form shows under it.
 	newRefusedHere = `$_new.msg !== '' && ['project', 'type', 'summary', 'description', 'assignee', 'parent', 'labels'].indexOf($_new.field) < 0`
-	createSubmit   = `$_new.op === '' && ($_new.msg = '', $_new.field = '', $_new.fail = '', $_new.created = '', $_new.op = ` + newOp + `, tkOps.send($_new.op, @post('/cmd/issues/create', {headers: {'Tab-Id': $_tab, 'Op-Id': $_new.op}, payload: {tab: $_tab, op: $_new.op, project: $_new.project, type: $_new.type, summary: $_new.summary, description: $_new.description, priority: $_new.priority, assignee: $_new.assignee, labels: $_new.labels, parent: $_new.parent, status: $_new.status, stay: !!document.getElementById('issue-panel')}, requestCancellation: 'disabled', retryMaxCount: 2})))`
+	createSubmit   = `$_new.op === '' && ($_new.msg = '', $_new.field = '', $_new.fail = '', $_new.created = '', $_new.sent = {project: $_new.project, type: $_new.type, summary: $_new.summary, description: $_new.description, assignee: $_new.assignee, parent: $_new.parent, labels: $_new.labels}, $_new.op = ` + newOp + `, tkOps.send($_new.op, @post('/cmd/issues/create', {headers: {'Tab-Id': $_tab, 'Op-Id': $_new.op}, payload: {tab: $_tab, op: $_new.op, project: $_new.project, type: $_new.type, summary: $_new.summary, description: $_new.description, priority: $_new.priority, assignee: $_new.assignee, labels: $_new.labels, parent: $_new.parent, status: $_new.status, stay: !!document.getElementById('issue-panel')}, requestCancellation: 'disabled', retryMaxCount: 2})))`
 	createSettle   = `$_new.op !== '' && $_outcomes[$_new.op] && ((o) => { $_new.op = ''; if (o.failed) $_new.fail = o.msg; else if (!o.ok) { $_new.msg = o.msg || 'This was refused.'; $_new.field = o.field || '' } })($_outcomes[$_new.op])`
-	createFailed   = `evt.detail.el === el && ` + Ended + ` && ($_new.op = '', $_new.fail = ` + problem + `)`
-	createdOpen    = `$_new.created && ((c) => { $_new.created = ''; $_new.summary = ''; $_new.description = ''; $_new.labels = ''; $_new.parent = ''; el.close(); const a = Object.assign(document.createElement('a'), {href: '/' + c.split(' ')[1]}); a.setAttribute('` + IssueLink + `', c.split(' ')[0]); a.hidden = true; document.body.append(a); a.click(); a.remove() })($_new.created)`
-	createBusy     = `$_new.op !== '' ? 'true' : false`
-	createType     = `evt.target.name === 'type' && ($_new.type = evt.target.value)`
-	createPrio     = `evt.target.name === 'priority' && ($_new.priority = evt.target.value)`
+	// createStale ends a field's refusal once the field no longer holds
+	// what was refused (FR-10.4 asks only that it shows beside the field
+	// with what the person typed kept); one of no field waits for the
+	// next try.
+	createStale  = `$_new.field !== '' && $_new.op === '' && ['project', 'type', 'summary', 'description', 'assignee', 'parent', 'labels'].includes($_new.field) && $_new[$_new.field] !== $_new.sent[$_new.field] && ($_new.msg = '', $_new.field = '')`
+	createFailed = `evt.detail.el === el && ` + Ended + ` && ($_new.op = '', $_new.fail = ` + problem + `)`
+	createdOpen  = `$_new.created && ((c) => { $_new.created = ''; $_new.summary = ''; $_new.description = ''; $_new.labels = ''; $_new.parent = ''; ['create-labels', 'create-parent'].forEach((i) => { const p = document.getElementById(i); if (p) p.value = '' }); el.close(); const a = Object.assign(document.createElement('a'), {href: '/' + c.split(' ')[1]}); a.setAttribute('` + IssueLink + `', c.split(' ')[0]); a.hidden = true; document.body.append(a); a.click(); a.remove() })($_new.created)`
+	createBusy   = `$_new.op !== '' ? 'true' : false`
+	// createType takes the type; a parent the new type cannot have goes
+	// (parentRule: an epic has none, a subtask's is no epic).
+	createType = `evt.target.name === 'type' && ((was) => { $_new.type = evt.target.value; const kind = (t) => t === 'epic' ? 0 : t === 'subtask' ? 2 : 1; kind(was) !== kind($_new.type) && ` + createParentReset + ` })($_new.type)`
+	createPrio = `evt.target.name === 'priority' && ($_new.priority = evt.target.value)`
 	// createKeys sends the form on Ctrl Enter anywhere, and on Enter in a
 	// one-line field (US-08): not in the description, not in a picker.
 	createKeys = `evt.key === 'Enter' && !evt.isComposing && (evt.ctrlKey || evt.metaKey || (evt.target.localName === 'input' && ['text', 'search', ''].includes(evt.target.getAttribute('type') || '') && !evt.target.closest('sb-select, sb-date-picker'))) && (evt.preventDefault(), ` + createSubmit + `)`
 	// createProjectPick takes the picked project and its key, for the
 	// parent's example.
-	createProjectPick = `$_new.project = evt.detail.value, $_new.pkey = (JSON.parse(el.getAttribute('options') || '[]').find((o) => o.value === evt.detail.value)?.description || $_new.pkey)`
+	createProjectPick = `$_new.project !== evt.detail.value && ($_new.project = evt.detail.value, ` + createKeyOf + `, ` + createParentReset + `, $_new.lres = [], $_new.lfor = '')`
+	// createKeyOf takes the chosen project's key from the project picker.
+	createKeyOf = `$_new.pkey = (JSON.parse(document.getElementById('create-project')?.getAttribute('options') || '[]').find((o) => o.value === $_new.project)?.description || $_new.pkey)`
+	// createParentReset forgets the parent and what its picker found.
+	createParentReset = `($_new.parent = '', $_new.pres = [], $_new.pfor = '', (document.getElementById('create-parent') || {}).value = '')`
+	// The parent's and the labels' pickers search the project on the
+	// server (GET /issues/parents, /issues/labels); as one takes the focus
+	// it asks for its first results unless it has the chosen project's.
+	createParentSearch = `@get('/issues/parents?project=' + encodeURIComponent($_new.pkey) + '&type=' + encodeURIComponent($_new.type) + '&q=' + encodeURIComponent(evt.detail.query))`
+	createParentFocus  = `$_new.pfor !== $_new.pkey + '.' + $_new.type && ($_new.pfor = $_new.pkey + '.' + $_new.type, @get('/issues/parents?project=' + encodeURIComponent($_new.pkey) + '&type=' + encodeURIComponent($_new.type) + '&q='))`
+	createLabelSearch  = `@get('/issues/labels?for=new&project=' + encodeURIComponent($_new.pkey) + '&q=' + encodeURIComponent(evt.detail.query))`
+	createLabelFocus   = `$_new.lfor !== $_new.pkey && ($_new.lfor = $_new.pkey, @get('/issues/labels?for=new&project=' + encodeURIComponent($_new.pkey) + '&q='))`
 	// CreateWithStatus opens the create dialog for a board column's "+":
 	// on a button with data-status (a status id) and data-project.
-	CreateWithStatus = `$_new.status = el.dataset.status || '', $_new.where = document.querySelector('.tk-lane[data-lane="' + $_new.status + '"]')?.dataset.name || '', el.dataset.project && ($_new.project = el.dataset.project, (document.getElementById('create-project') || {}).value = el.dataset.project), document.getElementById('` + CreateID + `').showModal(), setTimeout(() => document.getElementById('create-summary')?.focus())`
+	CreateWithStatus = `$_new.status = el.dataset.status || '', $_new.where = document.querySelector('.tk-lane[data-lane="' + $_new.status + '"]')?.dataset.name || '', el.dataset.project && $_new.project !== el.dataset.project && ($_new.project = el.dataset.project, (document.getElementById('create-project') || {}).value = el.dataset.project, ` + createKeyOf + `, ` + createParentReset + `, $_new.lres = [], $_new.lfor = ''), document.getElementById('` + CreateID + `').showModal(), setTimeout(() => document.getElementById('create-summary')?.focus())`
 	// createClosed forgets a column's status, so the header's Create puts
 	// the next issue at the start again.
 	createClosed = `$_new.status = '', $_new.where = ''`
@@ -396,6 +422,7 @@ func createSignals(p CreateIssueProps) string {
 		"op": "", "msg": "", "field": "", "fail": "", "created": "",
 		"project": p.Project, "pkey": key, "type": "task", "summary": "", "description": "", "priority": "medium",
 		"assignee": "", "labels": "", "parent": "", "status": p.Status, "where": "",
+		"sent": map[string]string{}, "pres": []any{}, "pfor": "", "lres": []any{}, "lfor": "",
 	}})
 	return string(b)
 }

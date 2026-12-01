@@ -514,14 +514,11 @@ templ issueSide(m Issue) {
 					}
 				</div>
 				<div data-ignore-morph class="tk-issue__addrow">
-					<label class="visually-hidden" for="issue-label">Add a label</label>
-					<input id="issue-label" class="tk-input tk-input--sm" list="issue-label-options" placeholder="Add a label" maxlength="50" autocomplete="off" data-bind="_is.lq" data-field="labels" data-keys="add" data-attr:readonly={ fieldExpr(editReadonly, "labels") } data-attr:disabled={ disabledWhile }/>
+					@ui.Picker(ui.PickerProps{ID: "issue-label", Label: "Add a label", HideLabel: true, Name: "labels", Placeholder: "Add a label", Remote: true, Size: ui.SizeSM, Attrs: templ.Attributes{
+						"data-act": "pick", "data-field": "labels", "data-to": "add", "min-chars": "0",
+						"data-attr:disabled": disabledWhile, "data-attr:aria-busy": fieldExpr(noteBusy, "labels"), "data-attr:results": "JSON.stringify($_is.lres)",
+						"data-on:focusin": issueLabelFocus, "data-on:sb-search": issueLabelSearch}})
 				</div>
-				<datalist id="issue-label-options">
-					for _, l := range m.Labels {
-						<option value={ l }></option>
-					}
-				</datalist>
 				@issueNote("labels")
 			}
 			if len(m.Components) > 0 || len(m.Detail.Components) > 0 {

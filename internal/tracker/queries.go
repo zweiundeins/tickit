@@ -581,6 +581,27 @@ func Epics(ctx context.Context, q sqlite.Querier, project string) ([]IssueRef, e
 	return refs(ctx, q, `SELECT `+refColumns+refFrom+` WHERE i.project_id = ? AND i.type = 'epic' AND i.deleted_at IS NULL ORDER BY i.rank`, project)
 }
 
+// ParentCandidates are the issues of a project that parentRule takes as
+// the parent of an issue of type t: its epics for a story, a task or a
+// bug, its stories, tasks and bugs for a subtask, none for an epic. With
+// text, those whose key, summary or description hold it (folded), key and
+// summary matches first; at most n, in rank order.
+func ParentCandidates(ctx context.Context, q sqlite.Querier, project string, t IssueType, text string, n int) ([]IssueRef, error) {
+	var types string
+	switch t {
+	case Story, Task, Bug:
+		types = `["epic"]`
+	case Subtask:
+		types = `["story","task","bug"]`
+	default:
+		return nil, nil
+	}
+	needle := strings.ToLower(strings.TrimSpace(text))
+	return refs(ctx, q, `SELECT `+refColumns+refFrom+` WHERE i.project_id = ?1 AND i.deleted_at IS NULL AND i.hidden_at IS NULL
+		AND i.type IN (SELECT value FROM json_each(?2)) AND (?3 = '' OR instr(i.search, ?3) > 0)
+		ORDER BY instr(lower(i.key || ' ' || i.summary), ?3) = 0, i.rank LIMIT ?4`, project, types, needle, n)
+}
+
 // Card is an issue as a board or a backlog shows it (FR-40.2).
 type Card struct {
 	Issue

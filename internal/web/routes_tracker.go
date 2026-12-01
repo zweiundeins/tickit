@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/a-h/templ"
 	"github.com/zweiundeins/lith/live"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/demo"
+	"github.com/zweiundeins/tickit/internal/demo/words"
 	"github.com/zweiundeins/tickit/internal/docnodes"
 	"github.com/zweiundeins/tickit/internal/markup"
 	"github.com/zweiundeins/tickit/internal/people"
@@ -50,6 +52,120 @@ func (s *Server) routesTracker() {
 	s.post("POST /cmd/issues/create", s.createIssue)
 	s.post("POST /cmd/issues/{id}/{field}", s.issueAction)
 	s.get("GET /issues/link-page", http.HandlerFunc(s.pagePick), "/issues/link-page?q=plan", "/issues/link-page?q=")
+	s.get("GET /issues/parents", http.HandlerFunc(s.parentPick), "/issues/parents?project=WEB&type=story&q=", "/issues/parents?project=WEB&type=subtask&q=web", "/issues/parents?project=NOPE&type=task&q=")
+	s.get("GET /issues/labels", http.HandlerFunc(s.labelPick), "/issues/labels?project=WEB&q=&for=new", "/issues/labels?project=WEB&q=fr&for=is", "/issues/labels?project=NOPE&q=x&for=new")
+}
+
+// pickLimit is how many results a picker's search answers.
+const pickLimit = 20
+
+// pickOption is a result of a picker's search, as sb-select takes it.
+type pickOption struct {
+	Value       string `json:"value"`
+	Label       string `json:"label"`
+	Description string `json:"description,omitempty"`
+	Disabled    bool   `json:"disabled,omitempty"`
+}
+
+// parentPick answers the create dialog's parent picker: the issues of
+// the project (by key) that may be the parent of an issue of the type,
+// as tracker.ParentCandidates finds them for the text, in the signal
+// $_new.pres. A project the person may not read has none.
+func (s *Server) parentPick(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	me := people.Actor(ctx)
+	qv := r.URL.Query()
+	text := clip(qv.Get("q"), 100)
+	list, err := s.db.ViewValue(ctx, func(tx *sql.Tx) ([]pickOption, error) {
+		p, err := pickProject(ctx, tx, me, qv.Get("project"))
+		if err != nil {
+			return nil, nil
+		}
+		found, err := tracker.ParentCandidates(ctx, tx, p.ID, tracker.IssueType(qv.Get("type")), text, pickLimit)
+		out := []pickOption{}
+		for _, ref := range found {
+			out = append(out, pickOption{Value: ref.Key, Label: ref.Summary, Description: ref.Key + " · " + ref.Type.Name()})
+		}
+		return out, err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if list == nil {
+		list = []pickOption{}
+	}
+	s.signals(w, map[string]any{"_new": map[string]any{"pres": list}})
+}
+
+// labelPick answers a label picker (the create dialog's, for=new, and
+// the issue's, for=is): the project's labels that start with the text,
+// then the text itself as a new label when it is one (FR-23) that no
+// label has yet, or why it cannot be (the word list, DM-06.4), in the
+// signal $_new.lres or $_is.lres.
+func (s *Server) labelPick(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	me := people.Actor(ctx)
+	qv := r.URL.Query()
+	signal := map[string]string{"new": "_new", "is": "_is"}[qv.Get("for")]
+	if signal == "" {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	text := clip(qv.Get("q"), 100)
+	list, err := s.db.ViewValue(ctx, func(tx *sql.Tx) ([]pickOption, error) {
+		out := []pickOption{}
+		p, err := pickProject(ctx, tx, me, qv.Get("project"))
+		if err != nil {
+			return out, nil
+		}
+		names, err := tracker.Labels(ctx, tx, p.ID, text)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range names {
+			out = append(out, pickOption{Value: n, Label: n})
+		}
+		if l, ok := tracker.NormalizeLabel(text); ok && !slices.Contains(names, l) {
+			if words.Blocked(l) {
+				out = append(out, pickOption{Value: "", Label: l, Description: words.Refusal, Disabled: true})
+			} else {
+				out = append(out, pickOption{Value: l, Label: l, Description: "New label"})
+			}
+		}
+		return out, nil
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.signals(w, map[string]any{signal: map[string]any{"lres": list}})
+}
+
+// pickProject is the project a picker's search names, by its key or its
+// id, if the person may read it.
+func pickProject(ctx context.Context, q sqlite.Querier, me people.Person, ref string) (tracker.Project, error) {
+	if !tracker.ValidID(ref) {
+		return readableProject(ctx, q, me, ref)
+	}
+	p, err := tracker.ProjectByID(ctx, q, ref)
+	if err != nil {
+		return p, err
+	}
+	if !can(ctx, q, me, access.Read, p.ID) {
+		return p, access.ErrNotFound
+	}
+	return p, nil
+}
+
+// clip is a search's text, trimmed, at most n bytes of whole runes.
+func clip(s string, n int) string {
+	s = strings.TrimSpace(s)
+	for len(s) > n {
+		_, size := utf8.DecodeLastRuneInString(s)
+		s = s[:len(s)-size]
+	}
+	return s
 }
 
 // pagePick answers "Link page"'s search (FR-102): the first current pages
