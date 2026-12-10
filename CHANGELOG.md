@@ -2,7 +2,7 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
-## Unreleased
+## v0.6.1 (2026-12-10)
 
 - The dev tools' dependencies (air, task, templ) at their latest, Hugo v0.171.0 among them, which air's file watcher pulls in. The binary's own modules are unchanged.
 - Starbase v0.12.1: Down on the page tree's last row no longer adds an empty "undefined" row.
