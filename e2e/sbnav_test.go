@@ -3,6 +3,7 @@ package e2e
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -101,6 +102,14 @@ func TestPageTree(t *testing.T) {
 		t.Errorf("Down went to %+v, want %s", f, rs[1].Label)
 	}
 	treeKey(t, p, "ArrowUp")
+
+	// Down on the last row stays there and adds no row (Starbase v0.12.1).
+	treeKey(t, p, "End")
+	treeKey(t, p, "ArrowDown")
+	if after := rows(t, p); len(after) != len(rs) || focusedRow(t, p).ID != rs[len(rs)-1].ID || slices.ContainsFunc(after, func(r treeRow) bool { return r.Label == "undefined" || r.ID == "" }) {
+		t.Errorf("Down on the last row: %d rows of %d, focus on %+v", len(after), len(rs), focusedRow(t, p))
+	}
+	treeKey(t, p, "Home")
 
 	// Left closes the first branch, Right opens it again; the rows below
 	// it go and come back.
