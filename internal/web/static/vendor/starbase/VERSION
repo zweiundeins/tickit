@@ -1,5 +1,5 @@
 Starbase's Rocket components and fonts, copied by cmd/vendor-starbase from
-github.com/zweiundeins/starbase at v0.12.1, commit 522d14470a01484b509cd68161fab5c1471944cc (2026-12-10T10:21:17Z).
+github.com/zweiundeins/starbase at v0.13.0, commit 5137d77296078234d6e82ed1305f222177c51a69 (2026-12-15T11:18:41Z).
 Licence: MIT, LICENSE-starbase.txt. The fonts are SIL OFL 1.1 (static/fonts/OFL-*.txt).
 Update: change pins.json, then go run ./cmd/vendor-starbase -src <checkout>.
 
@@ -13,4 +13,4 @@ sb-tabs	sha384-5hPxo1jqxVjgZc1MC+zxLgUziiz2erscdxE+OHrt/ZdhjAtK8NjhzZU6d7KvMGbd	
 sb-toast	sha384-rt6Byv4l99TW7yvPROeS13AosFd14V6omrvcjoU6y1PHlC11iIY622FP8NQNj51l	pinned
 sb-toc	sha384-FD3hc5cKnlwJPuVzmSWXG0KoWOTEBFSJXGOI7cRDWdtVLpjQa4J/uIIPJsff+uaU	pinned
 sb-tree	sha384-sei+W/U1hZRzYTowZT6LQjsTHjfjP8NXtCdGFLLv/Uzdev7EZi4Kx8p/nVHgIs0t	pinned
-sb-virtual-scroll	sha384-R0/Ot7bPM3hCDKBAw8eKVD6jZjGBv7xa8fTa+LetAwoqfgWzPEVt79MNLjoKXSgD	pinned
+sb-virtual-scroll	sha384-j2hL41wkjn58tPuHyg43BGzzzdo31SmYof7BKG581OzzQF2BnC3DPJm/7V/3IuXJ	pinned

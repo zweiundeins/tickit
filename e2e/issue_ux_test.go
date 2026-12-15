@@ -1,7 +1,6 @@
 package e2e
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -116,11 +115,8 @@ func TestDescriptionInsertMenu(t *testing.T) {
 	p := openIssue(t, e, 1280, 900)
 	p.Eval(t, `(document.querySelector('#issue-desc [data-act="desc-edit"]').click(), true)`, nil)
 	p.Wait(t, `!!document.querySelector('#issue-desc-editor .ProseMirror')`, 10*time.Second)
-	var got []string
-	p.Eval(t, `[...document.getElementById('editor').shadowRoot.querySelectorAll('#insert [value^="insert:"]')].filter((b) => !b.hidden).map((b) => b.value).filter((v) => ['insert:issue', 'insert:person', 'insert:page', 'insert:list'].includes(v))`, &got)
-	if strings.Join(got, " ") != "insert:issue insert:person insert:page" {
-		t.Errorf("the Insert menu offers %q", got)
-	}
+	offered := `[...document.getElementById('editor').shadowRoot.querySelectorAll('#insert [value^="insert:"]')].filter((b) => !b.hidden).map((b) => b.value).filter((v) => ['insert:issue', 'insert:person', 'insert:page', 'insert:list'].includes(v))`
+	p.Wait(t, offered+`.join(' ') === 'insert:issue insert:person insert:page'`, 3*time.Second)
 	var rows, saved int
 	p.Eval(t, `document.querySelectorAll('.tk-issue__desceditor .wk-insert').length`, &rows)
 	p.Eval(t, `[...document.querySelectorAll('.tk-issue__desceditor .wk-status > span'), document.getElementById('editor').shadowRoot.querySelector('[part~=saved]')].filter((s) => s && s.checkVisibility() && s.textContent.includes('Saved')).length`, &saved)

@@ -2,6 +2,11 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- Go 1.27.5, which fixes four vulnerabilities in the standard library.
+- Starbase v0.13.0: the activity feeds' header keeps the focused row in view when scrolling by keyboard.
+
 ## v0.6.1 (2026-12-10)
 
 - The dev tools' dependencies (air, task, templ) at their latest, Hugo v0.171.0 among them, which air's file watcher pulls in. The binary's own modules are unchanged.

@@ -1,8 +1,8 @@
 {
   "repo": "github.com/zweiundeins/starbase",
-  "commit": "522d14470a01484b509cd68161fab5c1471944cc",
-  "release": "v0.12.1",
-  "date": "2026-12-10T10:21:17Z",
+  "commit": "5137d77296078234d6e82ed1305f222177c51a69",
+  "release": "v0.13.0",
+  "date": "2026-12-15T11:18:41Z",
   "license": "MIT",
   "datastar": "sha384-AfXVdZ/qxhMEHK4Nz/pJT6jl9xm3HGMBLBtC9yRuU5A7AQtXHYC0x6ap034vDqBV",
   "fonts": {
@@ -112,7 +112,7 @@
       "pinned": true,
       "entry": "virtual-scroll.js",
       "files": {
-        "virtual-scroll.js": "sha384-R0/Ot7bPM3hCDKBAw8eKVD6jZjGBv7xa8fTa+LetAwoqfgWzPEVt79MNLjoKXSgD"
+        "virtual-scroll.js": "sha384-j2hL41wkjn58tPuHyg43BGzzzdo31SmYof7BKG581OzzQF2BnC3DPJm/7V/3IuXJ"
       }
     }
   ]
