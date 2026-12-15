@@ -2,7 +2,7 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
-## Unreleased
+## v0.6.2 (2026-12-15)
 
 - Go 1.27.5, which fixes four vulnerabilities in the standard library.
 - Starbase v0.13.0: the activity feeds' header keeps the focused row in view when scrolling by keyboard.
