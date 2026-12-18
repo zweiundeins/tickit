@@ -212,6 +212,9 @@ func (c Revoke) Apply(tx *writer.Tx) error {
 	if err != nil {
 		return err
 	}
+	if err := gone(tx, c.Token); err != nil {
+		return err
+	}
 	tx.Touch(Topic(c.By.Actor.ID))
 	return logRevoked(tx, c.By.Actor.ID, "", name, write, c.By.At)
 }
@@ -242,25 +245,31 @@ func (c RevokeAll) Apply(tx *writer.Tx) error {
 // revokeAll deletes every token of person, each with its entry in the
 // security log.
 func revokeAll(tx *writer.Tx, person, admin string, at time.Time) error {
-	rows, err := tx.Query(`DELETE FROM api_tokens WHERE person_id = ? RETURNING name, write`, person)
+	rows, err := tx.Query(`DELETE FROM api_tokens WHERE person_id = ? RETURNING id, name, write`, person)
 	if err != nil {
 		return err
 	}
-	type gone struct {
+	type revoked struct {
+		id    int64
 		name  string
 		write bool
 	}
-	var all []gone
+	var all []revoked
+	var ids []int64
 	for rows.Next() {
-		var g gone
-		if err := rows.Scan(&g.name, &g.write); err != nil {
+		var g revoked
+		if err := rows.Scan(&g.id, &g.name, &g.write); err != nil {
 			rows.Close()
 			return err
 		}
 		all = append(all, g)
+		ids = append(ids, g.id)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
+		return err
+	}
+	if err := gone(tx, ids...); err != nil {
 		return err
 	}
 	if len(all) > 0 {
@@ -284,8 +293,46 @@ func logRevoked(tx *writer.Tx, person, admin, name string, write bool, at time.T
 type Sweep struct{ At time.Time }
 
 func (c Sweep) Apply(tx *writer.Tx) error {
-	_, err := tx.Exec(`DELETE FROM api_tokens WHERE expires_at IS NOT NULL AND expires_at < ?`, c.At.Add(-Kept).Unix())
-	return err
+	ids, err := deleted(tx.Query(`DELETE FROM api_tokens WHERE expires_at IS NOT NULL AND expires_at < ? RETURNING id`, c.At.Add(-Kept).Unix()))
+	if err != nil {
+		return err
+	}
+	return gone(tx, ids...)
+}
+
+// Gone names tokens whose rows went: Auth.Follow forgets their last uses.
+type Gone struct{ Tokens []int64 }
+
+// gone deletes what the API keeps of tokens whose rows went, their kept
+// answers (FR-151.9), and tells Auth.Follow after the commit.
+func gone(tx *writer.Tx, ids ...int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	for _, id := range ids {
+		if _, err := tx.Exec(`DELETE FROM api_idempotency WHERE token = ?`, strconv.FormatInt(id, 10)); err != nil {
+			return err
+		}
+	}
+	tx.Publish(Gone{Tokens: ids})
+	return nil
+}
+
+// deleted are the ids a DELETE ... RETURNING id gave.
+func deleted(rows *sql.Rows, err error) ([]int64, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 func init() {
@@ -293,7 +340,10 @@ func init() {
 	// erasing it deletes them.
 	people.RegisterDeactivator(revokeAll)
 	people.RegisterEraser(func(tx *writer.Tx, person string) error {
-		_, err := tx.Exec(`DELETE FROM api_tokens WHERE person_id = ?`, person)
-		return err
+		ids, err := deleted(tx.Query(`DELETE FROM api_tokens WHERE person_id = ? RETURNING id`, person))
+		if err != nil {
+			return err
+		}
+		return gone(tx, ids...)
 	})
 }

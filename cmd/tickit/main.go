@@ -297,6 +297,7 @@ func serve(args []string) error {
 	}
 	var jobs sync.WaitGroup
 	jobs.Go(func() { sweep(ctx, w, site.Tokens(), log) })
+	jobs.Go(func() { site.Tokens().Follow(ctx, w) })
 	jobs.Go(func() { site.WikiJobs(ctx) })
 	jobs.Go(func() { site.PresenceJobs(ctx) }) // who turned away (MP-02.4)
 	if opts.Demo {

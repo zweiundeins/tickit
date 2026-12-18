@@ -353,3 +353,71 @@ func TestSweep(t *testing.T) {
 		t.Error("Expired")
 	}
 }
+
+// FR-153.4, FR-153.6, FR-151.9: a token that goes (revoked, deactivated,
+// erased or swept) leaves no kept answer and no last use behind, and its
+// id is never given to another token.
+func TestGoneTokens(t *testing.T) {
+	e := dbtest.Open(t)
+	ctx, now := context.Background(), time.Now()
+	root := account(t, e, "root", people.Admin)
+	auth := tokens.NewAuth(e.DB.R, false)
+	fctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go auth.Follow(fctx, e.W)
+	keep := func(id int64, person string) {
+		e.Do(t, writer.Func(func(tx *writer.Tx) error {
+			_, err := tx.Exec(`INSERT INTO api_idempotency (token, person, key, route, body_hash, status, response, at) VALUES (?, ?, 'k', 'POST /x', x'00', 200, x'7b7d', ?)`,
+				fmt.Sprint(id), person, now.UnixMilli())
+			return err
+		}))
+	}
+	var seen []int64
+	for _, way := range []string{"revoke", "deactivate", "erase", "sweep"} {
+		p := account(t, e, "p-"+way, people.NoRole)
+		days, at := 0, now
+		if way == "sweep" {
+			days, at = 30, now.Add(-61*24*time.Hour)
+		}
+		tok, id := create(t, e, p, way, true, days, at)
+		if slices.Contains(seen, id) {
+			t.Errorf("%s: the id %d of a gone token again", way, id)
+		}
+		seen = append(seen, id)
+		if way != "sweep" {
+			if _, err := auth.Authenticate(ctx, tok, now); err != nil {
+				t.Fatal(err)
+			}
+		}
+		keep(id, p.ID)
+		switch way {
+		case "revoke":
+			e.Do(t, tokens.Revoke{By: by(p, now), Token: id})
+		case "deactivate":
+			e.Do(t, people.SetActive{Admin: root, Account: p.ID, Active: false, At: now})
+		case "erase":
+			e.Do(t, people.EraseAccount{Admin: root, Account: p.ID, At: now})
+		case "sweep":
+			e.Do(t, tokens.Sweep{At: now})
+		}
+		var kept int
+		e.DB.R.QueryRow(`SELECT count(*) FROM api_idempotency WHERE token = ?`, fmt.Sprint(id)).Scan(&kept)
+		if kept != 0 {
+			t.Errorf("%s: %d kept answers of the gone token", way, kept)
+		}
+		deadline := time.Now().Add(2 * time.Second)
+		for !auth.LastUsed(id).IsZero() && time.Now().Before(deadline) {
+			time.Sleep(5 * time.Millisecond)
+		}
+		if !auth.LastUsed(id).IsZero() {
+			t.Errorf("%s: the gone token's last use stays in memory", way)
+		}
+	}
+	// The newest id gone, the next token still gets a new one.
+	p := account(t, e, "last", people.NoRole)
+	_, id := create(t, e, p, "last", true, 0, now)
+	e.Do(t, tokens.Revoke{By: by(p, now), Token: id})
+	if _, again := create(t, e, p, "again", true, 0, now); again == id {
+		t.Errorf("a new token got the revoked token's id %d", id)
+	}
+}

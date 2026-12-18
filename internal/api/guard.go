@@ -140,7 +140,7 @@ func (g *Guard) Once(ctx context.Context, c Caller, route string, body []byte, f
 	if !ValidKey(key) {
 		return Reply{}, invalid("Idempotency-Key", "The Idempotency-Key has 1 to 64 printable characters.")
 	}
-	slot := c.Token.ID + "\x00" + key
+	slot := c.Token.ID + "\x00" + c.Token.Person.ID + "\x00" + key
 	for {
 		g.mu.Lock()
 		wait, busy := g.inFlight[slot]
@@ -164,7 +164,7 @@ func (g *Guard) Once(ctx context.Context, c Caller, route string, body []byte, f
 		g.mu.Unlock()
 	}()
 	sum := CanonicalHash(body)
-	kept, ok, err := g.kept(ctx, c.Token.ID, key)
+	kept, ok, err := g.kept(ctx, c.Token, key)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -200,11 +200,11 @@ type keptReply struct {
 	body   []byte
 }
 
-func (g *Guard) kept(ctx context.Context, token, key string) (keptReply, bool, error) {
+func (g *Guard) kept(ctx context.Context, t Token, key string) (keptReply, bool, error) {
 	var k keptReply
 	var at int64
-	err := g.db.R.QueryRowContext(ctx, `SELECT route, body_hash, status, response, at FROM api_idempotency WHERE token = ? AND key = ?`,
-		token, key).Scan(&k.route, &k.hash, &k.status, &k.body, &at)
+	err := g.db.R.QueryRowContext(ctx, `SELECT route, body_hash, status, response, at FROM api_idempotency WHERE token = ? AND person = ? AND key = ?`,
+		t.ID, t.Person.ID, key).Scan(&k.route, &k.hash, &k.status, &k.body, &at)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && g.now().Sub(time.UnixMilli(at)) > Keep {
 		return k, false, nil
 	}

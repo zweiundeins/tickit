@@ -110,6 +110,18 @@ func (a *Auth) LastUsed(id int64) time.Time {
 	return a.used[id]
 }
 
+// Follow forgets the last uses of tokens that go (Gone) until ctx ends
+// or the writer stops. Should it miss one, Uses drops it: its row is gone.
+func (a *Auth) Follow(ctx context.Context, w *writer.Writer) {
+	for g := range w.Subscribe[Gone](ctx, 64) {
+		a.mu.Lock()
+		for _, id := range g.Tokens {
+			delete(a.used, id)
+		}
+		a.mu.Unlock()
+	}
+}
+
 // Uses takes the last uses kept in memory and returns the command that
 // stores them. Should the command fail, they are lost: they say when, not
 // whether.
