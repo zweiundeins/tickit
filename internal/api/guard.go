@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -11,6 +12,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 	"unicode"
@@ -118,27 +120,50 @@ func ValidKey(s string) bool {
 	return true
 }
 
-// Once runs a write once per token and Idempotency-Key (FR-151.9), the
-// key being c.Op. Without one it runs fn with a fresh op id. With one, a
-// call whose answer is kept gets it again without running fn, when its
-// route and body are those of the kept call, and a 422
-// idempotency_mismatch (an *Error) otherwise. The answer of fn is kept
-// unless it is a 429 or a 5xx, which say nothing ran. Two calls with one
-// key at once run one after the other. route is the JSON route's method
-// and path, such as "PATCH /api/v1/issues/WEB-1"; body is the JSON that
-// route takes, compared canonically (CanonicalHash), so a key sent to
-// the route and to an MCP tool matches.
-func (g *Guard) Once(ctx context.Context, c Caller, route string, body []byte, fn func(context.Context, Caller) Reply) (Reply, error) {
+// Request is a write as FR-151.9 compares it: the JSON route's method
+// and path, such as "PATCH /api/v1/issues/WEB-1", the JSON body it takes,
+// and the version If-Match names ("" for none).
+type Request struct {
+	Route   string
+	Body    []byte
+	IfMatch string
+	// KeyName names the key in errors: "Idempotency-Key" when empty, MCP's
+	// "idempotency_key".
+	KeyName string
+}
+
+// hash is the request's hash: its body compared canonically
+// (CanonicalHash), so a key sent to the route and to an MCP tool
+// matches, and its If-Match without quotes.
+func (r Request) hash() [32]byte {
+	body := CanonicalHash(r.Body)
+	m := strings.TrimSpace(r.IfMatch)
+	if len(m) >= 2 && m[0] == '"' && m[len(m)-1] == '"' {
+		m = m[1 : len(m)-1]
+	}
+	return sha256.Sum256(append(append(body[:], 0), m...))
+}
+
+// Once runs a write once per token, person and Idempotency-Key
+// (FR-151.9), the key being c.Op. Without one it runs fn with a fresh op
+// id. With one, a call whose successful answer is kept gets it again
+// without running fn, when its request is the kept call's, and a 422
+// idempotency_mismatch (an *Error) otherwise. Only a 2xx answer is kept,
+// so a refused or failed call may be sent again, corrected, with its key;
+// fn runs on when the client leaves, so a committed write keeps its
+// answer. Two calls with one key at once run one after the other.
+func (g *Guard) Once(ctx context.Context, c Caller, req Request, fn func(context.Context, Caller) Reply) (Reply, error) {
 	if c.At.IsZero() {
 		c.At = g.now()
 	}
+	name := cmp.Or(req.KeyName, "Idempotency-Key")
 	key := c.Op
 	if key == "" {
 		c.Op = NewOp()
 		return fn(ctx, c), nil
 	}
 	if !ValidKey(key) {
-		return Reply{}, invalid("Idempotency-Key", "The Idempotency-Key has 1 to 64 printable characters.")
+		return Reply{}, invalid(name, "The "+name+" has 1 to 64 printable characters.")
 	}
 	slot := c.Token.ID + "\x00" + c.Token.Person.ID + "\x00" + key
 	for {
@@ -163,29 +188,30 @@ func (g *Guard) Once(ctx context.Context, c Caller, route string, body []byte, f
 		delete(g.inFlight, slot)
 		g.mu.Unlock()
 	}()
-	sum := CanonicalHash(body)
+	sum := req.hash()
 	kept, ok, err := g.kept(ctx, c.Token, key)
 	if err != nil {
 		return Reply{}, err
 	}
 	if ok {
-		if kept.route != route || string(kept.hash) != string(sum[:]) {
-			return Reply{}, &Error{Status: http.StatusUnprocessableEntity, Code: CodeIdempotencyMismatch, Field: "Idempotency-Key",
-				Message: "This Idempotency-Key was used for another request in the last 24 hours."}
+		if kept.route != req.Route || string(kept.hash) != string(sum[:]) {
+			return Reply{}, &Error{Status: http.StatusUnprocessableEntity, Code: CodeIdempotencyMismatch, Field: name,
+				Message: "This " + name + " was used for another request in the last 24 hours."}
 		}
 		return Reply{Status: kept.status, Body: kept.body, Replayed: true}, nil
 	}
+	ctx = context.WithoutCancel(ctx)
 	r := fn(ctx, c)
-	if r.Status >= 500 || r.Status == http.StatusTooManyRequests {
+	if r.Status < 200 || r.Status > 299 {
 		return r, nil
 	}
 	store := writer.Func(func(tx *writer.Tx) error {
-		_, err := tx.Exec(`INSERT OR IGNORE INTO api_idempotency (token, key, person, route, body_hash, status, response, at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, c.Token.ID, key, c.Token.Person.ID, route, sum[:], r.Status, r.Body, g.now().UnixMilli())
+		_, err := tx.Exec(`INSERT INTO api_idempotency (token, person, key, route, body_hash, status, response, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (token, person, key) DO UPDATE SET route = excluded.route, body_hash = excluded.body_hash, status = excluded.status,
+			response = excluded.response, at = excluded.at`, c.Token.ID, c.Token.Person.ID, key, req.Route, sum[:], r.Status, r.Body, g.now().UnixMilli())
 		return err
 	})
-	// The write went through: keep its answer even when the client left.
-	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	sctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if err := g.w.Do(sctx, store); err != nil {
 		return r, err

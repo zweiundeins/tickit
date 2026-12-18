@@ -19,9 +19,9 @@ func (a apiGuard) Limit(t api.Token, c Class) (time.Duration, bool) {
 	return a.g.Allow(t, apiClasses[c])
 }
 
-func (a apiGuard) Once(ctx context.Context, c api.Caller, route string, body []byte, fn func() Answer) (Answer, error) {
-	r, err := a.g.Once(ctx, c, route, body, func(context.Context, api.Caller) api.Reply {
-		an := fn()
+func (a apiGuard) Once(ctx context.Context, c api.Caller, req api.Request, fn func(context.Context) Answer) (Answer, error) {
+	r, err := a.g.Once(ctx, c, req, func(ctx context.Context, _ api.Caller) api.Reply {
+		an := fn(ctx)
 		return api.Reply{Status: an.Status, Body: an.Body}
 	})
 	return Answer{Status: r.Status, Body: r.Body}, err

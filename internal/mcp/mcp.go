@@ -48,10 +48,11 @@ type Guard interface {
 	// limit it answers false and how long to wait.
 	Limit(t api.Token, class Class) (wait time.Duration, ok bool)
 	// Once runs fn for the caller's operation id (the idempotency key) at
-	// most once per token: the same key with the same route and body
-	// answers the kept answer, with another route or body an *api.Error
-	// with CodeIdempotencyMismatch.
-	Once(ctx context.Context, c api.Caller, route string, body []byte, fn func() Answer) (Answer, error)
+	// most once per token: the same key with the same request answers the
+	// kept successful answer, with another request an *api.Error with
+	// CodeIdempotencyMismatch. fn gets a context the client's leaving does
+	// not end.
+	Once(ctx context.Context, c api.Caller, req api.Request, fn func(context.Context) Answer) (Answer, error)
 }
 
 // Authenticator turns a request's bearer token, the only credential

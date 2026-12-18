@@ -131,9 +131,10 @@ func (f *fakeService) Link(_ context.Context, c api.Caller, key string, in api.L
 }
 
 type kept struct {
-	route string
-	body  string
-	a     Answer
+	route   string
+	body    string
+	ifMatch string
+	a       Answer
 }
 
 type fakeGuard struct {
@@ -154,20 +155,20 @@ func (g *fakeGuard) Limit(_ api.Token, c Class) (time.Duration, bool) {
 	return 0, true
 }
 
-func (g *fakeGuard) Once(_ context.Context, c api.Caller, route string, body []byte, fn func() Answer) (Answer, error) {
+func (g *fakeGuard) Once(ctx context.Context, c api.Caller, req api.Request, fn func(context.Context) Answer) (Answer, error) {
 	g.mu.Lock()
 	g.onces++
 	k, ok := g.kept[c.Token.ID+" "+c.Op]
 	g.mu.Unlock()
 	if ok {
-		if k.route != route || k.body != string(body) {
+		if k.route != req.Route || k.body != string(req.Body) || k.ifMatch != req.IfMatch {
 			return Answer{}, &api.Error{Code: api.CodeIdempotencyMismatch, Message: "The key was used for another request."}
 		}
 		return k.a, nil
 	}
-	a := fn()
+	a := fn(ctx)
 	g.mu.Lock()
-	g.kept[c.Token.ID+" "+c.Op] = kept{route, string(body), a}
+	g.kept[c.Token.ID+" "+c.Op] = kept{req.Route, string(req.Body), req.IfMatch, a}
 	g.mu.Unlock()
 	return a, nil
 }
@@ -690,6 +691,11 @@ func TestIdempotencyKey(t *testing.T) {
 	k = f.guard.kept[writer.ID+" plan-2"]
 	if k.route != "PATCH /api/v1/issues/WEB-1" || k.body != `{"due":null}` {
 		t.Errorf("update kept %q %s", k.route, k.body)
+	}
+	// The version is part of the request, as If-Match is (FR-151.9).
+	callTool(t, s, "move_issue", map[string]any{"key": "WEB-1", "status": "done", "version": "3.0", "idempotency_key": "plan-3"})
+	if k = f.guard.kept[writer.ID+" plan-3"]; k.ifMatch != "3.0" {
+		t.Errorf("move_issue kept the version %q", k.ifMatch)
 	}
 
 	// Without a key, nothing goes through Once.

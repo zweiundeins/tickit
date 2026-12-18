@@ -258,7 +258,7 @@ func (h *handler) writeTools(s *sdk.Server) {
 	}, ClassWrite, issueOut, func(in moveIn) (string, write) {
 		t := api.TransitionIn{Status: in.Status, IfMatch: in.Version}
 		return in.IdempotencyKey, write{
-			route: "POST /api/v1/issues/" + url.PathEscape(in.Key) + "/transitions", body: t,
+			route: "POST /api/v1/issues/" + url.PathEscape(in.Key) + "/transitions", body: t, ifMatch: in.Version,
 			do: func(ctx context.Context, c api.Caller) (any, error) { return h.svc.Transition(ctx, c, in.Key, t) },
 		}
 	})
@@ -312,19 +312,20 @@ func updateIssue(h *handler) func(args map[string]json.RawMessage) (string, writ
 			body["description_replace"] = true
 		}
 		return idemKey, write{
-			route: "PATCH /api/v1/issues/" + url.PathEscape(key), body: body,
+			route: "PATCH /api/v1/issues/" + url.PathEscape(key), body: body, ifMatch: version,
 			do: func(ctx context.Context, c api.Caller) (any, error) { return h.svc.UpdateIssue(ctx, c, key, p) },
 		}
 	}
 }
 
-// write is one write tool's call: the route and body FR-151.9 compares,
-// the success status and the Service call.
+// write is one write tool's call: the route, body and version FR-151.9
+// compares, the success status and the Service call.
 type write struct {
-	route  string
-	status int // 200 when 0
-	body   any
-	do     func(ctx context.Context, c api.Caller) (any, error)
+	route   string
+	status  int // 200 when 0
+	body    any
+	ifMatch string
+	do      func(ctx context.Context, c api.Caller) (any, error)
 }
 
 // addRead registers a read tool.
@@ -377,7 +378,7 @@ func (h *handler) runWrite(ctx context.Context, req *sdk.CallToolRequest, class 
 	if status == 0 {
 		status = http.StatusOK
 	}
-	run := func() Answer {
+	run := func(ctx context.Context) Answer {
 		v, err := w.do(ctx, c)
 		if err != nil {
 			return errorAnswer(err)
@@ -390,13 +391,13 @@ func (h *handler) runWrite(ctx context.Context, req *sdk.CallToolRequest, class 
 	}
 	var a Answer
 	if key == "" {
-		a = run()
+		a = run(ctx)
 	} else {
 		body, err := json.Marshal(w.body)
 		if err != nil {
 			return nil, nil, err
 		}
-		a, err = h.guard.Once(ctx, c, w.route, body, run)
+		a, err = h.guard.Once(ctx, c, api.Request{Route: w.route, Body: body, IfMatch: w.ifMatch, KeyName: "idempotency_key"}, run)
 		if err != nil {
 			a = errorAnswer(err)
 		}

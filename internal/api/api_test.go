@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -507,14 +508,26 @@ func TestAPIIdempotency(t *testing.T) {
 	if res.StatusCode != http.StatusCreated || b == b1 {
 		t.Errorf("another token: %d %s", res.StatusCode, b)
 	}
-	// A refusal is kept too; without a key every call runs.
+	// A refusal is not kept: the same key runs again, and the corrected
+	// body runs and is kept.
+	n := svc.creates.Load()
 	for range 2 {
 		res, b = w.call("POST", "/api/v1/issues", tokOwner, `{"project":"OPN","type":"task","summary":""}`, "Idempotency-Key", "key-2")
-		if res.StatusCode != http.StatusUnprocessableEntity || errorOf(t, b).Field != "summary" {
+		if res.StatusCode != http.StatusUnprocessableEntity || errorOf(t, b).Field != "summary" || res.Header.Get("Idempotent-Replayed") != "" {
 			t.Errorf("a refusal: %d %s", res.StatusCode, b)
 		}
 	}
-	n := svc.creates.Load()
+	if svc.creates.Load() != n+2 {
+		t.Errorf("a refusal was kept: %d calls, not 2", svc.creates.Load()-n)
+	}
+	res, b = w.call("POST", "/api/v1/issues", tokOwner, `{"project":"OPN","type":"task","summary":"Fixed"}`, "Idempotency-Key", "key-2")
+	if res.StatusCode != http.StatusCreated {
+		t.Errorf("the corrected retry: %d %s", res.StatusCode, b)
+	}
+	if res, _ = w.call("POST", "/api/v1/issues", tokOwner, `{"project":"OPN","type":"task","summary":"Fixed"}`, "Idempotency-Key", "key-2"); res.Header.Get("Idempotent-Replayed") != "true" {
+		t.Errorf("the corrected retry was not kept: %d", res.StatusCode)
+	}
+	n = svc.creates.Load()
 	w.call("POST", "/api/v1/issues", tokOwner, body)
 	w.call("POST", "/api/v1/issues", tokOwner, body)
 	if svc.creates.Load() != n+2 {
@@ -541,6 +554,60 @@ func TestAPIIdempotency(t *testing.T) {
 	w.e.Do(t, api.Prune(time.Now().Add(25*time.Hour)))
 	if res, _ := w.call("POST", "/api/v1/issues", tokOwner, `{"project":"OPN","type":"task","summary":"Other"}`, "Idempotency-Key", "key-1"); res.StatusCode != http.StatusCreated {
 		t.Errorf("after the prune: %d", res.StatusCode)
+	}
+}
+
+// FR-151.9: If-Match is part of the request a key names, and an expired
+// answer is replaced by the next call's.
+func TestAPIIdempotencyIfMatchAndExpiry(t *testing.T) {
+	var mu sync.Mutex
+	now := time.Now()
+	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	w := newWorld(t, worldOptions{now: clock})
+	var is api.Issue
+	etag := w.get("/api/v1/issues/OPN-2", tokOwner, 200, &is).Get("ETag")
+	res, b := w.call("PATCH", "/api/v1/issues/OPN-2", tokOwner, `{"priority":"high"}`, "Idempotency-Key", "m-1", "If-Match", etag)
+	if res.StatusCode != 200 {
+		t.Fatalf("first: %d %s", res.StatusCode, b)
+	}
+	res, b = w.call("PATCH", "/api/v1/issues/OPN-2", tokOwner, `{"priority":"high"}`, "Idempotency-Key", "m-1")
+	if res.StatusCode != http.StatusUnprocessableEntity || errorOf(t, b).Code != api.CodeIdempotencyMismatch {
+		t.Errorf("without the If-Match: %d %s", res.StatusCode, b)
+	}
+	mu.Lock()
+	now = now.Add(25 * time.Hour)
+	mu.Unlock()
+	res, b = w.call("PATCH", "/api/v1/issues/OPN-2", tokOwner, `{"priority":"low"}`, "Idempotency-Key", "m-1")
+	if res.StatusCode != 200 || res.Header.Get("Idempotent-Replayed") != "" {
+		t.Fatalf("after a day: %d %s", res.StatusCode, b)
+	}
+	res, b = w.call("PATCH", "/api/v1/issues/OPN-2", tokOwner, `{"priority":"low"}`, "Idempotency-Key", "m-1")
+	if res.StatusCode != 200 || res.Header.Get("Idempotent-Replayed") != "true" {
+		t.Errorf("the answer that replaced the expired one: %d %s", res.StatusCode, b)
+	}
+}
+
+// FR-151.9: with a key, a write runs on to its end and keeps its answer
+// when the client leaves.
+func TestGuardOnceOutlivesTheClient(t *testing.T) {
+	w := newWorld(t, worldOptions{})
+	g := w.h.Guard()
+	ctx, cancel := context.WithCancel(context.Background())
+	c := api.Caller{Token: api.Token{ID: "t1", Person: w.p["owner"], Write: true}, Op: "leave-1"}
+	req := api.Request{Route: "POST /api/v1/issues", Body: []byte(`{}`)}
+	r, err := g.Once(ctx, c, req, func(ctx context.Context, _ api.Caller) api.Reply {
+		cancel()
+		if ctx.Err() != nil {
+			return api.Reply{Status: 500}
+		}
+		return api.Reply{Status: 201, Body: []byte(`{"ok":true}`)}
+	})
+	if err != nil || r.Status != 201 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	r, err = g.Once(context.Background(), c, req, func(context.Context, api.Caller) api.Reply { return api.Reply{Status: 500} })
+	if err != nil || !r.Replayed || r.Status != 201 {
+		t.Errorf("not kept: %+v %v", r, err)
 	}
 }
 

@@ -514,6 +514,15 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 	res, got = tool("add_comment", map[string]any{"key": is.Key, "body": "From the route", "idempotency_key": "route-comment"})
 	ok("add_comment again", res)
 	sameJSONText(t, "add_comment with the route's key", got, first)
+	// FR-151.9: a mismatch names the key as each transport takes it.
+	res, got = tool("add_comment", map[string]any{"key": is.Key, "body": "Something else", "idempotency_key": "route-comment"})
+	if e, _ := apiErrorOf(t, got); !res.IsError || e.Code != api.CodeIdempotencyMismatch || e.Field != "idempotency_key" || !strings.Contains(e.Message, "idempotency_key") {
+		t.Errorf("FR-154.4: a mismatch through MCP: %s", got)
+	}
+	_, body := a.call("POST", "/api/v1/issues/"+is.Key+"/comments", tok, `{"body":"Something else"}`, "Idempotency-Key", "route-comment")
+	if e, _ := apiErrorOf(t, body); e.Code != api.CodeIdempotencyMismatch || e.Field != "Idempotency-Key" || !strings.Contains(e.Message, "Idempotency-Key") {
+		t.Errorf("FR-151.9: a mismatch through the route: %s", body)
+	}
 
 	// link_issues.
 	res, got = tool("link_issues", map[string]any{"key": is.Key, "kind": "relates to", "issue": "WEB-1"})

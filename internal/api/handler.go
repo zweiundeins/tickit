@@ -158,7 +158,8 @@ func (h *Handler) write(pattern string, class Class, fn func(context.Context, *h
 		}
 		route := r.Method + " " + r.URL.EscapedPath()
 		c.Op = r.Header.Get("Idempotency-Key")
-		reply, err := h.guard.Once(r.Context(), c, route, body, func(ctx context.Context, c Caller) Reply {
+		req := Request{Route: route, Body: body, IfMatch: r.Header.Get("If-Match")}
+		reply, err := h.guard.Once(r.Context(), c, req, func(ctx context.Context, c Caller) Reply {
 			return fn(ctx, r, c, body)
 		})
 		if err != nil {
