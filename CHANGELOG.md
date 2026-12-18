@@ -2,6 +2,10 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- `serve -api` (`TICKIT_API`) serves a JSON API under `/api/v1/` for personal tokens (FR-151): projects, people, the issue list with cursors, issues with their comments and history, and the activity since a time, with limits per token, idempotent writes and an OpenAPI document at `/api/v1/openapi.json`. The write routes answer 501 for now, and no token authenticates yet.
+
 ## v0.6.3 (2026-12-18)
 
 - lith v0.5.13 (minify and prom with it) and modernc.org/sqlite v1.64.0.

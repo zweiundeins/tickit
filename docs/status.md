@@ -173,7 +173,7 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 
 | ID | Title | Priority | Status | Tests | Note |
 | --- | --- | --- | --- | --- | --- |
-| FR-151 | JSON API | Should | not done | none | Specified on 18 December 2026 (Q27); no `/api/` route exists. |
+| FR-151 | JSON API | Should | partly done | internal/api/api_test.go: TestAPIOff, TestAPIAuth, TestAPIFailuresPerAddress, TestAPIReadable, TestAPIIssue, TestAPIDescriptionExact, TestAPIIssuePaging, TestAPIActivity, TestAPILimits, TestAPIIdempotency, TestAPIWriteBodies, TestAPIOpenAPI, TestAPIGetsWriteNothing | `serve -api`, the routes outside the session, bearer auth through `api.Authenticator`, the reads, the limits, idempotency and the OpenAPI document are done. The writes answer 501 until `internal/api/writes.go` comes; the tokens (FR-153) bring the Authenticator, and `serve` does not yet refuse `-api` with `-demo`. |
 | FR-152 | Export issues and pages | Could | done | internal/web/list_test.go: TestListCSV; internal/web/export_test.go: TestPageMarkdown; e2e/export_test.go: TestPageMarkdownDownload (Chromium) | The issue list's "Export CSV" exports its whole result (`GET /issues.csv?<query>`). A page's "Download Markdown", among its actions, is `GET /pages/{id}/markdown`: its document as it is now, CommonMark with GitHub's tables and task lists (`docnodes.Markdown`) under its title as a heading, for whoever may read the page (404 for anyone else), saved as `<slug>.md`; it writes nothing. |
 | FR-153 | Personal API tokens | Should | not done | none | Specified on 18 December 2026 (Q27). |
 | FR-154 | MCP endpoint | Should | not done | none | Specified on 18 December 2026 (Q27). |
