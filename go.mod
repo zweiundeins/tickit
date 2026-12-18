@@ -14,10 +14,10 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/klauspost/compress v1.20.5
 	github.com/prometheus/client_golang v1.25.0
-	github.com/zweiundeins/lith v0.5.12
+	github.com/zweiundeins/lith v0.5.13
 	github.com/zweiundeins/lith-coedit v0.2.2
-	github.com/zweiundeins/lith/minify v0.5.12
-	github.com/zweiundeins/lith/prom v0.5.12
+	github.com/zweiundeins/lith/minify v0.5.13
+	github.com/zweiundeins/lith/prom v0.5.13
 	github.com/zweiundeins/prosemirror-go v0.2.1
 	github.com/zweiundeins/prosemirror-go/oracle v0.2.1
 	github.com/zweiundeins/starbase/templ v0.13.0
@@ -178,7 +178,7 @@ require (
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
-	modernc.org/sqlite v1.62.0 // indirect
+	modernc.org/sqlite v1.64.0 // indirect
 	mvdan.cc/sh/v3 v3.14.1 // indirect
 	mvdan.cc/sh/x v0.0.0-20261130235233-0f3ee29db907 // indirect
 )

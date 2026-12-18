@@ -2,6 +2,10 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- lith v0.5.13 (minify and prom with it) and modernc.org/sqlite v1.64.0.
+
 ## v0.6.2 (2026-12-15)
 
 - Go 1.27.5, which fixes four vulnerabilities in the standard library.
