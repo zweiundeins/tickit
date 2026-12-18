@@ -170,7 +170,40 @@ Claude Code connects to the MCP endpoint with:
 claude mcp add --transport http tickit https://tickit.example.com/mcp --header "Authorization: Bearer $TICKIT_TOKEN"
 ```
 
-Its fourteen tools (`whoami`, `search_issues`, `get_issue`, `create_issue` and the rest) call the same functions as the API's routes, with the same rights and limits; a read-only token lists only the read tools. A revoked or expired token answers 401 at its next call. A site admin revokes all of an account's tokens on `/admin`.
+Its sixteen tools (`whoami`, `search_issues`, `get_issue`, `create_issue` and the rest) call the same functions as the API's routes, with the same rights and limits; a read-only token lists only the read tools. A revoked or expired token answers 401 at its next call. A site admin revokes all of an account's tokens on `/admin`.
+
+### Instructions for the instance's agents
+
+Every MCP client receives the server's instructions when it connects. `-mcp-instructions` (`TICKIT_MCP_INSTRUCTIONS`) appends a Markdown file of the instance's own under the heading "This instance" (FR-157.6): which project a session works in, what the statuses mean, which refs scripts keep. `serve` reads it at start and stops when the file is missing, over 8 KB, not UTF-8, or set without `-api`; a change takes a restart.
+
+```sh
+TICKIT_MCP_INSTRUCTIONS=/etc/tickit/mcp.md
+```
+
+An example for Claude sessions that keep their open points in tickit:
+
+```markdown
+Every repository has its project: find it with list_projects and repo set to the repository's path. Create none; ask when there is none.
+
+- An open point at the end of your work (unpushed commits, a failing test, a cleanup) is an issue of type task in that project.
+- A question for Ada goes to the status "Waiting for Ada", with the question in a comment.
+- A deadline is the issue's due date.
+- A finding a script keeps (ops-check) goes through upsert_issue with the ref ops-check:<package>; move it to Done once the check is clean.
+- HANDOFF.md and PROGRESS.md become issues with the refs plan/HANDOFF.md and plan/PROGRESS.md.
+```
+
+A project made through the API takes its workflow and repository in one call:
+
+```sh
+curl -fsS -H "Authorization: Bearer $TICKIT_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"key":"WEB","name":"Website","repo":"/develop/web","statuses":[{"name":"To Do","category":"todo"},{"name":"In Progress","category":"inprogress"},{"name":"Waiting for Ada","category":"inprogress","attention":true},{"name":"Done","category":"done"}]}' \
+  https://tickit.example.com/api/v1/projects
+curl -fsS -X PUT -H "Authorization: Bearer $TICKIT_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"type":"task","summary":"nats-server 2.10 is out of date","reopen":true}' \
+  https://tickit.example.com/api/v1/projects/WEB/issues/by-ref/ops-check:nats-server   # 201 creates, 200 updates
+curl -fsS -H "Authorization: Bearer $TICKIT_TOKEN" \
+  'https://tickit.example.com/api/v1/issues?due_to=2027-01-31&category=todo&category=inprogress&sort=due&dir=asc'
+```
 
 ## Staff accounts
 
@@ -326,6 +359,7 @@ Every flag can also come from the environment as `TICKIT_<FLAG>`, upper case wit
 | `-demo` | `TICKIT_DEMO` | `false` | `true` on libretto | the public demo: guests, the seed of an empty database, the nightly reset and "Reset now", moderation, reports, the word list, the caps, the demo notice and its privacy page (DM-12); without it every page needs a login (DM-14). It refuses a database with content that is not a demo's (DM-13.2) |
 | `-operator` | `TICKIT_OPERATOR` | none | none on libretto | who runs the instance and how to reach them, which the login and privacy pages show; required without `-demo` |
 | `-api` | `TICKIT_API` | `false` | `false` on libretto | the JSON API under `/api/v1/`, `/mcp` and the personal tokens on `/account` (FR-151, FR-153, FR-154); refused with `-demo` |
+| `-mcp-instructions` | `TICKIT_MCP_INSTRUCTIONS` | none | none on libretto | a Markdown file of at most 8 KB that the MCP server's instructions end with, under "This instance" (FR-157.6); needs `-api` |
 | `-limits` | `TICKIT_LIMITS` | `demo` | `demo` on libretto | a page's size limits: `demo` (200 KB, 2,000 blocks) or `private` (1 MB, 10,000 blocks; PI-18), apart from `-demo` |
 | `-dev` | `TICKIT_DEV` | `false` | `false` | development: static files as written, not minified; the mode comes from `-demo` or `-operator` as without it |
 | `-debug` | `TICKIT_DEBUG` | `false` | `false` | log at debug level |
