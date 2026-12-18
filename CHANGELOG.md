@@ -2,6 +2,10 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- The API and MCP create projects: `POST /api/v1/projects` and `create_project` (FR-151.5, FR-154.3).
+
 ## v0.7.0 (2026-12-18)
 
 - `serve -demo` (`TICKIT_DEMO=1`) turns on the demo's parts together: guests, the seed and nightly reset, moderation, caps and the notice. Without it, every page needs a login and `-operator` names who runs the instance (DM-12, DM-14).
