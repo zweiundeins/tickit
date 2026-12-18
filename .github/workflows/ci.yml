@@ -53,7 +53,8 @@ jobs:
           want=$(git describe --tags --match 'v[0-9]*' --always --dirty)
           got=$(./tickit --version | awk '{print $2}')
           if [ "$got" != "$want" ]; then echo "--version says $got, git describe $want"; exit 1; fi
-          bash deploy/smoke-test.sh ./tickit
+          bash deploy/smoke-test.sh ./tickit demo
+          bash deploy/smoke-test.sh ./tickit private
       - name: Shell scripts
         run: |
           bash -n deploy/tickit-deploy deploy/setup-host.sh deploy/smoke-test.sh
