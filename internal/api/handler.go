@@ -115,6 +115,7 @@ func (h *Handler) register() {
 	h.write("POST "+Prefix+"issues/{key}/comments", ClassWrite, h.addComment)
 	h.write("POST "+Prefix+"issues/{key}/links", ClassWrite, h.link)
 	h.write("DELETE "+Prefix+"issues/{key}/links", ClassWrite, h.unlink)
+	h.registerPages() // pages_routes.go
 }
 
 // read registers a read: authenticated, limited by ClassRead.
@@ -184,7 +185,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if _, pattern := h.mux.Handler(r); pattern == "" {
 		var allow []string
-		for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPatch, http.MethodDelete} {
+		for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
 			probe := r.Clone(r.Context())
 			probe.Method = m
 			if _, p := h.mux.Handler(probe); p != "" {

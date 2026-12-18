@@ -86,6 +86,8 @@ type Service interface {
 	AddComment(ctx context.Context, c Caller, key string, in CommentIn) (Comment, error)
 	Link(ctx context.Context, c Caller, key string, in LinkIn) (Issue, error)
 	Unlink(ctx context.Context, c Caller, key string, in LinkIn) (Issue, error)
+
+	PageService // the wiki's spaces and pages (FR-157), pages.go
 }
 
 // Me is the token's person and what the token may do.

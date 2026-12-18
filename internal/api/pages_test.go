@@ -1,0 +1,252 @@
+package api_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/zweiundeins/lith/writer"
+
+	"github.com/zweiundeins/tickit/internal/access"
+	"github.com/zweiundeins/tickit/internal/api"
+	"github.com/zweiundeins/tickit/internal/wiki"
+)
+
+// pageWorld adds to the world a closed space SECS of owner's, with member
+// as Viewer, holding the page "Plans".
+func pageWorld(t *testing.T) *world {
+	t.Helper()
+	w := newWorld(t, worldOptions{})
+	w.e.Do(t, wiki.CreateSpace{By: w.by("owner"), ID: w.nid("secs"), Home: w.nid("secsHome"), Key: "SECS", Name: "Secret space"})
+	w.e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		return access.SetMember(tx, access.SpaceScope(w.ids["secs"]), w.p["member"].ID, access.Viewer, w.p["owner"].ID, time.Now())
+	}))
+	w.e.Do(t, wiki.CreatePage{By: w.by("owner"), ID: w.nid("plans"), Space: w.ids["secs"], Parent: w.ids["secsHome"], Title: "Plans"})
+	return w
+}
+
+// want calls and fails unless the status is want; v gets the body.
+func (w *world) want(status int, v any, method, path, token, body string, header ...string) *http.Response {
+	w.t.Helper()
+	res, got := w.call(method, path, token, body, header...)
+	if res.StatusCode != status {
+		w.t.Fatalf("%s %s: %d, want %d: %s", method, path, res.StatusCode, status, got)
+	}
+	if v != nil {
+		if err := json.Unmarshal([]byte(got), v); err != nil {
+			w.t.Fatalf("%s %s: %v in %s", method, path, err, got)
+		}
+	}
+	return res
+}
+
+// FR-157.1, FR-157.2, FR-157.3: spaces and pages as the token's person
+// may read them; a space created through the API, its pages by title a
+// page at a time, a page by id and by title with its body in markup and
+// its version as the ETag; what the person may not read answers 404.
+func TestAPISpacesAndPages(t *testing.T) {
+	w := pageWorld(t)
+	var spaces struct{ Spaces []api.Space }
+	w.get("/api/v1/spaces", tokOther, 200, &spaces)
+	if len(spaces.Spaces) != 0 {
+		t.Errorf("other's spaces: %+v", spaces.Spaces)
+	}
+	for _, p := range []string{"/api/v1/spaces/SECS/pages", "/api/v1/spaces/secs/pages/Plans", "/api/v1/pages/" + w.ids["plans"],
+		"/api/v1/pages/not-an-id", "/api/v1/spaces/NOPE/pages", "/api/v1/spaces/x/pages"} {
+		res, body := w.call("GET", p, tokOther, "")
+		if res.StatusCode != http.StatusNotFound || errorOf(t, body).Code != api.CodeNotFound {
+			t.Errorf("other GET %s: %d %s", p, res.StatusCode, body)
+		}
+	}
+
+	var sp api.Space
+	w.want(201, &sp, "POST", "/api/v1/spaces", tokOwner, `{"key":"work","name":"Work log","description":"What we did."}`)
+	if sp.Key != "WORK" || sp.Name != "Work log" || sp.Home == "" {
+		t.Errorf("the new space: %+v", sp)
+	}
+	w.get("/api/v1/spaces", tokOther, 200, &spaces)
+	if len(spaces.Spaces) != 1 || spaces.Spaces[0] != sp {
+		t.Errorf("FR-76: other reads the open space: %+v", spaces.Spaces)
+	}
+	w.get("/api/v1/spaces", tokMember, 200, &spaces)
+	if len(spaces.Spaces) != 2 {
+		t.Errorf("member's spaces: %+v", spaces.Spaces)
+	}
+	res, body := w.call("POST", "/api/v1/spaces", tokOwner, `{"key":"WORK","name":"Again"}`)
+	if e := errorOf(t, body); res.StatusCode != 422 || e.Code != api.CodeRefused {
+		t.Errorf("a taken key: %d %s", res.StatusCode, body)
+	}
+
+	var info api.PageInfo
+	w.want(201, &info, "POST", "/api/v1/spaces/work/pages", tokOwner, `{"title":"Website","body":"# Log\n\nStarted on [[OPN-1]]."}`)
+	if info.Space != "WORK" || info.Parent != sp.Home || info.Title != "Website" || info.Author == nil || info.Author.ID != w.p["owner"].ID {
+		t.Errorf("the new page: %+v", info)
+	}
+	var page api.Page
+	h := w.get("/api/v1/pages/"+info.ID, tokOther, 200, &page)
+	if !reflect.DeepEqual(page.PageInfo, info) || page.Body != "# Log\n\nStarted on [[OPN-1]]." || !page.BodyExact || !strings.Contains(page.BodyMarkdown, "# Log") ||
+		h.Get("ETag") != `"`+info.Version+`"` {
+		t.Errorf("GET of the page: %+v %s", page, h.Get("ETag"))
+	}
+	var again api.Page
+	w.get("/api/v1/spaces/Work/pages/WEBSITE", tokOther, 200, &again)
+	if again.ID != page.ID || again.Body != page.Body {
+		t.Errorf("the page by title: %+v", again)
+	}
+	w.want(201, nil, "POST", "/api/v1/spaces/WORK/pages", tokOwner, `{"title":"Ops / infra","parent":"`+info.ID+`"}`)
+	w.get("/api/v1/spaces/WORK/pages/"+url.PathEscape("ops / INFRA"), tokOther, 200, &again)
+	if again.Title != "Ops / infra" || again.Parent != info.ID || again.Body != "" {
+		t.Errorf("a child page by an escaped title: %+v", again)
+	}
+	for _, body := range []string{`{"title":"website"}`, `{"title":""}`, `{"title":"Elsewhere","parent":"` + w.ids["plans"] + `"}`} {
+		res, got := w.call("POST", "/api/v1/spaces/WORK/pages", tokOwner, body)
+		if e := errorOf(t, got); res.StatusCode != 422 || e.Code != api.CodeRefused || e.Field == "" {
+			t.Errorf("POST %s: %d %s", body, res.StatusCode, got)
+		}
+	}
+
+	var titles []string
+	cursor := ""
+	for range 5 {
+		var list api.PageList
+		w.get("/api/v1/spaces/WORK/pages?limit=2&cursor="+url.QueryEscape(cursor), tokMember, 200, &list)
+		for _, p := range list.Pages {
+			titles = append(titles, p.Title)
+		}
+		if cursor = list.Next; cursor == "" {
+			break
+		}
+	}
+	if !slices.Equal(titles, []string{"Ops / infra", "Website", "Work log"}) {
+		t.Errorf("FR-157.1: the pages a page at a time: %v", titles)
+	}
+	res, body = w.call("GET", "/api/v1/spaces/SECS/pages?cursor="+url.QueryEscape(cursor+"x"), tokMember, "")
+	if res.StatusCode != 422 {
+		t.Errorf("a cursor of another list: %d %s", res.StatusCode, body)
+	}
+}
+
+// FR-157.3: writes respect the token's rights, its permission
+// and idempotency keys.
+func TestAPIPageWriteRights(t *testing.T) {
+	w := pageWorld(t)
+	plans := "/api/v1/pages/" + w.ids["plans"] + "/append"
+	cases := []struct {
+		token, method, path, body string
+		status                    int
+		code                      string
+	}{
+		{tokReadOnly, "POST", "/api/v1/spaces", `{"key":"RO","name":"x"}`, 403, api.CodeForbidden},
+		{tokReadOnly, "POST", plans, `{"body":"x"}`, 403, api.CodeForbidden},
+		{tokMember, "POST", plans, `{"body":"x"}`, 403, api.CodeForbidden},
+		{tokMember, "POST", "/api/v1/spaces/SECS/pages", `{"title":"Mine"}`, 403, api.CodeForbidden},
+		{tokMember, "PUT", "/api/v1/pages/" + w.ids["plans"], `{"body":"x"}`, 403, api.CodeForbidden},
+		{tokOther, "POST", plans, `{"body":"x"}`, 404, api.CodeNotFound},
+		{tokOther, "POST", "/api/v1/spaces/SECS/append", `{"title":"Plans","body":"x","create":true}`, 404, api.CodeNotFound},
+		{tokOwner, "POST", plans, `{"body":"  "}`, 422, api.CodeRefused},
+		{tokOwner, "POST", plans, `{"body":"x","extra":1}`, 400, api.CodeInvalid},
+		{tokOwner, "POST", "/api/v1/spaces/SECS/append", `{"title":"Nope","body":"x"}`, 404, api.CodeNotFound},
+	}
+	for _, c := range cases {
+		res, body := w.call(c.method, c.path, c.token, c.body)
+		if e := errorOf(t, body); res.StatusCode != c.status || e.Code != c.code {
+			t.Errorf("%s %s %s as %s: %d %s", c.method, c.path, c.body, c.token, res.StatusCode, body)
+		}
+	}
+	var first, replay api.Appended
+	r1 := w.want(200, &first, "POST", plans, tokOwner, `{"body":"## Once"}`, "Idempotency-Key", "log-1")
+	r2 := w.want(200, &replay, "POST", plans, tokOwner, `{"body":"## Once"}`, "Idempotency-Key", "log-1")
+	if !reflect.DeepEqual(replay, first) || r2.Header.Get("Idempotent-Replayed") != "true" || r1.Header.Get("ETag") != `"`+first.Version+`"` {
+		t.Errorf("FR-151.9: the replay %+v of %+v", replay, first)
+	}
+	var page api.Page
+	w.get("/api/v1/pages/"+w.ids["plans"], tokOwner, 200, &page)
+	if strings.Count(page.Body, "Once") != 1 {
+		t.Errorf("a replayed append wrote again: %q", page.Body)
+	}
+	res, body := w.call("POST", plans, tokOwner, `{"body":"## Twice"}`, "Idempotency-Key", "log-1")
+	if res.StatusCode != 422 || errorOf(t, body).Code != api.CodeIdempotencyMismatch {
+		t.Errorf("another body with the key: %d %s", res.StatusCode, body)
+	}
+}
+
+// FR-157.4: appends go at the end as one change each, need no version
+// and never lose each other, also at once; with create, an append by
+// title makes the page it names (201), and appends to it after (200).
+func TestAPIAppend(t *testing.T) {
+	w := pageWorld(t)
+	var made api.Appended
+	w.want(201, &made, "POST", "/api/v1/spaces/SECS/append", tokOwner, `{"title":"Website","body":"## Monday\n\nSet up.","create":true}`)
+	if !made.Created || made.Title != "Website" || made.Space != "SECS" || made.Parent != w.ids["secsHome"] {
+		t.Errorf("the page an append made: %+v", made)
+	}
+	var next api.Appended
+	w.want(200, &next, "POST", "/api/v1/spaces/secs/append", tokOwner, `{"title":"website","body":"## Tuesday","create":true}`)
+	if next.Created || next.ID != made.ID || next.Version == made.Version {
+		t.Errorf("the second append: %+v after %+v", next, made)
+	}
+	var wg sync.WaitGroup
+	for i := range 12 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, body := w.call("POST", "/api/v1/pages/"+made.ID+"/append", tokOwner, fmt.Sprintf(`{"body":"- entry %d"}`, i))
+			if res.StatusCode != 200 {
+				t.Errorf("append %d: %d %s", i, res.StatusCode, body)
+			}
+		}()
+	}
+	wg.Wait()
+	var page api.Page
+	w.get("/api/v1/pages/"+made.ID, tokOwner, 200, &page)
+	if !strings.HasPrefix(page.Body, "## Monday\n\nSet up.\n\n## Tuesday\n\n") {
+		t.Errorf("the appends' order: %q", page.Body)
+	}
+	for i := range 12 {
+		if !strings.Contains(page.Body, fmt.Sprintf("entry %d\n", i)) && !strings.HasSuffix(page.Body, fmt.Sprintf("entry %d", i)) {
+			t.Errorf("FR-157.4: entry %d is lost: %q", i, page.Body)
+		}
+	}
+}
+
+// FR-157.3: PUT replaces a page's body with If-Match on its version: a
+// stale one is 409, one the markup cannot say needs replace.
+func TestAPIReplacePage(t *testing.T) {
+	w := pageWorld(t)
+	path := "/api/v1/pages/" + w.ids["plans"]
+	var page api.Page
+	w.get(path, tokOwner, 200, &page)
+	var info api.PageInfo
+	w.want(200, &info, "PUT", path, tokOwner, `{"body":"New *text*."}`, "If-Match", `"`+page.Version+`"`)
+	w.get(path, tokOwner, 200, &page)
+	if page.Body != "New _text_." || page.Version != info.Version {
+		t.Errorf("after PUT: %+v", page)
+	}
+	res, body := w.call("PUT", path, tokOwner, `{"body":"Stale"}`, "If-Match", `"0"`)
+	if e := errorOf(t, body); res.StatusCode != 409 || e.Code != api.CodeConflict || !slices.Equal(e.Fields, []string{"body"}) {
+		t.Errorf("a stale If-Match: %d %s", res.StatusCode, body)
+	}
+	res, body = w.call("PUT", path, tokOwner, `{"body":"x"}`, "If-Match", `W/"1"`)
+	if res.StatusCode != 400 {
+		t.Errorf("a weak If-Match: %d %s", res.StatusCode, body)
+	}
+	// A mention of someone who is gone, which the markup cannot say.
+	w.e.Do(t, wiki.SetDocument{By: w.by("owner"), Page: w.ids["plans"],
+		Doc: json.RawMessage(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"mention","attrs":{"personId":"a-00000000-0000-7000-8000-000000000000","label":"Ghost"}}]}]}`)})
+	w.get(path, tokOwner, 200, &page)
+	if page.BodyExact {
+		t.Fatalf("a status reads back exactly: %+v", page)
+	}
+	res, body = w.call("PUT", path, tokOwner, `{"body":"Plain"}`)
+	if e := errorOf(t, body); res.StatusCode != 422 || e.Field != "body" {
+		t.Errorf("a PUT over what markup cannot say: %d %s", res.StatusCode, body)
+	}
+	w.want(200, nil, "PUT", path, tokOwner, `{"body":"Plain","replace":true}`)
+}
