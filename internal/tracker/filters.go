@@ -224,12 +224,12 @@ func SavedFilterByID(ctx context.Context, q sqlite.Querier, id string) (SavedFil
 }
 
 // BoardPart is what a saved filter adds to a board's quick filter
-// (FR-56.2): its statuses, categories, priorities, reporters, components
-// and dates. Its assignees, types, labels and text are the quick filter's
+// (FR-56.2): its statuses, categories, priorities, reporters, components,
+// parents and dates. Its assignees, types, labels and text are the quick filter's
 // own, which the board's Filters menu sets from it; its projects and
 // sprints are the board's.
 func (f Filter) BoardPart() Filter {
-	return Filter{Statuses: f.Statuses, Categories: f.Categories, Priorities: f.Priorities, Reporters: f.Reporters, Components: f.Components,
+	return Filter{Statuses: f.Statuses, Categories: f.Categories, Priorities: f.Priorities, Reporters: f.Reporters, Components: f.Components, Parents: f.Parents,
 		DueFrom: f.DueFrom, DueTo: f.DueTo, CreatedFrom: f.CreatedFrom, CreatedTo: f.CreatedTo, ResolvedFrom: f.ResolvedFrom, ResolvedTo: f.ResolvedTo}
 }
 
@@ -250,6 +250,7 @@ func (f Filter) With(o Filter) Filter {
 	}
 	n := f
 	n.Statuses, n.Reporters, n.Components = pick(f.Statuses, o.Statuses), pick(f.Reporters, o.Reporters), pick(f.Components, o.Components)
+	n.Parents = pick(f.Parents, o.Parents)
 	if len(n.Categories) == 0 {
 		n.Categories = o.Categories
 	}

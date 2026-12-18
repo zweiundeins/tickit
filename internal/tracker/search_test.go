@@ -138,6 +138,33 @@ func TestSearchFilters(t *testing.T) {
 	}
 }
 
+// FR-51, FR-151.4: the parent filter takes issue keys, without regard to
+// case, and selects their children; it reads back from the URL, and the
+// API's keyset pages take it too.
+func TestSearchParentFilter(t *testing.T) {
+	e := newSearch(t)
+	e.ids["WEB-6"] = e.issue(sunny, CreateIssue{Project: e.web, Type: Subtask, Summary: "Under the login", Parent: e.ids["WEB-1"]})
+	byKey := Sort{By: SortKey}
+	if got := strings.Join(e.keys(t, Filter{Parents: []string{"web-1"}}, byKey), " "); got != "WEB-6" { // WEB-5 was deleted
+		t.Errorf("parent web-1: %q", got)
+	}
+	if got := e.keys(t, Filter{Parents: []string{"WEB-1"}, Types: []IssueType{Task}}, byKey); len(got) != 0 {
+		t.Errorf("parent and type: %v", got)
+	}
+	if got := e.keys(t, Filter{Parents: []string{"WEB-2", "not a key"}}, byKey); len(got) != 0 {
+		t.Errorf("a parent without children: %v", got)
+	}
+	f := Filter{Parents: []string{"web-1", "WEB-1", "nope"}}.Normalize("")
+	if !slices.Equal(f.Parents, []string{"WEB-1"}) || ParseFilter(f.Values()).Parents[0] != "WEB-1" {
+		t.Errorf("normalized %v, values %v", f.Parents, f.Values())
+	}
+	readable, _ := Readable(ctx, e.DB.R, sunny)
+	list, _, err := SearchAfter(ctx, e.DB.R, Query{Readable: readable, Me: sunny.ID, Filter: f, Sort: byKey}, nil, 10)
+	if err != nil || len(list) != 1 || list[0].Key != "WEB-6" {
+		t.Errorf("SearchAfter: %v %v", list, err)
+	}
+}
+
 // FR-53: every column sorts, priority by severity, status by workflow,
 // people by name, ties by key; the default is created, newest first.
 func TestSearchSorts(t *testing.T) {
