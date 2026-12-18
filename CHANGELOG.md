@@ -2,6 +2,13 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- tickit runs without the demo: `serve -demo` (`TICKIT_DEMO=1`) turns on guests, the seed, the nightly reset, moderation, reports, the word list, the caps and the demo notice together; without it every page needs a login, `-operator` names who runs the instance on the login and privacy pages, and the moderator role grants nothing (DM-12, DM-14). `-dev` implies `-demo`.
+- A database records that it is a demo's (migration 094). Only a demo's database is seeded over or reset, and `serve -demo` refuses a database with content that is not one; `tickit demo mark` and `tickit demo unmark` change the mark of a stopped server's database (DM-13).
+- Deploying this release to the public demo: add `TICKIT_DEMO=1` to `/etc/tickit/tickit.env` and run `tickit demo mark` on its database once, with the server stopped, or the server refuses to start (docs/deploy.md). A development database from before needs `tickit demo mark -db data/tickit.db` too.
+- `deploy/smoke-test.sh` and `deploy/security-smoke.sh` take the mode the host should run, `demo` or `private`, and fail when the site answers in the other.
+
 ## v0.6.3 (2026-12-18)
 
 - lith v0.5.13 (minify and prom with it) and modernc.org/sqlite v1.64.0.
