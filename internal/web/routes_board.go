@@ -224,16 +224,17 @@ type projectRequest struct {
 func (s *Server) editProject(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		projectRequest
-		Name        string `json:"name"`
-		Description string `json:"description"`
-		Lead        string `json:"lead"`
+		Name        string  `json:"name"`
+		Description string  `json:"description"`
+		Lead        string  `json:"lead"`
+		Repo        *string `json:"repo"` // FR-157.2; absent stays
 	}
 	a, ok := s.decode(w, r, classField, &req)
 	if !ok {
 		return
 	}
 	if id, ok := s.projectID(w, r, req.Project); ok {
-		s.act(w, r, a, tracker.EditProject{By: a.By, Project: id, Name: &req.Name, Description: &req.Description, Lead: &req.Lead})
+		s.act(w, r, a, tracker.EditProject{By: a.By, Project: id, Name: &req.Name, Description: &req.Description, Lead: &req.Lead, Repo: req.Repo})
 	}
 }
 

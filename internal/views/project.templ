@@ -149,7 +149,7 @@ templ SettingsPage(s Settings) {
 	<div
 		class="tk-settings stack"
 		data-project={ s.Project.Key }
-		data-signals={ `{_pd: {op: '', msg: '', field: '', name: ` + jsString(s.Project.Name) + `, description: ` + jsString(s.Project.Description) + `, lead: ` + jsString(s.Project.Lead) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member', pres: []}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: '', name: '', description: ''}, _cx: {op: '', msg: ''}, _stab: 0}` }
+		data-signals={ `{_pd: {op: '', msg: '', field: '', name: ` + jsString(s.Project.Name) + `, description: ` + jsString(s.Project.Description) + `, lead: ` + jsString(s.Project.Lead) + `, repo: ` + jsString(s.Project.Repo) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member', pres: []}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: '', name: '', description: ''}, _cx: {op: '', msg: ''}, _stab: 0}` }
 	>
 		@ProjectHead(s.Project, "settings", true)
 		<span hidden data-effect={ detailsSettled }></span>
@@ -207,13 +207,17 @@ templ detailsPart(s Settings) {
 			@ui.Field(desc) {
 				@ui.Textarea(ui.TextareaProps{ID: desc.ID, Rows: 3, MaxLength: tracker.MaxDescription, Disabled: s.Project.Archived, Attrs: map[string]any{"data-bind": "_pd.description", "data-attr:readonly": Pending("_pd.op")}})
 			}
+			{{ repo := ui.FieldProps{ID: "pd-repo", Label: "Repository", Optional: true, Hint: "A path or URL, for clients of the API to find this project by.", ErrorAttrs: map[string]any{"data-text": "$_pd.field === 'repo' ? $_pd.msg : ''"}} }}
+			@ui.Field(repo) {
+				@ui.Input(ui.InputProps{ID: repo.ID, MaxLength: tracker.MaxRepo, Disabled: s.Project.Archived, DescribedBy: repo.DescribedBy(), Attrs: map[string]any{"data-bind": "_pd.repo", "data-attr:readonly": Pending("_pd.op"), "spellcheck": "false"}})
+			}
 			<div class="tk-field">
 				@ui.Picker(ui.PickerProps{ID: "pd-lead", Label: "Lead", Optional: true, Name: "lead", Options: pickPeople(s.Leads), Value: s.Project.Lead, Placeholder: "Nobody", Searchable: true, Clearable: true, Disabled: s.Project.Archived, Attrs: map[string]any{"data-on:sb-change": "$_pd.lead = evt.detail.value"}})
 				<p class="tk-field__error" aria-live="polite" data-text="$_pd.field === 'lead' ? $_pd.msg : ''"></p>
 			</div>
 			<div class="cluster">
 				@ui.Button(ui.ButtonProps{Label: "Save", Variant: ui.Primary, Type: "submit", Disabled: s.Project.Archived, Attrs: map[string]any{"data-attr:aria-busy": Busy("_pd.op")}})
-				<p class="tk-outcome" role="status" data-text="$_pd.field === 'lead' ? '' : $_pd.msg"></p>
+				<p class="tk-outcome" role="status" data-text="$_pd.field === 'lead' || $_pd.field === 'repo' ? '' : $_pd.msg"></p>
 			</div>
 			if s.Project.Archived {
 				<p class="muted">An archived project's settings are read-only but for its members: unarchive it to change the rest.</p>

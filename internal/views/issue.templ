@@ -601,6 +601,11 @@ templ issueSide(m Issue) {
 					}
 				</ul>
 			}
+			if m.Ref != "" {
+				@prop("Ref") {
+					<code class="mono">{ m.Ref }</code>
+				}
+			}
 			@prop("Created") {
 				@ui.RelativeTime(at(m.Created), m.Now)
 			}

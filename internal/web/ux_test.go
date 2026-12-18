@@ -311,3 +311,15 @@ func TestRecentlyViewed(t *testing.T) {
 		t.Errorf("the sweep left %d old views", n)
 	}
 }
+
+// FR-157.3: the issue page shows its ref among the details.
+func TestIssuePageRef(t *testing.T) {
+	e := newList(t)
+	ref := "ops-check:nats-server"
+	e.Do(t, tracker.UpdateIssue{By: e.by(e.ada), Issue: e.ids["WEB-1"], Seen: tracker.AnyVersion, Edits: []tracker.FieldEdit{{Field: tracker.FieldRef, Text: ref}}})
+	_, page := webtest.Get(t, webtest.Client(t), e.URL+"/WEB-1")
+	if !strings.Contains(page, `<dt>Ref</dt><dd><code class="mono">`+ref+`</code></dd>`) {
+		i := strings.Index(page, `id="issue-side"`)
+		t.Errorf("the issue page shows no ref: %.1500s", page[max(i, 0):])
+	}
+}

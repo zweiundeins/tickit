@@ -392,8 +392,15 @@ func TestProjectSettings(t *testing.T) {
 			t.Fatalf("%s: %d %s", path, code, msg)
 		}
 	}
-	post("/cmd/projects/edit", `{"tab":"tab1","op":"op1","project":"WEB","name":"Web shop","description":"All of it.","lead":""}`)
+	post("/cmd/projects/edit", `{"tab":"tab1","op":"op1","project":"WEB","name":"Web shop","description":"All of it.","lead":"","repo":"/develop/web"}`)
 	webtest.Next(t, events, `<h1>Web shop</h1>`) // FR-03.2
+	// FR-157.2: the repository is set in the details, and stays when absent.
+	post("/cmd/projects/edit", `{"tab":"tab1","op":"op1b","project":"WEB","name":"Web shop","description":"All of it.","lead":""}`)
+	webtest.Next(t, events, `"op1b":{"ok":true`)
+	if _, page := webtest.Get(t, c, e.URL+"/projects/WEB/settings"); !strings.Contains(page, `repo: &#34;/develop/web&#34;`) {
+		i := strings.Index(page, `_pd`)
+		t.Errorf("the details do not hold the repository: %.300s", page[max(i, 0):])
+	}
 	post("/cmd/projects/wip", `{"tab":"tab1","op":"op2","project":"WEB","status":"todo","limit":1}`)
 	webtest.Next(t, events, `"op2":{"ok":true`)
 	if _, board := webtest.Get(t, c, e.URL+"/projects/WEB/board"); !strings.Contains(board, "Over limit of 1") {
