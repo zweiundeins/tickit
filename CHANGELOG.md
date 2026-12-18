@@ -7,6 +7,7 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 - Personal API tokens (FR-153), with `web.Config.API`: an account lists, creates and revokes them on `/account`, read or read and write, for 30, 90 or 365 days or without expiry, at most 10; the new token shows once, with a copy button. A site admin revokes an account's every token on `/admin`; deactivating an account revokes them and erasing it deletes them. The database keeps their SHA-256 only (migration 095).
 - `serve -api` (`TICKIT_API`) serves a JSON API under `/api/v1/` for personal tokens (FR-151): projects, people, the issue list with cursors, issues with their comments and history, and the activity since a time, with limits per token, idempotent writes and an OpenAPI document at `/api/v1/openapi.json`. The write routes answer 501 for now, and no token authenticates yet.
 - The API's writes (FR-151.5 to FR-151.7): `tracker.UpdateIssue` changes several fields and the description in one command, and `api.Writes` creates, patches, moves, comments on and links issues as a token's person.
+- An MCP endpoint (FR-154, `internal/mcp`, not mounted yet): ten tools that read and change issues through the API's service, over streamable HTTP without sessions, on the MCP Go SDK v1.9.1.
 
 ## v0.6.3 (2026-12-18)
 
