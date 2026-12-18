@@ -43,6 +43,7 @@ install -d -m 0755 -o root -g root /opt/tickit
 install -m 0644 tickit.service tickit-backup.service tickit-backup.timer /etc/systemd/system/
 install -d -m 0700 -o root -g root /etc/tickit
 install -m 0600 -o root -g root tickit.env.example /etc/tickit/tickit.env
+${EDITOR:-vi} /etc/tickit/tickit.env   # TICKIT_DEMO=1 for the public demo, else TICKIT_OPERATOR
 install -m 0755 tickit-deploy /usr/local/bin/
 systemctl daemon-reload
 systemctl enable tickit.service
@@ -50,7 +51,7 @@ systemctl enable --now tickit-backup.timer
 tickit-deploy ./tickit
 ```
 
-systemd reads the env file as root before it starts the process, so mode 0600 root:root is enough. `tickit-deploy` creates the database on the first start and runs the migrations. Until the binary is in place, `systemd-analyze verify` reports `/opt/tickit/tickit is not executable`; that is expected. Without `--now` the timer stays inactive until the next boot, and `systemctl list-timers tickit-backup.timer` lists nothing.
+systemd reads the env file as root before it starts the process, so mode 0600 root:root is enough. The env file decides the mode (DM-12): `TICKIT_DEMO=1` runs the public demo, as libretto does; without it, `TICKIT_OPERATOR` names who runs the instance and how to reach them, and every page needs a login. With neither, `tickit serve` refuses to start. `tickit-deploy` creates the database on the first start and runs the migrations. Until the binary is in place, `systemd-analyze verify` reports `/opt/tickit/tickit is not executable`; that is expected. Without `--now` the timer stays inactive until the next boot, and `systemctl list-timers tickit-backup.timer` lists nothing.
 
 ### The Caddy block
 
@@ -74,18 +75,15 @@ bash setup-host.sh
 
 ### The demo content and the admin account
 
-A new database stays empty until the first reset. Seed it once, with the server stopped, then create the site admin:
+With `TICKIT_DEMO=1`, the server seeds a new, empty database at its first start and marks it as a demo's (DM-13.2); it refuses to start on a database with content that is not a demo's. Without the demo nothing is seeded. Create the site admin either way:
 
 ```sh
-systemctl stop tickit
-runuser -u tickit -- /opt/tickit/tickit seed -db /var/lib/tickit/tickit.db
-systemctl start tickit
 (umask 077; tr -dc A-Za-z0-9 </dev/urandom | head -c 32 > /etc/tickit/admin-password)
 runuser -u tickit -- /opt/tickit/tickit account create -db /var/lib/tickit/tickit.db \
 	-email admin@zweiundeins.gmbh -username admin -name 'Site Admin' -role admin < /etc/tickit/admin-password
 ```
 
-The seed takes about 0.3 s on libretto. `/etc/tickit/admin-password` is root:root, mode 0600, and the only copy of the admin's password.
+The seed takes about 0.3 s on libretto. Without the demo, that admin creates every further account on `/admin`, each with a first password the person changes at their first login (DM-14.4, FR-141). `/etc/tickit/admin-password` is root:root, mode 0600, and the only copy of the admin's password.
 
 ### A restore, once
 
@@ -154,8 +152,27 @@ A new release, from a clean checkout of the commit to ship, on your machine:
 go tool task build                          # ./tickit: CGO_ENABLED=0, -trimpath, the version from git describe
 ssh libretto sudo tickit-deploy - < tickit  # or, on the host: tickit-deploy ./tickit
 curl -fsS https://tickit.zweiundeins.gmbh/healthz
-bash deploy/security-smoke.sh https://tickit.zweiundeins.gmbh
+bash deploy/security-smoke.sh https://tickit.zweiundeins.gmbh demo
 ```
+
+The second argument is the mode the host should run, `demo` or `private`: the script fails when the site answers in the other (DM-12.8).
+
+### The release that brings `-demo`, once
+
+The release that brings the flag (DM-12.2, DM-13.4) needs two steps on libretto in the same deploy, or the server refuses to start: the env file gets the demo's flag, and the database, which holds the demo's content from before the mark existed, is marked as a demo's while the server is stopped.
+
+```sh
+echo TICKIT_DEMO=1 >> /etc/tickit/tickit.env
+systemctl stop tickit
+tickit-deploy ./tickit   # migrates, and fails to start until the database is marked
+systemctl stop tickit
+runuser -u tickit -- /opt/tickit/tickit demo mark -db /var/lib/tickit/tickit.db
+systemctl start tickit
+curl -fsS https://tickit.zweiundeins.gmbh/healthz
+bash deploy/security-smoke.sh https://tickit.zweiundeins.gmbh demo
+```
+
+`tickit demo mark` writes itself to the security log; `tickit demo unmark` takes the mark off, after which no seed, reset or "Reset now" touches the database.
 
 CI deploys the same way as the restricted user: `ssh tickit-deploy@<host> < tickit` ([Deploys from CI](#deploys-from-ci)). A dirty tree builds a version ending in `-dirty`, which `/healthz` then reports.
 
@@ -220,7 +237,7 @@ With the database lost, the latest copy brings back the staff accounts and the m
 
 The demo resets every night at 04:00 Europe/Zurich (DM-03). The app schedules it itself, so the host needs no timer or cron job for it. Ten minutes before, every open page says "The demo resets in 10 minutes. Your changes will be deleted."; while it runs, actions answer 503 and pages say "The demo is resetting". It deletes every visitor's issues, pages, comments, notifications, tab state, events and guests, keeps the staff accounts with their logins, the display preferences of every session, the security log, the moderation log and the blocks, then writes the seed again. It takes well under a second (`benchmarks/RESULTS.md`). The reset counts itself in `tickit_resets_total{outcome}`, both outcomes from 0 on, which the alert rules read, and its duration in `tickit_reset_seconds`; a failed reset is logged at ERROR with its cause, and the admin page's Demo tab lists the last resets.
 
-A site admin resets by hand with "Reset now" on `/admin/demo`. A new database stays empty until the first reset: after the first install and its admin account, log in and use "Reset now". In development, `serve -dev` seeds an empty database at startup, and `tickit seed -db data/tickit.db` seeds a new one (`-force` empties one first, as the reset does, and keeps its staff accounts).
+A site admin resets by hand with "Reset now" on `/admin/demo`. `serve -demo` (and `serve -dev`, which implies it) seeds an empty database at startup, and `tickit seed -db data/tickit.db` seeds a new one (`-force` empties one first, as the reset does, and keeps its staff accounts). Only a database marked as a demo's is seeded over or reset (DM-13): the seed marks the database it seeds, `tickit demo mark` and `unmark` change the mark of a stopped server's database, and a reset, "Reset now" and `tickit seed -force` refuse a database without it. A development database from before the mark needs `tickit demo mark -db data/tickit.db` once.
 
 ## The cut-over of 2026-10-20
 
@@ -258,7 +275,9 @@ Every flag can also come from the environment as `TICKIT_<FLAG>`, upper case wit
 | `-streams` | `TICKIT_STREAMS` | `200` | `200` | how many streams may be open at once; more get 503, which the page retries. Change it with the unit's memory settings |
 | `-session-ttl` | `TICKIT_SESSION_TTL` | `24h` | `24h` | how long a login lasts |
 | `-secure` | `TICKIT_SECURE` | `false` | `true` | served over HTTPS: a `__Host-` cookie and HSTS |
-| `-dev` | `TICKIT_DEV` | `false` | `false` | development: static files as written, not minified |
+| `-demo` | `TICKIT_DEMO` | `false` | `true` on libretto | the public demo: guests, the seed of an empty database, the nightly reset and "Reset now", moderation, reports, the word list, the caps, the demo notice and its privacy page (DM-12); without it every page needs a login (DM-14). It refuses a database with content that is not a demo's (DM-13.2) |
+| `-operator` | `TICKIT_OPERATOR` | none | none on libretto | who runs the instance and how to reach them, which the login and privacy pages show; required without `-demo` |
+| `-dev` | `TICKIT_DEV` | `false` | `false` | development: static files as written, not minified; implies `-demo` |
 | `-debug` | `TICKIT_DEBUG` | `false` | `false` | log at debug level |
 
 `tickit backup`:

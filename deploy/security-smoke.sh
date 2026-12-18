@@ -4,15 +4,23 @@
 # HTTP from outside (docs/security.md): the security headers and noindex
 # on pages, robots.txt, the session cookie's flags, no debug or
 # development route, a cross-site POST and a POST without Datastar's
-# header refused with 403, and the stream's views refused without a tab.
+# header refused with 403, and the stream's views refused without a tab, or
+# without a login (DM-14). MODE is the mode the host runs, demo or private:
+# the script fails when the site answers in the other (DM-12.8).
 #
-#   bash deploy/security-smoke.sh [./tickit]
-#   bash deploy/security-smoke.sh https://tickit.zweiundeins.gmbh   a running site, without the log check
+#   bash deploy/security-smoke.sh ./tickit demo|private
+#   bash deploy/security-smoke.sh https://tickit.zweiundeins.gmbh demo   a running site, without the log check
 set -euo pipefail
 tmp=$(mktemp -d)
 pid=
 trap '[[ -n $pid ]] && kill -9 "$pid" 2>/dev/null; rm -rf "$tmp"' EXIT
 fail() { echo "!! $*" >&2; [[ -f $tmp/log ]] && tail -n 20 "$tmp/log" >&2; exit 1; }
+MODE=${2:-}
+case $MODE in
+demo) modeflags=(-demo) ;;
+private) modeflags=(-operator "Security smoke test, ops@example.com") ;;
+*) fail "usage: security-smoke.sh ./tickit|URL demo|private" ;;
+esac
 
 if [[ "${1:-}" =~ ^https?:// ]]; then
 	URL=${1%/}
@@ -20,13 +28,20 @@ else
 	BIN=$(realpath "${1:-./tickit}")
 	PORT=${PORT:-17305}
 	URL=http://127.0.0.1:$PORT
-	"$BIN" serve -addr "127.0.0.1:$PORT" -metrics "127.0.0.1:$((PORT + 100))" -db "$tmp/tickit.db" -secure 2>"$tmp/log" &
+	"$BIN" serve -addr "127.0.0.1:$PORT" -metrics "127.0.0.1:$((PORT + 100))" -db "$tmp/tickit.db" -secure "${modeflags[@]}" 2>"$tmp/log" &
 	pid=$!
 	for ((i = 0; i < 100; i++)); do
 		curl -fsS "$URL/healthz" >/dev/null 2>&1 && break
 		sleep 0.1
 	done
 fi
+
+# DM-12.8, DM-14.1: / is a guest's page on the demo, and a way to the login page without it.
+answer=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$URL/")
+case $MODE in
+demo) [[ $answer == 200* ]] || fail "/ answers $answer, not the demo's page for a guest" ;;
+private) [[ $answer == "303 "*"/login?next=%2F" ]] || fail "/ answers $answer, not the way to the login page" ;;
+esac
 
 for path in / /privacy /login /projects /spaces /no/such/page; do
 	h=$(curl -sS -D - -o /dev/null "$URL$path")
@@ -41,10 +56,15 @@ for path in / /privacy /login /projects /spaces /no/such/page; do
 done
 [[ "$(curl -fsS "$URL/robots.txt")" == $'User-agent: *\nAllow: /$\nDisallow: /' ]] || fail "robots.txt"
 
-for path in /debug/pprof/ /debug/vars /debug/pprof/heap /reload /hotreload /metrics /auth/test-session /auth/clear-cookies /static/datastar-inspector.js; do
+# Without a login, a private site sends every path to the login page.
+unknown=404
+[[ $MODE == private ]] && unknown=303
+for path in /debug/pprof/ /debug/vars /debug/pprof/heap /reload /hotreload /metrics /auth/test-session /auth/clear-cookies; do
 	code=$(curl -s -o /dev/null -w '%{http_code}' "$URL$path")
-	[[ $code == 404 ]] || fail "$path answers $code in production"
+	[[ $code == "$unknown" ]] || fail "$path answers $code in production"
 done
+code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/static/datastar-inspector.js")
+[[ $code == 404 ]] || fail "/static/datastar-inspector.js answers $code in production"
 grep -rqi 'inspector' <(curl -fsS "$URL/") && fail "the page loads an inspector"
 
 body='{"tab":"tab1","op":"op1","name":"Mallory"}'
@@ -54,12 +74,20 @@ for hdr in "Sec-Fetch-Site: cross-site" "Origin: https://evil.example" "X-None: 
 done
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Sec-Fetch-Site: same-origin' -H 'Content-Type: application/json' -d "$body" "$URL/cmd/people/rename")
 [[ $code == 403 ]] || fail "a POST without Datastar's header answers $code"
-code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "$URL/stream?v=admin-demo:")
-[[ $code == 400 ]] || fail "a stream without a tab answers $code"
+if [[ $MODE == demo ]]; then
+	code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "$URL/stream?v=admin-demo:")
+	[[ $code == 400 ]] || fail "a stream without a tab answers $code"
+else
+	frame=$(curl -sS --max-time 2 "$URL/stream?tab=t1&v=admin-accounts:") || fail "a stream without a login does not answer"
+	grep -q '"_revoked":true' <<<"$frame" || fail "a stream without a login does not lead to the login page"
+	code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Sec-Fetch-Site: same-origin' -H 'Datastar-Request: true' -H 'Content-Type: application/json' \
+		-H 'Tab-Id: tab1' -H 'Op-Id: op1' -d "$body" "$URL/cmd/people/rename")
+	[[ $code == 401 ]] || fail "an action without a login answers $code"
+fi
 if [[ -n $pid ]]; then
 	grep -qiE 'password|__Host-sid=' "$tmp/log" && fail "the log holds a password or a cookie"
 	kill -TERM "$pid"
 	wait "$pid" 2>/dev/null || true
 	pid=
 fi
-echo ">> ok: headers, cookie, robots.txt, no debug routes, cross-site POSTs refused"
+echo ">> ok ($MODE): headers, cookie, robots.txt, no debug routes, cross-site POSTs refused"
