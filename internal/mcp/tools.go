@@ -35,15 +35,17 @@ var writeTools = []string{"create_project", "create_issue", "update_issue", "mov
 
 func (h *handler) server(write bool) *sdk.Server {
 	s := sdk.NewServer(&sdk.Implementation{Name: "tickit", Version: h.opts.Version}, &sdk.ServerOptions{
-		Instructions: instructions,
+		Instructions: instructions + pageInstructions,
 		Logger:       h.opts.Logger,
 		Capabilities: &sdk.ServerCapabilities{Tools: &sdk.ToolCapabilities{}},
 		// The tool list differs per token.
 		SetCacheable: func(_ context.Context, _ sdk.Request, c *sdk.Cacheable) { c.CacheScope = "private" },
 	})
 	h.readTools(s)
+	h.pageReadTools(s) // tools_pages.go
 	if write {
 		h.writeTools(s)
+		h.pageWriteTools(s)
 	} else {
 		s.AddReceivingMiddleware(refuseWrites)
 	}
@@ -535,6 +537,9 @@ func (h *handler) runWrite(ctx context.Context, req *sdk.CallToolRequest, class 
 		b, err := json.Marshal(v)
 		if err != nil {
 			return api.Reply{Status: http.StatusInternalServerError}
+		}
+		if s, ok := v.(interface{ ReplyStatus() int }); ok { // an append that made its page
+			return api.Reply{Status: s.ReplyStatus(), Body: b}
 		}
 		return api.Reply{Status: status, Body: b}
 	}

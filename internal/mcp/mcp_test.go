@@ -471,7 +471,7 @@ var noPeopleText = []string{"whoami", "list_projects", "create_project", "list_p
 // toolListBudget is how large tools/list may grow, in bytes: each tool's
 // name, description, input schema and annotations, which a client hands
 // its model on every turn (FR-154.4).
-const toolListBudget = 11000
+const toolListBudget = 13000
 
 // FR-154.4: tools/list stays within its budget; no tool repeats an
 // output schema, and no input refuses a type or priority by its case.

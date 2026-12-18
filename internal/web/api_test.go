@@ -695,11 +695,11 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tl := range list.Tools {
-		if !called[tl.Name] {
+		if !called[tl.Name] && !slices.Contains(pageTools, tl.Name) {
 			t.Errorf("FR-154.7: the tool %s is not compared", tl.Name)
 		}
 	}
-	if len(list.Tools) != 15 {
+	if len(list.Tools) != 15+len(pageTools) {
 		t.Errorf("FR-154.3: %d tools", len(list.Tools))
 	}
 }

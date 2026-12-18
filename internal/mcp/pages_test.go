@@ -2,9 +2,19 @@ package mcp
 
 import (
 	"context"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
 
 	"github.com/zweiundeins/tickit/internal/api"
 )
+
+func init() {
+	reads = append(reads, "get_page", "list_spaces")
+	slices.Sort(reads)
+	noPeopleText = append(noPeopleText, "create_page", "append_to_page") // id, title, space, version, url
+}
 
 var (
 	logSpace = api.Space{Key: "LOG", Name: "Work log", Home: "p-home"}
@@ -32,4 +42,75 @@ func (f *fakeService) AppendToPage(_ context.Context, c api.Caller, ref api.Page
 }
 func (f *fakeService) ReplacePage(_ context.Context, c api.Caller, id string, in api.PageReplace) (api.PageInfo, error) {
 	return pageHead, f.record("ReplacePage", c, id, in)
+}
+
+// FR-157.5: every page tool calls its Service method with its arguments,
+// charges its class, answers markup only or the short result, and keeps
+// its answer under the JSON route's method, path and body.
+func TestPageTools(t *testing.T) {
+	f := start(t, Options{})
+	s := f.client(t, "tk_write")
+	url := f.url + "/spaces/LOG/pages/" + pageHead.ID + "/website"
+	short := pageWriteOut{ID: pageHead.ID, Title: "Website", Space: "LOG", Version: "4", URL: url}
+	made := short
+	made.Created = true
+	cases := []struct {
+		tool   string
+		args   map[string]any
+		method string
+		want   []any
+		class  api.Class
+		out    any
+		route  string
+		body   string
+	}{
+		{"list_spaces", nil, "Spaces", nil, api.ClassRead, map[string]any{"spaces": []api.Space{logSpace}}, "", ""},
+		{"get_page", map[string]any{"id": pageHead.ID}, "Page", []any{api.PageRef{ID: pageHead.ID}}, api.ClassRead,
+			pageOut{PageInfo: pageHead, Body: page.Body, BodyExact: true}, "", ""},
+		{"get_page", map[string]any{"space": "log", "title": "website"}, "Page", []any{api.PageRef{Space: "log", Title: "website"}}, api.ClassRead,
+			pageOut{PageInfo: pageHead, Body: page.Body, BodyExact: true}, "", ""},
+		{"create_page", map[string]any{"space": "LOG", "title": "Website", "body": "# Log", "idempotency_key": "k1"}, "CreatePage",
+			[]any{"LOG", api.NewPage{Title: "Website", Body: "# Log"}}, api.ClassCreate, short,
+			"POST /api/v1/spaces/LOG/pages", `{"title":"Website","body":"# Log"}`},
+		{"append_to_page", map[string]any{"id": pageHead.ID, "body": "## Today", "idempotency_key": "k2"}, "AppendToPage",
+			[]any{api.PageRef{ID: pageHead.ID}, api.PageAppend{Body: "## Today"}}, api.ClassWrite, short,
+			"POST /api/v1/pages/" + pageHead.ID + "/append", `{"body":"## Today"}`},
+		{"append_to_page", map[string]any{"space": "LOG", "title": "Website", "body": "## Today", "create": true, "idempotency_key": "k3"}, "AppendToPage",
+			[]any{api.PageRef{Space: "LOG", Title: "Website"}, api.PageAppend{Body: "## Today", Create: true}}, api.ClassWrite, made,
+			"POST /api/v1/spaces/LOG/append", `{"title":"Website","body":"## Today","create":true}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.tool, func(t *testing.T) {
+			before := len(f.guard.classes())
+			res := callTool(t, s, tc.tool, tc.args)
+			if res.IsError {
+				t.Fatalf("isError: %s", structured(t, res))
+			}
+			c := f.svc.last(t)
+			if c.Method != tc.method || !reflect.DeepEqual(normalize(c.Args), normalize(tc.want)) {
+				t.Errorf("called %s %#v, want %s %#v", c.Method, c.Args, tc.method, tc.want)
+			}
+			if got := f.guard.classes()[before:]; !slices.Equal(got, []api.Class{tc.class}) {
+				t.Errorf("charged %v, want %v", got, tc.class)
+			}
+			got := structured(t, res)
+			if strings.Contains(got, "_markdown") {
+				t.Errorf("FR-157.5: Markdown in %s", got)
+			}
+			sameJSON(t, got, tc.out)
+			if tc.route != "" {
+				k := f.guard.kept[c.Caller.Token.ID+" "+c.Caller.Op]
+				if k.route != tc.route || k.body != tc.body {
+					t.Errorf("kept as %s %s, want %s %s", k.route, k.body, tc.route, tc.body)
+				}
+				if want := 200; tc.method == "CreatePage" || tc.out == any(made) {
+					if k.a.Status != 201 {
+						t.Errorf("kept status %d, want 201", k.a.Status)
+					}
+				} else if k.a.Status != want {
+					t.Errorf("kept status %d, want %d", k.a.Status, want)
+				}
+			}
+		})
+	}
 }
