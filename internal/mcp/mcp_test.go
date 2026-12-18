@@ -479,6 +479,7 @@ func TestToolListBudget(t *testing.T) {
 	f := start(t, Options{})
 	res := f.post(t, "tk_write", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, "Mcp-Protocol-Version", "2025-11-25")
 	body := readBody(t, res)
+	t.Logf("tools/list is %d bytes", len(body))
 	if len(body) > toolListBudget {
 		t.Errorf("tools/list is %d bytes, over its budget of %d", len(body), toolListBudget)
 	}
