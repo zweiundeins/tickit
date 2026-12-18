@@ -190,7 +190,7 @@ func (h *handler) readTools(s *sdk.Server) {
 		Description: "Searches the issues the person may read, as the issue list does: filters combine with AND, the values of one filter with OR. " +
 			"Returns a page of issue summaries (key, summary, type, status, priority, assignee, labels, due date, last update) and next, a cursor for the page after it when there is one. " +
 			"A filter value the issue list does not have is an error naming its field. " +
-				"Use it to find issues by text, project, status, assignee, label or date; then get_issue for one issue's description, comments and history." + untrusted,
+			"Use it to find issues by text, project, status, assignee, label or date; then get_issue for one issue's description, comments and history." + untrusted,
 	}, schemaOf[api.IssuePage](nil), func(ctx context.Context, c api.Caller, in searchIn) (any, error) {
 		return h.svc.Issues(ctx, c, in.query())
 	})
