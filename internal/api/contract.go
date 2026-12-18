@@ -113,15 +113,15 @@ type IssuePage struct {
 }
 
 type IssueSummary struct {
-	Key      string     `json:"key"`
-	Summary  string     `json:"summary"`
-	Type     string     `json:"type"`
-	Status   Status     `json:"status"`
-	Priority string     `json:"priority"`
-	Assignee *Person    `json:"assignee,omitempty"`
-	Labels   []string   `json:"labels"`
-	Due      string     `json:"due,omitempty"` // YYYY-MM-DD
-	Updated  time.Time  `json:"updated"`
+	Key      string    `json:"key"`
+	Summary  string    `json:"summary"`
+	Type     string    `json:"type"`
+	Status   Status    `json:"status"`
+	Priority string    `json:"priority"`
+	Assignee *Person   `json:"assignee,omitempty"`
+	Labels   []string  `json:"labels"`
+	Due      string    `json:"due,omitempty"` // YYYY-MM-DD
+	Updated  time.Time `json:"updated"`
 }
 
 type Issue struct {
