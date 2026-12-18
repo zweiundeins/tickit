@@ -27,7 +27,7 @@ const AnyVersion int64 = math.MaxInt64
 // the events, history, notifications and topics are theirs. Seen is the
 // issue's version the client read: a field someone else changed after it
 // refuses the whole change with a *Conflict whose Fields name each such
-// field (MP-08); AnyVersion skips the check.
+// field, in updateFields' order (MP-08); AnyVersion skips the check.
 type UpdateIssue struct {
 	By    tabs.By
 	Issue string
@@ -176,7 +176,11 @@ func (c UpdateIssue) Apply(tx *writer.Tx) error {
 	u := update{labels: c.Labels}
 	var fields []string
 	parent := -1
-	for _, f := range c.Edits {
+	edits := slices.Clone(c.Edits) // in a fixed order: a type before its parent
+	slices.SortStableFunc(edits, func(a, b FieldEdit) int {
+		return slices.Index(updateFields, a.Field) - slices.Index(updateFields, b.Field)
+	})
+	for _, f := range edits {
 		e := edit{Field: f.Field, Seen: c.Seen, Text: f.Text, Num: f.Num}
 		if f.Field == FieldDue {
 			e.Text = strings.TrimSpace(f.Text)

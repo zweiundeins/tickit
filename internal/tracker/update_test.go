@@ -80,7 +80,7 @@ func TestUpdateIssue(t *testing.T) {
 	// decided against each other's new value.
 	story := e.issue(sunny, CreateIssue{Project: p, Type: Story})
 	e.must(UpdateIssue{By: e.by(sunny), Issue: id, Seen: AnyVersion, Edits: []FieldEdit{
-		{Field: FieldType, Text: string(Subtask)}, {Field: FieldParent, Text: story},
+		{Field: FieldParent, Text: story}, {Field: FieldType, Text: string(Subtask)},
 	}})
 	if s := e.state(id); s.Type != Subtask || s.Parent != story {
 		t.Errorf("type and parent: %s %s", s.Type, s.Parent)
@@ -152,8 +152,8 @@ func TestUpdateIssueConflicts(t *testing.T) {
 	if !errors.As(err, &c) {
 		t.Fatalf("want a conflict, got %v", err)
 	}
-	if c.Field != FieldPriority || !slices.Equal(c.Fields, []string{FieldPriority, FieldSummary}) || c.Version != now || c.By != rainy.ID ||
-		c.Msg != rainy.Name+" changed the priority to High 2 seconds ago. Your Critical was not saved." {
+	if c.Field != FieldSummary || !slices.Equal(c.Fields, []string{FieldSummary, FieldPriority}) || c.Version != now || c.By != rainy.ID ||
+		c.Msg != rainy.Name+` changed the summary to "Fix the login on Safari" 1 second ago. Your "Mine" was not saved.` {
 		t.Errorf("the conflict: %+v %q", c, c.Msg)
 	}
 	if s := e.state(id); s.Version != now || s.Due != "" {
