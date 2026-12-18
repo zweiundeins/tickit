@@ -737,6 +737,26 @@ func TestLimits(t *testing.T) {
 	}
 }
 
+// FR-151.11: a request whose method or id key comes twice or in another
+// case answers 400, so no body is read one way by the limit and another
+// by the SDK.
+func TestAmbiguousKeysRefused(t *testing.T) {
+	f := start(t, Options{})
+	for _, body := range []string{
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list","Method":"tools/call"}`,
+		`{"jsonrpc":"2.0","id":1,"Method":"tools/call","method":"tools/list"}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","method":"tools/list"}`,
+		`{"jsonrpc":"2.0","ID":1,"id":2,"method":"tools/list"}`,
+		`{"jsonrpc":"2.0","id":1,"METHOD":"tools/list"}`,
+	} {
+		before := len(f.guard.classes())
+		res := f.post(t, "tk_write", body)
+		if res.StatusCode != http.StatusBadRequest || len(f.guard.classes()) != before {
+			t.Errorf("%s: %d, charged %v", body, res.StatusCode, f.guard.classes()[before:])
+		}
+	}
+}
+
 func TestChargesRead(t *testing.T) {
 	for body, want := range map[string]bool{
 		`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`:                       true,
@@ -745,7 +765,7 @@ func TestChargesRead(t *testing.T) {
 		`{"jsonrpc":"2.0","method":"notifications/initialized"}`:               false,
 		`not json`: false,
 	} {
-		if got := chargesRead([]byte(body)); got != want {
+		if got, err := chargesRead([]byte(body)); got != want || err != nil {
 			t.Errorf("%s: %v, want %v", body, got, want)
 		}
 	}

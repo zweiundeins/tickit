@@ -178,7 +178,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Batches are not supported.", http.StatusBadRequest)
 		return
 	}
-	if chargesRead(body) {
+	charge, err := chargesRead(body)
+	if err != nil {
+		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return
+	}
+	if charge {
 		if wait, ok := h.guard.Limit(tok, ClassRead); !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(seconds(wait)))
 			writeError(w, rateLimited(wait))
@@ -207,18 +212,49 @@ func (h *handler) sameSite(r *http.Request) bool {
 	return strings.EqualFold(u.Host, r.Host)
 }
 
+// errAmbiguous is a body whose method or id the limit and the SDK could
+// read apart: a key twice, or in another case.
+var errAmbiguous = errors.New("mcp: a key twice or in another case")
+
 // chargesRead reports whether a body costs a read at the edge: every
 // request but tools/call, whose tool takes its own class. Notifications
-// and replies cost nothing.
-func chargesRead(body []byte) bool {
-	var m struct {
-		ID     json.RawMessage `json:"id"`
-		Method string          `json:"method"`
+// and replies cost nothing. Its keys are read case-sensitively, as the
+// SDK reads them, and a method or id key twice or in another case is
+// errAmbiguous.
+func chargesRead(body []byte) (bool, error) {
+	d := json.NewDecoder(bytes.NewReader(body))
+	if t, err := d.Token(); err != nil || t != json.Delim('{') {
+		return false, nil // not an object: the SDK refuses it
 	}
-	if json.Unmarshal(body, &m) != nil || m.Method == "" || len(m.ID) == 0 {
-		return false
+	seen := map[string]bool{}
+	var method string
+	var id bool
+	for d.More() {
+		t, err := d.Token()
+		if err != nil {
+			return false, nil
+		}
+		k, _ := t.(string)
+		var v json.RawMessage
+		if err := d.Decode(&v); err != nil {
+			return false, nil
+		}
+		switch l := strings.ToLower(k); {
+		case l != "method" && l != "id":
+			continue
+		case k != l || seen[l]:
+			return false, errAmbiguous
+		case l == "id":
+			id = true
+		default:
+			json.Unmarshal(v, &method)
+		}
+		seen[k] = true
 	}
-	return m.Method != "tools/call"
+	if method == "" || !id {
+		return false, nil
+	}
+	return method != "tools/call", nil
 }
 
 func seconds(d time.Duration) int {
