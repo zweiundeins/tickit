@@ -18,7 +18,7 @@ fail() { echo "!! $*" >&2; [[ -f $tmp/log ]] && tail -n 20 "$tmp/log" >&2; exit 
 MODE=${2:-}
 case $MODE in
 demo) modeflags=(-demo) ;;
-private) modeflags=(-operator "Security smoke test, ops@example.com") ;;
+private) modeflags=(-operator "Security smoke test, ops@example.com" -api) ;;
 *) fail "usage: security-smoke.sh ./tickit|URL demo|private" ;;
 esac
 
@@ -83,6 +83,21 @@ else
 	code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Sec-Fetch-Site: same-origin' -H 'Datastar-Request: true' -H 'Content-Type: application/json' \
 		-H 'Tab-Id: tab1' -H 'Op-Id: op1' -d "$body" "$URL/cmd/people/rename")
 	[[ $code == 401 ]] || fail "an action without a login answers $code"
+fi
+# FR-151.1, FR-151.2: the API without a token: 401 with the private
+# binary, which runs -api here; 404 on the demo, which refuses it.
+if [[ -n $pid ]]; then
+	want=401
+	[[ $MODE == demo ]] && want=404
+	for req in "GET /api/v1/projects" "POST /mcp"; do
+		h=$(curl -sS -D - -o /dev/null -X "${req% *}" -H 'Cookie: __Host-sid=x' -H 'Content-Type: application/json' -d '{}' "$URL${req#* }")
+		code=$(head -n1 <<<"$h" | awk '{print $2}')
+		[[ $code == "$want" ]] || fail "$req without a token answers $code"
+		grep -qi '^set-cookie:' <<<"$h" && fail "$req sets a cookie"
+		grep -qi '^access-control-' <<<"$h" && fail "$req carries CORS headers"
+	done
+	out=$(timeout 10 "$BIN" serve -demo -api -addr 127.0.0.1:0 -metrics '' -db "$tmp/refused.db" 2>&1) && fail "serve takes -api with -demo"
+	grep -q 'cannot run with -demo' <<<"$out" || fail "serve -demo -api: $out"
 fi
 if [[ -n $pid ]]; then
 	grep -qiE 'password|__Host-sid=' "$tmp/log" && fail "the log holds a password or a cookie"
