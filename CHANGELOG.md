@@ -2,7 +2,7 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
-## Unreleased
+## v0.6.3 (2026-12-18)
 
 - lith v0.5.13 (minify and prom with it) and modernc.org/sqlite v1.64.0.
 
