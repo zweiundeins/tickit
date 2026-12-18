@@ -358,4 +358,4 @@ Issue type glyphs are in `typeGlyphs` (drawn in `--tk-hue-on` on the notched til
 
 - `TestContrast` for any colour change.
 - `TestDesign` renders `/design` in three looks: no `style` attribute, `lang="en"`, the import map with the CSP nonce, the bundle with hashed fonts.
-- Look at it: `go run ./cmd/tickit -dev -addr 127.0.0.1:18090`, then `/design?theme=light`, `?style=smooth`, and at 375 pixels wide.
+- Look at it: `go run ./cmd/tickit -dev -demo -addr 127.0.0.1:18090`, then `/design?theme=light`, `?style=smooth`, and at 375 pixels wide.

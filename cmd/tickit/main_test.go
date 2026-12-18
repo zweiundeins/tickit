@@ -112,34 +112,39 @@ func TestSeedAndMark(t *testing.T) {
 	}
 }
 
-// DM-12.6, DM-12.7: without -demo the operator is required; -dev implies
-// -demo.
+// DM-12.6, DM-12.7: without -demo the operator is required; the demo
+// comes from -demo alone, not from -dev, which serve parses apart.
 func TestServeOptions(t *testing.T) {
 	for _, c := range []struct {
 		args []string
-		dev  bool
 		demo bool
 		ok   bool
 	}{
-		{nil, false, false, false},
-		{[]string{"-operator", "  "}, false, false, false},
-		{[]string{"-operator", "Example AG, it@example.com"}, false, false, true},
-		{[]string{"-demo"}, false, true, true},
-		{nil, true, true, true},
-		// FR-151.1: the API is refused with the demo, -dev included.
-		{[]string{"-api", "-operator", "Example AG, it@example.com"}, false, false, true},
-		{[]string{"-api", "-demo"}, false, true, false},
-		{[]string{"-api"}, true, true, false},
+		{nil, false, false},
+		{[]string{"-operator", "  "}, false, false},
+		{[]string{"-operator", "Example AG, it@example.com"}, false, true},
+		{[]string{"-demo"}, true, true},
+		// FR-151.1: the API is refused with the demo.
+		{[]string{"-api", "-operator", "Example AG, it@example.com"}, false, true},
+		{[]string{"-api", "-demo"}, true, false},
+		{[]string{"-api", "-demo", "-operator", "Example AG, it@example.com"}, true, false},
 	} {
 		f := flags("serve")
 		o := serveFlags(f)
 		if err := f.Parse(c.args); err != nil {
 			t.Fatal(err)
 		}
-		err := o.check(c.dev)
+		err := o.check()
 		if (err == nil) != c.ok || o.Demo != c.demo {
-			t.Errorf("%q dev=%v: demo %v, %v", c.args, c.dev, o.Demo, err)
+			t.Errorf("%q: demo %v, %v", c.args, o.Demo, err)
 		}
+	}
+	// serve refuses these before it opens the database.
+	if err := serve([]string{"-dev"}); err == nil || !strings.Contains(err.Error(), "-operator") {
+		t.Errorf("-dev alone: %v", err)
+	}
+	if err := serve([]string{"-dev", "-demo", "-api"}); err == nil || !strings.Contains(err.Error(), "-api") {
+		t.Errorf("-dev -demo -api: %v", err)
 	}
 }
 

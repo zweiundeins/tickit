@@ -237,7 +237,7 @@ With the database lost, the latest copy brings back the staff accounts and the m
 
 The demo resets every night at 04:00 Europe/Zurich (DM-03). The app schedules it itself, so the host needs no timer or cron job for it. Ten minutes before, every open page says "The demo resets in 10 minutes. Your changes will be deleted."; while it runs, actions answer 503 and pages say "The demo is resetting". It deletes every visitor's issues, pages, comments, notifications, tab state, events and guests, keeps the staff accounts with their logins, the display preferences of every session, the security log, the moderation log and the blocks, then writes the seed again. It takes well under a second (`benchmarks/RESULTS.md`). The reset counts itself in `tickit_resets_total{outcome}`, both outcomes from 0 on, which the alert rules read, and its duration in `tickit_reset_seconds`; a failed reset is logged at ERROR with its cause, and the admin page's Demo tab lists the last resets.
 
-A site admin resets by hand with "Reset now" on `/admin/demo`. `serve -demo` (and `serve -dev`, which implies it) seeds an empty database at startup, and `tickit seed -db data/tickit.db` seeds a new one (`-force` empties one first, as the reset does, and keeps its staff accounts). Only a database marked as a demo's is seeded over or reset (DM-13): the seed marks the database it seeds, `tickit demo mark` and `unmark` change the mark of a stopped server's database, and a reset, "Reset now" and `tickit seed -force` refuse a database without it. A development database from before the mark needs `tickit demo mark -db data/tickit.db` once.
+A site admin resets by hand with "Reset now" on `/admin/demo`. `serve -demo` seeds an empty database at startup, and `tickit seed -db data/tickit.db` seeds a new one (`-force` empties one first, as the reset does, and keeps its staff accounts). Only a database marked as a demo's is seeded over or reset (DM-13): the seed marks the database it seeds, `tickit demo mark` and `unmark` change the mark of a stopped server's database, and a reset, "Reset now" and `tickit seed -force` refuse a database without it. A development database from before the mark needs `tickit demo mark -db data/tickit.db` once.
 
 ## The cut-over of 2026-10-20
 
@@ -277,7 +277,7 @@ Every flag can also come from the environment as `TICKIT_<FLAG>`, upper case wit
 | `-secure` | `TICKIT_SECURE` | `false` | `true` | served over HTTPS: a `__Host-` cookie and HSTS |
 | `-demo` | `TICKIT_DEMO` | `false` | `true` on libretto | the public demo: guests, the seed of an empty database, the nightly reset and "Reset now", moderation, reports, the word list, the caps, the demo notice and its privacy page (DM-12); without it every page needs a login (DM-14). It refuses a database with content that is not a demo's (DM-13.2) |
 | `-operator` | `TICKIT_OPERATOR` | none | none on libretto | who runs the instance and how to reach them, which the login and privacy pages show; required without `-demo` |
-| `-dev` | `TICKIT_DEV` | `false` | `false` | development: static files as written, not minified; implies `-demo` |
+| `-dev` | `TICKIT_DEV` | `false` | `false` | development: static files as written, not minified; the mode comes from `-demo` or `-operator` as without it |
 | `-debug` | `TICKIT_DEBUG` | `false` | `false` | log at debug level |
 
 `tickit backup`:
@@ -301,7 +301,7 @@ Every flag can also come from the environment as `TICKIT_<FLAG>`, upper case wit
 
 `tickit migrations-pending` takes `-db` (`TICKIT_DB`, default `data/tickit.db`) and prints how many migrations the binary would apply to it. `tickit --version` prints `tickit <version>`, the version from `git describe` that the build stamps into `main.version`.
 
-The unit also sets `GOMEMLIMIT=448MiB`, beside `MemoryHigh=512M` and `MemoryMax=640M`. The live hub gives the streams half of `GOMEMLIMIT` for their encoders and frames, which holds 200 streams once the budget moves them to smaller windows; change the three and `-streams` together. At NFR-38's load (200 streams, 20 editors, a database of 1,000,000 events) the process held up to 519 MiB of anonymous memory besides the database pages it maps, a little above `MemoryHigh`, where systemd starts to reclaim and throttle (benchmarks/RESULTS.md, Capacity); `GOMEMLIMIT=400MiB` or `MemoryHigh=576M` would leave room. `go tool task dev` serves on `127.0.0.1:8080` with `-dev` and without metrics.
+The unit also sets `GOMEMLIMIT=448MiB`, beside `MemoryHigh=512M` and `MemoryMax=640M`. The live hub gives the streams half of `GOMEMLIMIT` for their encoders and frames, which holds 200 streams once the budget moves them to smaller windows; change the three and `-streams` together. At NFR-38's load (200 streams, 20 editors, a database of 1,000,000 events) the process held up to 519 MiB of anonymous memory besides the database pages it maps, a little above `MemoryHigh`, where systemd starts to reclaim and throttle (benchmarks/RESULTS.md, Capacity); `GOMEMLIMIT=400MiB` or `MemoryHigh=576M` would leave room. `go tool task dev` serves the demo on `127.0.0.1:8080` with `-dev -demo` and without metrics, `go tool task dev-private` a private instance with `-api` from `data/private.db`.
 
 ## Checking a build locally
 

@@ -10,9 +10,16 @@ tasks:
       - go tool templ generate
 
   dev:
-    desc: Serve on http://127.0.0.1:8080 and rebuild on every change (air)
+    desc: Serve the demo on http://127.0.0.1:8080 and rebuild on every change (air)
     cmds:
-      - go tool air
+      - go tool air -- -demo
+
+  dev-private:
+    desc: Serve a private instance with the API on http://127.0.0.1:8080 from data/private.db, and rebuild on every change (air)
+    env:
+      TICKIT_OPERATOR: 'Development, nobody@example.com'
+    cmds:
+      - go tool air -- -db data/private.db -limits private -api
 
   test:
     desc: Vet, check the formatting, run the tests
