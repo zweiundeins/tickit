@@ -719,6 +719,8 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 	ok("upsert_issue again", res)
 	sameJSONText(t, "upsert_issue, changed", got, upserted(got, false))
 
+	matchPageTools(t, a, called) // api_pages_test.go
+
 	// Another token's session: this one's reads are spent.
 	list, err := mcpSession(t, a.e.URL+"/mcp", a.token("lister", true)).ListTools(context.Background(), nil)
 	if err != nil {
@@ -729,7 +731,7 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 			t.Errorf("FR-154.7: the tool %s is not compared", tl.Name)
 		}
 	}
-	if len(list.Tools) != 16 {
+	if len(list.Tools) != 20 {
 		t.Errorf("FR-154.3: %d tools", len(list.Tools))
 	}
 }

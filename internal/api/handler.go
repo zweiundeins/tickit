@@ -116,6 +116,7 @@ func (h *Handler) register() {
 	h.write("POST "+Prefix+"issues/{key}/links", ClassWrite, h.link)
 	h.write("DELETE "+Prefix+"issues/{key}/links", ClassWrite, h.unlink)
 	h.write("PUT "+Prefix+"projects/{key}/issues/by-ref/{ref...}", ClassWrite, h.upsertIssue) // FR-157.4
+	h.registerPages()
 }
 
 // read registers a read: authenticated, limited by ClassRead.

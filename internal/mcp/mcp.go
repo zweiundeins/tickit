@@ -74,9 +74,9 @@ const MaxInstructions = 8 << 10
 // under a heading "This instance", when there are any.
 func Instructions(instance string) string {
 	if instance = strings.TrimSpace(instance); instance == "" {
-		return instructions
+		return instructions + pageInstructions
 	}
-	return instructions + "\n\n## This instance\n\n" + instance
+	return instructions + pageInstructions + "\n\n## This instance\n\n" + instance
 }
 
 type handler struct {

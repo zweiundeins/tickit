@@ -170,7 +170,7 @@ Claude Code connects to the MCP endpoint with:
 claude mcp add --transport http tickit https://tickit.example.com/mcp --header "Authorization: Bearer $TICKIT_TOKEN"
 ```
 
-Its sixteen tools (`whoami`, `search_issues`, `get_issue`, `create_issue` and the rest) call the same functions as the API's routes, with the same rights and limits; a read-only token lists only the read tools. A revoked or expired token answers 401 at its next call. A site admin revokes all of an account's tokens on `/admin`.
+Its tools (`whoami`, `search_issues`, `get_issue`, `create_issue`, `append_to_page` and the rest) call the same functions as the API's routes, with the same rights and limits; a read-only token lists only the read tools. A revoked or expired token answers 401 at its next call. A site admin revokes all of an account's tokens on `/admin`.
 
 ### Instructions for the instance's agents
 
@@ -204,6 +204,8 @@ curl -fsS -X PUT -H "Authorization: Bearer $TICKIT_TOKEN" -H 'Content-Type: appl
 curl -fsS -H "Authorization: Bearer $TICKIT_TOKEN" \
   'https://tickit.example.com/api/v1/issues?due_to=2027-01-31&category=todo&category=inprogress&sort=due&dir=asc'
 ```
+
+Sessions keep a work log in the wiki: a space such as `LOG`, one page per project titled like the project, to which `append_to_page` with `space`, `title` and `create: true` adds an entry under the session's own heading, creating the page the first time (FR-158).
 
 ## Staff accounts
 

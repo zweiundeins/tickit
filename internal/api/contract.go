@@ -90,6 +90,7 @@ type Service interface {
 	// UpsertIssue creates the issue of a project that holds a ref, or
 	// changes it; created says which (FR-157.4).
 	UpsertIssue(ctx context.Context, c Caller, project, ref string, in IssueUpsert) (i Issue, created bool, err error)
+	PageService // the wiki's spaces and pages (FR-158), pages.go
 }
 
 // Me is the token's person and what the token may do.

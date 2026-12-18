@@ -31,7 +31,7 @@ type upsertSchema struct {
 func (h *handler) refTools(s *sdk.Server) {
 	addWrite(h, s, &sdk.Tool{
 		Name: "upsert_issue",
-		Description: "Changes the given fields of the issue with ref in project, as update_issue, or creates it (type, summary): a finding kept current. reopen restarts a done one. " +
+		Description: "Changes the fields given of the issue with ref in project, as update_issue, or creates it (type, summary): a finding kept current. reopen restarts a done one. " +
 			"Returns key, summary, status, version, url, created." + untrusted,
 		InputSchema: inputSchema[upsertSchema](),
 	}, api.ClassWrite, upsertIssue(h))
