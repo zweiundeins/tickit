@@ -1,6 +1,6 @@
 # Deploying tickit
 
-tickit runs as one static binary and one SQLite file on the shared host, behind its Caddy, at https://tickit.zweiundeins.gmbh. The unit and the site are both `tickit`. This page covers the first install, staff accounts, deploys and rollbacks, backups and restores, and the monitoring. lith's guides [Deploying](https://lith.zweiundeins.gmbh/docs/guides/deploying), [Metrics and monitoring](https://lith.zweiundeins.gmbh/docs/guides/monitoring) and [Backups](https://lith.zweiundeins.gmbh/docs/guides/backups) explain the design these files come from.
+tickit runs as one static binary and one SQLite file on the shared host, behind its Caddy, at https://tickit.zweiundeins.gmbh. The unit and the site are both `tickit`. This page covers the first install, a private instance, staff accounts, deploys and rollbacks, backups and restores, and the monitoring. lith's guides [Deploying](https://lith.zweiundeins.gmbh/docs/guides/deploying), [Metrics and monitoring](https://lith.zweiundeins.gmbh/docs/guides/monitoring) and [Backups](https://lith.zweiundeins.gmbh/docs/guides/backups) explain the design these files come from.
 
 ## Where things live
 
@@ -130,6 +130,42 @@ bash setup-host.sh tickit-deploy-key.pub                           # on the host
 ```
 
 A job then deploys with `ssh tickit-deploy@<host> < tickit`. lith's `site/deploy/README.md` shows a GitHub workflow that does this, with the key as an environment secret. Deleting `/var/lib/tickit-deploy/.ssh/authorized_keys` takes the access away.
+
+## A private instance
+
+The same binary runs a team's real projects without the demo's parts (DM-12, DM-14): no guests, no seed, no nightly reset, every page behind a login, and with `-api` the JSON API and `/mcp` for scripts and LLM agents acting for an account (FR-151, FR-153, FR-154). It runs anywhere but the public demo's host, whose data is public and whose people include strangers; for confidential data, on a host reached only through a VPN.
+
+The files in `deploy/` assume one instance per host, named `tickit`, on `127.0.0.1:7105` with metrics on `7205`, so a private instance on its own host takes the steps of [First install](#first-install) unchanged, with three edits:
+
+- `/etc/tickit/tickit.env`: no `TICKIT_DEMO`, and
+  ```sh
+  TICKIT_OPERATOR=Example AG, it@example.com   # who runs it, on the login and privacy pages
+  TICKIT_LIMITS=private                        # a page's private sizes (PI-18)
+  TICKIT_API=1                                 # /api/v1/, /mcp and the tokens on /account
+  ```
+- `/etc/caddy/sites/tickit.caddy`: the instance's host name in place of `tickit.zweiundeins.gmbh`. Behind a VPN, either let Caddy listen on the VPN's address only (`bind`), or answer other clients with a 403 (`@outside not remote_ip 10.0.0.0/8` and `respond @outside 403`).
+- `observability/tickit.targets.yml`: the instance's URLs for the probes. In `observability/rules-tickit.yaml`, leave out the rules `tickit-reset-failed` and `tickit-reset-missing`: nothing resets, so the second would fire after 26 hours.
+
+`security-smoke.sh` and the curl after a deploy take the instance's URL and `private`. The first admin comes from `tickit account create` as in [The demo content and the admin account](#the-demo-content-and-the-admin-account); `-role moderator` is refused, since the role grants nothing without the demo. That admin creates every further account on `/admin` (DM-14.4, FR-141).
+
+### API tokens and an MCP client
+
+A person creates a token on `/account` (read, or read and write; 30, 90 or 365 days or no expiry; at most 10), and the page shows it once. It acts with that person's rights and nothing else. With the token in an environment variable rather than on the command line:
+
+```sh
+export TICKIT_TOKEN=tk_...
+curl -fsS -H "Authorization: Bearer $TICKIT_TOKEN" https://tickit.example.com/api/v1/projects
+curl -fsS -H "Authorization: Bearer $TICKIT_TOKEN" 'https://tickit.example.com/api/v1/issues?q=checkout'
+curl -fsS https://tickit.example.com/api/v1/openapi.json   # every route, parameter, body and answer
+```
+
+Claude Code connects to the MCP endpoint with:
+
+```sh
+claude mcp add --transport http tickit https://tickit.example.com/mcp --header "Authorization: Bearer $TICKIT_TOKEN"
+```
+
+Its ten tools (`list_projects`, `search_issues`, `create_issue` and the rest) call the same functions as the API's routes, with the same rights and limits; a read-only token lists only the read tools. A revoked or expired token answers 401 at its next call. A site admin revokes all of an account's tokens on `/admin`.
 
 ## Staff accounts
 
@@ -284,6 +320,8 @@ Every flag can also come from the environment as `TICKIT_<FLAG>`, upper case wit
 | `-secure` | `TICKIT_SECURE` | `false` | `true` | served over HTTPS: a `__Host-` cookie and HSTS |
 | `-demo` | `TICKIT_DEMO` | `false` | `true` on libretto | the public demo: guests, the seed of an empty database, the nightly reset and "Reset now", moderation, reports, the word list, the caps, the demo notice and its privacy page (DM-12); without it every page needs a login (DM-14). It refuses a database with content that is not a demo's (DM-13.2) |
 | `-operator` | `TICKIT_OPERATOR` | none | none on libretto | who runs the instance and how to reach them, which the login and privacy pages show; required without `-demo` |
+| `-api` | `TICKIT_API` | `false` | `false` on libretto | the JSON API under `/api/v1/`, `/mcp` and the personal tokens on `/account` (FR-151, FR-153, FR-154); refused with `-demo` |
+| `-limits` | `TICKIT_LIMITS` | `demo` | `demo` on libretto | a page's size limits: `demo` (200 KB, 2,000 blocks) or `private` (1 MB, 10,000 blocks; PI-18), apart from `-demo` |
 | `-dev` | `TICKIT_DEV` | `false` | `false` | development: static files as written, not minified; the mode comes from `-demo` or `-operator` as without it |
 | `-debug` | `TICKIT_DEBUG` | `false` | `false` | log at debug level |
 
