@@ -415,3 +415,25 @@ func SetArchived(tx *writer.Tx, s Scope, archived bool) error {
 	tx.Touch(s.Topic())
 	return nil
 }
+
+// AccountReaders are the active accounts that may read a scope, by name,
+// as they act without the demo (DM-14.5, DM-12.5): the pickers' and the
+// API's people of a project.
+func AccountReaders(ctx context.Context, q sqlite.Querier, sc Scope) ([]people.Person, error) {
+	all, err := people.ActiveAccounts(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	var out []people.Person
+	for _, p := range all {
+		p = p.OffDemo()
+		ok, err := Can(ctx, q, p, Read, sc)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}

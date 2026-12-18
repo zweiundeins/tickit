@@ -74,23 +74,9 @@ func (s *Svc) People(ctx context.Context, c Caller, project string) ([]Person, e
 		if err != nil {
 			return nil, err
 		}
-		ids, err := activeAccounts(ctx, tx)
+		list, err := access.AccountReaders(ctx, tx, access.ProjectScope(p.ID))
 		if err != nil {
 			return nil, err
-		}
-		found, err := people.Lookup(ctx, tx, ids...)
-		if err != nil {
-			return nil, err
-		}
-		var list []people.Person
-		for _, id := range ids {
-			ok, err := access.Can(ctx, tx, found[id], access.Read, access.ProjectScope(p.ID))
-			if err != nil {
-				return nil, err
-			}
-			if ok {
-				list = append(list, found[id])
-			}
 		}
 		if s.demo {
 			more, err := tracker.Assignable(ctx, tx, p.ID, "", s.now())
@@ -112,23 +98,6 @@ func (s *Svc) People(ctx context.Context, c Caller, project string) ([]Person, e
 		}
 		return out, nil
 	})
-}
-
-func activeAccounts(ctx context.Context, tx *sql.Tx) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT person_id FROM accounts WHERE status = 'active' ORDER BY person_id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
 }
 
 // issueParams are the issue list's query parameters (tracker.Filter's

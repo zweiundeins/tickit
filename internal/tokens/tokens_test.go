@@ -162,7 +162,7 @@ func TestAuthenticate(t *testing.T) {
 	root := account(t, e, "root", people.Admin)
 	ada := account(t, e, "ada", people.NoRole)
 	bo := account(t, e, "bo", people.NoRole)
-	auth := tokens.NewAuth(e.DB.R)
+	auth := tokens.NewAuth(e.DB.R, false)
 	rw, rwID := create(t, e, ada, "rw", true, 0, now)
 	ro, _ := create(t, e, ada, "ro", false, 30, now)
 	got, err := auth.Authenticate(ctx, rw, now)
@@ -185,9 +185,17 @@ func TestAuthenticate(t *testing.T) {
 	unauthorized("no prefix", "xx_"+rw[3:], now)
 	unauthorized("expired", ro, now.Add(31*24*time.Hour))
 
-	e.Do(t, people.SetRole{Admin: root, Account: ada.ID, Role: people.Moderator, At: now})
-	if got, _ := auth.Authenticate(ctx, rw, now); got.Person.Role != people.Moderator {
+	e.Do(t, people.SetRole{Admin: root, Account: ada.ID, Role: people.Admin, At: now})
+	if got, _ := auth.Authenticate(ctx, rw, now); got.Person.Role != people.Admin {
 		t.Errorf("FR-153.6: the role at the next call is %q", got.Person.Role)
+	}
+	// DM-12.5: the moderator role is the demo's.
+	e.Do(t, people.SetRole{Admin: root, Account: ada.ID, Role: people.Moderator, At: now})
+	if got, _ := auth.Authenticate(ctx, rw, now); got.Person.Role != people.NoRole {
+		t.Errorf("DM-12.5: without the demo a moderator's token has the role %q", got.Person.Role)
+	}
+	if got, _ := tokens.NewAuth(e.DB.R, true).Authenticate(ctx, rw, now); got.Person.Role != people.Moderator {
+		t.Errorf("on the demo a moderator's token has the role %q", got.Person.Role)
 	}
 
 	// Revoke: one's own only, at once.
@@ -248,7 +256,7 @@ func TestRevokeAll(t *testing.T) {
 	if got := e.Touched(); !slices.Contains(got, tokens.Topic(ada.ID)) {
 		t.Errorf("touched %v", got)
 	}
-	if _, err := tokens.NewAuth(e.DB.R).Authenticate(ctx, a1, now); !errors.Is(err, api.ErrUnauthorized) {
+	if _, err := tokens.NewAuth(e.DB.R, false).Authenticate(ctx, a1, now); !errors.Is(err, api.ErrUnauthorized) {
 		t.Errorf("after RevokeAll: %v", err)
 	}
 	var details []string
@@ -272,7 +280,7 @@ func TestLastUse(t *testing.T) {
 	ctx, now := context.Background(), time.Now().Truncate(time.Second)
 	ada := account(t, e, "ada", people.NoRole)
 	tok, id := create(t, e, ada, "s", false, 0, now)
-	auth := tokens.NewAuth(e.DB.R)
+	auth := tokens.NewAuth(e.DB.R, false)
 	e.Touched()
 	for _, at := range []time.Time{now.Add(time.Minute), now.Add(3 * time.Minute), now.Add(2 * time.Minute)} {
 		if _, err := auth.Authenticate(ctx, tok, at); err != nil {
@@ -305,7 +313,7 @@ func TestFailuresLimited(t *testing.T) {
 	ctx, now := context.Background(), time.Now()
 	ada := account(t, e, "ada", people.NoRole)
 	tok, _ := create(t, e, ada, "s", false, 0, now)
-	auth := tokens.NewAuth(e.DB.R)
+	auth := tokens.NewAuth(e.DB.R, false)
 	bad, _ := tokens.New()
 	for i := range 5 {
 		if _, err := auth.Check(ctx, bad, "1.2.3.4", now.Add(time.Duration(i)*time.Minute)); !errors.Is(err, api.ErrUnauthorized) {

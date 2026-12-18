@@ -80,12 +80,18 @@ func (a *apiEnv) issueID(key string) string {
 	return id
 }
 
-// token creates a token through /account's create action (FR-153.3).
+// token creates a token of ada's through /account's create action (FR-153.3).
 func (a *apiEnv) token(name string, write bool) string {
+	a.t.Helper()
+	return a.tokenOf(a.c, name, write)
+}
+
+// tokenOf creates a token of the account c is logged in as.
+func (a *apiEnv) tokenOf(c *http.Client, name string, write bool) string {
 	a.t.Helper()
 	a.n++
 	body := fmt.Sprintf(`{"tab":"tab1","op":"tok%d","name":%q,"write":%t,"expiry":"90"}`, a.n, name, write)
-	_, answer := webtest.Post(a.t, a.c, a.e.URL+"/cmd/tokens/create", body)
+	_, answer := webtest.Post(a.t, c, a.e.URL+"/cmd/tokens/create", body)
 	m := tokenRe.FindStringSubmatch(answer)
 	if m == nil {
 		a.t.Fatalf("create a token: %s", answer)
@@ -306,6 +312,34 @@ func TestAPIWithAccountToken(t *testing.T) {
 		if e, _ := apiErrorOf(t, body); res.StatusCode != 429 || res.Header.Get("Retry-After") != "900" || e.Code != api.CodeRateLimited {
 			t.Errorf("FR-153.8: %s from a blocked address: %d Retry-After %q %s", path, res.StatusCode, res.Header.Get("Retry-After"), body)
 		}
+	}
+}
+
+// DM-12.5, FR-151.3: without the demo a moderator's token has no site
+// role: a closed project they are no member of answers 404, is absent
+// from their projects, and they are not among its people.
+func TestAPIModeratorWithoutDemo(t *testing.T) {
+	a := startAPI(t)
+	a.e.Account(t, "mod@example.com", "a long password 3", people.Moderator)
+	c := webtest.Client(t)
+	a.e.Login(t, c, "mod@example.com", "a long password 3")
+	mod := a.tokenOf(c, "mod", true)
+	var projects struct{ Projects []api.Project }
+	a.want(200, &projects, "GET", "/api/v1/projects", mod, "")
+	if len(projects.Projects) != 0 {
+		t.Errorf("a moderator's projects: %+v", projects.Projects)
+	}
+	a.want(404, nil, "GET", "/api/v1/issues/WEB-1", mod, "")
+	a.want(404, nil, "PATCH", "/api/v1/issues/WEB-1", mod, `{"summary":"Moderated"}`)
+	var ps struct{ People []api.Person }
+	a.want(200, &ps, "GET", "/api/v1/projects/WEB/people", a.token("ada", false), "")
+	for _, p := range ps.People {
+		if p.Name == "mod" || p.ID != a.ada.ID && p.ID != a.bo.ID {
+			t.Errorf("WEB's people hold %+v", p)
+		}
+	}
+	if len(ps.People) != 2 {
+		t.Errorf("WEB's people: %+v", ps.People)
 	}
 }
 

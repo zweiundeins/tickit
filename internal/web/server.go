@@ -187,7 +187,7 @@ func New(cfg Config) (*Server, error) {
 		lists:    &listsCache{hub: cfg.Hub},
 		mux:      http.NewServeMux(),
 		views:    newViewRegistry(),
-		tokens:   tokens.NewAuth(cfg.DB.R),
+		tokens:   tokens.NewAuth(cfg.DB.R, cfg.Demo),
 		apiH:     api.Off(),
 		mcpH:     api.Off(),
 		demoOn:   cfg.Demo,

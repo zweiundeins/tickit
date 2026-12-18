@@ -28,6 +28,7 @@ var _ api.Checker = (*Auth)(nil)
 type Auth struct {
 	q    sqlite.Querier
 	fail *people.Lockout
+	demo bool
 
 	mu   sync.Mutex
 	used map[int64]time.Time
@@ -35,11 +36,12 @@ type Auth struct {
 
 var _ api.Authenticator = (*Auth)(nil)
 
-// NewAuth returns the Auth of a database's read pool. Failures lock an
-// address as NFR-09.2 locks failed logins: 5 within 15 minutes, then 15
-// minutes of waiting.
-func NewAuth(q sqlite.Querier) *Auth {
-	return &Auth{q: q, fail: people.NewLockout(), used: map[int64]time.Time{}}
+// NewAuth returns the Auth of a database's read pool; demo is whether
+// the server runs the demo, without which a moderator acts with no site
+// role (DM-12.5). Failures lock an address as NFR-09.2 locks failed
+// logins: 5 within 15 minutes, then 15 minutes of waiting.
+func NewAuth(q sqlite.Querier, demo bool) *Auth {
+	return &Auth{q: q, fail: people.NewLockout(), demo: demo, used: map[int64]time.Time{}}
 }
 
 // Authenticate resolves bearer, the token of an Authorization header, at
@@ -69,6 +71,9 @@ func (a *Auth) Authenticate(ctx context.Context, bearer string, now time.Time) (
 	}
 	if p.Kind != people.Account {
 		return api.Token{}, api.ErrUnauthorized
+	}
+	if !a.demo {
+		p = p.OffDemo()
 	}
 	a.mu.Lock()
 	if now.After(a.used[id]) {

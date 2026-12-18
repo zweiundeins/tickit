@@ -10,6 +10,7 @@
 package people
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -17,6 +18,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -124,6 +126,15 @@ func VisitorOf(sid string) Person {
 	return Person{ID: "v-" + GuestID(sid)[2:], Kind: Visitor, Name: "Visitor", Role: NoRole}
 }
 
+// OffDemo is p as they act without the demo: the moderator role is the
+// demo's, so a moderator has no site role (DM-12.5).
+func (p Person) OffDemo() Person {
+	if p.Role == Moderator {
+		p.Role = NoRole
+	}
+	return p
+}
+
 // sidHash is the key of a session's login session row: the hex SHA-256 of
 // the session id.
 func sidHash(sid string) string {
@@ -223,6 +234,41 @@ func Lookup(ctx context.Context, q sqlite.Querier, ids ...string) (map[string]Pe
 		found[id] = unstored(id)
 	}
 	return found, nil
+}
+
+// ActiveAccounts are every active account, by name.
+func ActiveAccounts(ctx context.Context, q sqlite.Querier) ([]Person, error) {
+	rows, err := q.QueryContext(ctx, `SELECT person_id FROM accounts WHERE status = 'active'`)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	found, err := Lookup(ctx, q, ids...)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Person, 0, len(found))
+	for _, p := range found {
+		if p.Kind == Account && !p.Inactive {
+			out = append(out, p)
+		}
+	}
+	slices.SortFunc(out, func(a, b Person) int {
+		return cmp.Or(strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.ID, b.ID))
+	})
+	return out, nil
 }
 
 // Get returns one person, as Lookup does.
@@ -361,10 +407,8 @@ func ResolveLogin(ctx context.Context, q sqlite.Querier, sid string, now time.Ti
 		return Person{}, err
 	case !ok:
 		return VisitorOf(sid), nil
-	case p.Role == Moderator:
-		p.Role = NoRole
 	}
-	return p, nil
+	return p.OffDemo(), nil
 }
 
 // resolveLogin is the account of the session's valid login session, if
