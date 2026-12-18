@@ -557,33 +557,11 @@ func executeEdit(tx *writer.Tx, by tabs.By, id string, c edit) error {
 	if err != nil {
 		return err
 	}
-	when := at(by)
-	if err := acted(tx, s.Project, by.Actor.ID, when); err != nil {
+	if err := acted(tx, s.Project, by.Actor.ID, at(by)); err != nil {
 		return err
 	}
-	c.Actor, c.wf, c.sprints = by.Actor.ID, p.Workflow, p.Sprints
-	switch c.Field {
-	case FieldType:
-		if c.children, err = childCount(tx, id); err != nil {
-			return err
-		}
-		if s.Parent != "" {
-			if c.parent, err = relatedIssue(tx, s.Parent, id); err != nil {
-				return err
-			}
-		}
-	case FieldParent:
-		if c.Text != "" {
-			if c.parent, err = relatedIssue(tx, c.Text, id); err != nil {
-				return err
-			}
-		}
-	case FieldAssignee:
-		if c.Text != "" && c.Text != s.Assignee {
-			if c.assign, err = canAssign(tx, s.Project, p, c.Text, when); err != nil {
-				return err
-			}
-		}
+	if err := prepareEdit(tx, by, id, s, p, &c); err != nil {
+		return err
 	}
 	if c.own, err = ownChanges(tx, by, id, s, c.Seen, c.Field); err != nil {
 		return err
@@ -599,6 +577,32 @@ func executeEdit(tx *writer.Tx, by tabs.By, id string, c edit) error {
 		return setParentRow(tx, id, c.Text)
 	}
 	return nil
+}
+
+// prepareEdit reads what deciding c needs besides the issue's state: the
+// workflow, the sprints, a type's children and parent, a new parent, an
+// assignee's right to be assigned.
+func prepareEdit(tx *writer.Tx, by tabs.By, id string, s IssueState, p ProjectState, c *edit) error {
+	var err error
+	c.Actor, c.wf, c.sprints = by.Actor.ID, p.Workflow, p.Sprints
+	switch c.Field {
+	case FieldType:
+		if c.children, err = childCount(tx, id); err != nil {
+			return err
+		}
+		if s.Parent != "" {
+			c.parent, err = relatedIssue(tx, s.Parent, id)
+		}
+	case FieldParent:
+		if c.Text != "" {
+			c.parent, err = relatedIssue(tx, c.Text, id)
+		}
+	case FieldAssignee:
+		if c.Text != "" && c.Text != s.Assignee {
+			c.assign, err = canAssign(tx, s.Project, p, c.Text, at(by))
+		}
+	}
+	return err
 }
 
 // ownChanges returns the fields whose last change after seen the actor

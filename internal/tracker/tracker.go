@@ -23,6 +23,9 @@
 // a field holds stores nothing (FR-14.3). BulkEdit changes one field of
 // up to 100 issues, or deletes them, each through its single edit in a
 // savepoint of its own, so each changes or is refused alone (FR-58).
+// UpdateIssue changes several fields of one issue, and its description,
+// all or none, for the API (FR-151.6); AnyVersion as Seen skips the
+// version check.
 //
 // The seed runs the same commands with a seeded person (people.Seed) as
 // the actor and a past By.At: the access checks let seeded people act,
