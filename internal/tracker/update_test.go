@@ -258,3 +258,22 @@ func TestTransitionVersions(t *testing.T) {
 		t.Errorf("after the transitions: %s %s", s.Status, s.Category)
 	}
 }
+
+// FR-151.10: an update touches the topics the single-field commands
+// touch, so open pages render it in the next tick.
+func TestUpdateIssueTopics(t *testing.T) {
+	e := newEnv(t)
+	p := e.project("WEB", true)
+	epic := e.issue(sunny, CreateIssue{Project: p, Type: Epic})
+	id := e.issue(sunny, CreateIssue{Project: p, Parent: epic})
+	e.Touched()
+	e.must(SetPriority{By: e.by(sunny), Issue: id, Seen: AnyVersion, Priority: High})
+	e.must(SetDue{By: e.by(sunny), Issue: id, Seen: AnyVersion, Due: "2026-12-01"})
+	single := e.Touched()
+	e.must(UpdateIssue{By: e.by(sunny), Issue: id, Seen: AnyVersion, Edits: []FieldEdit{
+		{Field: FieldPriority, Text: string(Low)}, {Field: FieldDue, Text: "2026-12-02"},
+	}})
+	if got := e.Touched(); !slices.Equal(got, single) {
+		t.Errorf("the update touched %v, the single commands %v", got, single)
+	}
+}
