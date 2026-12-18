@@ -154,6 +154,11 @@ func (c SetActive) Apply(tx *writer.Tx) error {
 		if _, err := tx.Exec(`DELETE FROM login_sessions WHERE person_id = ?`, c.Account); err != nil {
 			return err
 		}
+		for _, f := range registered(&deactivators) {
+			if err := f(tx, c.Account, c.Admin.ID, c.At); err != nil {
+				return err
+			}
+		}
 	}
 	tx.Touch(Topic, PersonTopic(c.Account))
 	detail := "deactivated"
@@ -399,7 +404,7 @@ func SecurityLog(ctx context.Context, q sqlite.Querier, f SecurityFilter) ([]Sec
 }
 
 // SecurityKinds are the kinds of the security log, for its filter.
-var SecurityKinds = []string{EventLogin, EventLogout, EventAccountCreated, EventRoleChanged, EventPassword, EventDeactivated, EventModeration}
+var SecurityKinds = []string{EventLogin, EventLogout, EventAccountCreated, EventRoleChanged, EventPassword, EventDeactivated, EventModeration, EventToken}
 
 // GuestRow is a guest who acted lately (FR-140.2).
 type GuestRow struct {
@@ -437,11 +442,14 @@ func ActiveGuests(ctx context.Context, q sqlite.Querier, since time.Time, limit 
 }
 
 // Erasers delete what other packages keep of a person who is erased:
-// their notifications, their saved filters. Each registers from an init
-// function (RegisterEraser).
+// their notifications, their saved filters. Deactivators end what other
+// packages let an account do apart from its sessions: its API tokens.
+// Each registers from an init function (RegisterEraser,
+// RegisterDeactivator).
 var (
-	erasersMu sync.Mutex
-	erasers   []func(tx *writer.Tx, person string) error
+	erasersMu    sync.Mutex
+	erasers      []func(tx *writer.Tx, person string) error
+	deactivators []func(tx *writer.Tx, person, admin string, at time.Time) error
 )
 
 // RegisterEraser adds what EraseAccount deletes besides the account.
@@ -449,6 +457,20 @@ func RegisterEraser(f func(tx *writer.Tx, person string) error) {
 	erasersMu.Lock()
 	defer erasersMu.Unlock()
 	erasers = append(erasers, f)
+}
+
+// RegisterDeactivator adds what SetActive ends when it deactivates an
+// account, in the same transaction.
+func RegisterDeactivator(f func(tx *writer.Tx, person, admin string, at time.Time) error) {
+	erasersMu.Lock()
+	defer erasersMu.Unlock()
+	deactivators = append(deactivators, f)
+}
+
+func registered[F any](list *[]F) []F {
+	erasersMu.Lock()
+	defer erasersMu.Unlock()
+	return slices.Clone(*list)
 }
 
 // EraseAccount erases an account by a site admin (NFR-27.1): its row of
@@ -473,10 +495,7 @@ func (c EraseAccount) Apply(tx *writer.Tx) error {
 	if _, _, err := accountOf(tx, c.Account); err != nil {
 		return err
 	}
-	erasersMu.Lock()
-	list := slices.Clone(erasers)
-	erasersMu.Unlock()
-	for _, f := range list {
+	for _, f := range registered(&erasers) {
 		if err := f(tx, c.Account); err != nil {
 			return err
 		}

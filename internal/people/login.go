@@ -164,6 +164,7 @@ const (
 	EventDeactivated    = "deactivated"
 	EventModeration     = "moderation"
 	EventErased         = "erased"
+	EventToken          = "api_token" // a personal API token created or revoked (FR-153.7)
 
 	OutcomeOK       = "ok"
 	OutcomeWrong    = "wrong_password" // or an unknown email: then Person is empty
