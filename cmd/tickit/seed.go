@@ -21,9 +21,9 @@ import (
 
 // seedCommand writes the demo's seed (DM-02) into a database for
 // development: a new one, or with -force one whose content it deletes
-// first, as the nightly reset does. The server seeds an empty database by
-// itself with -dev; in production the content comes from the nightly
-// reset or "Reset now" (docs/deploy.md).
+// first, as the nightly reset does. It refuses a database with content
+// that is not a demo's (DM-13.3), with -force too. `serve -demo` seeds an
+// empty database by itself.
 func seedCommand(args []string) error {
 	f := flags("seed")
 	dbPath := f.String("db", "data/tickit.db", "the SQLite database")
@@ -54,7 +54,14 @@ func seedCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	if !empty && !*force {
+	isDemo, err := demo.IsDemo(ctx, db.R)
+	if err != nil {
+		return err
+	}
+	switch {
+	case !empty && !isDemo: // DM-13.3, whatever -force says
+		return fmt.Errorf("%s: %w", *dbPath, demo.ErrNotDemo)
+	case !empty && !*force:
 		return fmt.Errorf("%s holds content already: -force deletes it first, as the nightly reset does", *dbPath)
 	}
 	c, err := seed.Load()

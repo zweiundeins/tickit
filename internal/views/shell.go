@@ -70,6 +70,17 @@ type Shell struct {
 	Starred []tracker.SavedFilter
 	Path    string // the page's path and query, for the way back after a login
 	Refresh int    // seconds after which the document loads again, 0 for never
+	// Demo: the page shows the demo's notice, first-visit hint, reset
+	// alert and report dialog (DM-12.1).
+	Demo bool
+}
+
+// demoNotice is the demo notice under the header, nil without the demo.
+func demoNotice(s Shell) templ.Component {
+	if !s.Demo {
+		return nil
+	}
+	return DemoNotice(s.NextReset, s.Prefs.HideDemo)
 }
 
 // CreateID is the id of the create dialog.

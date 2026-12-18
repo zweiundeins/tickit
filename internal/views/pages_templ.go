@@ -11,9 +11,11 @@ import templruntime "github.com/a-h/templ/runtime"
 
 import "github.com/zweiundeins/tickit/internal/ui"
 
-// Login is the login page of staff (FR-122). Visitors need no account
-// (DM-01), and the page publishes no shared password (DM-01.3).
-func Login() templ.Component {
+// Login is the login page (FR-122). On the demo only staff log in, since
+// visitors need no account (DM-01), and the page publishes no shared
+// password (DM-01.3). Without the demo everyone logs in, and the page
+// names the operator (DM-12.6).
+func Login(operator string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -37,57 +39,85 @@ func Login() templ.Component {
 		var templ_7745c5c3_Var2 string
 		templ_7745c5c3_Var2, templ_7745c5c3_Err = templruntime.NewAttributeExpression(loginSignals).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/pages.templ`, Line: 8, Col: 84}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/pages.templ`, Line: 10, Col: 84}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var2)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\"><h1 id=\"login-title\">Log in</h1><p class=\"tk-login__lede\">Only the staff of zwei und eins gmbh log in, to moderate and to run the demo. Everyone else uses tickit as a guest, without an account.</p><form class=\"stack\" novalidate data-on:submit__prevent=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\"><h1 id=\"login-title\">Log in</h1>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var3 string
-		templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(login).Resolve(ctx)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/pages.templ`, Line: 11, Col: 64}
+		if DemoOn(ctx) {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<p class=\"tk-login__lede\">Only the staff of zwei und eins gmbh log in, to moderate and to run the demo. Everyone else uses tickit as a guest, without an account.</p>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		} else {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<p class=\"tk-login__lede\">Log in with the account a site admin made for you. This tickit is run by ")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var3 string
+			templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(operator)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/pages.templ`, Line: 15, Col: 112}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, ".</p>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "\" data-on:datastar-fetch=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<form class=\"stack\" novalidate data-on:submit__prevent=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var4 string
-		templ_7745c5c3_Var4, templ_7745c5c3_Err = templruntime.NewAttributeExpression(loginFailed).Resolve(ctx)
+		templ_7745c5c3_Var4, templ_7745c5c3_Err = templruntime.NewAttributeExpression(login).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/pages.templ`, Line: 11, Col: 103}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/pages.templ`, Line: 17, Col: 64}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var4)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "\" data-effect=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "\" data-on:datastar-fetch=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var5 string
-		templ_7745c5c3_Var5, templ_7745c5c3_Err = templruntime.NewAttributeExpression(loginSettled).Resolve(ctx)
+		templ_7745c5c3_Var5, templ_7745c5c3_Err = templruntime.NewAttributeExpression(loginFailed).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/pages.templ`, Line: 11, Col: 132}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/pages.templ`, Line: 17, Col: 103}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var5)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "\" data-effect=\"")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var6 string
+		templ_7745c5c3_Var6, templ_7745c5c3_Err = templruntime.NewAttributeExpression(loginSettled).Resolve(ctx)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/pages.templ`, Line: 17, Col: 132}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var6)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		email := ui.FieldProps{ID: "login-email", Label: "Email", Required: true, ErrorAttrs: fieldMsg("_login", "problem", "email")}
-		templ_7745c5c3_Var6 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_Var7 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 			templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
 			if !templ_7745c5c3_IsBuffer {
@@ -105,12 +135,12 @@ func Login() templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = ui.Field(email).Render(templ.WithChildren(ctx, templ_7745c5c3_Var6), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = ui.Field(email).Render(templ.WithChildren(ctx, templ_7745c5c3_Var7), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		password := ui.FieldProps{ID: "login-password", Label: "Password", Required: true, ErrorAttrs: fieldMsg("_login", "problem", "password")}
-		templ_7745c5c3_Var7 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_Var8 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 			templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
 			if !templ_7745c5c3_IsBuffer {
@@ -128,7 +158,7 @@ func Login() templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = ui.Field(password).Render(templ.WithChildren(ctx, templ_7745c5c3_Var7), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = ui.Field(password).Render(templ.WithChildren(ctx, templ_7745c5c3_Var8), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -140,7 +170,7 @@ func Login() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</form></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "</form></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -168,7 +198,60 @@ func Privacy() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<article class=\"tk-privacy\" aria-labelledby=\"privacy-title\"><header class=\"tk-pagehead\"><div><p class=\"tk-eyebrow\">The demo and your data</p><h1 id=\"privacy-title\">Privacy</h1></div></header><div class=\"prose\"><p>tickit is a public demo run by zwei und eins gmbh. Everything you write here is visible to everyone and deleted at the nightly reset, at 04:00 Swiss time. Please do not enter personal data.</p><h2>As a guest</h2><p>You need no account and give no personal data. Your browser gets one cookie, which holds a random session id. From it, tickit makes a pseudonym, a name like \"Sunny Otter\" and a face, which others see beside what you do and beside the pages you have open. You may change the name.</p><p>tickit stores what you write (issues, pages, comments), under your pseudonym and with the time, and the state of the pages you have open, which it deletes after 3 days. The nightly reset deletes all of it, your pseudonym included. Your display settings (theme, corners, density, and which notices you closed) stay with the session id until a year after you last changed them.</p><h2>Staff accounts</h2><p>Accounts exist only for the staff of zwei und eins gmbh. An account holds an email address, a username, a full name and a hash of the password. A login lasts 24 hours; tickit keeps it with the browser's name and the times, never the address. Logins, failed logins and changes of roles go into a security log, which keeps them 90 days.</p><h2>Addresses and logs</h2><p>Your network address is held in memory only, to limit how fast one address may make changes, and in the web server's access log, which keeps it 30 days. tickit's own logs hold no text of issues, pages or comments.</p><h2>The one cookie</h2><p>tickit sets one cookie, <code>__Host-sid</code>, which the demo needs to work: it tells tickit which pseudonym, and which login, a request belongs to. It holds a random id and nothing else, and lasts 400 days. tickit sets no other cookie, so it asks for no consent.</p><h2>No third parties</h2><p>Pages load nothing from other sites: no fonts, scripts, images, analytics or embeds.</p><h2>Contact</h2><p>zwei und eins gmbh runs tickit. For questions about your data, write to <a href=\"mailto:hello@zweiundeins.gmbh\">hello@zweiundeins.gmbh</a>.</p></div></article>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<article class=\"tk-privacy\" aria-labelledby=\"privacy-title\"><header class=\"tk-pagehead\"><div><p class=\"tk-eyebrow\">The demo and your data</p><h1 id=\"privacy-title\">Privacy</h1></div></header><div class=\"prose\"><p>tickit is a public demo run by zwei und eins gmbh. Everything you write here is visible to everyone and deleted at the nightly reset, at 04:00 Swiss time. Please do not enter personal data.</p><h2>As a guest</h2><p>You need no account and give no personal data. Your browser gets one cookie, which holds a random session id. From it, tickit makes a pseudonym, a name like \"Sunny Otter\" and a face, which others see beside what you do and beside the pages you have open. You may change the name.</p><p>tickit stores what you write (issues, pages, comments), under your pseudonym and with the time, and the state of the pages you have open, which it deletes after 3 days. The nightly reset deletes all of it, your pseudonym included. Your display settings (theme, corners, density, and which notices you closed) stay with the session id until a year after you last changed them.</p><h2>Staff accounts</h2><p>Accounts exist only for the staff of zwei und eins gmbh. An account holds an email address, a username, a full name and a hash of the password. A login lasts 24 hours; tickit keeps it with the browser's name and the times, never the address. Logins, failed logins and changes of roles go into a security log, which keeps them 90 days.</p><h2>Addresses and logs</h2><p>Your network address is held in memory only, to limit how fast one address may make changes, and in the web server's access log, which keeps it 30 days. tickit's own logs hold no text of issues, pages or comments.</p><h2>The one cookie</h2><p>tickit sets one cookie, <code>__Host-sid</code>, which the demo needs to work: it tells tickit which pseudonym, and which login, a request belongs to. It holds a random id and nothing else, and lasts 400 days. tickit sets no other cookie, so it asks for no consent.</p><h2>No third parties</h2><p>Pages load nothing from other sites: no fonts, scripts, images, analytics or embeds.</p><h2>Contact</h2><p>zwei und eins gmbh runs tickit. For questions about your data, write to <a href=\"mailto:hello@zweiundeins.gmbh\">hello@zweiundeins.gmbh</a>.</p></div></article>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		return nil
+	})
+}
+
+// PrivacyPrivate is the privacy page of tickit without the demo
+// (DM-12.1, DM-12.6): what it stores, for how long, and who runs it.
+func PrivacyPrivate(operator string) templ.Component {
+	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
+		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
+			return templ_7745c5c3_CtxErr
+		}
+		templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
+		if !templ_7745c5c3_IsBuffer {
+			defer func() {
+				templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
+				if templ_7745c5c3_Err == nil {
+					templ_7745c5c3_Err = templ_7745c5c3_BufErr
+				}
+			}()
+		}
+		ctx = templ.InitializeContext(ctx)
+		ctx = templ.ClearChildren(ctx)
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "<article class=\"tk-privacy\" aria-labelledby=\"privacy-title\"><header class=\"tk-pagehead\"><div><p class=\"tk-eyebrow\">Your data</p><h1 id=\"privacy-title\">Privacy</h1></div></header><div class=\"prose\"><p>This tickit is run by ")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var11 string
+		templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(operator)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/pages.templ`, Line: 73, Col: 38}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, ". Only people with an account log in, and only they see what is in it.</p><h2>Your account</h2><p>An account holds an email address, a username, a full name, a hash of the password and a site role. A site admin creates it, and deactivates or erases it. A login lasts as long as the operator set; tickit keeps it with the browser's name and the times, never the address. Logins, failed logins and changes of roles go into a security log, which keeps them 90 days.</p><h2>What you write</h2><p>tickit stores what you write (issues, pages, comments, images) with your name and the time, and the history of every change, until someone deletes it. It keeps the state of the pages you have open for 3 days, notifications for 90 days, and your display settings until a year after you last changed them.</p><h2>Addresses and logs</h2><p>Your network address is held in memory only, to limit how fast one address may log in or make changes, and in the web server's access log, if the operator keeps one. tickit's own logs hold no text of issues, pages or comments.</p><h2>The one cookie</h2><p>tickit sets one cookie, <code>__Host-sid</code>, which it needs to work: it tells tickit which login a request belongs to. It holds a random id and nothing else. tickit sets no other cookie, so it asks for no consent.</p><h2>No third parties</h2><p>Pages load nothing from other sites: no fonts, scripts, images, analytics or embeds.</p><h2>Contact</h2><p>For questions about your data, contact ")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var12 string
+		templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(operator)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/pages.templ`, Line: 85, Col: 55}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, ".</p></div></article>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -195,7 +278,7 @@ func NotFound() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<section class=\"tk-error\" aria-labelledby=\"error-title\"><div class=\"tk-empty\"><div class=\"tk-empty__art\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<section class=\"tk-error\" aria-labelledby=\"error-title\"><div class=\"tk-empty\"><div class=\"tk-empty__art\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -203,7 +286,7 @@ func NotFound() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "</div><p class=\"tk-eyebrow\">404</p><h1 class=\"tk-empty__title\" id=\"error-title\">Not found</h1><p class=\"tk-empty__text\">Nothing is at this address, or you may not see it. Search for it, or go to the home page.</p><form class=\"tk-error__search\" role=\"search\" aria-label=\"Search for what was here\" action=\"/search\" method=\"get\"><label class=\"visually-hidden\" for=\"error-search\">Search issues and pages</label>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "</div><p class=\"tk-eyebrow\">404</p><h1 class=\"tk-empty__title\" id=\"error-title\">Not found</h1><p class=\"tk-empty__text\">Nothing is at this address, or you may not see it. Search for it, or go to the home page.</p><form class=\"tk-error__search\" role=\"search\" aria-label=\"Search for what was here\" action=\"/search\" method=\"get\"><label class=\"visually-hidden\" for=\"error-search\">Search issues and pages</label>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -215,7 +298,7 @@ func NotFound() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "</form>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "</form>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -223,7 +306,7 @@ func NotFound() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</div></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "</div></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -250,7 +333,7 @@ func Resetting() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "<section class=\"tk-error\" aria-labelledby=\"error-title\"><div class=\"tk-empty\"><div class=\"tk-empty__art\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "<section class=\"tk-error\" aria-labelledby=\"error-title\"><div class=\"tk-empty\"><div class=\"tk-empty__art\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -258,7 +341,7 @@ func Resetting() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "</div><h1 class=\"tk-empty__title\" id=\"error-title\">The demo is resetting</h1><p class=\"tk-empty__text\">The demo goes back to its seeded state. This page loads again in a moment.</p></div></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "</div><h1 class=\"tk-empty__title\" id=\"error-title\">The demo is resetting</h1><p class=\"tk-empty__text\">The demo goes back to its seeded state. This page loads again in a moment.</p></div></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -284,7 +367,7 @@ func Gone() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<section class=\"tk-error\" aria-labelledby=\"error-title\"><div class=\"tk-empty\"><div class=\"tk-empty__art\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<section class=\"tk-error\" aria-labelledby=\"error-title\"><div class=\"tk-empty\"><div class=\"tk-empty__art\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -292,7 +375,7 @@ func Gone() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</div><p class=\"tk-eyebrow\">410</p><h1 class=\"tk-empty__title\" id=\"error-title\">Deleted</h1><p class=\"tk-empty__text\">What was at this address has been deleted.</p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "</div><p class=\"tk-eyebrow\">410</p><h1 class=\"tk-empty__title\" id=\"error-title\">Deleted</h1><p class=\"tk-empty__text\">What was at this address has been deleted.</p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -300,7 +383,7 @@ func Gone() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "</div></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "</div></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -328,7 +411,7 @@ func ServerError(requestID string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<section class=\"tk-error\" aria-labelledby=\"error-title\"><div class=\"tk-empty\"><div class=\"tk-empty__art\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<section class=\"tk-error\" aria-labelledby=\"error-title\"><div class=\"tk-empty\"><div class=\"tk-empty__art\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -336,20 +419,20 @@ func ServerError(requestID string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "</div><p class=\"tk-eyebrow\">500</p><h1 class=\"tk-empty__title\" id=\"error-title\">Something went wrong</h1><p class=\"tk-empty__text\">tickit could not show this page. Try again in a moment, or go to the home page.</p><p class=\"tk-empty__text\">Request <code>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "</div><p class=\"tk-eyebrow\">500</p><h1 class=\"tk-empty__title\" id=\"error-title\">Something went wrong</h1><p class=\"tk-empty__text\">tickit could not show this page. Try again in a moment, or go to the home page.</p><p class=\"tk-empty__text\">Request <code>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var13 string
-		templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(requestID)
+		var templ_7745c5c3_Var17 string
+		templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(requestID)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/pages.templ`, Line: 118, Col: 54}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/pages.templ`, Line: 152, Col: 54}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "</code></p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "</code></p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -357,7 +440,7 @@ func ServerError(requestID string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "</div></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "</div></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

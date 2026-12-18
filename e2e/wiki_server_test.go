@@ -94,7 +94,7 @@ func (s *realServer) Start() {
 	}
 	notify.Bind(w)
 	runner := events.NewRunner(store, db, w, events.Options{Log: log})
-	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: store, Log: log})
+	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: store, Log: log, Demo: true})
 	if err != nil {
 		t.Fatal(err)
 	}

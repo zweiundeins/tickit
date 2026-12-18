@@ -206,7 +206,9 @@ var linkTypes = map[string]tracker.LinkType{"blocks": tracker.Blocks, "relates t
 // 30 days before run (DM-02): the people, the projects, the issues, and the
 // wiki's pages when a PageSeeder is registered. The ids are the same at
 // every run. It takes a few seconds; the reset runs it after it emptied
-// the database, and `tickit seed` on a new one.
+// the database, and `tickit seed` on a new one. Its first command marks the
+// database as a demo's, and refuses one with content that is not
+// (ErrNotDemo, DM-13).
 func Seed(ctx context.Context, w *writer.Writer, c *seed.Content, run time.Time, epoch int64) (Seeded, error) {
 	start := time.Now()
 	r := NewRun(c, run, epoch)
@@ -232,7 +234,8 @@ func Seed(ctx context.Context, w *writer.Writer, c *seed.Content, run time.Time,
 	steps = append(steps, moves...)
 	steps = append(steps, r.workflowSteps(steps[len(steps)-1].At)...)
 	first := Step{At: r.At.AddDate(0, 0, -31), Name: "people", Cmd: people.SeedPeople{At: r.At.AddDate(0, 0, -31)}}
-	steps = append([]Step{first}, steps...)
+	mark := Step{At: first.At, Name: "mark", Cmd: markForSeed{}} // DM-13.1
+	steps = append([]Step{mark, first}, steps...)
 	n.Steps = len(steps)
 	if err := runSteps(ctx, w, steps); err != nil {
 		return n, err

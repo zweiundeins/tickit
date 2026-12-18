@@ -37,7 +37,7 @@ type apiEnv struct {
 
 func startAPI(t *testing.T) *apiEnv {
 	t.Helper()
-	e := webtest.StartWith(t, webtest.Options{API: true})
+	e := webtest.StartWith(t, webtest.Options{API: true, Private: true}) // the API runs without the demo alone (FR-151.1)
 	id := e.Account(t, "ada@example.com", "a long password 1", people.NoRole)
 	c := webtest.Client(t)
 	e.Login(t, c, "ada@example.com", "a long password 1")
@@ -490,11 +490,12 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 	}
 }
 
-// FR-151.1, FR-154.1: without -api, /api/ and /mcp answer 404 to anyone,
-// a token or a cookie; with it, a GET of /mcp answers 405 and neither
-// sets a cookie.
+// FR-151.1, FR-151.2, FR-154.1, DM-14: without -api, /api/ and /mcp
+// answer 404 to anyone, a token or a cookie; with it, a GET of /mcp
+// answers 405, and a visitor's cookie meets the API's 401, not the login
+// gate's redirect; neither sets a cookie.
 func TestAPIAndMCPMounted(t *testing.T) {
-	off := webtest.Start(t)
+	off := webtest.StartWith(t, webtest.Options{Private: true})
 	for _, path := range []string{"/api/v1/projects", "/api/", "/mcp"} {
 		for _, method := range []string{"GET", "POST"} {
 			req, _ := http.NewRequest(method, off.URL+path, strings.NewReader(`{}`))
@@ -514,8 +515,23 @@ func TestAPIAndMCPMounted(t *testing.T) {
 	if res.StatusCode != 405 || len(res.Cookies()) > 0 {
 		t.Errorf("GET /mcp: %d", res.StatusCode)
 	}
-	res, _ = a.call("POST", "/mcp", "", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
-	if res.StatusCode != 401 || res.Header.Get("WWW-Authenticate") != "Bearer" || len(res.Cookies()) > 0 || res.Header.Get("Access-Control-Allow-Origin") != "" {
-		t.Errorf("POST /mcp without a token: %d", res.StatusCode)
+	visitor := webtest.Client(t)
+	visitor.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	webtest.Get(t, visitor, a.e.URL+"/login") // a session cookie
+	for _, path := range []string{"/api/v1/projects", "/mcp"} {
+		req, _ := http.NewRequest("POST", a.e.URL+path, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+		if path != "/mcp" {
+			req.Method = "GET"
+		}
+		res, err := visitor.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if e, _ := apiErrorOf(t, string(b)); res.StatusCode != 401 || e.Code != api.CodeUnauthorized || res.Header.Get("WWW-Authenticate") != "Bearer" ||
+			len(res.Cookies()) > 0 || res.Header.Get("Access-Control-Allow-Origin") != "" {
+			t.Errorf("%s with a visitor's cookie: %d %s", path, res.StatusCode, b)
+		}
 	}
 }

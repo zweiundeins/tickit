@@ -58,7 +58,13 @@ type Options struct {
 	// APITokens and APIConfig are web.Config's.
 	APITokens api.Checker
 	APIConfig func(*api.Config)
+	// Private serves tickit without the demo (DM-12): every page needs a
+	// login, and the operator is Operator.
+	Private bool
 }
+
+// Operator is who runs the test server without the demo (DM-12.6).
+const Operator = "Example Ops, ops@example.com"
 
 // Env is a running server.
 type Env struct {
@@ -89,6 +95,11 @@ func StartWith(t testing.TB, o Options) *Env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !o.Private { // a new database that serve -demo would seed, and mark (DM-13.1)
+		if _, err := db.W.Exec(`UPDATE demo_state SET demo = 1 WHERE id = 1`); err != nil {
+			t.Fatal(err)
+		}
+	}
 	logs := &syncBuffer{}
 	log := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	hub := live.New(live.Options{Read: db.R, Workers: 2, Tick: 10 * time.Millisecond, MaxStreamsPerClient: web.MaxStreamsPerAddr, HeartbeatSignal: "_ping", Log: log,
@@ -100,8 +111,12 @@ func StartWith(t testing.TB, o Options) *Env {
 	if o.StreamWait == 0 {
 		o.StreamWait = -1
 	}
-	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: o.Store, Log: log, SessionTTL: o.SessionTTL, Secure: o.Secure, StreamWait: o.StreamWait,
-		API: o.API, APITokens: o.APITokens, APIConfig: o.APIConfig})
+	cfg := web.Config{DB: db, W: w, Hub: hub, Store: o.Store, Log: log, SessionTTL: o.SessionTTL, Secure: o.Secure, StreamWait: o.StreamWait, Demo: !o.Private,
+		API: o.API, APITokens: o.APITokens, APIConfig: o.APIConfig}
+	if o.Private {
+		cfg.Operator = Operator
+	}
+	site, err := web.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -67,7 +67,8 @@ tasks:
     desc: Build the binary and check it as the host runs it (deploy/smoke-test.sh)
     deps: [build]
     cmds:
-      - bash deploy/smoke-test.sh ./{{.BIN}}
+      - bash deploy/smoke-test.sh ./{{.BIN}} demo
+      - bash deploy/smoke-test.sh ./{{.BIN}} private
 
   security:
     desc: The security suite (docs/security.md); FUZZTIME=3m for the recorded fuzz run
@@ -78,7 +79,8 @@ tasks:
       - go test -count=1 ./...
       - for: [FuzzCoreActions, FuzzIssueActions, FuzzBoardActions, FuzzWikiActions, FuzzEditorActions, FuzzNotifyActions, FuzzStaffActions, FuzzUploads]
         cmd: go test -run '^$' -fuzz '^{{.ITEM}}$' -fuzztime {{.FUZZTIME}} ./internal/web/
-      - bash deploy/security-smoke.sh ./{{.BIN}}
+      - bash deploy/security-smoke.sh ./{{.BIN}} demo
+      - bash deploy/security-smoke.sh ./{{.BIN}} private
       - go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
   vuln:

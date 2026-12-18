@@ -5,6 +5,7 @@
 //	tickit backup [flags]        copy the database while the server runs, and keep the newest copies
 //	tickit account create [flags] make a staff account; the password comes from TICKIT_PASSWORD or stdin
 //	tickit seed [flags]          write the demo's seed into a new database (-force empties one first)
+//	tickit demo mark|unmark [flags] mark a stopped server's database as a demo's, or as not one
 //	tickit migrations-pending [flags] print how many migrations the database has not had yet
 //	tickit --version             print the version
 //
@@ -79,10 +80,12 @@ func main() {
 		err = account(args)
 	case "seed":
 		err = seedCommand(args)
+	case "demo":
+		err = demoCommand(args)
 	case "migrations-pending":
 		err = migrationsPending(args, os.Stdout)
 	default:
-		err = fmt.Errorf("unknown command %q: serve, backup, account, seed or migrations-pending", cmd)
+		err = fmt.Errorf("unknown command %q: serve, backup, account, seed, demo or migrations-pending", cmd)
 	}
 	if err != nil {
 		slog.Error(cmd, "err", err)
@@ -100,8 +103,58 @@ func parts() []events.Part {
 	return p
 }
 
+// serveOptions are the settings of serve that decide which parts of
+// tickit run, parsed in one place (serveFlags).
+type serveOptions struct {
+	// Demo runs the public demo (DM-12): guests, the seed of an empty
+	// database, the nightly reset, moderation, the caps and the notice.
+	// -dev implies it.
+	Demo bool
+	// Operator names who runs an instance without the demo, and how to
+	// reach them (DM-12.6, NFR-05): required without -demo.
+	Operator string
+	// API serves the JSON API, MCP and personal tokens (FR-151, FR-153,
+	// FR-154); never with the demo (FR-151.1).
+	API bool
+}
+
+// serveFlags adds the flags of serveOptions to f; check them with check
+// once f is parsed.
+func serveFlags(f *flag.FlagSet) *serveOptions {
+	o := &serveOptions{}
+	f.BoolVar(&o.Demo, "demo", false, "run the public demo: guests, the seed of an empty database, the nightly reset, moderation, the caps and the demo notice; without it every page needs a login")
+	f.BoolVar(&o.API, "api", false, "serve the JSON API under /api/v1/ and /mcp, and personal tokens on /account (FR-151, FR-153, FR-154); not with -demo")
+	f.StringVar(&o.Operator, "operator", "", "who runs this tickit and how to reach them, as the login and privacy pages show it (required without -demo)")
+	return o
+}
+
+// check completes o once the flags are parsed: -dev implies -demo,
+// without the demo the operator is required (DM-12.6), and the API is
+// refused with the demo, where strangers write the text an API client
+// would read (FR-151.1).
+func (o *serveOptions) check(dev bool) error {
+	o.Demo = o.Demo || dev
+	o.Operator = strings.TrimSpace(o.Operator)
+	if o.Demo && o.API {
+		return errors.New("-api cannot run with -demo or -dev: on the demo, strangers write the issue text an API client would read")
+	}
+	if !o.Demo && o.Operator == "" {
+		return errors.New("without -demo, set -operator (TICKIT_OPERATOR): who runs this tickit and how to reach them, as the login and privacy pages show it")
+	}
+	return nil
+}
+
+// mode is the mode as the log line at start names it (DM-12.9).
+func (o *serveOptions) mode() string {
+	if o.Demo {
+		return "demo"
+	}
+	return "private"
+}
+
 func serve(args []string) error {
 	f := flags("serve")
+	opts := serveFlags(f)
 	addr := f.String("addr", "127.0.0.1:7105", "listen on host:port, or on a Unix socket as unix:/path (go tool task dev uses 127.0.0.1:8080)")
 	metricsAddr := f.String("metrics", "127.0.0.1:7205", "serve Prometheus metrics on this loopback host:port, empty for none")
 	dbPath := f.String("db", "data/tickit.db", "the SQLite database")
@@ -109,11 +162,13 @@ func serve(args []string) error {
 	streams := f.Int("streams", 200, "how many streams may be open at once; more get 503")
 	sessionTTL := f.Duration("session-ttl", people.DefaultSessionTTL, "how long a login lasts")
 	secure := f.Bool("secure", false, "served over HTTPS: a __Host- cookie and HSTS")
-	dev := f.Bool("dev", false, "development: serve the static files as written, not minified, and seed an empty database")
+	dev := f.Bool("dev", false, "development: serve the static files as written, not minified; implies -demo")
 	debugLog := f.Bool("debug", false, "log at debug level")
-	apiOn := f.Bool("api", false, "serve the JSON API under /api/v1/ and /mcp, and personal tokens on /account (FR-151, FR-153, FR-154)")
 	pageLimits := f.String("limits", "demo", "a page's size limits: demo (200 KB, 2,000 blocks) for the public demo, private (1 MB, 10,000 blocks) for a private instance (PI-18)")
 	if err := parse(f, args); err != nil {
+		return err
+	}
+	if err := opts.check(*dev); err != nil {
 		return err
 	}
 	switch *pageLimits {
@@ -150,6 +205,9 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := demoDatabase(ctx, db, opts.Demo); err != nil {
+		return errors.Join(err, db.Close())
+	}
 	hub := live.New(live.Options{Read: db.R, MaxStreams: *streams, MaxStreamsPerClient: web.MaxStreamsPerAddr, HeartbeatSignal: "_ping", Log: log,
 		OnTick: func(d time.Duration) { tickSeconds.Observe(d.Seconds()) }, Stopping: web.Stopping})
 	w, err := writer.New(db, writer.Options{OnCommit: hub.Changed, Log: log})
@@ -159,7 +217,8 @@ func serve(args []string) error {
 	notify.Bind(w) // the reactions' commands
 	runner := events.NewRunner(store, db, w, events.Options{Log: log})
 	var ln, metricsLn net.Listener
-	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: store, Log: log, Dev: *dev, Secure: *secure, SessionTTL: *sessionTTL, Projectors: runner.Stats, API: *apiOn, Version: buildVersion()})
+	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: store, Log: log, Dev: *dev, Secure: *secure, SessionTTL: *sessionTTL, Projectors: runner.Stats,
+		Demo: opts.Demo, Operator: opts.Operator, API: opts.API, Version: buildVersion()})
 	if err == nil {
 		ln, err = listen(*addr)
 	}
@@ -231,7 +290,7 @@ func serve(args []string) error {
 			stop()
 		}
 	}()
-	if *dev {
+	if opts.Demo { // DM-13.2: an empty database is seeded and marked
 		if err := seedIfEmpty(ctx, db, w, site.Demo(), log); err != nil {
 			log.Error("seed", "err", err)
 		}
@@ -240,7 +299,13 @@ func serve(args []string) error {
 	jobs.Go(func() { sweep(ctx, w, site.Tokens(), log) })
 	jobs.Go(func() { site.WikiJobs(ctx) })
 	jobs.Go(func() { site.PresenceJobs(ctx) }) // who turned away (MP-02.4)
-	jobs.Go(func() { site.Demo().Run(ctx) })   // the nightly reset (DM-03)
+	if opts.Demo {
+		jobs.Go(func() { site.Demo().Run(ctx) }) // the nightly reset (DM-03)
+	}
+	isDemo, derr := demo.IsDemo(ctx, db.R)
+	if derr != nil {
+		log.Warn("read whether the database is a demo's", "err", derr)
+	}
 
 	var metricsSrv *http.Server
 	if metricsLn != nil {
@@ -250,7 +315,7 @@ func serve(args []string) error {
 
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
-	log.Info("serving", "addr", *addr, "metrics", *metricsAddr, "db", *dbPath, "version", buildVersion())
+	log.Info("serving", "addr", *addr, "metrics", *metricsAddr, "db", *dbPath, "version", buildVersion(), "mode", opts.mode(), "demo_db", isDemo) // DM-12.9
 	select {
 	case err = <-served:
 	case <-ctx.Done():
@@ -275,6 +340,26 @@ func serve(args []string) error {
 	stopRunner() // 3. the projectors stop, before the writer closes
 	<-runnerDone
 	return errors.Join(err, w.Close(), db.Close()) // 4. the writer applies what is queued; 5. the database closes
+}
+
+// demoDatabase refuses to run the demo on a database with content that is
+// not a demo's (DM-13.2); an empty one the demo seeds and marks.
+func demoDatabase(ctx context.Context, db *sqlite.DB, on bool) error {
+	if !on {
+		return nil
+	}
+	isDemo, err := demo.IsDemo(ctx, db.R)
+	if err != nil || isDemo {
+		return err
+	}
+	empty, err := demo.Empty(ctx, db.R)
+	if err != nil {
+		return err
+	}
+	if !empty {
+		return fmt.Errorf("-demo: %w; it holds content, so the demo would delete it at the next reset", demo.ErrNotDemo)
+	}
+	return nil
 }
 
 func running(up *atomic.Bool) func(context.Context) error {

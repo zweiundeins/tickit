@@ -73,7 +73,9 @@ func (s *Server) routesWiki() {
 	s.post("POST /cmd/pages/labels", s.setLabels)
 	s.post("POST /cmd/pages/watch", s.watchPage)
 	s.post("POST /cmd/pages/trash", s.trashPageAction)
-	s.post("POST /cmd/pages/hide", s.hidePage)
+	if s.demoOn { // a moderator's (DM-07, DM-12.3)
+		s.post("POST /cmd/pages/hide", s.hidePage)
+	}
 	s.post("POST /cmd/pages/restore", s.restorePage)
 	s.post("POST /cmd/pages/delete", s.onPage(func(a action, page string) writer.Command { return wiki.DeletePage{By: a.By, Page: page} }))
 	s.post("POST /cmd/pages/save-version", s.saveVersion)
@@ -304,7 +306,7 @@ func (s *Server) pageView(ctx context.Context, q sqlite.Querier, me people.Perso
 	if props.Comments, err = comments(ctx, q, p.ID, lf.can); err != nil {
 		return Page{}, err
 	}
-	if props.Mentionable, err = wiki.Mentionable(ctx, q, sp.ID, time.Now()); err != nil {
+	if props.Mentionable, err = s.mentionable(ctx, q, sp.ID); err != nil {
 		return Page{}, err
 	}
 	sidebar, create, err := s.sidebar(ctx, q, sp, p.ID, section)
@@ -1349,7 +1351,7 @@ func (s *Server) restorePage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if access.SiteCan(a.By.Actor, access.Moderate) && s.hiddenPage(r.Context(), req.Page) {
+	if s.moderates(a.By.Actor) && s.hiddenPage(r.Context(), req.Page) {
 		res, ok := s.run(w, r, a, demo.Moderate{By: a.By, Action: demo.ActRestore, Kind: "page", ID: req.Page})
 		s.moderated(w, res.Result, ok, demo.ActRestore)
 		return
@@ -1611,7 +1613,7 @@ func (s *Server) hideComment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if access.SiteCan(a.By.Actor, access.Moderate) { // logged as on the moderation page (DM-07.4)
+	if s.moderates(a.By.Actor) { // logged as on the moderation page (DM-07.4)
 		action := demo.ActRestore
 		if req.Hidden {
 			action = demo.ActHide

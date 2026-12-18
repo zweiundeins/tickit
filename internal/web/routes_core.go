@@ -38,11 +38,16 @@ func (s *Server) routesCore() {
 	s.post("POST /cmd/prefs", s.setPref)
 	s.get("GET /static/", s.static, s.static.URL(Bundle), "/static/nope.css")
 	s.get("GET /", http.HandlerFunc(s.notFound), "/no/such/page")
+	s.views.Register("public", publicView) // the login and privacy pages' (gate.go)
 }
 
 func (s *Server) privacy(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, func(context.Context, sqlite.Querier) (Page, error) {
-		return Page{Title: "Privacy", Body: views.Privacy(), Width: "prose"}, nil
+		body := views.Privacy()
+		if !s.demoOn {
+			body = views.PrivacyPrivate(s.operator) // DM-12.6
+		}
+		return Page{Title: "Privacy", Body: body, Width: "prose", Views: []string{PublicView}}, nil
 	})
 }
 
@@ -54,7 +59,7 @@ func robots(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, func(context.Context, sqlite.Querier) (Page, error) {
-		return Page{Title: "Log in", Body: views.Login()}, nil
+		return Page{Title: "Log in", Body: views.Login(s.operator), Views: []string{PublicView}}, nil
 	})
 }
 

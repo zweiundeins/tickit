@@ -144,7 +144,8 @@ func (s *Server) within(r *http.Request, c class) bool {
 	}
 	now := time.Now()
 	addr := edge.ClientKey(r)
-	if (!c.separate && !s.limits.site.Allow(addr, 1, now)) || !l.byAddr.Allow(addr, 1, now) ||
+	// DM-12.4: a class's limit per address is the demo's, where guests share addresses.
+	if (!c.separate && !s.limits.site.Allow(addr, 1, now)) || s.demoOn && !l.byAddr.Allow(addr, 1, now) ||
 		!l.bySession.Allow(people.Actor(r.Context()).ID, 1, now) {
 		s.metrics.limited.WithLabelValues(c.name).Inc()
 		return false

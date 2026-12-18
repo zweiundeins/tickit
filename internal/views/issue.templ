@@ -260,7 +260,9 @@ templ issueMain(m Issue) {
 			@ui.Menu(ui.MenuProps{ID: "issue-more", Label: "More actions", Icon: "more", IconOnly: true, Size: ui.SizeSM, Attrs: locked}) {
 				@ui.MenuItem(ui.MenuItemProps{Label: "Move to project…", Icon: "folder", Autofocus: true, Attrs: templ.Attributes{"data-move": true, "data-on:click": issueMoveOpen}})
 				@ui.MenuSeparator()
-				@ui.MenuItem(ui.MenuItemProps{Label: "Report issue", Icon: "warning", Attrs: ReportAttrs("issue", m.ID)})
+				if DemoOn(ctx) {
+					@ui.MenuItem(ui.MenuItemProps{Label: "Report issue", Icon: "warning", Attrs: ReportAttrs("issue", m.ID)})
+				}
 				@ui.MenuItem(ui.MenuItemProps{Label: "Delete issue", Icon: "trash", Danger: true, Attrs: templ.Attributes{"data-del": true, "data-on:click": "el.closest('[popover]').hidePopover(), document.getElementById('issue-delete').showModal()"}})
 			}
 		</div>

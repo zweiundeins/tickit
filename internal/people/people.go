@@ -37,6 +37,10 @@ const (
 	Account Kind = "account" // staff, who log in
 	Seed    Kind = "seed"    // a seeded person of the demo's history; cannot log in
 	Deleted Kind = "deleted" // an id that names nobody (any more); never stored
+	// Visitor is a browser without a login where tickit runs without the
+	// demo (DM-14): it reaches the login and privacy pages only, has no
+	// right and is never stored.
+	Visitor Kind = "visitor"
 )
 
 // SiteRole is what an account may do beyond its roles in projects and
@@ -111,6 +115,13 @@ var lowerBase32 = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPad
 func GuestID(sid string) string {
 	sum := sha256.Sum256([]byte(sid))
 	return "g-" + lowerBase32.EncodeToString(sum[:])[:20]
+}
+
+// VisitorOf is the visitor of a session without a login, without the
+// demo (DM-14): "v-" and the characters a guest's id would have. It names
+// the visitor's streams, and nothing else.
+func VisitorOf(sid string) Person {
+	return Person{ID: "v-" + GuestID(sid)[2:], Kind: Visitor, Name: "Visitor", Role: NoRole}
 }
 
 // sidHash is the key of a session's login session row: the hex SHA-256 of
@@ -250,6 +261,8 @@ func Ensure(tx *writer.Tx, p Person, at time.Time) error {
 	case Account:
 		_, err := tx.Exec(`UPDATE people SET last_seen_at = ? WHERE id = ?`, at.Unix(), p.ID)
 		return err
+	case Visitor:
+		return nil // the login form's outcome: a visitor has no row
 	}
 	return errors.New("people: only guests and accounts act")
 }
@@ -325,8 +338,40 @@ func Actor(ctx context.Context) Person {
 // session if one is valid, else its guest, with the name the guest chose
 // if they did.
 func Resolve(ctx context.Context, q sqlite.Querier, sid string, now time.Time) (Person, error) {
+	p, ok, err := resolveLogin(ctx, q, sid, now)
+	if err != nil || ok {
+		return p, err
+	}
+	p = GuestOf(sid)
+	err = q.QueryRowContext(ctx, `SELECT display_name, hue FROM people WHERE id = ? AND kind = 'guest'`, p.ID).Scan(&p.Name, &p.Hue)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return Person{}, err
+	}
+	return p, nil
+}
+
+// ResolveLogin finds the actor of a session at now where tickit runs
+// without the demo (DM-12, DM-14): the account of its login session if one
+// is valid, else the session's Visitor. The moderator role is the demo's,
+// so a moderator acts with no site role (DM-12.5).
+func ResolveLogin(ctx context.Context, q sqlite.Querier, sid string, now time.Time) (Person, error) {
+	p, ok, err := resolveLogin(ctx, q, sid, now)
+	switch {
+	case err != nil:
+		return Person{}, err
+	case !ok:
+		return VisitorOf(sid), nil
+	case p.Role == Moderator:
+		p.Role = NoRole
+	}
+	return p, nil
+}
+
+// resolveLogin is the account of the session's valid login session, if
+// it has one.
+func resolveLogin(ctx context.Context, q sqlite.Querier, sid string, now time.Time) (Person, bool, error) {
 	if sid == "" {
-		return Person{}, errors.New("people: no session")
+		return Person{}, false, errors.New("people: no session")
 	}
 	var p Person
 	err := q.QueryRowContext(ctx, `SELECT p.id, p.display_name, p.hue, a.site_role, a.must_change_password
@@ -335,14 +380,9 @@ func Resolve(ctx context.Context, q sqlite.Querier, sid string, now time.Time) (
 	switch {
 	case err == nil:
 		p.Kind, p.Face = Account, avatarOf(p.ID).Face
-		return p, nil
+		return p, true, nil
 	case !errors.Is(err, sql.ErrNoRows):
-		return Person{}, err
+		return Person{}, false, err
 	}
-	p = GuestOf(sid)
-	err = q.QueryRowContext(ctx, `SELECT display_name, hue FROM people WHERE id = ? AND kind = 'guest'`, p.ID).Scan(&p.Name, &p.Hue)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return Person{}, err
-	}
-	return p, nil
+	return Person{}, false, nil
 }

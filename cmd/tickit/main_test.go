@@ -10,6 +10,7 @@ import (
 	"github.com/zweiundeins/lith/sqlite"
 
 	"github.com/zweiundeins/tickit/internal/people"
+	"github.com/zweiundeins/tickit/migrations"
 )
 
 // NFR-07.3: a staff account's password comes from the environment or
@@ -58,5 +59,98 @@ func TestLoopback(t *testing.T) {
 		if err := loopback(addr); (err == nil) != ok {
 			t.Errorf("%q: %v", addr, err)
 		}
+	}
+}
+
+// DM-13.3, DM-13.4: `tickit seed` seeds and marks a new database, refuses
+// one that `tickit demo unmark` marked as not a demo's, with -force too,
+// and goes on once `tickit demo mark` marked it again.
+func TestSeedAndMark(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "tickit.db")
+	if err := demoCommand([]string{"mark", "-db", db}); err == nil {
+		t.Error("mark created a database")
+	}
+	if err := seedCommand([]string{"-db", db}); err != nil {
+		t.Fatal(err)
+	}
+	if err := demoCommand([]string{"unmark", "-db", db}); err != nil {
+		t.Fatal(err)
+	}
+	if err := seedCommand([]string{"-db", db, "-force"}); err == nil || !strings.Contains(err.Error(), "not a demo's") {
+		t.Errorf("seed -force of a database that is not a demo's: %v", err)
+	}
+	if err := demoCommand([]string{"mark", "-db", db}); err != nil {
+		t.Fatal(err)
+	}
+	if err := seedCommand([]string{"-db", db, "-force"}); err != nil {
+		t.Errorf("seed -force of a demo's database: %v", err)
+	}
+}
+
+// DM-12.6, DM-12.7: without -demo the operator is required; -dev implies
+// -demo.
+func TestServeOptions(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		dev  bool
+		demo bool
+		ok   bool
+	}{
+		{nil, false, false, false},
+		{[]string{"-operator", "  "}, false, false, false},
+		{[]string{"-operator", "Example AG, it@example.com"}, false, false, true},
+		{[]string{"-demo"}, false, true, true},
+		{nil, true, true, true},
+		// FR-151.1: the API is refused with the demo, -dev included.
+		{[]string{"-api", "-operator", "Example AG, it@example.com"}, false, false, true},
+		{[]string{"-api", "-demo"}, false, true, false},
+		{[]string{"-api"}, true, true, false},
+	} {
+		f := flags("serve")
+		o := serveFlags(f)
+		if err := f.Parse(c.args); err != nil {
+			t.Fatal(err)
+		}
+		err := o.check(c.dev)
+		if (err == nil) != c.ok || o.Demo != c.demo {
+			t.Errorf("%q dev=%v: demo %v, %v", c.args, c.dev, o.Demo, err)
+		}
+	}
+}
+
+// DM-13.2: serve -demo takes an empty database or a demo's, and refuses
+// one with content that is not a demo's; without -demo it takes any.
+func TestDemoDatabase(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "tickit.db")
+	open := func() *sqlite.DB {
+		d, err := sqlite.Open(context.Background(), db, sqlite.Options{Migrations: migrations.FS, Readers: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	d := open()
+	if err := demoDatabase(context.Background(), d, true); err != nil {
+		t.Errorf("an empty database: %v", err)
+	}
+	d.Close()
+	if err := seedCommand([]string{"-db", db}); err != nil {
+		t.Fatal(err)
+	}
+	d = open()
+	if err := demoDatabase(context.Background(), d, true); err != nil {
+		t.Errorf("a demo's database: %v", err)
+	}
+	d.Close()
+	if err := demoCommand([]string{"unmark", "-db", db}); err != nil {
+		t.Fatal(err)
+	}
+	d = open()
+	defer d.Close()
+	if err := demoDatabase(context.Background(), d, true); err == nil {
+		t.Error("serve -demo took a database with content that is not a demo's")
+	}
+	if err := demoDatabase(context.Background(), d, false); err != nil {
+		t.Errorf("without -demo: %v", err)
 	}
 }

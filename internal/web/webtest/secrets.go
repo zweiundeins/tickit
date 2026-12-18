@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/zweiundeins/tickit/internal/web"
 )
 
 // The secrets of every test: passwords sent and session ids handed out.
@@ -170,7 +172,7 @@ func (rec *recorder) connect(req *http.Request, res *http.Response, body []byte,
 // returns the cookies the stream's answer set: a new session without one.
 func (rec *recorder) stream(at *url.URL, header http.Header, tab string) ([]string, bool) {
 	u := *at
-	u.Path, u.RawQuery = "/stream", url.Values{"tab": {tab}, "v": {""}}.Encode()
+	u.Path, u.RawQuery = "/stream", url.Values{"tab": {tab}, "v": {web.PublicView}}.Encode() // the one a visitor may open too
 	req, err := http.NewRequestWithContext(rec.ctx, "GET", u.String(), nil)
 	if err != nil {
 		return nil, false

@@ -72,7 +72,7 @@ func newWorld(t *testing.T, o worldOptions) *world {
 	t.Helper()
 	w := &world{t: t, auth: &fakeAuth{tokens: map[string]api.Token{}, fails: map[string]int{}, block: true},
 		p: map[string]people.Person{}, ids: map[string]string{}, options: o}
-	w.e = webtest.StartWith(t, webtest.Options{API: true, APITokens: w.auth, APIConfig: func(c *api.Config) {
+	w.e = webtest.StartWith(t, webtest.Options{API: true, Private: true, APITokens: w.auth, APIConfig: func(c *api.Config) {
 		c.Now = o.now
 		if o.service != nil {
 			c.Service = o.service(api.NewSvc(api.SvcConfig{DB: c.DB, W: c.W, Now: o.now}))
