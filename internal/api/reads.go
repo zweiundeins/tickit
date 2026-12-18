@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/zweiundeins/lith/sqlite"
+
 	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tracker"
@@ -34,32 +36,37 @@ func (s *Svc) Projects(ctx context.Context, c Caller) ([]Project, error) {
 		if err != nil {
 			return nil, err
 		}
-		list, err := tracker.Projects(ctx, tx, r.readable)
-		if err != nil {
-			return nil, err
-		}
-		var leads []string
-		for _, p := range list {
-			leads = append(leads, p.Lead)
-		}
-		names, err := people.Lookup(ctx, tx, leads...)
-		if err != nil {
-			return nil, err
-		}
-		out := []Project{}
-		for _, p := range list {
-			sts, err := tracker.Statuses(ctx, tx, p.ID)
-			if err != nil {
-				return nil, err
-			}
-			pr := Project{Key: p.Key, Name: p.Name, Lead: personPtr(names, p.Lead), Statuses: []Status{}, OpenIssues: p.OpenIssues}
-			for _, st := range sts {
-				pr.Statuses = append(pr.Statuses, Status{ID: st.ID, Name: st.Name, Category: string(st.Category)})
-			}
-			out = append(out, pr)
-		}
-		return out, nil
+		return projectsOf(ctx, tx, r.readable)
 	})
+}
+
+// projectsOf are the projects of ids as GET /api/v1/projects lists them.
+func projectsOf(ctx context.Context, q sqlite.Querier, ids []string) ([]Project, error) {
+	list, err := tracker.Projects(ctx, q, ids)
+	if err != nil {
+		return nil, err
+	}
+	var leads []string
+	for _, p := range list {
+		leads = append(leads, p.Lead)
+	}
+	names, err := people.Lookup(ctx, q, leads...)
+	if err != nil {
+		return nil, err
+	}
+	out := []Project{}
+	for _, p := range list {
+		sts, err := tracker.Statuses(ctx, q, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		pr := Project{Key: p.Key, Name: p.Name, Lead: personPtr(names, p.Lead), Statuses: []Status{}, OpenIssues: p.OpenIssues}
+		for _, st := range sts {
+			pr.Statuses = append(pr.Statuses, Status{ID: st.ID, Name: st.Name, Category: string(st.Category)})
+		}
+		out = append(out, pr)
+	}
+	return out, nil
 }
 
 // People are who may be assigned and mentioned in a project (DM-14.5):

@@ -43,7 +43,7 @@ type Class int
 
 const (
 	ClassRead   Class = iota // reads: 40 at once, then 20 a second
-	ClassCreate              // creating issues: 30 at once, then 1 a second
+	ClassCreate              // creating projects and issues: 30 at once, then 1 a second
 	ClassWrite               // field changes, transitions, comments and links: 60 at once, then 5 a second
 )
 

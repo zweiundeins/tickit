@@ -42,6 +42,65 @@ func NewWrites(db *sqlite.DB, w *writer.Writer, load func(ctx context.Context, c
 	return &Writes{db: db, w: w, Load: load}
 }
 
+// CreateProject is POST /api/v1/projects: the page's Create project
+// (FR-02), open to every account (Q14), its creator its Admin and, unless
+// in names another, its lead. It answers the project as Projects lists it.
+func (s *Svc) CreateProject(ctx context.Context, c Caller, in NewProject) (Project, error) {
+	if err := canWrite(c); err != nil {
+		return Project{}, err
+	}
+	lead := meAs(c, in.Lead)
+	if lead == "" {
+		lead = c.Token.Person.ID
+	}
+	if !people.ValidID(lead) {
+		return Project{}, writeRefused("lead", "That person does not exist.")
+	}
+	res, err := s.do(ctx, func(tx *writer.Tx) ([]byte, error) {
+		cmd := tracker.CreateProject{By: callerBy(c), Key: in.Key, Name: in.Name, Description: in.Description, Lead: lead, Open: true}
+		if err := cmd.Validate(); err != nil {
+			return nil, err
+		}
+		res, err := cmd.ApplyResult(tx)
+		if err != nil || lead == c.Token.Person.ID {
+			return res, err
+		}
+		// After the command, so its rights and key come first; a refusal
+		// here takes the project back with the transaction.
+		return res, canLead(tx, lead)
+	})
+	if err != nil {
+		return Project{}, err
+	}
+	var m map[string]string
+	if err := json.Unmarshal(res, &m); err != nil {
+		return Project{}, err
+	}
+	list, err := view(ctx, s, func(tx *sql.Tx) ([]Project, error) { return projectsOf(ctx, tx, []string{m["id"]}) })
+	switch {
+	case err != nil:
+		return Project{}, err
+	case len(list) != 1:
+		return Project{}, notFound("The project " + m["key"])
+	}
+	return list[0], nil
+}
+
+// canLead refuses a lead who is no active account: in an open project
+// every account is a Member, whom FR-03 lets lead.
+func canLead(tx *writer.Tx, id string) error {
+	p, err := people.Get(tx.Context(), tx, id)
+	switch {
+	case err != nil:
+		return err
+	case p.Kind != people.Account:
+		return tabs.Refuse("lead", "That person does not exist.")
+	case p.Inactive:
+		return tabs.Refuse("lead", p.Name+" is deactivated and cannot lead a project.")
+	}
+	return nil
+}
+
 // CreateIssue is POST /api/v1/issues (FR-10).
 func (s *Writes) CreateIssue(ctx context.Context, c Caller, in NewIssue) (Issue, error) {
 	if err := canWrite(c); err != nil {

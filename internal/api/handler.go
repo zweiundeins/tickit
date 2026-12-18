@@ -108,6 +108,7 @@ func (h *Handler) register() {
 	h.read("GET "+Prefix+"issues/{key}/comments", h.comments)
 	h.read("GET "+Prefix+"issues/{key}/history", h.history)
 	h.read("GET "+Prefix+"activity", h.activity)
+	h.write("POST "+Prefix+"projects", ClassCreate, h.createProject)
 	h.write("POST "+Prefix+"issues", ClassCreate, h.createIssue)
 	h.write("PATCH "+Prefix+"issues/{key}", ClassWrite, h.updateIssue)
 	h.write("POST "+Prefix+"issues/{key}/transitions", ClassWrite, h.transition)
@@ -491,6 +492,15 @@ func decode(body []byte, v any) error {
 		return invalid("", "The body holds more than one JSON value.")
 	}
 	return nil
+}
+
+func (h *Handler) createProject(ctx context.Context, r *http.Request, c Caller, body []byte) Reply {
+	var in NewProject
+	if err := decode(body, &in); err != nil {
+		return ReplyOf(0, nil, err)
+	}
+	p, err := h.svc.CreateProject(ctx, c, in)
+	return ReplyOf(http.StatusCreated, p, err)
 }
 
 func (h *Handler) createIssue(ctx context.Context, r *http.Request, c Caller, body []byte) Reply {

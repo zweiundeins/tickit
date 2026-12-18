@@ -124,6 +124,9 @@ func (f *fakeService) History(_ context.Context, c api.Caller, key, cursor strin
 func (f *fakeService) Activity(_ context.Context, c api.Caller, q api.ActivityQuery) (api.ActivityPage, error) {
 	return api.ActivityPage{Changes: []api.Change{{At: when, Person: ann, Issue: "WEB-1", Kind: "updated", Fields: []string{"priority"}}}, Next: "42"}, f.record("Activity", c, q)
 }
+func (f *fakeService) CreateProject(_ context.Context, c api.Caller, in api.NewProject) (api.Project, error) {
+	return api.Project{Key: "OPS", Name: "Operations", Lead: &ann, Statuses: []api.Status{todo}}, f.record("CreateProject", c, in)
+}
 func (f *fakeService) CreateIssue(_ context.Context, c api.Caller, in api.NewIssue) (api.Issue, error) {
 	return issue, f.record("CreateIssue", c, in)
 }

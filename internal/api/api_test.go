@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/zweiundeins/tickit/internal/api"
+	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/web/webtest"
 )
@@ -622,7 +624,7 @@ func TestAPIIdempotency(t *testing.T) {
 	}
 	// A read-only token writes nothing, whatever the route.
 	n = svc.creates.Load()
-	for _, r := range [][2]string{{"POST", "/api/v1/issues"}, {"PATCH", "/api/v1/issues/OPN-2"}, {"POST", "/api/v1/issues/OPN-2/transitions"},
+	for _, r := range [][2]string{{"POST", "/api/v1/projects"}, {"POST", "/api/v1/issues"}, {"PATCH", "/api/v1/issues/OPN-2"}, {"POST", "/api/v1/issues/OPN-2/transitions"},
 		{"POST", "/api/v1/issues/OPN-2/comments"}, {"POST", "/api/v1/issues/OPN-2/links"}} {
 		res, b := w.call(r[0], r[1], tokReadOnly, body)
 		if res.StatusCode != http.StatusForbidden || errorOf(t, b).Code != api.CodeForbidden {
@@ -823,5 +825,73 @@ func TestAPIGetsWriteNothing(t *testing.T) {
 	}
 	if w.e.Fingerprint(t) != before {
 		t.Error("a GET of the API wrote to the database")
+	}
+}
+
+// FR-151.5, FR-02: POST /api/v1/projects runs the page's Create project as
+// the token's person: the project as the list holds it, its creator its
+// lead unless lead names another; a taken or malformed key and a lead who
+// is no active account are refusals on their field, and store nothing; a
+// person who may not act is denied; a key replays the first answer.
+func TestAPICreateProject(t *testing.T) {
+	w := newWorld(t, worldOptions{})
+	count := func() (n int) {
+		if err := w.e.DB.R.QueryRow(`SELECT count(*) FROM projects`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	res, b := w.call("POST", "/api/v1/projects", tokOwner, `{"key":"ops","name":"Operations","description":"Servers."}`, "Idempotency-Key", "p-1")
+	var p api.Project
+	if res.StatusCode != http.StatusCreated || json.Unmarshal([]byte(b), &p) != nil {
+		t.Fatalf("create: %d %s", res.StatusCode, b)
+	}
+	if p.Key != "OPS" || p.Name != "Operations" || p.Lead == nil || p.Lead.ID != w.p["owner"].ID || len(p.Statuses) == 0 || p.OpenIssues != 0 {
+		t.Errorf("FR-02: created %+v", p)
+	}
+	var list struct{ Projects []api.Project }
+	w.get("/api/v1/projects", tokOther, 200, &list)
+	if i := slices.IndexFunc(list.Projects, func(x api.Project) bool { return x.Key == "OPS" }); i < 0 || !reflect.DeepEqual(list.Projects[i], p) {
+		t.Errorf("FR-151.5: the answer %+v is not the list's %+v", p, list.Projects)
+	}
+	n := count()
+	if n != 3 {
+		t.Errorf("%d projects after creating one", n)
+	}
+	res, again := w.call("POST", "/api/v1/projects", tokOwner, `{ "name": "Operations", "key": "ops", "description": "Servers." }`, "Idempotency-Key", "p-1")
+	if res.StatusCode != http.StatusCreated || again != b || res.Header.Get("Idempotent-Replayed") != "true" || count() != n {
+		t.Errorf("FR-151.9: the replay %d %s", res.StatusCode, again)
+	}
+
+	res, b = w.call("POST", "/api/v1/projects", tokMember, `{"key":"app","name":"App","lead":"`+w.p["other"].ID+`"}`)
+	if res.StatusCode != http.StatusCreated || json.Unmarshal([]byte(b), &p) != nil || p.Lead == nil || p.Lead.ID != w.p["other"].ID {
+		t.Errorf("a lead named: %d %s", res.StatusCode, b)
+	}
+
+	inactive := w.p["other"]
+	inactive.Inactive = true
+	w.auth.tokens["tk_inactive"] = api.Token{ID: "t5", Person: inactive, Write: true}
+	n = count()
+	for _, c := range []struct {
+		token, body, code, field, msg string
+		status                        int
+	}{
+		{tokReadOnly, `{"key":"RO","name":"Read only"}`, api.CodeForbidden, "", "This token may only read.", 403},
+		{"tk_inactive", `{"key":"NOPE","name":"Nope"}`, api.CodeForbidden, "", "You cannot create projects or spaces.", 403},
+		{tokOwner, `{"key":"sec","name":"Again"}`, api.CodeRefused, "key", "The key SEC is taken.", 422}, // FR-02.2
+		{tokOwner, `{"key":"W1","name":"Bad"}`, api.CodeRefused, "key", "A key has 2 to 6 letters A to Z.", 422},
+		{tokOwner, `{"key":"NEW","name":" "}`, api.CodeRefused, "name", "A name has 1 to 100 characters.", 422},
+		{tokOwner, `{"key":"NEW","name":"New","lead":"` + people.NewAccountID() + `"}`, api.CodeRefused, "lead", "That person does not exist.", 422},
+		{tokOwner, `{"key":"NEW","name":"New","lead":"x"}`, api.CodeRefused, "lead", "That person does not exist.", 422},
+		{tokOwner, `{"key":"NEW","name":"New","colour":"red"}`, api.CodeInvalid, "colour", "There is no field colour.", 400},
+	} {
+		res, b := w.call("POST", "/api/v1/projects", c.token, c.body)
+		e := errorOf(t, b)
+		if res.StatusCode != c.status || e.Code != c.code || e.Field != c.field || e.Message != c.msg {
+			t.Errorf("%s: %d %s", c.body, res.StatusCode, b)
+		}
+	}
+	if count() != n {
+		t.Errorf("a refused create stored a project: %d, not %d", count(), n)
 	}
 }

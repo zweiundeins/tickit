@@ -79,6 +79,7 @@ type Service interface {
 	History(ctx context.Context, c Caller, key, cursor string) (HistoryPage, error)
 	Activity(ctx context.Context, c Caller, q ActivityQuery) (ActivityPage, error)
 
+	CreateProject(ctx context.Context, c Caller, in NewProject) (Project, error)
 	CreateIssue(ctx context.Context, c Caller, in NewIssue) (Issue, error)
 	UpdateIssue(ctx context.Context, c Caller, key string, in IssuePatch) (Issue, error)
 	Transition(ctx context.Context, c Caller, key string, in TransitionIn) (Issue, error)
@@ -237,6 +238,13 @@ type Change struct {
 	Issue  string    `json:"issue"`
 	Kind   string    `json:"kind"`
 	Fields []string  `json:"fields,omitempty"`
+}
+
+type NewProject struct {
+	Key         string `json:"key"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"` // plain text
+	Lead        string `json:"lead,omitempty"`        // a person id or me; the caller when empty
 }
 
 type NewIssue struct {
