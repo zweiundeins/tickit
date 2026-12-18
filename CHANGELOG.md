@@ -5,6 +5,7 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 ## Unreleased
 
 - The API and MCP create projects: `POST /api/v1/projects` and `create_project` (FR-151.5, FR-154.3).
+- The API and MCP read and write wiki pages: spaces, pages by id or title, new pages, and appends that need no version, for a work log per project (`list_spaces`, `get_page`, `create_page`, `append_to_page`; FR-157).
 
 ## v0.7.0 (2026-12-18)
 

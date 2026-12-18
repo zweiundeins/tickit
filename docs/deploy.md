@@ -172,6 +172,8 @@ claude mcp add --transport http tickit https://tickit.example.com/mcp --header "
 
 Its fourteen tools (`whoami`, `search_issues`, `get_issue`, `create_issue` and the rest) call the same functions as the API's routes, with the same rights and limits; a read-only token lists only the read tools. A revoked or expired token answers 401 at its next call. A site admin revokes all of an account's tokens on `/admin`.
 
+Sessions keep a work log in the wiki: a space such as `LOG`, one page per project titled like the project, to which `append_to_page` with `space`, `title` and `create: true` adds an entry under the session's own heading, creating the page the first time (FR-157).
+
 ## Staff accounts
 
 Visitors need no account. Staff accounts (moderators and admins) are made on the host, as the `tickit` user, with the password on standard input so it appears in no process list and no shell history:
