@@ -114,7 +114,10 @@ func (s *Svc) reader(ctx context.Context, q sqlite.Querier, c Caller) (*reader, 
 // found (FR-151.3).
 func (r *reader) project(key string) (tracker.Project, error) {
 	p, err := tracker.ProjectByKey(r.ctx, r.q, key)
-	if err != nil || !r.can[p.ID] {
+	switch {
+	case err != nil && !errors.Is(err, access.ErrNotFound):
+		return tracker.Project{}, err
+	case err != nil || !r.can[p.ID]:
 		return tracker.Project{}, notFound("The project " + key)
 	}
 	return p, nil
@@ -124,7 +127,10 @@ func (r *reader) project(key string) (tracker.Project, error) {
 // person may read and neither deleted nor hidden; another is not found.
 func (r *reader) issue(key string) (tracker.Detail, error) {
 	l, err := tracker.IssueByKey(r.ctx, r.q, key)
-	if err != nil || l.Deleted || !r.can[l.Project] {
+	switch {
+	case err != nil && !errors.Is(err, access.ErrNotFound):
+		return tracker.Detail{}, err
+	case err != nil || l.Deleted || !r.can[l.Project]:
 		return tracker.Detail{}, notFound("The issue " + key)
 	}
 	d, err := tracker.IssueDetail(r.ctx, r.q, l.Issue)

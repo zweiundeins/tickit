@@ -544,3 +544,24 @@ func TestWriteError(t *testing.T) {
 		t.Error("other errors pass through")
 	}
 }
+
+// FR-151.8: a database that fails is a 500, not a project or an issue
+// that is not there.
+func TestLookupFailureIsNoNotFound(t *testing.T) {
+	db, err := sql.Open("sqlite", "file::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	r := &reader{ctx: context.Background(), q: db, can: map[string]bool{}}
+	var e *Error
+	if _, err := r.project("WEB"); err == nil || errors.As(err, &e) {
+		t.Errorf("project: %v", err)
+	}
+	if _, err := r.issue("WEB-1"); err == nil || errors.As(err, &e) {
+		t.Errorf("issue: %v", err)
+	}
+	if _, err := r.project("not a key!"); !errors.As(err, &e) || e.Status != http.StatusNotFound {
+		t.Errorf("a malformed key: %v", err)
+	}
+}
