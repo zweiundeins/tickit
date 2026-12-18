@@ -25,8 +25,8 @@ const (
 var projectsProjector = events.NewProjector(ProjectStream, "tracker_projects", projectsVersion, append([]events.Handler[string, ProjectEvent]{
 	events.Handle(ProjectCreatedType, func(tx *writer.Tx, r events.Record[string, ProjectCreated]) error {
 		e := r.Data
-		if _, err := tx.Exec(`INSERT INTO projects (id, key, name, description, lead, open, archived, created_by, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`, r.ID, e.Key, e.Name, e.Description, e.Lead, e.Open, r.Actor, millis(r.At)); err != nil {
+		if _, err := tx.Exec(`INSERT INTO projects (id, key, name, description, lead, open, archived, created_by, created_at, repo)
+			VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`, r.ID, e.Key, e.Name, e.Description, e.Lead, e.Open, r.Actor, millis(r.At), e.Repo); err != nil {
 			return err
 		}
 		board := DefaultBoard(e.Workflow)
@@ -50,8 +50,8 @@ var projectsProjector = events.NewProjector(ProjectStream, "tracker_projects", p
 	}),
 	events.Handle(ProjectEditedType, func(tx *writer.Tx, r events.Record[string, ProjectEdited]) error {
 		e := r.Data
-		_, err := tx.Exec(`UPDATE projects SET name = coalesce(?, name), description = coalesce(?, description), lead = coalesce(?, lead) WHERE id = ?`,
-			e.Name, e.Description, e.Lead, r.ID)
+		_, err := tx.Exec(`UPDATE projects SET name = coalesce(?, name), description = coalesce(?, description), lead = coalesce(?, lead),
+			repo = coalesce(?, repo) WHERE id = ?`, e.Name, e.Description, e.Lead, e.Repo, r.ID)
 		touchProject(tx, r.ID)
 		tx.Touch(IssuesTopic)
 		return err
@@ -127,12 +127,12 @@ var issuesProjector = events.NewProjector(IssueStream, "tracker_issues", issuesV
 		projectKey, _, _ := strings.Cut(e.Key, "-")
 		if _, err := tx.Exec(`INSERT INTO issues (id, project_id, project_key, key, number, type, summary, description, description_text,
 			status, status_category, priority, priority_order, assignee, reporter, parent_id, labels, components, due, points,
-			estimate, remaining, rank, sprint, created_at, updated_at, resolved_at, version)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			estimate, remaining, rank, sprint, created_at, updated_at, resolved_at, version, ref)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''))`,
 			r.ID, e.Project, projectKey, e.Key, e.Number, string(e.Type), e.Summary, nullDoc(e.Description), info.Text,
 			e.Status, string(e.Category), string(e.Priority), e.Priority.Order(), e.Assignee, e.Reporter, e.Parent,
 			string(labels), string(comps), e.Due, e.Points, e.Estimate, e.Remaining, e.Rank, e.Sprint,
-			millis(r.At), millis(r.At), resolved, r.Version); err != nil {
+			millis(r.At), millis(r.At), resolved, r.Version, e.Ref); err != nil {
 			return err
 		}
 		if err := addLabels(tx, r.ID, e.Project, e.Labels, r.Actor, millis(r.At)); err != nil {
@@ -196,6 +196,9 @@ var issuesProjector = events.NewProjector(IssueStream, "tracker_issues", issuesV
 	}),
 	events.Handle(DueChangedType, func(tx *writer.Tx, r events.Record[string, DueChanged]) error {
 		return set(tx, r.ID, r.Version, millis(r.At), `due = ?`, r.Data.To)
+	}),
+	events.Handle(RefChangedType, func(tx *writer.Tx, r events.Record[string, RefChanged]) error {
+		return set(tx, r.ID, r.Version, millis(r.At), `ref = nullif(?, '')`, r.Data.To)
 	}),
 	events.Handle(PointsChangedType, func(tx *writer.Tx, r events.Record[string, PointsChanged]) error {
 		return set(tx, r.ID, r.Version, millis(r.At), `points = ?`, r.Data.To)

@@ -72,6 +72,7 @@ var labels = map[string]string{
 	FieldAssignee:    "assignee",
 	FieldParent:      "parent",
 	FieldDue:         "due date",
+	FieldRef:         "ref",
 	FieldPoints:      "story points",
 	FieldEstimate:    "original estimate",
 	FieldRemaining:   "remaining estimate",

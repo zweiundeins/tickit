@@ -32,6 +32,7 @@ type ProjectCreated struct {
 	Lead        string   `json:"lead,omitempty"`
 	Open        bool     `json:"open"`
 	Workflow    Workflow `json:"workflow"`
+	Repo        string   `json:"repo,omitempty"` // FR-157.2
 }
 
 // ProjectEdited changes the settings it names (FR-03); the others stay.
@@ -39,6 +40,7 @@ type ProjectEdited struct {
 	Name        *string `json:"name,omitempty"`
 	Description *string `json:"description,omitempty"`
 	Lead        *string `json:"lead,omitempty"`
+	Repo        *string `json:"repo,omitempty"`
 }
 
 // ProjectArchived and ProjectUnarchived (FR-04).
@@ -155,6 +157,7 @@ type ProjectState struct {
 	Name        string        `json:"name"`
 	Description string        `json:"description,omitempty"`
 	Lead        string        `json:"lead,omitempty"`
+	Repo        string        `json:"repo,omitempty"`
 	Open        bool          `json:"open"`
 	Archived    bool          `json:"archived,omitempty"`
 	Workflow    Workflow      `json:"workflow"`
@@ -201,6 +204,7 @@ func evolveProject(s ProjectState, e ProjectEvent) ProjectState {
 	switch e := e.(type) {
 	case ProjectCreated:
 		s.Exists, s.Key, s.Name, s.Description, s.Lead, s.Open, s.Workflow = true, e.Key, e.Name, e.Description, e.Lead, e.Open, e.Workflow
+		s.Repo = e.Repo
 		s.Board = DefaultBoard(e.Workflow)
 	case ProjectEdited:
 		if e.Name != nil {
@@ -211,6 +215,9 @@ func evolveProject(s ProjectState, e ProjectEvent) ProjectState {
 		}
 		if e.Lead != nil {
 			s.Lead = *e.Lead
+		}
+		if e.Repo != nil {
+			s.Repo = *e.Repo
 		}
 	case ProjectArchived:
 		s.Archived = true
@@ -312,17 +319,19 @@ func validDate(s string) bool {
 
 func validPerson(id string) bool { return id == "" || people.ValidID(id) }
 
-// CreateProject creates a project with the default workflow, and makes
-// its creator its Admin (FR-02). Its result is the project's id and key
-// as JSON: {"id": "...", "key": "WEB"}.
+// CreateProject creates a project with the default workflow, or the one
+// it is given (FR-157.1), and makes its creator its Admin (FR-02). Its
+// result is the project's id and key as JSON: {"id": "...", "key": "WEB"}.
 type CreateProject struct {
 	By          tabs.By
 	ID          string // optional: a new id when empty
 	Key         string
 	Name        string
 	Description string
-	Lead        string // a person id, or empty
-	Open        bool   // everyone has a Member's rights (Q14)
+	Lead        string    // a person id, or empty
+	Open        bool      // everyone has a Member's rights (Q14)
+	Repo        string    // a path or URL, or empty (FR-157.2)
+	Workflow    *Workflow // nil for the default; checked by NewWorkflow
 }
 
 func (c CreateProject) Validate() error {
@@ -371,6 +380,16 @@ func (c CreateProject) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	if !ok {
 		return nil, tabs.Refuse("description", "A description has at most 2,000 characters.")
 	}
+	repo, err := repoText(c.Repo)
+	if err != nil {
+		return nil, err
+	}
+	wf := DefaultWorkflow()
+	if c.Workflow != nil {
+		if wf, err = NewWorkflow(*c.Workflow); err != nil {
+			return nil, err
+		}
+	}
 	id := c.ID
 	if id == "" {
 		id = NewID()
@@ -379,7 +398,7 @@ func (c CreateProject) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	if err := access.AddScope(tx, access.Project, id, key, c.Open, c.By.Actor.ID, when); err != nil {
 		return nil, err
 	}
-	e := ProjectCreated{Key: key, Name: name, Description: desc, Lead: c.Lead, Open: c.Open, Workflow: DefaultWorkflow()}
+	e := ProjectCreated{Key: key, Name: name, Description: desc, Lead: c.Lead, Open: c.Open, Workflow: wf, Repo: repo}
 	if err := events.Execute(Store(), tx, createProject, ProjectStream.ID(id), events.NoStream, e, meta(c.By)); err != nil {
 		return nil, err
 	}
@@ -389,14 +408,15 @@ func (c CreateProject) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	return json.Marshal(map[string]string{"id": id, "key": key})
 }
 
-// EditProject changes a project's name, description or lead, those that
-// are set (FR-03). The key stays (FR-07).
+// EditProject changes a project's name, description, lead or repository,
+// those that are set (FR-03, FR-157.2). The key stays (FR-07).
 type EditProject struct {
 	By          tabs.By
 	Project     string
 	Name        *string
 	Description *string
 	Lead        *string
+	Repo        *string
 	lead        *assignCheck // set by Apply for a new lead
 }
 
@@ -442,6 +462,15 @@ var editProject = projectDecider(func(c EditProject, s ProjectState) ([]ProjectE
 		}
 		e.Lead = c.Lead
 	}
+	if c.Repo != nil {
+		repo, err := repoText(*c.Repo)
+		if err != nil {
+			return nil, err
+		}
+		if repo != s.Repo {
+			e.Repo = &repo
+		}
+	}
 	if e == (ProjectEdited{}) {
 		return nil, nil
 	}
@@ -463,6 +492,16 @@ func (c EditProject) Apply(tx *writer.Tx) error {
 		}
 	}
 	return projectCommand(tx, c.By, c.Project, access.Configure, editProject, c)
+}
+
+// repoText checks a project's repository: one line of at most 200
+// characters, a path or URL (FR-157.2).
+func repoText(s string) (string, error) {
+	v, ok := text(s, 0, MaxRepo)
+	if !ok {
+		return "", tabs.Refuse("repo", "A repository is a path or URL of at most 200 characters.")
+	}
+	return v, nil
 }
 
 // canLead says whether a person may lead a project: anyone its issues

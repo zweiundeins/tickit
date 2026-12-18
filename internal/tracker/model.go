@@ -197,7 +197,7 @@ type BoardColumn struct {
 func DefaultBoard(w Workflow) []BoardColumn {
 	var out []BoardColumn
 	for _, s := range w.Statuses {
-		if s.ID != StatusBacklog {
+		if s.ID != StatusBacklog && len(out) < MaxColumns {
 			out = append(out, BoardColumn{ID: s.ID, Name: s.Name, Statuses: []string{s.ID}})
 		}
 	}
@@ -225,11 +225,13 @@ const (
 	MaxSprintGoal    = 500
 	MaxFilterName    = 60
 	MaxWIP           = 999
-	MaxStatuses      = 20 // per workflow
-	MaxStatusName    = 40 // a status's or a column's name
-	MaxColumns       = 12 // per board
-	PageSize         = 25 // issues per page of a list (FR-54.1)
-	AssignableRecent = 24 // hours a guest stays assignable after acting in a project (FR-17.1)
+	MaxStatuses      = 20  // per workflow
+	MaxStatusName    = 40  // a status's or a column's name
+	MaxColumns       = 12  // per board
+	MaxRepo          = 200 // a project's repository, a path or URL (FR-157.2)
+	MaxRef           = 100 // an issue's external reference (FR-157.3)
+	PageSize         = 25  // issues per page of a list (FR-54.1)
+	AssignableRecent = 24  // hours a guest stays assignable after acting in a project (FR-17.1)
 )
 
 // NormalizeKey turns a project key to upper case and checks it: 2 to 6
@@ -245,6 +247,21 @@ func NormalizeKey(key string) (string, bool) {
 		}
 	}
 	return k, true
+}
+
+// NormalizeRef checks an issue's external reference (FR-157.3): 1 to
+// 100 characters, ASCII letters, digits and ":._/-", trimmed.
+func NormalizeRef(ref string) (string, bool) {
+	r := strings.TrimSpace(ref)
+	if r == "" || len(r) > MaxRef {
+		return r, false
+	}
+	for _, c := range r {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune(":._/-", c)) {
+			return r, false
+		}
+	}
+	return r, true
 }
 
 // IssueKey is an issue's key: "WEB-12".

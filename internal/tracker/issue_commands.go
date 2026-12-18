@@ -67,6 +67,7 @@ type CreateIssue struct {
 	Estimate    *int // minutes
 	Remaining   *int // minutes; the estimate when empty
 	Sprint      string
+	Ref         string // an external reference, unique in the project (FR-157.3)
 }
 
 func (c CreateIssue) Validate() error {
@@ -92,6 +93,7 @@ type newIssue struct {
 	rank    string
 	parent  related
 	assign  assignCheck
+	holder  string // the key of the issue that holds Ref
 }
 
 var createIssue = issueDecider(decideCreate)
@@ -174,6 +176,11 @@ func decideCreate(c newIssue, s IssueState) ([]IssueEvent, error) {
 	if err := sprintRule(c.Sprint, p.Sprints); err != nil {
 		return nil, err
 	}
+	if c.Ref != "" {
+		if e.Ref, err = refRule(c.Ref, c.holder); err != nil {
+			return nil, err
+		}
+	}
 	e.Watchers = watchersOf(nil, c.By.Actor.ID, c.Assignee)
 	e.Watchers = watchersOf(e.Watchers, e.Mentions...)
 	return []IssueEvent{e}, nil
@@ -197,6 +204,9 @@ func (c CreateIssue) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	}
 	c.Description = descRaw(desc) // as the document stream holds it
 	n := newIssue{CreateIssue: c, project: p, number: p.Last + 1}
+	if n.holder, err = refHolder(tx, c.Project, c.Ref, c.ID); err != nil {
+		return nil, err
+	}
 	if c.Parent != "" {
 		if n.parent, err = relatedIssue(tx, c.Parent, c.ID); err != nil {
 			return nil, err
@@ -384,7 +394,7 @@ type edit struct {
 	Field string
 	Seen  int64
 	Actor string
-	Text  string // summary, type, status, priority, assignee, parent, due, sprint
+	Text  string // summary, type, status, priority, assignee, parent, due, sprint, ref
 	Num   *int   // points, estimate, remaining
 
 	wf       Workflow
@@ -394,6 +404,7 @@ type edit struct {
 	assign   assignCheck
 	own      []string // fields whose last change since Seen was the actor's own
 	strict   bool     // own changes conflict too (SetStatus.Strict)
+	holder   string   // the key of another issue that holds the new ref
 }
 
 var editDecider = issueDecider(decideEdit)
@@ -486,6 +497,19 @@ func decideEdit(c edit, s IssueState) ([]IssueEvent, error) {
 			return nil, nil
 		}
 		evs = []IssueEvent{DueChanged{From: s.Due, To: c.Text}}
+	case FieldRef:
+		v := ""
+		if c.Text != "" {
+			var err error
+			if v, err = refRule(c.Text, c.holder); err != nil {
+				return nil, err
+			}
+		}
+		if v == s.Ref {
+			return nil, nil
+		}
+		yours = v
+		evs = []IssueEvent{RefChanged{From: s.Ref, To: v}}
 	case FieldPoints, FieldEstimate, FieldRemaining:
 		var err error
 		old := s.Points
@@ -604,6 +628,8 @@ func prepareEdit(tx *writer.Tx, by tabs.By, id string, s IssueState, p ProjectSt
 		if c.Text != "" && c.Text != s.Assignee {
 			c.assign, err = canAssign(tx, s.Project, p, c.Text, at(by))
 		}
+	case FieldRef:
+		c.holder, err = refHolder(tx, s.Project, c.Text, id)
 	}
 	return err
 }
@@ -663,6 +689,8 @@ func rawValue(s IssueState, field string) string {
 		return s.Parent
 	case FieldDue:
 		return s.Due
+	case FieldRef:
+		return s.Ref
 	case FieldPoints:
 		return intString(s.Points)
 	case FieldEstimate:
@@ -1482,6 +1510,7 @@ type projectMove struct {
 	status   string
 	rank     string
 	children int
+	holder   string // the key of the target's issue with the issue's ref
 }
 
 var projectMoveDecider = issueDecider(func(c projectMove, s IssueState) ([]IssueEvent, error) {
@@ -1500,6 +1529,8 @@ var projectMoveDecider = issueDecider(func(c projectMove, s IssueState) ([]Issue
 		return nil, tabs.Refuse(FieldProject, "Move the child issue first.")
 	case c.children > 1:
 		return nil, tabs.Refuse(FieldProject, fmt.Sprintf("Move the %d child issues first.", c.children))
+	case c.holder != "":
+		return nil, tabs.Refuse(FieldProject, fmt.Sprintf("%s holds the ref %s already.", c.holder, s.Ref))
 	}
 	status := c.status
 	if status == "" {
@@ -1549,6 +1580,9 @@ func (c MoveToProject) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	}
 	pm := projectMove{target: p, project: c.Project, status: c.Status}
 	if pm.children, err = childCount(tx, c.Issue); err != nil {
+		return nil, err
+	}
+	if pm.holder, err = refHolder(tx, c.Project, s.Ref, c.Issue); err != nil {
 		return nil, err
 	}
 	last, err := lastRank(tx, c.Project)

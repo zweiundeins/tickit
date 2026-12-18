@@ -47,6 +47,7 @@ type Filter struct {
 	Components  []string
 	Sprints     []string // sprint ids, NoSprint
 	Parents     []string // the parents' issue keys, an old key too
+	Refs        []string // external references, exactly (FR-157.3)
 	DueFrom     string
 	DueTo       string
 	CreatedFrom string
@@ -100,6 +101,7 @@ func (f Filter) Normalize(me string) Filter {
 		k, num, ok := ParseIssueKey(v)
 		return IssueKey(k, num), ok
 	})
+	n.Refs = keep(f.Refs, NormalizeRef)
 	date := func(d string) string {
 		d = strings.TrimSpace(d)
 		if !validDate(d) {
@@ -155,6 +157,7 @@ func (f Filter) Values() url.Values {
 	add("component", f.Components)
 	add("sprint", f.Sprints)
 	add("parent", f.Parents)
+	add("ref", f.Refs)
 	for key, x := range map[string]string{"due_from": f.DueFrom, "due_to": f.DueTo, "created_from": f.CreatedFrom, "created_to": f.CreatedTo,
 		"resolved_from": f.ResolvedFrom, "resolved_to": f.ResolvedTo, "q": f.Text} {
 		if x != "" {
@@ -195,6 +198,7 @@ func ParseFilter(v url.Values) Filter {
 		Components:   v["component"],
 		Sprints:      v["sprint"],
 		Parents:      v["parent"],
+		Refs:         v["ref"],
 		DueFrom:      v.Get("due_from"),
 		DueTo:        v.Get("due_to"),
 		CreatedFrom:  v.Get("created_from"),
@@ -384,7 +388,8 @@ const filterWhere = ` WHERE i.deleted_at IS NULL
 		WHERE c.subject_id = i.id AND c.deleted_at IS NULL AND c.hidden_at IS NULL AND instr(c.search, ?16) > 0))
 	AND (?18 = 0 OR i.resolved_at >= ?18)
 	AND (?19 = 0 OR i.resolved_at < ?19)
-	AND (?20 = '[]' OR i.parent_id IN (SELECT k.issue_id FROM issue_keys k WHERE k.key IN (SELECT value FROM json_each(?20))))`
+	AND (?20 = '[]' OR i.parent_id IN (SELECT k.issue_id FROM issue_keys k WHERE k.key IN (SELECT value FROM json_each(?20))))
+	AND (?21 = '[]' OR i.ref IN (SELECT value FROM json_each(?21)))`
 
 // byAssignee repeats filterWhere's assignee term on its own, and
 // issueFromByAssignee reads issues by issues_assignee: "assigned to me",
@@ -406,8 +411,8 @@ func jsonList(v []string) string {
 }
 
 // filterArgs are the parameters of filterWhere and orderBy (?17, the
-// exact key) for a normalized filter: ?1 to ?20. A statement's own
-// parameters come after them, from ?21.
+// exact key) for a normalized filter: ?1 to ?21. A statement's own
+// parameters come after them, from ?22 (filterNext).
 func filterArgs(readable []string, f Filter) []any {
 	day := func(d string, next bool) int64 {
 		if d == "" {
@@ -439,8 +444,12 @@ func filterArgs(readable []string, f Filter) []any {
 		jsonList(strs(f.Categories)), jsonList(strs(f.Priorities)), jsonList(assignees), jsonList(f.Reporters),
 		jsonList(f.Labels), jsonList(f.Components), jsonList(sprints), f.DueFrom, f.DueTo,
 		day(f.CreatedFrom, false), day(f.CreatedTo, true), strings.ToLower(f.Text), exact,
-		day(f.ResolvedFrom, false), day(f.ResolvedTo, true), jsonList(f.Parents)}
+		day(f.ResolvedFrom, false), day(f.ResolvedTo, true), jsonList(f.Parents), jsonList(f.Refs)}
 }
+
+// filterNext is the number of a statement's first parameter after
+// filterArgs'.
+const filterNext = 22
 
 // issueFrom are the tables of an issue's row.
 const issueFrom = ` FROM issues i JOIN projects p ON p.id = i.project_id
@@ -488,7 +497,7 @@ func Search(ctx context.Context, q sqlite.Querier, query Query) (Results, error)
 	if query.Sort.By == SortAssignee || query.Sort.By == SortReporter {
 		joins = ` LEFT JOIN people pa ON pa.id = i.assignee LEFT JOIN people pr ON pr.id = i.reporter`
 	}
-	rows, err := q.QueryContext(ctx, `SELECT `+issueColumns+from+joins+where+query.Sort.orderBy()+` LIMIT 25 OFFSET ?21`,
+	rows, err := q.QueryContext(ctx, `SELECT `+issueColumns+from+joins+where+query.Sort.orderBy()+` LIMIT 25 OFFSET ?22`,
 		append(args, (res.Page-1)*PageSize)...)
 	if err != nil {
 		return res, err

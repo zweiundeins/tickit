@@ -81,7 +81,7 @@ func SearchAfter(ctx context.Context, q sqlite.Querier, query Query, cursor []an
 	for i, t := range terms {
 		cols[i] = t.expr
 	}
-	next := 21
+	next := filterNext
 	if cursor != nil {
 		where += " AND " + after(terms, next)
 		args = append(args, cursor...)

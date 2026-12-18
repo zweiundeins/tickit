@@ -32,18 +32,19 @@ type Project struct {
 	Archived    bool
 	CreatedBy   string
 	CreatedAt   time.Time
-	OpenIssues  int // issues not deleted and not in the Done category (FR-01.1)
+	OpenIssues  int    // issues not deleted and not in the Done category (FR-01.1)
+	Repo        string // a path or URL, or empty (FR-157.2)
 }
 
 const projectColumns = `p.id, p.key, p.name, p.description, p.lead, p.open, p.archived, p.created_by, p.created_at,
-	(SELECT count(*) FROM issues i WHERE i.project_id = p.id AND i.deleted_at IS NULL AND i.status_category != 'done')`
+	(SELECT count(*) FROM issues i WHERE i.project_id = p.id AND i.deleted_at IS NULL AND i.status_category != 'done'), p.repo`
 
 type scanner interface{ Scan(...any) error }
 
 func scanProject(r scanner) (Project, error) {
 	var p Project
 	var created int64
-	err := r.Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.Lead, &p.Open, &p.Archived, &p.CreatedBy, &created, &p.OpenIssues)
+	err := r.Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.Lead, &p.Open, &p.Archived, &p.CreatedBy, &created, &p.OpenIssues, &p.Repo)
 	p.CreatedAt = fromMillis(created)
 	return p, err
 }
@@ -294,6 +295,7 @@ type Issue struct {
 	Labels      []string
 	Components  []string
 	Due         string // YYYY-MM-DD, or empty
+	Ref         string // an external reference, or empty (FR-157.3)
 	Points      *int
 	Estimate    *int // minutes
 	Remaining   *int // minutes
@@ -320,7 +322,7 @@ func (i Issue) Overdue(now time.Time) bool {
 const issueColumns = `i.id, i.project_id, i.project_key, p.name, i.key, i.number, i.type, i.summary, i.status, coalesce(s.name, i.status),
 	coalesce(s.position, 0), i.status_category, i.priority, i.assignee, i.reporter, i.parent_id, i.epic_id, i.labels, i.components,
 	i.due, i.points, i.estimate, i.remaining, i.rank, i.sprint, i.created_at, i.updated_at, i.resolved_at, i.deleted_at,
-	i.deleted_by, i.hidden_at IS NOT NULL, i.hidden_reason, i.version, coalesce(s.attention, 0)`
+	i.deleted_by, i.hidden_at IS NOT NULL, i.hidden_reason, i.version, coalesce(s.attention, 0), coalesce(i.ref, '')`
 
 func scanIssue(r scanner) (Issue, error) {
 	var i Issue
@@ -330,7 +332,7 @@ func scanIssue(r scanner) (Issue, error) {
 	err := r.Scan(&i.ID, &i.ProjectID, &i.ProjectKey, &i.ProjectName, &i.Key, &i.Number, &i.Type, &i.Summary, &i.Status, &i.StatusName,
 		&i.StatusOrder, &i.Category, &i.Priority, &i.Assignee, &i.Reporter, &i.ParentID, &i.EpicID, &labels, &comps,
 		&i.Due, &points, &estimate, &remaining, &i.Rank, &i.Sprint, &created, &updated, &resolved, &deleted,
-		&i.DeletedBy, &i.Hidden, &i.HiddenReason, &i.Version, &i.Attention)
+		&i.DeletedBy, &i.Hidden, &i.HiddenReason, &i.Version, &i.Attention, &i.Ref)
 	if err != nil {
 		return i, err
 	}

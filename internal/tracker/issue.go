@@ -38,6 +38,7 @@ type IssueCreated struct {
 	Sprint      string          `json:"sprint,omitempty"`
 	Watchers    []string        `json:"watchers,omitempty"`
 	Mentions    []string        `json:"mentions,omitempty"`
+	Ref         string          `json:"ref,omitempty"` // FR-157.3
 }
 
 // The changes of one field each, with the value before and after.
@@ -96,6 +97,11 @@ type (
 		To   string `json:"to,omitempty"`
 	}
 	DueChanged struct {
+		From string `json:"from,omitempty"`
+		To   string `json:"to,omitempty"`
+	}
+	// RefChanged is a change of the external reference (FR-157.3).
+	RefChanged struct {
 		From string `json:"from,omitempty"`
 		To   string `json:"to,omitempty"`
 	}
@@ -171,6 +177,7 @@ func (PriorityChanged) issueEvent()    {}
 func (AssigneeChanged) issueEvent()    {}
 func (ParentChanged) issueEvent()      {}
 func (DueChanged) issueEvent()         {}
+func (RefChanged) issueEvent()         {}
 func (PointsChanged) issueEvent()      {}
 func (EstimateChanged) issueEvent()    {}
 func (RemainingChanged) issueEvent()   {}
@@ -204,6 +211,7 @@ var (
 	AssigneeChangedType    = defineIssue[AssigneeChanged]("issue.assignee_changed")
 	ParentChangedType      = defineIssue[ParentChanged]("issue.parent_changed")
 	DueChangedType         = defineIssue[DueChanged]("issue.due_changed")
+	RefChangedType         = defineIssue[RefChanged]("issue.ref_changed")
 	PointsChangedType      = defineIssue[PointsChanged]("issue.points_changed")
 	EstimateChangedType    = defineIssue[EstimateChanged]("issue.estimate_changed")
 	RemainingChangedType   = defineIssue[RemainingChanged]("issue.remaining_changed")
@@ -229,6 +237,7 @@ const (
 	FieldAssignee    = "assignee"
 	FieldParent      = "parent"
 	FieldDue         = "due"
+	FieldRef         = "ref" // an external reference (FR-157.3)
 	FieldPoints      = "points"
 	FieldEstimate    = "estimate"
 	FieldRemaining   = "remaining"
@@ -275,6 +284,7 @@ type IssueState struct {
 	Labels      []string         `json:"labels,omitempty"`
 	Components  []string         `json:"components,omitempty"`
 	Due         string           `json:"due,omitempty"`
+	Ref         string           `json:"ref,omitempty"`
 	Points      *int             `json:"points,omitempty"`
 	Estimate    *int             `json:"estimate,omitempty"`
 	Remaining   *int             `json:"remaining,omitempty"`
@@ -307,7 +317,7 @@ func evolveIssue(s IssueState, e IssueEvent) IssueState {
 			Status: e.Status, Category: e.Category, Priority: e.Priority, Assignee: e.Assignee, Reporter: e.Reporter,
 			Parent: e.Parent, Labels: e.Labels, Components: e.Components, Due: e.Due, Points: e.Points,
 			Estimate: e.Estimate, Remaining: e.Remaining, Rank: e.Rank, Sprint: e.Sprint, Watchers: e.Watchers,
-			DescUpto: 1, Version: s.Version}
+			Ref: e.Ref, DescUpto: 1, Version: s.Version}
 	case SummaryChanged:
 		s.Summary = e.To
 		s.changed(FieldSummary)
@@ -348,6 +358,9 @@ func evolveIssue(s IssueState, e IssueEvent) IssueState {
 	case DueChanged:
 		s.Due = e.To
 		s.changed(FieldDue)
+	case RefChanged:
+		s.Ref = e.To
+		s.changed(FieldRef)
 	case PointsChanged:
 		s.Points = e.To
 		s.changed(FieldPoints)
