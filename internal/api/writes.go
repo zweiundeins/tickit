@@ -18,7 +18,6 @@ import (
 
 	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/docnodes"
-	"github.com/zweiundeins/tickit/internal/images"
 	"github.com/zweiundeins/tickit/internal/markup"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tabs"
@@ -51,7 +50,7 @@ func (s *Writes) CreateIssue(ctx context.Context, c Caller, in NewIssue) (Issue,
 	if in.Assignee != "" && !people.ValidID(in.Assignee) {
 		return Issue{}, writeRefused(tracker.FieldAssignee, "That person does not exist.")
 	}
-	desc, err := s.parse(ctx, in.Description, markup.Text, tracker.FieldDescription)
+	desc, err := s.parse(ctx, c.Token.Person, in.Description, markup.Text, tracker.FieldDescription)
 	if err != nil {
 		return Issue{}, err
 	}
@@ -158,7 +157,7 @@ func (s *Writes) UpdateIssue(ctx context.Context, c Caller, key string, in Issue
 		}
 	}
 	if descText != nil {
-		doc, err := s.parse(ctx, *descText, markup.Text, tracker.FieldDescription)
+		doc, err := s.parse(ctx, c.Token.Person, *descText, markup.Text, tracker.FieldDescription)
 		if err != nil {
 			return Issue{}, err
 		}
@@ -181,7 +180,7 @@ func (s *Writes) UpdateIssue(ctx context.Context, c Caller, key string, in Issue
 			cmd.Edits = append(cmd.Edits, e)
 		}
 		if cmd.Description != nil && !replace {
-			if err := exactDescription(tx, id); err != nil {
+			if err := exactDescription(tx, cmd.By.Actor, id); err != nil {
 				return nil, err
 			}
 		}
@@ -233,7 +232,7 @@ func (s *Writes) AddComment(ctx context.Context, c Caller, key string, in Commen
 	if err := canWrite(c); err != nil {
 		return Comment{}, err
 	}
-	body, err := s.parse(ctx, in.Body, markup.Comment, "body")
+	body, err := s.parse(ctx, c.Token.Person, in.Body, markup.Comment, "body")
 	if err != nil {
 		return Comment{}, err
 	}
@@ -260,7 +259,10 @@ func (s *Writes) AddComment(ctx context.Context, c Caller, key string, in Commen
 		return Comment{}, err
 	}
 	out := Comment{ID: m["id"], Author: Person{ID: by.Actor.ID, Name: by.Actor.Name}, Created: by.At.UTC().Truncate(time.Millisecond)} // as the reads give it
-	if out.Body, err = markup.Write(body, nil); err != nil {
+	out.Body, err = s.db.ViewValue(ctx, func(tx *sql.Tx) (string, error) {
+		return markup.Write(body, (&textResolver{ctx: ctx, q: tx, me: by.Actor}).pageRef)
+	})
+	if err != nil {
 		return Comment{}, err
 	}
 	out.Markdown, err = s.markdown(ctx, by.Actor, body)
@@ -426,13 +428,14 @@ func jsonOptString(field string, raw json.RawMessage, null bool) (string, error)
 	return jsonString(field, raw)
 }
 
-// parse reads markup in a mode (FR-151.5); blank text is no document.
-func (s *Writes) parse(ctx context.Context, text string, mode markup.Mode, field string) (json.RawMessage, error) {
+// parse reads markup in a mode (FR-151.5) as actor names things in it
+// (Resolver); blank text is no document.
+func (s *Writes) parse(ctx context.Context, actor people.Person, text string, mode markup.Mode, field string) (json.RawMessage, error) {
 	if strings.TrimSpace(text) == "" {
 		return nil, nil
 	}
 	doc, err := s.db.ViewValue(ctx, func(tx *sql.Tx) (json.RawMessage, error) {
-		return markup.ParseMode(text, markupResolver{ctx, tx}, mode)
+		return markup.ParseMode(text, Resolver(ctx, tx, actor), mode)
 	})
 	if err != nil {
 		msg := err.Error()
@@ -460,50 +463,6 @@ func (s *Writes) markdown(ctx context.Context, actor people.Person, raw json.Raw
 		}
 		return docnodes.Markdown(d, r), nil
 	})
-}
-
-// markupResolver answers what a person's markup names: issues by key, people by
-// id, pages by id or "SPACE/Title", images of the library and uploads.
-// What it does not know stays text (markup.Text).
-type markupResolver struct {
-	ctx context.Context
-	q   sqlite.Querier
-}
-
-func (r markupResolver) Issue(key string) bool {
-	ref, err := tracker.RefByKey(r.ctx, r.q, key)
-	return err == nil && ref != nil
-}
-
-func (r markupResolver) Person(id string) (string, bool) {
-	if !people.ValidID(id) {
-		return "", false
-	}
-	p, err := people.Get(r.ctx, r.q, id)
-	if err != nil || p.Kind == people.Deleted {
-		return "", false
-	}
-	return p.Name, true
-}
-
-func (r markupResolver) Page(ref string) (string, bool) {
-	var id string
-	var err error
-	if space, title, ok := strings.Cut(ref, "/"); ok {
-		err = r.q.QueryRowContext(r.ctx, `SELECT p.id FROM pages p JOIN spaces s ON s.id = p.space_id
-			WHERE s.key = ? AND lower(p.title) = lower(?) AND p.state = 'current'`, strings.ToUpper(space), title).Scan(&id)
-	} else {
-		err = r.q.QueryRowContext(r.ctx, `SELECT id FROM pages WHERE id = ? AND state = 'current'`, ref).Scan(&id)
-	}
-	return id, err == nil
-}
-
-func (r markupResolver) Image(id string) bool {
-	if images.InLibrary(id) {
-		return true
-	}
-	ok, _ := images.Exists(r.ctx, r.q, id)
-	return ok
 }
 
 // readableIssueID resolves an issue key the actor may read, an old key too
@@ -577,7 +536,7 @@ func linkKind(kind string) (tracker.LinkType, bool, bool) {
 // exactDescription refuses to replace a description the markup cannot
 // say without loss (FR-151.7): markup.Parse of markup.Write of it is
 // another document.
-func exactDescription(tx *writer.Tx, issue string) error {
+func exactDescription(tx *writer.Tx, actor people.Person, issue string) error {
 	var raw json.RawMessage
 	h, err := tracker.DescriptionHead(tx.Context(), tx, issue)
 	switch {
@@ -592,18 +551,19 @@ func exactDescription(tx *writer.Tx, issue string) error {
 	default:
 		raw = docnodes.Marshal(h.Doc)
 	}
-	if !markupExact(tx.Context(), tx, raw) {
+	if !markupExact(tx.Context(), tx, actor, raw) {
 		return tabs.Refuse(tracker.FieldDescription, "The description holds what tickit's markup cannot say: send \"description_replace\": true to replace it all the same.")
 	}
 	return nil
 }
 
-// markupExact reports whether markup says a document without loss: Parse
-// of Write of it, with what q holds, gives it again. Mentions keep their
-// labels, so a renamed person does not count as a loss; a person, issue,
-// page or image that is gone does. The reads' description_exact and the
+// markupExact reports whether markup says a document without loss, as
+// actor reads and writes it: Parse of Write of it, with what q holds,
+// gives it again. Mentions keep their labels, so a renamed person does not
+// count as a loss; a person, issue, page or image that is gone does, and
+// so does a page actor may not read. The reads' description_exact and the
 // writes' check are this one function.
-func markupExact(ctx context.Context, q sqlite.Querier, raw json.RawMessage) bool {
+func markupExact(ctx context.Context, q sqlite.Querier, actor people.Person, raw json.RawMessage) bool {
 	if docnodes.IsBlank(raw) {
 		return true
 	}
@@ -611,13 +571,14 @@ func markupExact(ctx context.Context, q sqlite.Querier, raw json.RawMessage) boo
 	if err != nil {
 		return false
 	}
-	text, err := markup.Write(raw, nil)
+	res := &textResolver{ctx: ctx, q: q, me: actor}
+	text, err := markup.Write(raw, res.pageRef)
 	if err != nil {
 		return false
 	}
 	labels := map[string]string{}
 	collectLabels(raw, labels)
-	again, err := markup.Parse(text, exactResolver{markupResolver{ctx, q}, labels})
+	again, err := markup.Parse(text, exactResolver{res, labels})
 	if err != nil {
 		return false
 	}
@@ -630,12 +591,12 @@ func markupExact(ctx context.Context, q sqlite.Querier, raw json.RawMessage) boo
 
 // exactResolver resolves as the writes do, a mention by its own label.
 type exactResolver struct {
-	markupResolver
+	*textResolver
 	labels map[string]string
 }
 
 func (r exactResolver) Person(id string) (string, bool) {
-	if _, ok := r.markupResolver.Person(id); !ok {
+	if _, ok := r.textResolver.Person(id); !ok {
 		return "", false
 	}
 	return r.labels[id], true

@@ -22,6 +22,7 @@ import (
 	"github.com/zweiundeins/tickit/internal/tabs"
 	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/web/webtest"
+	"github.com/zweiundeins/tickit/internal/wiki"
 )
 
 // apiEnv is a server with -api, an account ada logged in on a page, and
@@ -59,6 +60,13 @@ func startAPI(t *testing.T) *apiEnv {
 	e.Do(t, tracker.CreateIssue{By: a.by(), Project: project, Type: tracker.Epic, Summary: "The first"})
 	e.Do(t, tracker.CreateIssue{By: a.by(), Project: project, Type: tracker.Story, Summary: "The second", Description: tracker.PlainDoc("Some text")})
 	return a
+}
+
+// boClient is bo's browser, logged in.
+func (a *apiEnv) boClient() *http.Client {
+	c := webtest.Client(a.t)
+	a.e.Login(a.t, c, "bo@example.com", "a long password 2")
+	return c
 }
 
 func (a *apiEnv) by() tabs.By {
@@ -340,6 +348,38 @@ func TestAPIModeratorWithoutDemo(t *testing.T) {
 	}
 	if len(ps.People) != 2 {
 		t.Errorf("WEB's people: %+v", ps.People)
+	}
+}
+
+// FR-151.5, NFR-01: a page link in an API write names only a page the
+// token's person may read; another stays text, by title or by id.
+func TestAPIPageLinksReadable(t *testing.T) {
+	a := startAPI(t)
+	space, home, page := tracker.NewID(), tracker.NewID(), tracker.NewID()
+	a.e.Do(t, wiki.CreateSpace{By: a.by(), ID: space, Home: home, Key: "SECS", Name: "Secret space"})
+	a.e.Do(t, wiki.CreatePage{By: a.by(), ID: page, Space: space, Parent: home, Title: "Plans"})
+	boTok, adaTok := a.tokenOf(a.boClient(), "bo", true), a.token("ada", true)
+	linked := func() bool {
+		var is api.Issue
+		a.want(200, &is, "GET", "/api/v1/issues/WEB-2", adaTok, "")
+		return strings.Contains(is.Description, "[[page:SECS/Plans]]") && !strings.Contains(is.DescriptionMarkdown, "[[")
+	}
+	for _, ref := range []string{"SECS/Plans", page} {
+		a.want(200, nil, "PATCH", "/api/v1/issues/WEB-2", boTok, `{"description":"See [[page:`+ref+`]]"}`)
+		if linked() {
+			t.Errorf("bo linked a page of a space he may not read as %s", ref)
+		}
+		var cm api.Comment
+		a.want(201, &cm, "POST", "/api/v1/issues/WEB-2/comments", boTok, `{"body":"See [[page:`+ref+`]]"}`)
+		if strings.Contains(cm.Markdown, "Plans](") || strings.Contains(cm.Markdown, "/wiki/") {
+			t.Errorf("bo's comment with %s links the page: %+v", ref, cm)
+		}
+	}
+	a.want(200, nil, "PATCH", "/api/v1/issues/WEB-2", adaTok, `{"description":"See [[page:SECS/Plans]]"}`)
+	if !linked() {
+		var is api.Issue
+		a.want(200, &is, "GET", "/api/v1/issues/WEB-2", adaTok, "")
+		t.Errorf("ada, who reads the space, did not link its page: %q %q", is.Description, is.DescriptionMarkdown)
 	}
 }
 

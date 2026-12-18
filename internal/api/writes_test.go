@@ -424,7 +424,7 @@ func TestWritesDescriptionExact(t *testing.T) {
 	}
 	// Text with a trailing space: markup trims it.
 	lossy := json.RawMessage(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Ends with a space "}]}]}`)
-	if markupExact(ctx, e.DB.R, lossy) {
+	if markupExact(ctx, e.DB.R, mia, lossy) {
 		t.Fatal("a trailing space counts as exact")
 	}
 	var issue string
@@ -453,7 +453,7 @@ func TestWritesDescriptionExact(t *testing.T) {
 		`{"type":"doc","content":[{"type":"paragraph"}]}`,
 		`{"type":"doc","content":[{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Steps"}]},{"type":"paragraph","content":[{"type":"text","text":"Ask "},{"type":"mention","attrs":{"personId":"` + adam.ID + `","label":"Adam Before"}},{"type":"text","text":" about "},{"type":"issue_chip","attrs":{"key":"WEB-1"}}]}]}`,
 	} {
-		if !markupExact(ctx, e.DB.R, json.RawMessage(d)) {
+		if !markupExact(ctx, e.DB.R, mia, json.RawMessage(d)) {
 			t.Errorf("not exact: %s", d)
 		}
 	}

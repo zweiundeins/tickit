@@ -165,7 +165,7 @@ func (r *docResolver) render(raw json.RawMessage) (text, error) {
 	if err != nil {
 		return text{}, err
 	}
-	t := text{Markup: m, Markdown: docnodes.Markdown(d, r), Exact: markupExact(r.ctx, r.q, stored)}
+	t := text{Markup: m, Markdown: docnodes.Markdown(d, r), Exact: markupExact(r.ctx, r.q, r.me, stored)}
 	return t, nil
 }
 
