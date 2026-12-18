@@ -67,7 +67,7 @@ func TestMarkdownNewNodes(t *testing.T) {
 		`{"type":"paragraph","content":[{"type":"status","attrs":{"text":"DONE","color":"green"}},`+text(" red", `{"type":"text_color","attrs":{"color":"red"}}`)+`]}`,
 	))
 	want := "- [Plan](#plan)\n  - [Plan](#plan-1)\n    - [Six, \\*really\\*](#six-really)\n\n## Plan\n\n### Plan\n\n###### Six, \\*really\\*\n\n> [!TIP]\n> hi\n>\n> - hi\n\n\\[DONE\\] red\n"
-	if got := Markdown(d, nil); got != want {
+	if got := PageMarkdown(d, nil); got != want {
 		t.Errorf("markdown:\n%s\nwant\n%s", got, want)
 	}
 	if got, want := Text(d), "Plan\nPlan\nSix, *really*\nhi\nhi\nDONE red"; got != want {

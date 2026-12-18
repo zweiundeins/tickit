@@ -48,7 +48,7 @@ func (s *Server) pageMarkdown(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		body = docnodes.Markdown(h.Doc, res)
+		body = docnodes.PageMarkdown(h.Doc, res)
 		return nil
 	})
 	switch {

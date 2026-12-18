@@ -108,10 +108,11 @@ func resolverOrNone(r Resolver) Resolver {
 type rendering struct {
 	Resolver
 	outline *outline
+	shift   int // levels Markdown moves headings down
 }
 
 func withOutline(d prosemirror.Doc, r Resolver) Resolver {
-	return rendering{base(resolverOrNone(r)), newOutline(d, nameOf(r))}
+	return rendering{Resolver: base(resolverOrNone(r)), outline: newOutline(d, nameOf(r))}
 }
 
 // named is a resolver with the name of the document it renders.

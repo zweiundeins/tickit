@@ -1,6 +1,7 @@
 package docnodes
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -48,8 +49,44 @@ func TestMarkdown(t *testing.T) {
 		`{"type":"image","attrs":{"imageId":"img-1","alt":"a [diagram]"}}`,
 	))
 	want := "## Plan\n\na **bold** \\*star\\* [x](<https://x.y>) badWEB-12\n\n- [x] done\n- [ ] open\n\n3. three\n\n> hi\n\n```go\nx := 1\ny\n```\n\n| h\\|1 |\n| --- |\n| hi |\n\n---\n\n![a \\[diagram\\]](/img/lib/img-1)\n"
+	if got := PageMarkdown(d, nil); got != want {
+		t.Errorf("markdown:\n%s\nwant\n%s", got, want)
+	}
+}
+
+// FR-151.4: a description's Markdown keeps its headings' levels, as the
+// markup writes them, and what nests in a list item, a task's too, is
+// indented to the item's text, which CommonMark reads as the item's and
+// not as code.
+func TestMarkdownLevelsAndNesting(t *testing.T) {
+	item := func(typ, attrs, s string, nested ...string) string {
+		c := `{"type":"paragraph","content":[` + text(s) + `]}`
+		for _, n := range nested {
+			c += "," + n
+		}
+		return `{"type":"` + typ + `"` + attrs + `,"content":[` + c + `]}`
+	}
+	list := func(typ string, items ...string) string {
+		return `{"type":"` + typ + `","content":[` + strings.Join(items, ",") + `]}`
+	}
+	d := mustDoc(t, docOf(
+		`{"type":"heading","attrs":{"level":2},"content":[`+text("Plan")+`]}`,
+		list("task_list",
+			item("task_item", `,"attrs":{"checked":true}`, "Design", list("bullet_list", item("list_item", "", "Sketch"))),
+			item("task_item", "", "Build", list("task_list", item("task_item", "", "API")))),
+		list("bullet_list", item("list_item", "", "Outer", list("bullet_list", item("list_item", "", "Inner", list("ordered_list", item("list_item", "", "Deep")))))),
+		list("ordered_list", item("list_item", "", "One", list("bullet_list", item("list_item", "", "Sub")))),
+	))
+	want := "## Plan\n\n" +
+		"- [x] Design\n\n  - Sketch\n\n" +
+		"- [ ] Build\n\n  - [ ] API\n\n" +
+		"- Outer\n\n  - Inner\n\n    1. Deep\n\n" +
+		"1. One\n\n   - Sub\n"
 	if got := Markdown(d, nil); got != want {
 		t.Errorf("markdown:\n%s\nwant\n%s", got, want)
+	}
+	if got := PageMarkdown(d, nil); !strings.HasPrefix(got, "### Plan\n") {
+		t.Errorf("a page's headings move one level down: %q", got)
 	}
 }
 

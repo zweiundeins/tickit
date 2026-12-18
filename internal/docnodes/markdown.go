@@ -20,16 +20,18 @@ func mdList(w *mdWriter, n *prosemirror.Node) {
 		if i > 0 && item.ChildCount() > 1 {
 			w.BlankLine()
 		}
-		marker := "- "
+		marker, indent := "- ", "  "
 		switch {
 		case n.Type().Name() == "ordered_list":
 			marker = strconv.Itoa(order+i) + ". "
+			indent = strings.Repeat(" ", len(marker))
 		case item.AttrBool("checked"):
 			marker = "- [x] "
 		case n.Type().Name() == "task_list":
 			marker = "- [ ] "
 		}
-		w.Blocks(item.Content().Nodes(), marker, strings.Repeat(" ", len(marker)))
+		// A task's box is text of its item: what nests aligns with the box.
+		w.Blocks(item.Content().Nodes(), marker, indent)
 	}
 }
 
@@ -45,7 +47,7 @@ var markdown = &prosemirror.Markdown[Resolver]{
 			}
 		},
 		"heading": func(w *mdWriter, n *prosemirror.Node) {
-			w.Line(strings.Repeat("#", min(headingLevel(n)+1, 6)) + " " + strings.ReplaceAll(w.Inline(n), "\n", " "))
+			w.Line(strings.Repeat("#", min(headingLevel(n)+shiftOf(w.R), 6)) + " " + strings.ReplaceAll(w.Inline(n), "\n", " "))
 		},
 		// GitHub's alert of the panel's colour.
 		"panel": func(w *mdWriter, n *prosemirror.Node) {
@@ -172,8 +174,7 @@ var markdown = &prosemirror.Markdown[Resolver]{
 }
 
 // Markdown exports the document as CommonMark with GitHub's tables and
-// task lists (FR-152). Headings move one level down, as the page's title
-// is its level-one heading, the sixth staying at six. Chips export as
+// task lists (FR-151.4), its headings at their own level. Chips export as
 // their key, mentions as @name, page links as links to the page; unsafe
 // links as their text. Panels export as GitHub's alerts (info a note,
 // note important, success a tip, warning a warning, error a caution),
@@ -181,6 +182,23 @@ var markdown = &prosemirror.Markdown[Resolver]{
 // headings, text colours as plain text, dates as they show, collapsible
 // sections as HTML's details element around their blocks.
 func Markdown(d prosemirror.Doc, r Resolver) string { return markdown.Render(d, withOutline(d, r)) }
+
+// PageMarkdown is Markdown of a page under its title (FR-152): the title
+// is the level-one heading, so headings move one level down, the sixth
+// staying at six.
+func PageMarkdown(d prosemirror.Doc, r Resolver) string {
+	o := withOutline(d, r).(rendering)
+	o.shift = 1
+	return markdown.Render(d, o)
+}
+
+// shiftOf is how many levels a render moves headings down.
+func shiftOf(r Resolver) int {
+	if x, ok := r.(rendering); ok {
+		return x.shift
+	}
+	return 0
+}
 
 // tocMarkdown is a toc as a nested list of links to the headings, by the
 // anchors GitHub gives them.
