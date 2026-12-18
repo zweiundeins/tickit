@@ -24,6 +24,7 @@ import (
 	"github.com/zweiundeins/lith/sqlite"
 	"github.com/zweiundeins/lith/writer"
 
+	"github.com/zweiundeins/tickit/internal/api"
 	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tokens"
@@ -53,9 +54,15 @@ type Config struct {
 	// before it answers 409 (DefaultStreamWait when zero, negative: no
 	// wait): a page posts some actions as it loads, while its stream opens.
 	StreamWait time.Duration
-	// API turns on what serve -api adds to the pages: personal tokens on
-	// /account and their revocation on /admin (FR-153).
+	// API serves the JSON API under /api/v1/ and /mcp (FR-151, FR-154)
+	// outside the session, and the personal tokens on /account and their
+	// revocation on /admin (FR-153); without it /api/ and /mcp answer 404.
 	API bool
+	// APITokens checks the API's bearer tokens; the server's personal
+	// tokens (Tokens) when nil.
+	APITokens api.Checker
+	// APIConfig changes the API's config before it is built, for tests.
+	APIConfig func(*api.Config)
 }
 
 // DefaultStreamWait is Config.StreamWait when it is zero.
@@ -92,8 +99,10 @@ type Server struct {
 	probes  []string // a URL of every GET route, for the test that GET never writes (NFR-06)
 	actions []string // the pattern of every action, for the security tests (NFR-01, NFR-03)
 	views   *ViewRegistry
-	demo    *demo.Demo // the reset, caps and blocks (routes_demo.go)
-	api     bool       // Config.API
+	demo    *demo.Demo   // the reset, caps and blocks (routes_demo.go)
+	api     *api.Handler // Config.API, nil without
+	apiH    http.Handler // /api/, outside the session (FR-151.2)
+	mcpH    http.Handler // /mcp, outside the session (FR-154)
 	tokens  *tokens.Auth
 }
 
@@ -162,8 +171,23 @@ func New(cfg Config) (*Server, error) {
 		lists:    &listsCache{hub: cfg.Hub},
 		mux:      http.NewServeMux(),
 		views:    newViewRegistry(),
-		api:      cfg.API,
 		tokens:   tokens.NewAuth(cfg.DB.R),
+		apiH:     api.Off(),
+		mcpH:     api.Off(),
+	}
+	if cfg.API {
+		var check api.Checker = s.tokens
+		if cfg.APITokens != nil {
+			check = cfg.APITokens
+		}
+		c := api.Config{DB: cfg.DB, W: cfg.W, Tokens: check, Log: cfg.Log}
+		if cfg.APIConfig != nil {
+			cfg.APIConfig(&c)
+		}
+		if s.api, err = api.New(c); err != nil {
+			return nil, err
+		}
+		s.apiH = s.api
 	}
 	if s.demo, err = demo.New(demo.Config{DB: cfg.DB, W: cfg.W, Log: cfg.Log, Changed: cfg.Hub.Changed, MarkAll: cfg.Hub.MarkAll,
 		Projectors: cfg.Projectors, OnReset: s.metrics.reset}); err != nil {
@@ -176,6 +200,10 @@ func New(cfg Config) (*Server, error) {
 // Tokens resolves the API's bearer tokens (api.Authenticator) and limits
 // an address's failures; cmd/tickit's sweep stores its last uses.
 func (s *Server) Tokens() *tokens.Auth { return s.tokens }
+
+// API is the JSON API's routes, nil without Config.API: /mcp shares
+// their Service, Guard and Gate.
+func (s *Server) API() *api.Handler { return s.api }
 
 // Demo is the demo's reset, caps and blocks: cmd/tickit runs its schedule.
 func (s *Server) Demo() *demo.Demo { return s.demo }
@@ -203,7 +231,7 @@ func (s *Server) register() {
 	s.routesModeration()
 	s.routesDemo()
 	s.routesDesign()
-	if s.api {
+	if s.api != nil {
 		s.routesTokens()
 	}
 }
@@ -249,7 +277,8 @@ func (s *Server) Actions() []string { return slices.Clone(s.actions) }
 // of requests. The static files skip the session and the actor: their
 // answers are public and immutable, and a cookie on one would go to
 // everyone a shared cache gives it to. /healthz and /readyz stay outside
-// it (cmd/tickit).
+// it (cmd/tickit). /api/ skips them too, and the CSRF check: it takes a
+// bearer token alone, never a cookie (NFR-03.2).
 func (s *Server) Handler() http.Handler {
 	// Recovery inside the actor's middleware: the error page's shell is theirs.
 	h := people.Middleware(s.db, s.log)(s.recoverPages(s.mux))
@@ -263,8 +292,13 @@ func (s *Server) Handler() http.Handler {
 
 	static := noIndex(edge.SecurityHeaders{CSP: edge.DefaultCSP(), HSTS: s.secure}.Handler(s.static))
 	static = edge.LogRequests(requestLog(s.log), edge.Recover(s.log, static))
+	apiH := noIndex(edge.SecurityHeaders{CSP: edge.DefaultCSP(), HSTS: s.secure}.Handler(s.apiH))
+	// No compression: it would weaken the issues' ETags (FR-151.7).
+	apiH = edge.LogRequests(requestLog(s.log), edge.Recover(s.log, apiH))
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", static) // precompressed by edge.Static
+	mux.Handle("/api/", apiH)
+	mux.Handle("/api", apiH)
 	mux.Handle("/", h)
 	return mux
 }

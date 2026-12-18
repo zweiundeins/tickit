@@ -141,7 +141,7 @@ func filterArg(f people.AccountFilter) string {
 
 func (s *Server) accountsOf(ctx context.Context, q sqlite.Querier, me people.Person, f people.AccountFilter) (views.AdminAccounts, error) {
 	rows, total, err := people.Accounts(ctx, q, f)
-	return views.AdminAccounts{Rows: rows, Total: total, Filter: f, Me: me.ID, Now: time.Now(), API: s.api}, err
+	return views.AdminAccounts{Rows: rows, Total: total, Filter: f, Me: me.ID, Now: time.Now(), API: s.api != nil}, err
 }
 
 func (s *Server) adminAccounts(ctx context.Context, q sqlite.Querier, r *http.Request, me people.Person) (templ.Component, []string, error) {
@@ -525,7 +525,7 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 		cur := people.CurrentSession(edge.SessionID(ctx))
 		p := Page{Title: "Your account", Views: []string{"account:" + cur}}
 		a := views.AccountPage{Me: me, Sessions: sessions, Now: time.Now()}
-		if s.api { // FR-153.1
+		if s.api != nil { // FR-153.1
 			if a.Tokens, err = s.tokensOf(ctx, q, me.ID); err != nil {
 				return Page{}, err
 			}

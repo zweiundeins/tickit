@@ -31,6 +31,7 @@ import (
 	"github.com/zweiundeins/lith/sqlite"
 	"github.com/zweiundeins/lith/writer"
 
+	"github.com/zweiundeins/tickit/internal/api"
 	"github.com/zweiundeins/tickit/internal/dbtest"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/web"
@@ -51,8 +52,12 @@ type Options struct {
 	// StreamWait is web.Config.StreamWait; none by default, since a
 	// Client opens a tab's stream when an action finds none.
 	StreamWait time.Duration
-	// API is web.Config.API: the tokens of FR-153 on the pages.
+	// API is web.Config.API: the JSON API, MCP and the tokens of
+	// FR-151, FR-153 and FR-154.
 	API bool
+	// APITokens and APIConfig are web.Config's.
+	APITokens api.Checker
+	APIConfig func(*api.Config)
 }
 
 // Env is a running server.
@@ -95,7 +100,8 @@ func StartWith(t testing.TB, o Options) *Env {
 	if o.StreamWait == 0 {
 		o.StreamWait = -1
 	}
-	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: o.Store, Log: log, SessionTTL: o.SessionTTL, Secure: o.Secure, StreamWait: o.StreamWait, API: o.API})
+	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: o.Store, Log: log, SessionTTL: o.SessionTTL, Secure: o.Secure, StreamWait: o.StreamWait,
+		API: o.API, APITokens: o.APITokens, APIConfig: o.APIConfig})
 	if err != nil {
 		t.Fatal(err)
 	}
