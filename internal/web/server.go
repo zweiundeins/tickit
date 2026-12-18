@@ -209,7 +209,8 @@ func New(cfg Config) (*Server, error) {
 		s.mcpH = mcp.Handler(s.api.Service(), s.api.Gate(), mcp.APIGuard(s.api.Guard()),
 			mcp.Options{Version: cfg.Version, Logger: cfg.Log, MaxBody: api.MaxBody})
 	}
-	words.Use(cfg.Demo) // DM-06.4 is the demo's: one mode per process
+	// DM-06.4 is the demo's. The switch is process-wide, since commands in tracker, wiki and people call words.Blocked.
+	words.Use(cfg.Demo)
 	if cfg.Demo {
 		if s.demo, err = demo.New(demo.Config{DB: cfg.DB, W: cfg.W, Log: cfg.Log, Changed: cfg.Hub.Changed, MarkAll: cfg.Hub.MarkAll,
 			Projectors: cfg.Projectors, OnReset: s.metrics.reset}); err != nil {
