@@ -17,7 +17,7 @@ import (
 // "I copied it" and a reload leave it nowhere on the page; Revoke asks
 // first, and the token's next call is refused.
 func TestTokensCreateCopyRevoke(t *testing.T) {
-	e := webtest.StartWith(t, webtest.Options{API: true})
+	e := webtest.StartWith(t, webtest.Options{API: true, Private: true})
 	e.Account(t, "ada@example.com", "correct horse battery", people.NoRole)
 	b := browsertest.Start(t)
 	p := staffPage(t, e, b, "ada@example.com", 1280)

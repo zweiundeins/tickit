@@ -1,6 +1,6 @@
 // Package mcp is tickit's MCP endpoint (FR-154): the Model Context Protocol
 // over streamable HTTP without sessions, whose tools call api.Service as
-// the JSON routes of FR-151 do. Handler serves /mcp; cmd/tickit mounts it
+// the JSON routes of FR-151 do. Handler serves /mcp; web.New makes it
 // beside /api/ when -api is on.
 package mcp
 

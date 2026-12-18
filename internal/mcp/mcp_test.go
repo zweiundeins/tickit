@@ -20,8 +20,8 @@ import (
 	"github.com/zweiundeins/tickit/internal/people"
 )
 
-// FR-154.7, comparing each tool's result with its FR-151 route's, needs
-// the real Service and routes and is done where cmd/tickit mounts both.
+// FR-154.7, comparing each tool's result with its FR-151 route's, is
+// internal/web's TestMCPToolsMatchRoutes, on the real Service.
 
 var (
 	writer = api.Token{ID: "t1", Person: people.Person{ID: "a-ann", Name: "Ann"}, Write: true}

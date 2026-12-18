@@ -41,9 +41,10 @@ func TestEveryGetReadOnly(t *testing.T) {
 			"/issues/"+scope.issue+"/description/editor", "/issues/"+scope.issue+"/description?v=1", "/"+scope.key+"-1?edit=description")
 	}
 	urls = append(urls, "/dashboards/"+f.id("dashboard", false), "/people/"+f.p[wOwner].ID)
-	// The API is off in this world: its paths answer 404 to every visitor
-	// (FR-151.1); internal/api tests its GETs with tokens.
-	urls = append(urls, "/api/v1/projects", "/api/v1/issues/SEC-1", "/api/v1/openapi.json")
+	// The API is on in this world: a cookie never authenticates its paths
+	// (FR-151.2), and they write nothing for anyone; internal/api and
+	// api_test.go test its GETs with tokens, TestAPIAndMCPMounted it off.
+	urls = append(urls, "/api/v1/projects", "/api/v1/issues/SEC-1", "/api/v1/openapi.json", "/mcp")
 	urls = append(urls, "/filters", "/admin", "/admin/guests", "/admin/stats", "/admin/security", "/admin/demo", "/account", "/moderation", "/labels/urgent")
 
 	// The views pages name, as the people who may read them.

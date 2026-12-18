@@ -274,6 +274,19 @@ func TestAPIWithAccountToken(t *testing.T) {
 		t.Errorf("FR-153.4: a revoked token: %d %s", res.StatusCode, body)
 	}
 
+	// FR-153.6: a password change keeps the tokens.
+	var hashBefore, hashAfter string
+	a.e.DB.R.QueryRow(`SELECT password_hash FROM accounts WHERE person_id = ?`, a.ada.ID).Scan(&hashBefore)
+	if code, _ := webtest.Post(t, a.c, a.e.URL+"/cmd/account/password",
+		`{"tab":"tab1","op":"pw1","current":"a long password 1","password":"another long password","again":"another long password"}`); code != http.StatusNoContent {
+		t.Fatalf("the password change: %d", code)
+	}
+	a.e.DB.R.QueryRow(`SELECT password_hash FROM accounts WHERE person_id = ?`, a.ada.ID).Scan(&hashAfter)
+	if hashAfter == hashBefore {
+		t.Fatal("the password did not change")
+	}
+	a.want(200, nil, "GET", "/api/v1/projects", tok, "")
+
 	// FR-153.8: an address that keeps sending bad tokens waits, on /api/
 	// and /mcp alike, even with a good token.
 	blocked := false

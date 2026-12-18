@@ -61,18 +61,19 @@ func TestTokensNeedAPI(t *testing.T) {
 // was not copied; the list shows it; it authenticates as the account
 // until revoked; guests see no tokens.
 func TestTokensOnAccountPage(t *testing.T) {
-	e := webtest.StartWith(t, webtest.Options{API: true})
+	e := webtest.StartWith(t, webtest.Options{API: true, Private: true}) // the API runs without the demo alone (FR-151.1)
 	adaID := e.Account(t, "ada@example.com", "a long password 1", people.NoRole)
 	ada := webtest.Client(t)
 	e.Login(t, ada, "ada@example.com", "a long password 1")
 	me := people.Person{ID: adaID, Kind: people.Account}
 
-	guest := webtest.Client(t)
-	if code, page := webtest.Get(t, guest, e.URL+"/account"); code != http.StatusForbidden || strings.Contains(page, "API tokens") {
-		t.Errorf("a guest's /account: %d", code)
+	visitor := webtest.Client(t)
+	visitor.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	if code, page := webtest.Get(t, visitor, e.URL+"/account"); code != http.StatusSeeOther || strings.Contains(page, "API tokens") {
+		t.Errorf("a visitor's /account: %d", code)
 	}
-	if code, _ := webtest.Post(t, guest, e.URL+"/cmd/tokens/create", `{"tab":"tab1","op":"g1","name":"x","expiry":"90"}`); code != http.StatusForbidden {
-		t.Errorf("a guest's create: %d", code)
+	if code, _ := webtest.Post(t, visitor, e.URL+"/cmd/tokens/create", `{"tab":"tab1","op":"g1","name":"x","expiry":"90"}`); code != http.StatusUnauthorized {
+		t.Errorf("a visitor's create: %d", code)
 	}
 
 	code, page := webtest.Get(t, ada, e.URL+"/account")
@@ -170,7 +171,7 @@ func TestTokensOnAccountPage(t *testing.T) {
 // FR-153.7: a site admin revokes every token of an account from /admin,
 // and the security log shows them.
 func TestAdminRevokesTokens(t *testing.T) {
-	e := webtest.StartWith(t, webtest.Options{API: true})
+	e := webtest.StartWith(t, webtest.Options{API: true, Private: true})
 	e.Account(t, "root@example.com", "a long password 1", people.Admin)
 	boID := e.Account(t, "bo@example.com", "a long password 2", people.NoRole)
 	root, bo := webtest.Client(t), webtest.Client(t)
