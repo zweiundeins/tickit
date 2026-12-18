@@ -466,7 +466,7 @@ func TestOrigin(t *testing.T) {
 var reads = []string{"get_issue", "list_components", "list_people", "list_projects", "list_sprints", "recent_activity", "search_issues", "whoami"}
 
 // noPeopleText are the tools whose results hold no text people wrote.
-var noPeopleText = []string{"whoami", "list_projects", "list_people", "recent_activity", "add_comment"}
+var noPeopleText = []string{"whoami", "list_projects", "create_project", "list_people", "recent_activity", "add_comment"}
 
 // toolListBudget is how large tools/list may grow, in bytes: each tool's
 // name, description, input schema and annotations, which a client hands
@@ -595,6 +595,9 @@ func TestTools(t *testing.T) {
 		{"recent_activity", map[string]any{"since": "2026-12-17T10:00:00+01:00", "project": "WEB"}, "Activity",
 			[]any{api.ActivityQuery{Since: time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC), Project: "WEB"}}, api.ClassRead,
 			api.ActivityPage{Changes: []api.Change{{At: when, Person: ann, Issue: "WEB-1", Kind: "updated", Fields: []string{"priority"}}}, Next: "42"}},
+		{"create_project", map[string]any{"key": "ops", "name": "Operations", "description": "Servers.", "lead": "me"}, "CreateProject",
+			[]any{api.NewProject{Key: "ops", Name: "Operations", Description: "Servers.", Lead: "me"}}, api.ClassCreate,
+			projectWriteOut{Key: "OPS", Name: "Operations", URL: f.url + "/projects/OPS"}},
 		{"create_issue", map[string]any{"project": "WEB", "type": "Story", "summary": "Add dark mode", "description": "See [[WEB-1]].", "assignee": "me", "priority": "High", "labels": []string{"ui"}, "parent": "WEB-9", "due": "2027-01-15", "estimate": 1.5},
 			"CreateIssue", []any{api.NewIssue{Project: "WEB", Type: "Story", Summary: "Add dark mode", Description: "See [[WEB-1]].", Assignee: "me", Priority: "High", Labels: []string{"ui"}, Parent: "WEB-9", Due: "2027-01-15", Estimate: ptr(1.5)}},
 			api.ClassCreate, short},

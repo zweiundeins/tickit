@@ -277,6 +277,23 @@ func TestAPIWithAccountToken(t *testing.T) {
 		t.Errorf("FR-151.3: a read-only write: %s", body)
 	}
 
+	// FR-151.5: a project, created as the token's account, its lead and
+	// Admin (FR-02.3); a read-only token creates none.
+	var pr api.Project
+	a.want(201, &pr, "POST", "/api/v1/projects", tok, `{"key":"api","name":"From the API"}`)
+	if pr.Key != "API" || pr.Lead == nil || pr.Lead.ID != a.ada.ID {
+		t.Errorf("FR-151.5: created %+v", pr)
+	}
+	var role string
+	a.e.DB.R.QueryRow(`SELECT m.role FROM memberships m JOIN projects p ON p.id = m.scope_id WHERE p.key = 'API' AND m.person_id = ?`, a.ada.ID).Scan(&role)
+	if role != "admin" {
+		t.Errorf("FR-02.3: ada's role in API is %q", role)
+	}
+	_, body = a.call("POST", "/api/v1/projects", ro, `{"key":"ROP","name":"Read only"}`)
+	if e, _ := apiErrorOf(t, body); e.Code != api.CodeForbidden {
+		t.Errorf("FR-151.3: a read-only create: %s", body)
+	}
+
 	// FR-153.4: revoked on /account, its next call answers 401.
 	var id int64
 	a.e.DB.R.QueryRow(`SELECT id FROM api_tokens WHERE name = 'reader'`).Scan(&id)
@@ -652,6 +669,27 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 		t.Errorf("FR-154.4: DELETE with the tool's key: %d %s", res2.StatusCode, replay)
 	}
 
+	// create_project (FR-154.3): key, name and the board's URL of the
+	// project the route lists; its key answers the route the kept project.
+	res, got = tool("create_project", map[string]any{"key": "ops", "name": "Operations", "idempotency_key": "mcp-project"})
+	ok("create_project", res)
+	b, _ := json.Marshal(map[string]string{"key": "OPS", "name": "Operations", "url": a.e.URL + "/projects/OPS"})
+	sameJSONText(t, "create_project", got, string(b))
+	var projects struct{ Projects []api.Project }
+	json.Unmarshal([]byte(route(200, "GET", "/api/v1/projects", "")), &projects)
+	i := slices.IndexFunc(projects.Projects, func(p api.Project) bool { return p.Key == "OPS" })
+	if i < 0 || projects.Projects[i].Lead == nil || projects.Projects[i].Lead.ID != a.ada.ID {
+		t.Fatalf("FR-02: the projects after create_project: %+v", projects.Projects)
+	}
+	res2, replay = a.call("POST", "/api/v1/projects", tok, `{"key":"ops","name":"Operations"}`, "Idempotency-Key", "mcp-project")
+	var kept api.Project
+	if json.Unmarshal([]byte(replay), &kept); res2.StatusCode != 201 || res2.Header.Get("Idempotent-Replayed") != "true" || !reflect.DeepEqual(kept, projects.Projects[i]) {
+		t.Errorf("FR-154.3: the route with create_project's key: %d %s", res2.StatusCode, replay)
+	}
+	if code, _ := webtest.Get(t, a.c, a.e.URL+"/projects/OPS/board"); code != 200 {
+		t.Errorf("the new project's board: %d", code)
+	}
+
 	list, err := s.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -661,7 +699,7 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 			t.Errorf("FR-154.7: the tool %s is not compared", tl.Name)
 		}
 	}
-	if len(list.Tools) != 14 {
+	if len(list.Tools) != 15 {
 		t.Errorf("FR-154.3: %d tools", len(list.Tools))
 	}
 }

@@ -31,7 +31,7 @@ const instructions = "tickit is an issue tracker. These tools act as the API tok
 	"[[WEB-12]] links an issue, @<person id> mentions a person (list_people), [[page:SPACE/Title]] links a page; a backslash escapes punctuation."
 
 // writeTools are the tools a read-only token neither lists nor calls.
-var writeTools = []string{"create_issue", "update_issue", "move_issue", "add_comment", "link_issues", "unlink_issues"}
+var writeTools = []string{"create_project", "create_issue", "update_issue", "move_issue", "add_comment", "link_issues", "unlink_issues"}
 
 func (h *handler) server(write bool) *sdk.Server {
 	s := sdk.NewServer(&sdk.Implementation{Name: "tickit", Version: h.opts.Version}, &sdk.ServerOptions{
@@ -110,6 +110,14 @@ type activityIn struct {
 // idem is described once, in the instructions.
 type idem struct {
 	IdempotencyKey string `json:"idempotency_key,omitempty"`
+}
+
+type newProjectIn struct {
+	Key         string `json:"key" jsonschema:"2 to 6 letters, such as WEB."`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty" jsonschema:"Plain text."`
+	Lead        string `json:"lead,omitempty" jsonschema:"A person id; you by default."`
+	idem
 }
 
 type createIn struct {
@@ -217,6 +225,13 @@ type writeOut struct {
 	Status  string `json:"status"`
 	Version string `json:"version"`
 	URL     string `json:"url"`
+}
+
+// projectWriteOut is create_project's answer.
+type projectWriteOut struct {
+	Key  string `json:"key"`
+	Name string `json:"name"`
+	URL  string `json:"url"`
 }
 
 // commentWriteOut is add_comment's answer.
@@ -338,6 +353,24 @@ func (h *handler) readTools(s *sdk.Server) {
 const writeNote = " Returns key, summary, status, version and url." + untrusted
 
 func (h *handler) writeTools(s *sdk.Server) {
+	addWrite(h, s, &sdk.Tool{
+		Name:        "create_project",
+		Description: "Creates a project with the default workflow; you become its admin and, by default, lead. Returns key, name and url.",
+	}, api.ClassCreate, func(in newProjectIn) (string, write) {
+		n := api.NewProject{Key: in.Key, Name: in.Name, Description: in.Description, Lead: in.Lead}
+		return in.IdempotencyKey, write{
+			route: "POST /api/v1/projects", status: http.StatusCreated, body: n,
+			out: func(site string, body []byte) (any, error) {
+				var p api.Project
+				if err := json.Unmarshal(body, &p); err != nil {
+					return nil, err
+				}
+				return projectWriteOut{Key: p.Key, Name: p.Name, URL: site + "/projects/" + url.PathEscape(p.Key)}, nil
+			},
+			do: func(ctx context.Context, c api.Caller) (any, error) { return h.svc.CreateProject(ctx, c, n) },
+		}
+	})
+
 	addWrite(h, s, &sdk.Tool{
 		Name:        "create_issue",
 		Description: "Creates an issue: one call per issue of a plan, each with its own idempotency_key. Text is markup." + writeNote,
