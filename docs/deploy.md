@@ -157,23 +157,6 @@ bash deploy/security-smoke.sh https://tickit.zweiundeins.gmbh demo
 
 The second argument is the mode the host should run, `demo` or `private`: the script fails when the site answers in the other (DM-12.8).
 
-### The release that brings `-demo`, once
-
-The release that brings the flag (DM-12.2, DM-13.4) needs two steps on libretto in the same deploy, or the server refuses to start: the env file gets the demo's flag, and the database, which holds the demo's content from before the mark existed, is marked as a demo's while the server is stopped.
-
-```sh
-echo TICKIT_DEMO=1 >> /etc/tickit/tickit.env
-systemctl stop tickit
-tickit-deploy ./tickit   # migrates, and fails to start until the database is marked
-systemctl stop tickit
-runuser -u tickit -- /opt/tickit/tickit demo mark -db /var/lib/tickit/tickit.db
-systemctl start tickit
-curl -fsS https://tickit.zweiundeins.gmbh/healthz
-bash deploy/security-smoke.sh https://tickit.zweiundeins.gmbh demo
-```
-
-`tickit demo mark` writes itself to the security log; `tickit demo unmark` takes the mark off, after which no seed, reset or "Reset now" touches the database.
-
 CI deploys the same way as the restricted user: `ssh tickit-deploy@<host> < tickit` ([Deploys from CI](#deploys-from-ci)). A dirty tree builds a version ending in `-dirty`, which `/healthz` then reports.
 
 `tickit-deploy`:
@@ -182,11 +165,35 @@ CI deploys the same way as the restricted user: `ssh tickit-deploy@<host> < tick
 2. runs the new binary's `migrations-pending` on the database. If the binary refuses the database (its schema is newer than the binary's newest migration), the script stops and nothing changes. If the binary would apply migrations, the script first takes a copy with `tickit backup` into `/var/lib/tickit/backups/pre-deploy` (NFR-71), and stops if the copy fails;
 3. keeps the running binary aside, moves the new one in place and restarts `tickit`;
 4. waits up to 30 seconds for `http://127.0.0.1:7105/healthz` to answer `ok <new version>`;
-5. if it does not, puts the old binary back. If the new binary migrated the database and the old one refuses it, the script stops `tickit`, moves the migrated database to `tickit.db.failed-<time>` and puts the copy from step 2 in its place, then starts the old binary.
+5. if it does not, puts the old binary back. If the new binary migrated the database and the old one refuses it, the script stops `tickit`, moves the migrated database to `tickit.db.failed-<time>` and puts the copy from step 2 in its place, then starts the old binary. If the old binary refuses a database that was migrated before the deploy, as after `tickit demo mark`, there is no copy from step 2, and the script says to restore one by hand.
 
 On a restart every open page reconnects: the streams end with `sse.Reconnect`, and the pages open them again on the new process (NFR-42). The unit's `TimeoutStopSec=30` covers the drain: the streams end at once, requests get ten seconds and still reach the writer, then the writer commits its queue.
 
 Migrations run when the binary opens the database (NFR-65). `tickit migrations-pending -db /var/lib/tickit/tickit.db` prints how many the binary would apply.
+
+### The release that brings `-demo`, once
+
+The release that brings the flag (DM-12.2, DM-13.4) runs only with `TICKIT_DEMO=1` in the env file and on a database marked as a demo's. libretto's database holds the demo's content from before the mark existed, so `serve -demo` refuses it, and `tickit-deploy` alone would put the old binary back. v0.6.3 has no `tickit demo mark`, so the new binary marks the database from a staging path before the deploy, with the server stopped. As root on the host, with the new `./tickit` and a copy of `deploy/` in the current directory:
+
+```sh
+systemctl stop tickit
+runuser -u tickit -- /opt/tickit/tickit backup -db /var/lib/tickit/tickit.db \
+	-backups /var/lib/tickit/backups/pre-deploy -keep 10            # the copy, taken by the old binary
+ls -t /var/lib/tickit/backups/pre-deploy/ | head -n 1               # note its name
+install -m 0755 ./tickit /opt/tickit/tickit.mark
+runuser -u tickit -- /opt/tickit/tickit.mark demo mark -db /var/lib/tickit/tickit.db   # migrates, then marks
+rm /opt/tickit/tickit.mark
+grep -qx TICKIT_DEMO=1 /etc/tickit/tickit.env || printf '\nTICKIT_DEMO=1\n' >> /etc/tickit/tickit.env
+tickit-deploy ./tickit                                              # nothing left to migrate, so no second copy
+curl -fsS https://tickit.zweiundeins.gmbh/healthz
+bash deploy/security-smoke.sh https://tickit.zweiundeins.gmbh demo
+```
+
+`demo mark` applies the release's migrations as it opens the database, so from then on the old binary refuses it. Going back after the mark therefore needs the copy from the second step: stop `tickit`, restore that copy as [Restoring a copy](#restoring-a-copy) says without starting `tickit`, then `tickit-deploy rollback`. v0.6.3 ignores `TICKIT_DEMO`, so the env file can stay. What was written since the mark is lost. If `tickit-deploy` itself fails after the mark, it puts the old binary back, which refuses the migrated database, and says to restore a copy: restore it the same way, then `systemctl start tickit` in place of the rollback.
+
+`tickit demo mark` writes itself to the security log; `tickit demo unmark` takes the mark off, after which no seed, reset or "Reset now" touches the database.
+
+The sequence was rehearsed on 2026-12-18 on a development machine, with the host's paths in a scratch directory and the unit's command line run by hand in place of systemd: a database seeded by v0.6.3 (139 issues, 42 pages, 1,150 events, an admin, schema 93), started and stopped once, then these steps with the new binary. `demo mark` applied 3 migrations and set the mark, `tickit-deploy`'s check found 0 pending, `serve` with the env file started with `mode=demo demo_db=true`, the counts were unchanged at schema 97, and `security-smoke.sh ... demo` passed against it. v0.6.3 refused the migrated database and served the copy again once it was restored.
 
 ## Rolling back
 
