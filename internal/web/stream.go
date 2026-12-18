@@ -277,7 +277,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	if actor.Kind == people.Account { // NFR-04.2: a logout ends the login's streams too
 		ctx, stop := context.WithCancel(ctx)
 		defer stop()
-		go s.endWithLogin(ctx, stop, sid, actor)
+		go s.endWithLogin(ctx, stop, sid, spec.ID, actor)
 		r = r.WithContext(ctx)
 	}
 	cw := &countedStream{ResponseWriter: w, m: s.metrics}
@@ -327,8 +327,10 @@ const LoginCheck = 2 * time.Second
 // endWithLogin ends an account's stream, by stop, once its session no
 // longer resolves to the account as it was: after a logout, a password
 // change, an ended or expired session, a deactivation or a new site role.
-// The page reconnects, as whoever the session is now.
-func (s *Server) endWithLogin(ctx context.Context, stop context.CancelFunc, sid string, actor people.Person) {
+// The page reconnects, as whoever the session is now. Without the demo,
+// whoever that is has no login: the stream first tells the page to load
+// again, which takes it to the login page (DM-14.3).
+func (s *Server) endWithLogin(ctx context.Context, stop context.CancelFunc, sid, id string, actor people.Person) {
 	t := time.NewTicker(LoginCheck)
 	defer t.Stop()
 	for {
@@ -337,8 +339,19 @@ func (s *Server) endWithLogin(ctx context.Context, stop context.CancelFunc, sid 
 			return
 		case <-t.C:
 		}
-		p, err := people.Resolve(ctx, s.db.R, sid, time.Now())
+		resolve := people.Resolve
+		if !s.demoOn {
+			resolve = people.ResolveLogin
+		}
+		p, err := resolve(ctx, s.db.R, sid, time.Now())
 		if err == nil && (p.ID != actor.ID || p.Role != actor.Role || p.MustChange != actor.MustChange) {
+			if p.Kind == people.Visitor {
+				s.hub.Notify(id, "login", loginFrame)
+				select { // the frame goes out before the stream ends
+				case <-ctx.Done():
+				case <-time.After(time.Second):
+				}
+			}
 			stop()
 			return
 		}
