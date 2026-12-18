@@ -132,9 +132,6 @@ type updateSchema struct {
 	idem
 }
 
-// patchFields are the fields of FR-151.6 a PATCH changes.
-var patchFields = []string{"summary", "description", "assignee", "priority", "type", "labels", "parent", "due", "estimate"}
-
 type moveIn struct {
 	Key     string `json:"key" jsonschema:"The issue's key."`
 	Status  string `json:"status" jsonschema:"A status of the issue's workflow, by id or name, as list_projects gives them."`
@@ -233,7 +230,7 @@ func (h *handler) writeTools(s *sdk.Server) {
 		Title: "Create an issue",
 		Description: "Creates an issue in a project and returns it as get_issue does. Use list_projects for the project key and list_people for the assignee's id; " +
 			"give an idempotency_key so a retry after a lost answer does not create a second issue." + markupNote + untrusted,
-	}, ClassCreate, issueOut, func(in createIn) (string, write) {
+	}, api.ClassCreate, issueOut, func(in createIn) (string, write) {
 		n := api.NewIssue{Project: in.Project, Type: in.Type, Summary: in.Summary, Description: in.Description,
 			Assignee: in.Assignee, Priority: in.Priority, Labels: in.Labels, Parent: in.Parent}
 		return in.IdempotencyKey, write{
@@ -249,14 +246,14 @@ func (h *handler) writeTools(s *sdk.Server) {
 			"Give only the fields to change; null clears an optional one, and labels replaces the issue's set. All fields change together or, if one is refused, none. " +
 			"Pass the version from get_issue so that a change someone made since is not overwritten. Returns the issue as it is afterwards." + markupNote + untrusted,
 		InputSchema: inputSchema[updateSchema](),
-	}, ClassWrite, issueOut, updateIssue(h))
+	}, api.ClassWrite, issueOut, updateIssue(h))
 
 	addWrite(h, s, &sdk.Tool{
 		Name:  "move_issue",
 		Title: "Move an issue to a status",
 		Description: "Moves an issue to another status of its workflow, by status id or name (list_projects lists them), and returns the issue as it is afterwards. " +
 			"Use it to start, finish or reopen work." + untrusted,
-	}, ClassWrite, issueOut, func(in moveIn) (string, write) {
+	}, api.ClassWrite, issueOut, func(in moveIn) (string, write) {
 		t := api.TransitionIn{Status: in.Status, IfMatch: in.Version}
 		return in.IdempotencyKey, write{
 			route: "POST /api/v1/issues/" + url.PathEscape(in.Key) + "/transitions", body: t, ifMatch: in.Version,
@@ -269,7 +266,7 @@ func (h *handler) writeTools(s *sdk.Server) {
 		Title: "Comment on an issue",
 		Description: "Adds a comment to an issue and returns it; a mention (@<person id>) notifies that person. " +
 			"Use it to report progress or ask a question on the issue." + markupNote + untrusted,
-	}, ClassWrite, schemaOf[api.Comment](nil), func(in commentIn) (string, write) {
+	}, api.ClassWrite, schemaOf[api.Comment](nil), func(in commentIn) (string, write) {
 		b := api.CommentIn{Body: in.Body}
 		return in.IdempotencyKey, write{
 			route: "POST /api/v1/issues/" + url.PathEscape(in.Key) + "/comments", status: http.StatusCreated, body: b,
@@ -282,7 +279,7 @@ func (h *handler) writeTools(s *sdk.Server) {
 		Title: "Link two issues",
 		Description: "Links an issue to another, such as \"WEB-3 blocks WEB-7\", and returns the first issue as it is afterwards. " +
 			"Use it to record dependencies and duplicates." + untrusted,
-	}, ClassWrite, issueOut, func(in linkIn) (string, write) {
+	}, api.ClassWrite, issueOut, func(in linkIn) (string, write) {
 		l := api.LinkIn{Kind: in.Kind, Issue: in.Issue}
 		return in.IdempotencyKey, write{
 			route: "POST /api/v1/issues/" + url.PathEscape(in.Key) + "/links", status: http.StatusCreated, body: l,
@@ -303,7 +300,7 @@ func updateIssue(h *handler) func(args map[string]json.RawMessage) (string, writ
 		json.Unmarshal(args["description_replace"], &replace)
 		p := api.IssuePatch{Fields: map[string]json.RawMessage{}, DescriptionReplace: replace, IfMatch: version}
 		body := map[string]any{}
-		for _, f := range patchFields {
+		for _, f := range api.PatchFields {
 			if v, ok := args[f]; ok {
 				p.Fields[f] = v
 				body[f] = v
@@ -335,7 +332,7 @@ func addRead[In any](h *handler, s *sdk.Server, t *sdk.Tool, out *jsonschema.Sch
 	t.OutputSchema = out
 	t.Annotations = &sdk.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: ptr(false)}
 	sdk.AddTool(s, t, func(ctx context.Context, req *sdk.CallToolRequest, in In) (*sdk.CallToolResult, any, error) {
-		c, res, err := h.caller(req, ClassRead, "")
+		c, res, err := h.caller(req, api.ClassRead, "")
 		if res != nil || err != nil {
 			return res, nil, err
 		}
@@ -347,12 +344,12 @@ func addRead[In any](h *handler, s *sdk.Server, t *sdk.Tool, out *jsonschema.Sch
 		if merr != nil {
 			return nil, nil, merr
 		}
-		return result(Answer{Status: http.StatusOK, Body: b})
+		return result(api.Reply{Status: http.StatusOK, Body: b})
 	})
 }
 
 // addWrite registers a write tool whose input carries idempotency_key.
-func addWrite[In any](h *handler, s *sdk.Server, t *sdk.Tool, class Class, out *jsonschema.Schema, fn func(in In) (string, write)) {
+func addWrite[In any](h *handler, s *sdk.Server, t *sdk.Tool, class api.Class, out *jsonschema.Schema, fn func(in In) (string, write)) {
 	if t.InputSchema == nil {
 		t.InputSchema = inputSchema[In]()
 	}
@@ -370,7 +367,7 @@ func addWrite[In any](h *handler, s *sdk.Server, t *sdk.Tool, class Class, out *
 }
 
 // runWrite runs a write through the limits and, with a key, through Once.
-func (h *handler) runWrite(ctx context.Context, req *sdk.CallToolRequest, class Class, key string, w write) (*sdk.CallToolResult, any, error) {
+func (h *handler) runWrite(ctx context.Context, req *sdk.CallToolRequest, class api.Class, key string, w write) (*sdk.CallToolResult, any, error) {
 	c, res, err := h.caller(req, class, key)
 	if res != nil || err != nil {
 		return res, nil, err
@@ -379,18 +376,18 @@ func (h *handler) runWrite(ctx context.Context, req *sdk.CallToolRequest, class 
 	if status == 0 {
 		status = http.StatusOK
 	}
-	run := func(ctx context.Context) Answer {
+	run := func(ctx context.Context) api.Reply {
 		v, err := w.do(ctx, c)
 		if err != nil {
 			return errorAnswer(err)
 		}
 		b, err := json.Marshal(v)
 		if err != nil {
-			return Answer{Status: http.StatusInternalServerError}
+			return api.Reply{Status: http.StatusInternalServerError}
 		}
-		return Answer{Status: status, Body: b}
+		return api.Reply{Status: status, Body: b}
 	}
-	var a Answer
+	var a api.Reply
 	if key == "" {
 		a = run(ctx)
 	} else {
@@ -408,7 +405,7 @@ func (h *handler) runWrite(ctx context.Context, req *sdk.CallToolRequest, class 
 
 // caller is the call's caller after the token's limit; over it, the
 // rate_limited result to send.
-func (h *handler) caller(req *sdk.CallToolRequest, class Class, key string) (api.Caller, *sdk.CallToolResult, error) {
+func (h *handler) caller(req *sdk.CallToolRequest, class api.Class, key string) (api.Caller, *sdk.CallToolResult, error) {
 	tok, ok := tokenOf(req)
 	if !ok {
 		return api.Caller{}, nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: "internal error"}
@@ -435,7 +432,7 @@ func tokenOf(req *sdk.CallToolRequest) (api.Token, bool) {
 // result turns an answer into a tool's result: the body as structured
 // content, an error with isError (FR-154.5), a failure no client is told
 // about as a protocol error.
-func result(a Answer) (*sdk.CallToolResult, any, error) {
+func result(a api.Reply) (*sdk.CallToolResult, any, error) {
 	switch {
 	case a.Status >= 500 || len(a.Body) == 0:
 		return nil, nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: "internal error"}

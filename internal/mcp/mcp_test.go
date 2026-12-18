@@ -134,18 +134,18 @@ type kept struct {
 	route   string
 	body    string
 	ifMatch string
-	a       Answer
+	a       api.Reply
 }
 
 type fakeGuard struct {
 	mu      sync.Mutex
-	deny    map[Class]bool
-	charged []Class
+	deny    map[api.Class]bool
+	charged []api.Class
 	kept    map[string]kept
 	onces   int
 }
 
-func (g *fakeGuard) Limit(_ api.Token, c Class) (time.Duration, bool) {
+func (g *fakeGuard) Limit(_ api.Token, c api.Class) (time.Duration, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.charged = append(g.charged, c)
@@ -155,14 +155,14 @@ func (g *fakeGuard) Limit(_ api.Token, c Class) (time.Duration, bool) {
 	return 0, true
 }
 
-func (g *fakeGuard) Once(ctx context.Context, c api.Caller, req api.Request, fn func(context.Context) Answer) (Answer, error) {
+func (g *fakeGuard) Once(ctx context.Context, c api.Caller, req api.Request, fn func(context.Context) api.Reply) (api.Reply, error) {
 	g.mu.Lock()
 	g.onces++
 	k, ok := g.kept[c.Token.ID+" "+c.Op]
 	g.mu.Unlock()
 	if ok {
 		if k.route != req.Route || k.body != string(req.Body) || k.ifMatch != req.IfMatch {
-			return Answer{}, &api.Error{Code: api.CodeIdempotencyMismatch, Message: "The key was used for another request."}
+			return api.Reply{}, &api.Error{Code: api.CodeIdempotencyMismatch, Message: "The key was used for another request."}
 		}
 		return k.a, nil
 	}
@@ -173,7 +173,7 @@ func (g *fakeGuard) Once(ctx context.Context, c api.Caller, req api.Request, fn 
 	return a, nil
 }
 
-func (g *fakeGuard) classes() []Class {
+func (g *fakeGuard) classes() []api.Class {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return slices.Clone(g.charged)
@@ -187,7 +187,7 @@ type fixture struct {
 
 func start(t *testing.T, opts Options) *fixture {
 	t.Helper()
-	f := &fixture{svc: &fakeService{}, guard: &fakeGuard{deny: map[Class]bool{}, kept: map[string]kept{}}}
+	f := &fixture{svc: &fakeService{}, guard: &fakeGuard{deny: map[api.Class]bool{}, kept: map[string]kept{}}}
 	opts.Now = func() time.Time { return when }
 	opts.Version = "test"
 	srv := httptest.NewServer(Handler(f.svc, api.NewGate(fakeAuth{}, nil, opts.Now), f.guard, opts))
@@ -521,32 +521,32 @@ func TestTools(t *testing.T) {
 		args   map[string]any
 		method string
 		want   []any // the arguments after the caller
-		class  Class
+		class  api.Class
 		out    any
 	}{
-		{"list_projects", nil, "Projects", nil, ClassRead,
+		{"list_projects", nil, "Projects", nil, api.ClassRead,
 			map[string]any{"projects": []api.Project{{Key: "WEB", Name: "Website", Lead: &ann, Statuses: []api.Status{todo}, OpenIssues: 3}}}},
-		{"list_people", map[string]any{"project": "WEB"}, "People", []any{"WEB"}, ClassRead,
+		{"list_people", map[string]any{"project": "WEB"}, "People", []any{"WEB"}, api.ClassRead,
 			map[string]any{"people": []api.Person{ann}}},
 		{"search_issues", map[string]any{"q": "login", "project": []string{"WEB", "APP"}, "assignee": []string{"me"}, "type": []string{"bug"}, "due_to": "2026-12-31", "sort": "updated", "dir": "desc", "limit": 20, "cursor": "c1"},
 			"Issues", []any{api.IssueQuery{Params: map[string][]string{"q": {"login"}, "project": {"WEB", "APP"}, "assignee": {"me"}, "type": {"bug"}, "due_to": {"2026-12-31"}, "sort": {"updated"}, "dir": {"desc"}}, Limit: 20, Cursor: "c1"}},
-			ClassRead, api.IssuePage{Issues: []api.IssueSummary{summary}, Next: "n1"}},
-		{"get_issue", map[string]any{"key": "WEB-1"}, "Issue", []any{"WEB-1"}, ClassRead, issue},
+			api.ClassRead, api.IssuePage{Issues: []api.IssueSummary{summary}, Next: "n1"}},
+		{"get_issue", map[string]any{"key": "WEB-1"}, "Issue", []any{"WEB-1"}, api.ClassRead, issue},
 		{"recent_activity", map[string]any{"since": "2026-12-17T10:00:00+01:00", "project": "WEB"}, "Activity",
-			[]any{api.ActivityQuery{Since: time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC), Project: "WEB"}}, ClassRead,
+			[]any{api.ActivityQuery{Since: time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC), Project: "WEB"}}, api.ClassRead,
 			api.ActivityPage{Changes: []api.Change{{At: when, Person: ann, Issue: "WEB-1", Kind: "updated", Fields: []string{"priority"}}}, Next: "42"}},
 		{"create_issue", map[string]any{"project": "WEB", "type": "story", "summary": "Add dark mode", "description": "See [[WEB-1]].", "assignee": "a-ann", "labels": []string{"ui"}, "parent": "WEB-9"},
 			"CreateIssue", []any{api.NewIssue{Project: "WEB", Type: "story", Summary: "Add dark mode", Description: "See [[WEB-1]].", Assignee: "a-ann", Labels: []string{"ui"}, Parent: "WEB-9"}},
-			ClassCreate, issue},
+			api.ClassCreate, issue},
 		{"update_issue", map[string]any{"key": "WEB-1", "summary": "Fix the login", "assignee": nil, "labels": []string{}, "estimate": 3, "version": "3.1", "description_replace": true},
 			"UpdateIssue", []any{"WEB-1", api.IssuePatch{Fields: map[string]json.RawMessage{"summary": json.RawMessage(`"Fix the login"`), "assignee": json.RawMessage(`null`), "labels": json.RawMessage(`[]`), "estimate": json.RawMessage(`3`)}, DescriptionReplace: true, IfMatch: "3.1"}},
-			ClassWrite, issue},
+			api.ClassWrite, issue},
 		{"move_issue", map[string]any{"key": "WEB-1", "status": "In Progress", "version": "3.1"}, "Transition",
-			[]any{"WEB-1", api.TransitionIn{Status: "In Progress", IfMatch: "3.1"}}, ClassWrite, issue},
+			[]any{"WEB-1", api.TransitionIn{Status: "In Progress", IfMatch: "3.1"}}, api.ClassWrite, issue},
 		{"add_comment", map[string]any{"key": "WEB-1", "body": "Done, @a-ann."}, "AddComment",
-			[]any{"WEB-1", api.CommentIn{Body: "Done, @a-ann."}}, ClassWrite, comment},
+			[]any{"WEB-1", api.CommentIn{Body: "Done, @a-ann."}}, api.ClassWrite, comment},
 		{"link_issues", map[string]any{"key": "WEB-1", "kind": "blocks", "issue": "WEB-2"}, "Link",
-			[]any{"WEB-1", api.LinkIn{Kind: "blocks", Issue: "WEB-2"}}, ClassWrite, issue},
+			[]any{"WEB-1", api.LinkIn{Kind: "blocks", Issue: "WEB-2"}}, api.ClassWrite, issue},
 	}
 	for _, tc := range cases {
 		t.Run(tc.tool, func(t *testing.T) {
@@ -565,7 +565,7 @@ func TestTools(t *testing.T) {
 			if !reflect.DeepEqual(normalize(c.Args), normalize(tc.want)) {
 				t.Errorf("args %#v\nwant %#v", c.Args, tc.want)
 			}
-			if got := f.guard.classes()[before:]; !slices.Equal(got, []Class{tc.class}) {
+			if got := f.guard.classes()[before:]; !slices.Equal(got, []api.Class{tc.class}) {
 				t.Errorf("charged %v, want %v", got, tc.class)
 			}
 			sameJSON(t, structured(t, res), tc.out)
@@ -710,7 +710,7 @@ func TestIdempotencyKey(t *testing.T) {
 func TestLimits(t *testing.T) {
 	f := start(t, Options{})
 	s := f.client(t, "tk_write")
-	f.guard.deny[ClassCreate] = true
+	f.guard.deny[api.ClassCreate] = true
 	res := callTool(t, s, "create_issue", map[string]any{"project": "WEB", "type": "bug", "summary": "x"})
 	if !res.IsError {
 		t.Fatal("over the limit, not refused")
@@ -724,7 +724,7 @@ func TestLimits(t *testing.T) {
 	}
 
 	// Protocol requests cost a read at the edge; over it, 429.
-	f.guard.deny[ClassRead] = true
+	f.guard.deny[api.ClassRead] = true
 	r := f.post(t, "tk_write", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	if r.StatusCode != http.StatusTooManyRequests || r.Header.Get("Retry-After") != "3" {
 		t.Errorf("tools/list over the limit: %d Retry-After %q", r.StatusCode, r.Header.Get("Retry-After"))

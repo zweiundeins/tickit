@@ -459,19 +459,6 @@ func decode(body []byte, v any) error {
 	return nil
 }
 
-// ifMatch is the version an If-Match header names unquoted, "" for none
-// or "*"; a weak or unquoted one is invalid, as the ETag is strong.
-func ifMatch(r *http.Request) (string, error) {
-	v := strings.TrimSpace(r.Header.Get("If-Match"))
-	switch {
-	case v == "" || v == "*":
-		return "", nil
-	case len(v) < 3 || v[0] != '"' || v[len(v)-1] != '"' || strings.Contains(v[1:len(v)-1], `"`):
-		return "", invalid("If-Match", `If-Match is the issue's ETag as sent, in quotes: "12.3".`)
-	}
-	return v[1 : len(v)-1], nil
-}
-
 func (h *Handler) createIssue(ctx context.Context, r *http.Request, c Caller, body []byte) Reply {
 	var in NewIssue
 	if err := decode(body, &in); err != nil {
@@ -481,19 +468,12 @@ func (h *Handler) createIssue(ctx context.Context, r *http.Request, c Caller, bo
 	return ReplyOf(http.StatusCreated, i, err)
 }
 
-// PatchFields are the fields a PATCH changes (FR-151.5).
-var PatchFields = []string{"summary", "description", "assignee", "priority", "type", "labels", "parent", "due", "estimate"}
-
 func (h *Handler) updateIssue(ctx context.Context, r *http.Request, c Caller, body []byte) Reply {
 	var fields map[string]json.RawMessage
 	if err := decode(body, &fields); err != nil || fields == nil {
 		return ReplyOf(0, nil, invalid("", "The body is a JSON object of the fields to change."))
 	}
-	match, err := ifMatch(r)
-	if err != nil {
-		return ReplyOf(0, nil, err)
-	}
-	in := IssuePatch{Fields: map[string]json.RawMessage{}, IfMatch: match}
+	in := IssuePatch{Fields: map[string]json.RawMessage{}, IfMatch: r.Header.Get("If-Match")}
 	for k, v := range fields {
 		switch {
 		case k == "description_replace":
@@ -515,11 +495,7 @@ func (h *Handler) transition(ctx context.Context, r *http.Request, c Caller, bod
 	if err := decode(body, &in); err != nil {
 		return ReplyOf(0, nil, err)
 	}
-	match, err := ifMatch(r)
-	if err != nil {
-		return ReplyOf(0, nil, err)
-	}
-	in.IfMatch = match
+	in.IfMatch = r.Header.Get("If-Match")
 	i, err := h.svc.Transition(ctx, c, r.PathValue("key"), in)
 	return ReplyOf(http.StatusOK, i, err)
 }

@@ -13,16 +13,10 @@ func APIGuard(g *api.Guard) Guard { return apiGuard{g} }
 
 type apiGuard struct{ g *api.Guard }
 
-var apiClasses = map[Class]api.Class{ClassRead: api.ClassRead, ClassCreate: api.ClassCreate, ClassWrite: api.ClassWrite}
-
-func (a apiGuard) Limit(t api.Token, c Class) (time.Duration, bool) {
-	return a.g.Allow(t, apiClasses[c])
+func (a apiGuard) Limit(t api.Token, c api.Class) (time.Duration, bool) {
+	return a.g.Allow(t, c)
 }
 
-func (a apiGuard) Once(ctx context.Context, c api.Caller, req api.Request, fn func(context.Context) Answer) (Answer, error) {
-	r, err := a.g.Once(ctx, c, req, func(ctx context.Context, _ api.Caller) api.Reply {
-		an := fn(ctx)
-		return api.Reply{Status: an.Status, Body: an.Body}
-	})
-	return Answer{Status: r.Status, Body: r.Body}, err
+func (a apiGuard) Once(ctx context.Context, c api.Caller, req api.Request, fn func(context.Context) api.Reply) (api.Reply, error) {
+	return a.g.Once(ctx, c, req, func(ctx context.Context, _ api.Caller) api.Reply { return fn(ctx) })
 }

@@ -495,8 +495,8 @@ func (s *Server) issueTypingView(ctx context.Context, q sqlite.Querier, actor pe
 	}, nil
 }
 
-// loadIssue reads everything the issue's view shows.
-// loadIssue is loadIssue with the server's assignee picker (DM-14.5).
+// loadIssue is the package's loadIssue with the server's assignee picker
+// (DM-14.5).
 func (s *Server) loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time, can func(string) bool) (views.Issue, error) {
 	m, err := loadIssue(ctx, q, id, now, can)
 	if err != nil || s.demoOn {
@@ -506,6 +506,7 @@ func (s *Server) loadIssue(ctx context.Context, q sqlite.Querier, id string, now
 	return m, err
 }
 
+// loadIssue reads everything the issue's view shows.
 func loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time, can func(string) bool) (views.Issue, error) {
 	d, err := tracker.IssueDetail(ctx, q, id)
 	if err != nil {

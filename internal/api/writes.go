@@ -98,8 +98,6 @@ func (s *Writes) UpdateIssue(ctx context.Context, c Caller, key string, in Issue
 		raw := in.Fields[name]
 		null := bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
 		switch name {
-		case "description_replace":
-			continue
 		case "summary", "type", "priority":
 			if null {
 				return Issue{}, writeRefused(name, "The "+name+" cannot be cleared.")
@@ -163,7 +161,7 @@ func (s *Writes) UpdateIssue(ctx context.Context, c Caller, key string, in Issue
 		}
 		cmd.Description = &tracker.DescriptionEdit{Doc: doc, Seen: descSeen}
 	}
-	replace := in.DescriptionReplace || bytes.Equal(bytes.TrimSpace(in.Fields["description_replace"]), []byte("true"))
+	replace := in.DescriptionReplace
 	_, err = s.do(ctx, func(tx *writer.Tx) ([]byte, error) {
 		id, err := readableIssueID(tx, cmd.By.Actor, key)
 		if err != nil {
@@ -379,35 +377,46 @@ func writeInvalid(field, msg string) *Error {
 	return &Error{Status: http.StatusBadRequest, Code: CodeInvalid, Message: msg, Field: field}
 }
 
-// parseIfMatch reads If-Match, "<issue>.<description>" (FR-151.7); without it
-// the change applies to the versions now.
+// parseIfMatch reads If-Match, the strong ETag "<issue>.<description>"
+// (FR-151.7), quoted as HTTP sends it or bare as MCP's version; without
+// it, or with "*", the change applies to the versions now.
 func parseIfMatch(h string) (issue, desc int64, err error) {
-	h = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(h), "W/"))
-	h = strings.Trim(h, `"`)
+	h = strings.TrimSpace(h)
 	if h == "" || h == "*" {
 		return tracker.AnyVersion, tracker.AnyVersion, nil
 	}
-	a, b, ok := strings.Cut(h, ".")
-	i, err1 := strconv.ParseInt(a, 10, 64)
-	d, err2 := strconv.ParseInt(b, 10, 64)
-	if !ok || err1 != nil || err2 != nil || i < 0 || d < 0 {
-		return 0, 0, writeInvalid("", `If-Match is the issue's ETag, "<issue>.<description>".`)
+	bad := writeInvalid("If-Match", `If-Match is the issue's ETag as sent, in quotes: "12.3".`)
+	if strings.HasPrefix(h, `"`) {
+		if len(h) < 2 || !strings.HasSuffix(h, `"`) {
+			return 0, 0, bad
+		}
+		h = h[1 : len(h)-1]
 	}
-	return i, d, nil
+	a, b, ok := strings.Cut(h, ".")
+	i, err1 := strconv.ParseUint(a, 10, 63)
+	d, err2 := strconv.ParseUint(b, 10, 63)
+	if !ok || err1 != nil || err2 != nil {
+		return 0, 0, bad
+	}
+	return int64(i), int64(d), nil
 }
 
-// patchFields is the order a PATCH's fields are decided and named in.
+// PatchFields are the fields a PATCH changes (FR-151.6), in the order
+// they are decided and named.
+var PatchFields = []string{"summary", "type", "priority", "assignee", "parent", "due", "estimate", "labels", "description"}
+
+// patchFields are a PATCH's fields in PatchFields' order, the others
+// after them (refused as unknown).
 func patchFields(fields map[string]json.RawMessage) []string {
-	order := []string{"summary", "type", "priority", "assignee", "parent", "due", "estimate", "labels", "description", "description_replace"}
 	var out []string
-	for _, f := range order {
+	for _, f := range PatchFields {
 		if _, ok := fields[f]; ok {
 			out = append(out, f)
 		}
 	}
 	for f := range fields {
-		if !slices.Contains(order, f) {
-			out = append(out, f) // writeRefused as unknown
+		if !slices.Contains(PatchFields, f) {
+			out = append(out, f)
 		}
 	}
 	return out

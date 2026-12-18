@@ -445,7 +445,9 @@ func TestWritesDescriptionExact(t *testing.T) {
 	if _, err := e.w.UpdateIssue(ctx, e.caller(mia), "WEB-1", patch(`{"summary":"Also"}`)); err != nil {
 		t.Error(err)
 	}
-	if _, err := e.w.UpdateIssue(ctx, e.caller(mia), "WEB-1", patch(`{"description":"Mine","description_replace":true}`)); err != nil {
+	p := patch(`{"description":"Mine"}`)
+	p.DescriptionReplace = true
+	if _, err := e.w.UpdateIssue(ctx, e.caller(mia), "WEB-1", p); err != nil {
 		t.Error(err)
 	}
 	// Exact documents: markup, mentions with their labels, chips, page links by id.
@@ -563,5 +565,34 @@ func TestLookupFailureIsNoNotFound(t *testing.T) {
 	}
 	if _, err := r.project("not a key!"); !errors.As(err, &e) || e.Status != http.StatusNotFound {
 		t.Errorf("a malformed key: %v", err)
+	}
+}
+
+// FR-151.7: If-Match is the strong ETag, quoted as HTTP sends it or bare
+// as get_issue's version; a weak one or another form is refused.
+func TestIfMatchStrongOnly(t *testing.T) {
+	e := newWenv(t)
+	ctx := context.Background()
+	is, err := e.w.CreateIssue(ctx, e.caller(mia), NewIssue{Project: "WEB", Type: "Task", Summary: "Fix it"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []string{`W/"` + is.Version + `"`, `W/` + is.Version, `"` + is.Version, `1`, `"1.x"`, `"-1.0"`} {
+		p := patch(`{"summary":"Mine"}`)
+		p.IfMatch = m
+		if a := apiErr(t, second(e.w.UpdateIssue(ctx, e.caller(mia), is.Key, p))); a.Status != http.StatusBadRequest || a.Field != "If-Match" {
+			t.Errorf("If-Match %s: %+v", m, a)
+		}
+		if a := apiErr(t, second(e.w.Transition(ctx, e.caller(mia), is.Key, TransitionIn{Status: "done", IfMatch: m}))); a.Status != http.StatusBadRequest {
+			t.Errorf("a transition's If-Match %s: %+v", m, a)
+		}
+	}
+	for _, m := range []string{`"` + is.Version + `"`, is.Version, "", "*"} {
+		p := patch(`{"priority":"high"}`)
+		p.IfMatch = m
+		if _, err := e.w.UpdateIssue(ctx, e.caller(mia), is.Key, p); err != nil {
+			t.Errorf("If-Match %q: %v", m, err)
+		}
+		is, _ = e.load(ctx, e.caller(mia), is.Key)
 	}
 }

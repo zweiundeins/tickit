@@ -25,34 +25,18 @@ import (
 	"github.com/zweiundeins/tickit/internal/api"
 )
 
-// Class is a per-token limit of FR-151.11.
-type Class int
-
-const (
-	ClassRead   Class = iota // reads: 40 at once, then 20 a second
-	ClassCreate              // creating issues: 30 at once, then 1 a second
-	ClassWrite               // field changes, transitions, comments, links: 60 at once, then 5 a second
-)
-
-// Answer is a call's answer as FR-151.9 keeps it: the status and body the
-// JSON route sends, the error of FR-151.8 included.
-type Answer struct {
-	Status int
-	Body   []byte
-}
-
 // Guard holds the per-token limits and the idempotency of FR-151.9 that
 // the JSON routes use too.
 type Guard interface {
 	// Limit takes one call of class from the token's budget. Over the
 	// limit it answers false and how long to wait.
-	Limit(t api.Token, class Class) (wait time.Duration, ok bool)
+	Limit(t api.Token, class api.Class) (wait time.Duration, ok bool)
 	// Once runs fn for the caller's operation id (the idempotency key) at
 	// most once per token: the same key with the same request answers the
 	// kept successful answer, with another request an *api.Error with
 	// CodeIdempotencyMismatch. fn gets a context the client's leaving does
 	// not end.
-	Once(ctx context.Context, c api.Caller, req api.Request, fn func(context.Context) Answer) (Answer, error)
+	Once(ctx context.Context, c api.Caller, req api.Request, fn func(context.Context) api.Reply) (api.Reply, error)
 }
 
 // Authenticator turns a request's bearer token, the only credential
@@ -184,7 +168,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if charge {
-		if wait, ok := h.guard.Limit(tok, ClassRead); !ok {
+		if wait, ok := h.guard.Limit(tok, api.ClassRead); !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(seconds(wait)))
 			writeError(w, rateLimited(wait))
 			return
@@ -285,10 +269,10 @@ var statusOf = map[string]int{
 
 // errorAnswer is the answer of an *api.Error; any other error is a
 // failure no client is told about, status 500 without a body.
-func errorAnswer(err error) Answer {
+func errorAnswer(err error) api.Reply {
 	var e *api.Error
 	if !errors.As(err, &e) {
-		return Answer{Status: http.StatusInternalServerError}
+		return api.Reply{Status: http.StatusInternalServerError}
 	}
 	status := e.Status
 	if status == 0 {
@@ -298,7 +282,7 @@ func errorAnswer(err error) Answer {
 		status = http.StatusUnprocessableEntity
 	}
 	b, _ := json.Marshal(errorBody{Error: e, Issue: e.Issue})
-	return Answer{Status: status, Body: b}
+	return api.Reply{Status: status, Body: b}
 }
 
 func writeError(w http.ResponseWriter, e *api.Error) {

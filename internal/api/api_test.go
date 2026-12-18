@@ -678,8 +678,9 @@ func TestAPIWriteBodies(t *testing.T) {
 			t.Errorf("%s %s %s: %d %s", c.method, c.path, c.body, res.StatusCode, b)
 		}
 	}
-	// FR-151.7: If-Match is the ETag as sent, strong and quoted.
-	for _, m := range []string{`W/"4.1"`, `4.1`, `"4"1"`} {
+	// FR-151.7: If-Match is the strong ETag; the version bare passes too,
+	// as MCP sends it.
+	for _, m := range []string{`W/"4.1"`, `W/4.1`, `"4"1"`, `"4.1`} {
 		res, b := w.call("PATCH", "/api/v1/issues/OPN-2", tokOwner, `{"summary":"x"}`, "If-Match", m)
 		if e := errorOf(t, b); res.StatusCode != http.StatusBadRequest || e.Field != "If-Match" {
 			t.Errorf("If-Match %s: %d %s", m, res.StatusCode, b)
