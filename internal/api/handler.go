@@ -98,8 +98,11 @@ func (h *Handler) register() {
 		writeJSON(w, http.StatusOK, OpenAPI())
 	})
 	h.routes = append(h.routes, "GET "+Prefix+"openapi.json")
+	h.read("GET "+Prefix+"me", h.me)
 	h.read("GET "+Prefix+"projects", h.projects)
 	h.read("GET "+Prefix+"projects/{key}/people", h.people)
+	h.read("GET "+Prefix+"projects/{key}/sprints", h.sprints)
+	h.read("GET "+Prefix+"projects/{key}/components", h.components)
 	h.read("GET "+Prefix+"issues", h.issues)
 	h.read("GET "+Prefix+"issues/{key}", h.issue)
 	h.read("GET "+Prefix+"issues/{key}/comments", h.comments)
@@ -110,6 +113,7 @@ func (h *Handler) register() {
 	h.write("POST "+Prefix+"issues/{key}/transitions", ClassWrite, h.transition)
 	h.write("POST "+Prefix+"issues/{key}/comments", ClassWrite, h.addComment)
 	h.write("POST "+Prefix+"issues/{key}/links", ClassWrite, h.link)
+	h.write("DELETE "+Prefix+"issues/{key}/links", ClassWrite, h.unlink)
 }
 
 // read registers a read: authenticated, limited by ClassRead.
@@ -179,7 +183,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if _, pattern := h.mux.Handler(r); pattern == "" {
 		var allow []string
-		for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPatch} {
+		for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPatch, http.MethodDelete} {
 			probe := r.Clone(r.Context())
 			probe.Method = m
 			if _, p := h.mux.Handler(probe); p != "" {
@@ -377,10 +381,29 @@ func (h *Handler) projects(w http.ResponseWriter, r *http.Request, c Caller) {
 	}{list}, err)
 }
 
+func (h *Handler) me(w http.ResponseWriter, r *http.Request, c Caller) {
+	m, err := h.svc.Me(r.Context(), c)
+	h.answer(w, m, err)
+}
+
 func (h *Handler) people(w http.ResponseWriter, r *http.Request, c Caller) {
 	list, err := h.svc.People(r.Context(), c, r.PathValue("key"))
 	h.answer(w, struct {
 		People []Person `json:"people"`
+	}{list}, err)
+}
+
+func (h *Handler) sprints(w http.ResponseWriter, r *http.Request, c Caller) {
+	list, err := h.svc.Sprints(r.Context(), c, r.PathValue("key"))
+	h.answer(w, struct {
+		Sprints []Sprint `json:"sprints"`
+	}{list}, err)
+}
+
+func (h *Handler) components(w http.ResponseWriter, r *http.Request, c Caller) {
+	list, err := h.svc.Components(r.Context(), c, r.PathValue("key"))
+	h.answer(w, struct {
+		Components []Component `json:"components"`
 	}{list}, err)
 }
 
@@ -406,7 +429,18 @@ func (h *Handler) issues(w http.ResponseWriter, r *http.Request, c Caller) {
 }
 
 func (h *Handler) issue(w http.ResponseWriter, r *http.Request, c Caller) {
-	i, err := h.svc.Issue(r.Context(), c, r.PathValue("key"))
+	o := DefaultIssue
+	for name, n := range map[string]*int{"comments": &o.Comments, "history": &o.History} {
+		if v := r.URL.Query().Get(name); v != "" {
+			i, err := strconv.Atoi(v)
+			if err != nil {
+				h.fail(w, invalid(name, name+" is a number from 0 to 50."))
+				return
+			}
+			*n = i
+		}
+	}
+	i, err := h.svc.Issue(r.Context(), c, r.PathValue("key"), o)
 	h.answer(w, i, err)
 }
 
@@ -516,4 +550,13 @@ func (h *Handler) link(ctx context.Context, r *http.Request, c Caller, body []by
 	}
 	i, err := h.svc.Link(ctx, c, r.PathValue("key"), in)
 	return ReplyOf(http.StatusCreated, i, err)
+}
+
+func (h *Handler) unlink(ctx context.Context, r *http.Request, c Caller, body []byte) Reply {
+	var in LinkIn
+	if err := decode(body, &in); err != nil {
+		return ReplyOf(0, nil, err)
+	}
+	i, err := h.svc.Unlink(ctx, c, r.PathValue("key"), in)
+	return ReplyOf(http.StatusOK, i, err)
 }

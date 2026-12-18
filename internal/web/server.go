@@ -207,7 +207,7 @@ func New(cfg Config) (*Server, error) {
 		}
 		s.apiH = s.api
 		s.mcpH = mcp.Handler(s.api.Service(), s.api.Gate(), mcp.APIGuard(s.api.Guard()),
-			mcp.Options{Version: cfg.Version, Logger: cfg.Log, MaxBody: api.MaxBody})
+			mcp.Options{Version: cfg.Version, Logger: cfg.Log, MaxBody: api.MaxBody, Secure: cfg.Secure})
 	}
 	// DM-06.4 is the demo's. The switch is process-wide, since commands in tracker, wiki and people call words.Blocked.
 	words.Use(cfg.Demo)

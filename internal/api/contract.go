@@ -71,7 +71,10 @@ type Service interface {
 	Projects(ctx context.Context, c Caller) ([]Project, error)
 	People(ctx context.Context, c Caller, project string) ([]Person, error)
 	Issues(ctx context.Context, c Caller, q IssueQuery) (IssuePage, error)
-	Issue(ctx context.Context, c Caller, key string) (Issue, error)
+	Me(ctx context.Context, c Caller) (Me, error)
+	Sprints(ctx context.Context, c Caller, project string) ([]Sprint, error)
+	Components(ctx context.Context, c Caller, project string) ([]Component, error)
+	Issue(ctx context.Context, c Caller, key string, o IssueOptions) (Issue, error)
 	Comments(ctx context.Context, c Caller, key, cursor string) (CommentPage, error)
 	History(ctx context.Context, c Caller, key, cursor string) (HistoryPage, error)
 	Activity(ctx context.Context, c Caller, q ActivityQuery) (ActivityPage, error)
@@ -81,7 +84,45 @@ type Service interface {
 	Transition(ctx context.Context, c Caller, key string, in TransitionIn) (Issue, error)
 	AddComment(ctx context.Context, c Caller, key string, in CommentIn) (Comment, error)
 	Link(ctx context.Context, c Caller, key string, in LinkIn) (Issue, error)
+	Unlink(ctx context.Context, c Caller, key string, in LinkIn) (Issue, error)
 }
+
+// Me is the token's person and what the token may do.
+type Me struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Permission string `json:"permission"` // PermissionRead or PermissionWrite
+}
+
+// Permissions of a token (FR-153.1).
+const (
+	PermissionRead  = "read"
+	PermissionWrite = "write" // read and write
+)
+
+type Sprint struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	State string `json:"state"` // active, future or closed
+	Goal  string `json:"goal,omitempty"`
+	Start string `json:"start,omitempty"` // YYYY-MM-DD
+	End   string `json:"end,omitempty"`
+}
+
+type Component struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
+// IssueOptions say how many of an issue's newest comments and history
+// entries a read holds, 0 to IssueComments each.
+type IssueOptions struct {
+	Comments int
+	History  int
+}
+
+// DefaultIssue is what GET of an issue and a write's answer hold.
+var DefaultIssue = IssueOptions{Comments: 10}
 
 type Project struct {
 	Key        string   `json:"key"`
@@ -207,6 +248,8 @@ type NewIssue struct {
 	Priority    string   `json:"priority,omitempty"`
 	Labels      []string `json:"labels,omitempty"`
 	Parent      string   `json:"parent,omitempty"`
+	Due         string   `json:"due,omitempty"`      // YYYY-MM-DD
+	Estimate    *float64 `json:"estimate,omitempty"` // hours
 }
 
 // IssuePatch is a PATCH body (FR-151.6): a field present with null clears

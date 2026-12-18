@@ -431,16 +431,58 @@ func sameJSONText(t *testing.T, what, got, want string) {
 	}
 }
 
+// markupOnly is a JSON route's answer as its MCP tool gives it: without
+// the Markdown copies of descriptions and comments (FR-154.3).
+func markupOnly(t *testing.T, body string) string {
+	t.Helper()
+	var v any
+	if err := json.Unmarshal([]byte(body), &v); err != nil {
+		t.Fatalf("%v in %s", err, body)
+	}
+	var drop func(any)
+	drop = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			delete(x, "description_markdown")
+			delete(x, "body_markdown")
+			for _, c := range x {
+				drop(c)
+			}
+		case []any:
+			for _, c := range x {
+				drop(c)
+			}
+		}
+	}
+	drop(v)
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// shortOf is a write tool's answer of the issue its route answers
+// (FR-154.4): key, summary, status, version and the page's URL.
+func shortOf(t *testing.T, site, body string) string {
+	t.Helper()
+	var is api.Issue
+	if err := json.Unmarshal([]byte(body), &is); err != nil {
+		t.Fatalf("%v in %s", err, body)
+	}
+	b, _ := json.Marshal(map[string]string{"key": is.Key, "summary": is.Summary, "status": is.Status.Name, "version": is.Version, "url": site + "/" + is.Key})
+	return string(b)
+}
+
 // FR-154.7, FR-154.3, FR-154.5: every MCP tool, called through the SDK's
-// client with a real token, answers what its JSON route answers: the
-// reads the same body, a write the issue or comment the route then
-// reads, an error the route's error, and an idempotency key one answer
-// for both.
+// client with a real token, answers what its JSON route answers: a read
+// the same body in markup only, a write the short result of the issue
+// the route then reads, an error the route's error, and an idempotency
+// key one answer for both.
 func TestMCPToolsMatchRoutes(t *testing.T) {
 	a := startAPI(t)
 	tok := a.token("agent", true)
 	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
 	s := mcpSession(t, a.e.URL+"/mcp", tok)
+	a.e.Do(t, tracker.CreateSprint{By: a.by(), Project: a.project, Name: "Sprint 1", Goal: "Ship"})
+	a.e.Do(t, tracker.DefineComponent{By: a.by(), Project: a.project, Name: "Search"})
 	called := map[string]bool{}
 	tool := func(name string, args map[string]any) (*sdk.CallToolResult, string) {
 		t.Helper()
@@ -479,17 +521,26 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 		args map[string]any
 		path string
 	}{
+		{"whoami", map[string]any{}, "/api/v1/me"},
 		{"list_projects", map[string]any{}, "/api/v1/projects"},
 		{"list_people", map[string]any{"project": "WEB"}, "/api/v1/projects/WEB/people"},
+		{"list_sprints", map[string]any{"project": "web"}, "/api/v1/projects/web/sprints"},
+		{"list_components", map[string]any{"project": "WEB"}, "/api/v1/projects/WEB/components"},
 		{"search_issues", map[string]any{"project": []string{"WEB"}, "limit": 1}, "/api/v1/issues?project=WEB&limit=1"},
 		{"search_issues", map[string]any{"status": []string{"To Do"}, "assignee": []string{"unassigned"}}, "/api/v1/issues?status=To+Do&assignee=unassigned"},
+		{"search_issues", map[string]any{"priority": []string{"Medium"}, "type": []string{"STORY", "bug"}}, "/api/v1/issues?priority=Medium&type=STORY&type=bug"},
 		{"get_issue", map[string]any{"key": "WEB-2"}, "/api/v1/issues/WEB-2"},
+		{"get_issue", map[string]any{"key": "WEB-2", "comments": 0, "history": 5}, "/api/v1/issues/WEB-2?comments=0&history=5"},
 		{"recent_activity", map[string]any{"since": since, "project": "WEB"}, "/api/v1/activity?project=WEB&since=" + url.QueryEscape(since)},
 	}
 	for _, r := range reads {
 		res, got := tool(r.name, r.args)
 		ok(r.name, res)
-		sameJSONText(t, r.name, got, route(200, "GET", r.path, ""))
+		want := route(200, "GET", r.path, "")
+		if strings.Contains(got, "_markdown") || len(got) < 20 {
+			t.Errorf("%s: %s", r.name, got)
+		}
+		sameJSONText(t, r.name, got, markupOnly(t, want))
 	}
 	res, got := tool("get_issue", map[string]any{"key": "WEB-99"})
 	if !res.IsError {
@@ -503,37 +554,47 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 	}
 	sameJSONText(t, "search_issues with an unknown status", got, route(400, "GET", "/api/v1/issues?status=Nowhere", ""))
 
-	// create_issue: the result is the issue the route reads, and its key
-	// answers the route the kept result.
-	createArgs := map[string]any{"project": "WEB", "type": "task", "summary": "By an agent", "description": "Steps *here*", "labels": []string{"mcp"}, "idempotency_key": "mcp-create"}
+	// create_issue: the short result of the issue the route reads, and its
+	// key answers the route the kept result.
+	createArgs := map[string]any{"project": "WEB", "type": "Task", "priority": "High", "summary": "By an agent", "description": "Steps *here*",
+		"labels": []string{"mcp"}, "assignee": "me", "due": "2027-01-15", "estimate": 1.5, "idempotency_key": "mcp-create"}
 	res, created := tool("create_issue", createArgs)
 	ok("create_issue", res)
+	var short struct{ Key, URL string }
+	json.Unmarshal([]byte(created), &short)
+	read := route(200, "GET", "/api/v1/issues/"+short.Key, "")
+	sameJSONText(t, "create_issue and GET", created, shortOf(t, a.e.URL, read))
 	var is api.Issue
-	json.Unmarshal([]byte(created), &is)
-	sameJSONText(t, "create_issue and GET", created, route(200, "GET", "/api/v1/issues/"+is.Key, ""))
-	res2, replay := a.call("POST", "/api/v1/issues", tok, `{"project":"WEB","type":"task","summary":"By an agent","description":"Steps *here*","labels":["mcp"]}`,
+	json.Unmarshal([]byte(read), &is)
+	if is.Priority != "high" || is.Type != "task" || is.Due != "2027-01-15" || is.Estimate == nil || *is.Estimate != 1.5 || is.Assignee == nil || is.Assignee.ID != a.ada.ID {
+		t.Errorf("FR-151.5: the created issue %s", read)
+	}
+	res2, replay := a.call("POST", "/api/v1/issues", tok, `{"project":"WEB","type":"Task","priority":"High","summary":"By an agent","description":"Steps *here*","labels":["mcp"],"assignee":"me","due":"2027-01-15","estimate":1.5}`,
 		"Idempotency-Key", "mcp-create")
 	if res2.StatusCode != 201 || res2.Header.Get("Idempotent-Replayed") != "true" {
 		t.Errorf("FR-154.4: the route with the tool's key: %d %s", res2.StatusCode, res2.Header.Get("Idempotent-Replayed"))
 	}
-	sameJSONText(t, "create_issue and the route's replay", created, replay)
+	sameJSONText(t, "create_issue and the route's replay", created, shortOf(t, a.e.URL, replay))
 
 	// update_issue with the version, then a stale one: the route's 409.
 	old := is.Version
-	res, got = tool("update_issue", map[string]any{"key": is.Key, "summary": "Renamed by an agent", "estimate": 2, "due": "2027-02-01", "assignee": a.ada.ID, "version": old})
+	res, got = tool("update_issue", map[string]any{"key": is.Key, "summary": "Renamed by an agent", "priority": "high", "estimate": 2, "due": "2027-02-01", "assignee": a.ada.ID, "version": old})
 	ok("update_issue", res)
-	sameJSONText(t, "update_issue and GET", got, route(200, "GET", "/api/v1/issues/"+is.Key, ""))
+	sameJSONText(t, "update_issue and GET", got, shortOf(t, a.e.URL, route(200, "GET", "/api/v1/issues/"+is.Key, "")))
 	a.e.Do(t, tracker.UpdateIssue{By: a.boBy(), Issue: a.issueID(is.Key), Seen: tracker.AnyVersion, Edits: []tracker.FieldEdit{{Field: tracker.FieldSummary, Text: "Bo's words"}}})
 	res, got = tool("update_issue", map[string]any{"key": is.Key, "summary": "Stale", "version": old})
 	if !res.IsError {
 		t.Error("FR-154.5: a conflict is no error result")
 	}
-	sameJSONText(t, "update_issue's conflict", got, route(409, "PATCH", "/api/v1/issues/"+is.Key, `{"summary":"Stale"}`, "If-Match", `"`+old+`"`))
+	sameJSONText(t, "update_issue's conflict", got, markupOnly(t, route(409, "PATCH", "/api/v1/issues/"+is.Key, `{"summary":"Stale"}`, "If-Match", `"`+old+`"`)))
 
 	// move_issue, and a status the workflow does not have.
 	res, got = tool("move_issue", map[string]any{"key": is.Key, "status": "In Progress"})
 	ok("move_issue", res)
-	sameJSONText(t, "move_issue and GET", got, route(200, "GET", "/api/v1/issues/"+is.Key, ""))
+	sameJSONText(t, "move_issue and GET", got, shortOf(t, a.e.URL, route(200, "GET", "/api/v1/issues/"+is.Key, "")))
+	if !strings.Contains(got, `"In Progress"`) || !strings.Contains(got, `"url":"`+a.e.URL+"/"+is.Key+`"`) {
+		t.Errorf("move_issue: %s", got)
+	}
 	res, got = tool("move_issue", map[string]any{"key": is.Key, "status": "Nowhere"})
 	if !res.IsError {
 		t.Error("FR-154.5: a refusal is no error result")
@@ -542,30 +603,25 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 
 	// add_comment: the comment the route lists; a key used on the route
 	// first answers the tool the route's answer.
+	commentOut := func(id string) string {
+		b, _ := json.Marshal(map[string]string{"key": is.Key, "comment": id, "url": a.e.URL + "/" + is.Key})
+		return string(b)
+	}
 	res, got = tool("add_comment", map[string]any{"key": is.Key, "body": "Started"})
 	ok("add_comment", res)
-	var cm api.Comment
+	var cm struct{ Comment string }
 	json.Unmarshal([]byte(got), &cm)
-	var page struct {
-		Comments []json.RawMessage `json:"comments"`
-	}
+	var page api.CommentPage
 	json.Unmarshal([]byte(route(200, "GET", "/api/v1/issues/"+is.Key+"/comments", "")), &page)
-	found := false
-	for _, c := range page.Comments {
-		var id struct{ ID string }
-		json.Unmarshal(c, &id)
-		if id.ID == cm.ID {
-			found = true
-			sameJSONText(t, "add_comment and the comments", got, string(c))
-		}
+	if len(page.Comments) == 0 || page.Comments[0].ID != cm.Comment || page.Comments[0].Body != "Started" {
+		t.Errorf("add_comment: %s not the newest of %+v", got, page.Comments)
 	}
-	if !found {
-		t.Errorf("add_comment: %s not among the comments", cm.ID)
-	}
-	first := route(201, "POST", "/api/v1/issues/"+is.Key+"/comments", `{"body":"From the route"}`, "Idempotency-Key", "route-comment")
+	sameJSONText(t, "add_comment", got, commentOut(cm.Comment))
+	var first api.Comment
+	json.Unmarshal([]byte(route(201, "POST", "/api/v1/issues/"+is.Key+"/comments", `{"body":"From the route"}`, "Idempotency-Key", "route-comment")), &first)
 	res, got = tool("add_comment", map[string]any{"key": is.Key, "body": "From the route", "idempotency_key": "route-comment"})
 	ok("add_comment again", res)
-	sameJSONText(t, "add_comment with the route's key", got, first)
+	sameJSONText(t, "add_comment with the route's key", got, commentOut(first.ID))
 	// FR-151.9: a mismatch names the key as each transport takes it.
 	res, got = tool("add_comment", map[string]any{"key": is.Key, "body": "Something else", "idempotency_key": "route-comment"})
 	if e, _ := apiErrorOf(t, got); !res.IsError || e.Code != api.CodeIdempotencyMismatch || e.Field != "idempotency_key" || !strings.Contains(e.Message, "idempotency_key") {
@@ -576,12 +632,24 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 		t.Errorf("FR-151.9: a mismatch through the route: %s", body)
 	}
 
-	// link_issues.
+	// link_issues and unlink_issues.
 	res, got = tool("link_issues", map[string]any{"key": is.Key, "kind": "relates to", "issue": "WEB-1"})
 	ok("link_issues", res)
-	sameJSONText(t, "link_issues and GET", got, route(200, "GET", "/api/v1/issues/"+is.Key, ""))
-	if !strings.Contains(got, `"relates to"`) {
-		t.Errorf("link_issues: %s", got)
+	read = route(200, "GET", "/api/v1/issues/"+is.Key, "")
+	sameJSONText(t, "link_issues and GET", got, shortOf(t, a.e.URL, read))
+	if !strings.Contains(read, `"relates to"`) {
+		t.Errorf("link_issues: %s", read)
+	}
+	res, got = tool("unlink_issues", map[string]any{"key": "WEB-1", "kind": "relates to", "issue": is.Key, "idempotency_key": "unlink"})
+	ok("unlink_issues", res)
+	read = route(200, "GET", "/api/v1/issues/WEB-1", "")
+	sameJSONText(t, "unlink_issues and GET", got, shortOf(t, a.e.URL, read))
+	if strings.Contains(read, is.Key) {
+		t.Errorf("unlink_issues: %s", read)
+	}
+	res2, replay = a.call("DELETE", "/api/v1/issues/WEB-1/links", tok, `{"kind":"relates to","issue":"`+is.Key+`"}`, "Idempotency-Key", "unlink")
+	if res2.StatusCode != 200 || res2.Header.Get("Idempotent-Replayed") != "true" {
+		t.Errorf("FR-154.4: DELETE with the tool's key: %d %s", res2.StatusCode, replay)
 	}
 
 	list, err := s.ListTools(context.Background(), nil)
@@ -593,7 +661,7 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 			t.Errorf("FR-154.7: the tool %s is not compared", tl.Name)
 		}
 	}
-	if len(list.Tools) != 10 {
+	if len(list.Tools) != 14 {
 		t.Errorf("FR-154.3: %d tools", len(list.Tools))
 	}
 }

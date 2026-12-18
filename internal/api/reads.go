@@ -23,7 +23,7 @@ import (
 const (
 	DefaultIssues  = 50
 	MaxIssues      = 100
-	IssueComments  = 50 // comments and history entries an issue holds, and a page of them
+	IssueComments  = 50 // comments and history entries an issue holds at most, and a page of them
 	ActivitySize   = 100
 	maxActivityRun = 20000 // events an activity call reads at most
 )
@@ -103,11 +103,11 @@ func (s *Svc) People(ctx context.Context, c Caller, project string) ([]Person, e
 
 // issueParams are the issue list's query parameters (tracker.Filter's
 // and tracker.Sort's Values) and the API's own.
-var issueParams = []string{"project", "type", "status", "category", "priority", "assignee", "reporter", "label", "component", "sprint",
+var issueParams = []string{"project", "type", "status", "category", "priority", "assignee", "reporter", "label", "component", "sprint", "parent",
 	"due_from", "due_to", "created_from", "created_to", "resolved_from", "resolved_to", "q", "sort", "dir"}
 
 // listParams take a list of values; the others one.
-var listParams = []string{"project", "type", "status", "category", "priority", "assignee", "reporter", "label", "component", "sprint"}
+var listParams = []string{"project", "type", "status", "category", "priority", "assignee", "reporter", "label", "component", "sprint", "parent"}
 
 func (s *Svc) Issues(ctx context.Context, c Caller, in IssueQuery) (IssuePage, error) {
 	for name := range in.Params {
@@ -273,19 +273,81 @@ func summary(i tracker.Issue, names map[string]people.Person) IssueSummary {
 	}
 }
 
-func (s *Svc) Issue(ctx context.Context, c Caller, key string) (Issue, error) {
+// Me is the token's person and permission.
+func (s *Svc) Me(_ context.Context, c Caller) (Me, error) {
+	m := Me{ID: c.Token.Person.ID, Name: c.Token.Person.Name, Permission: PermissionRead}
+	if c.Token.Write {
+		m.Permission = PermissionWrite
+	}
+	return m, nil
+}
+
+// Sprints are a project's sprints, the active first, then the future
+// ones, then the closed, as the backlog orders them.
+func (s *Svc) Sprints(ctx context.Context, c Caller, project string) ([]Sprint, error) {
+	return view(ctx, s, func(tx *sql.Tx) ([]Sprint, error) {
+		r, err := s.reader(ctx, tx, c)
+		if err != nil {
+			return nil, err
+		}
+		p, err := r.project(project)
+		if err != nil {
+			return nil, err
+		}
+		list, err := tracker.Sprints(ctx, tx, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		out := []Sprint{}
+		for _, sp := range list {
+			out = append(out, Sprint{ID: sp.ID, Name: sp.Name, State: sp.State, Goal: sp.Goal, Start: sp.Start, End: sp.End})
+		}
+		return out, nil
+	})
+}
+
+// Components are a project's components by name.
+func (s *Svc) Components(ctx context.Context, c Caller, project string) ([]Component, error) {
+	return view(ctx, s, func(tx *sql.Tx) ([]Component, error) {
+		r, err := s.reader(ctx, tx, c)
+		if err != nil {
+			return nil, err
+		}
+		p, err := r.project(project)
+		if err != nil {
+			return nil, err
+		}
+		list, err := tracker.Components(ctx, tx, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		out := []Component{}
+		for _, cm := range list {
+			out = append(out, Component{Name: cm.Name, Description: cm.Description})
+		}
+		return out, nil
+	})
+}
+
+func (s *Svc) Issue(ctx context.Context, c Caller, key string, o IssueOptions) (Issue, error) {
+	if o.Comments < 0 || o.Comments > IssueComments {
+		return Issue{}, invalid("comments", "comments is a number from 0 to 50.")
+	}
+	if o.History < 0 || o.History > IssueComments {
+		return Issue{}, invalid("history", "history is a number from 0 to 50.")
+	}
 	return view(ctx, s, func(tx *sql.Tx) (Issue, error) {
 		r, err := s.reader(ctx, tx, c)
 		if err != nil {
 			return Issue{}, err
 		}
-		return r.fullIssue(key)
+		return r.fullIssue(key, o)
 	})
 }
 
-// fullIssue is an issue with its description, newest comments and
+// fullIssue is an issue with its description and newest comments and
 // history (FR-151.4).
-func (r *reader) fullIssue(key string) (Issue, error) {
+func (r *reader) fullIssue(key string, o IssueOptions) (Issue, error) {
 	d, err := r.issue(key)
 	if err != nil {
 		return Issue{}, err
@@ -323,12 +385,12 @@ func (r *reader) fullIssue(key string) (Issue, error) {
 	}
 	out.Description, out.DescriptionMarkdown, out.DescriptionExact = t.Markup, t.Markdown, t.Exact
 	out.Version = strconv.FormatInt(d.Version, 10) + "." + strconv.FormatInt(version, 10)
-	cs, err := r.comments(d.ID, "")
+	cs, err := r.comments(d.ID, "", o.Comments)
 	if err != nil {
 		return out, err
 	}
 	out.Comments, out.CommentsNext = cs.Comments, cs.Next
-	hs, err := r.history(d.ID, "")
+	hs, err := r.history(d.ID, "", o.History)
 	if err != nil {
 		return out, err
 	}
@@ -346,14 +408,15 @@ func (s *Svc) Comments(ctx context.Context, c Caller, key, cursor string) (Comme
 		if err != nil {
 			return CommentPage{}, err
 		}
-		return r.comments(d.ID, cursor)
+		return r.comments(d.ID, cursor, IssueComments)
 	})
 }
 
-// comments are an issue's comments, newest first, IssueComments a page,
-// from before the cursor: "<created ms>.<id>" of the last one before.
-// Deleted and hidden comments are left out.
-func (r *reader) comments(issue, cursor string) (CommentPage, error) {
+// comments are an issue's comments, newest first, n a page, from before
+// the cursor: "<created ms>.<id>" of the last one before. Deleted and
+// hidden comments are left out. Next is set when older ones remain, for
+// n 0 too.
+func (r *reader) comments(issue, cursor string, n int) (CommentPage, error) {
 	var beforeAt int64
 	var beforeID string
 	if cursor != "" {
@@ -383,8 +446,13 @@ func (r *reader) comments(issue, cursor string) (CommentPage, error) {
 		list = append(list, cm)
 	}
 	page := CommentPage{Comments: []Comment{}}
-	if len(list) > IssueComments {
-		list = list[:IssueComments]
+	switch {
+	case len(list) > n && n == 0:
+		// Before a time after the newest: every one.
+		page.Next = strconv.FormatInt(list[0].Created.UnixMilli()+1, 10) + ".0"
+		list = nil
+	case len(list) > n:
+		list = list[:n]
 		lastC := list[len(list)-1]
 		page.Next = strconv.FormatInt(lastC.Created.UnixMilli(), 10) + "." + lastC.ID
 	}
@@ -417,14 +485,14 @@ func (s *Svc) History(ctx context.Context, c Caller, key, cursor string) (Histor
 		if err != nil {
 			return HistoryPage{}, err
 		}
-		return r.history(d.ID, cursor)
+		return r.history(d.ID, cursor, IssueComments)
 	})
 }
 
-// history is an issue's history (FR-68), newest first, IssueComments a
-// page, from before the cursor: "<version>.<n>" of the last entry before,
-// the n-th of its version.
-func (r *reader) history(issue, cursor string) (HistoryPage, error) {
+// history is an issue's history (FR-68), newest first, size a page, from
+// before the cursor: "<version>.<n>" of the last entry before, the n-th
+// of its version. Next is set when older ones remain, for size 0 too.
+func (r *reader) history(issue, cursor string, size int) (HistoryPage, error) {
 	type at struct{ v, n int64 }
 	var before *at
 	if cursor != "" {
@@ -456,8 +524,14 @@ func (r *reader) history(issue, cursor string) (HistoryPage, error) {
 		picked = append(picked, i)
 	}
 	page := HistoryPage{History: []HistoryEntry{}}
-	if len(picked) > IssueComments {
-		picked = picked[:IssueComments]
+	switch {
+	case len(picked) > size && size == 0:
+		// Before the place after the newest: every one.
+		k := keys[picked[0]]
+		page.Next = strconv.FormatInt(k.v, 10) + "." + strconv.FormatInt(k.n+1, 10)
+		picked = nil
+	case len(picked) > size:
+		picked = picked[:size]
 		k := keys[picked[len(picked)-1]]
 		page.Next = strconv.FormatInt(k.v, 10) + "." + strconv.FormatInt(k.n, 10)
 	}

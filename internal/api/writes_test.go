@@ -323,6 +323,65 @@ func TestWritesCreateAndPatch(t *testing.T) {
 	}
 }
 
+// FR-151.5: a plan's issue is one call: its due date and estimate, me as
+// the assignee, type and priority in any case; a PATCH takes me too.
+func TestWritesCreatePlanFields(t *testing.T) {
+	e := newWenv(t)
+	ctx := context.Background()
+	est := 1.25
+	is, err := e.w.CreateIssue(ctx, e.caller(mia), NewIssue{Project: "WEB", Type: "TASK", Priority: "High", Summary: "Plan step", Assignee: "me", Due: "2027-01-15", Estimate: &est})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := e.state(is.Key)
+	if s.Type != tracker.Task || s.Priority != tracker.High || s.Assignee != mia.ID || s.Due != "2027-01-15" || s.Estimate == nil || *s.Estimate != 75 {
+		t.Errorf("the created issue: %+v", s)
+	}
+	for in, field := range map[*NewIssue]string{
+		{Project: "WEB", Type: "task", Summary: "x", Due: "15.01.2027"}:   "due",
+		{Project: "WEB", Type: "task", Summary: "x", Estimate: new(-1.0)}: "estimate",
+		{Project: "WEB", Type: "task", Summary: "x", Assignee: "you"}:     "assignee",
+	} {
+		if a := apiErr(t, second(e.w.CreateIssue(ctx, e.caller(mia), *in))); a.Field != field {
+			t.Errorf("%+v: %+v", *in, a)
+		}
+	}
+	if _, err := e.w.UpdateIssue(ctx, e.caller(mia), is.Key, patch(`{"assignee":null}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.w.UpdateIssue(ctx, e.caller(adam), is.Key, patch(`{"assignee":"ME"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.state(is.Key).Assignee; got != adam.ID {
+		t.Errorf("assignee me: %q", got)
+	}
+}
+
+// FR-151.5, FR-22: an unlink names the link as Link does, from either
+// side; a link that is not there changes nothing.
+func TestWritesUnlink(t *testing.T) {
+	e := newWenv(t)
+	ctx := context.Background()
+	one, _ := e.w.CreateIssue(ctx, e.caller(mia), NewIssue{Project: "WEB", Type: "Task", Summary: "One"})
+	two, _ := e.w.CreateIssue(ctx, e.caller(mia), NewIssue{Project: "WEB", Type: "Task", Summary: "Two"})
+	if _, err := e.w.Link(ctx, e.caller(mia), one.Key, LinkIn{Kind: "blocks", Issue: two.Key}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.w.Unlink(ctx, e.caller(mia), two.Key, LinkIn{Kind: "is blocked by", Issue: one.Key}); err != nil {
+		t.Fatal(err)
+	}
+	if l := e.state(one.Key).Links; len(l) != 0 || len(e.state(two.Key).Links) != 0 {
+		t.Errorf("links after the unlink: %+v", l)
+	}
+	v := e.state(one.Key).Version
+	if _, err := e.w.Unlink(ctx, e.caller(mia), one.Key, LinkIn{Kind: "blocks", Issue: two.Key}); err != nil || e.state(one.Key).Version != v {
+		t.Errorf("a link that is not there: %v", err)
+	}
+	if a := apiErr(t, second(e.w.Unlink(ctx, e.caller(mia), one.Key, LinkIn{Kind: "fixes", Issue: two.Key}))); a.Status != 422 || a.Field != tracker.FieldLinks {
+		t.Errorf("an unknown kind: %+v", a)
+	}
+}
+
 // FR-151.7, MP-08: If-Match is checked per field and for the description;
 // a 409 names the fields and carries the issue as it is now.
 func TestWritesConflicts(t *testing.T) {

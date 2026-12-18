@@ -54,7 +54,10 @@ type Options struct {
 	BaseURL string
 	// Version is the binary's version, sent as serverInfo.version.
 	Version string
-	Logger  *slog.Logger
+	// Secure says the site is served over HTTPS, for the issue URLs of
+	// the write results when BaseURL is empty.
+	Secure bool
+	Logger *slog.Logger
 	// Now is the clock, time.Now when nil.
 	Now func() time.Time
 	// MaxBody limits a request's body, 4 MiB when 0.
@@ -72,9 +75,13 @@ type handler struct {
 
 type tokenKey struct{}
 
-// tokenExtra is where the token waits in auth.TokenInfo.Extra, the one
-// value the SDK hands from the HTTP request to a tool handler.
-const tokenExtra = "tickit.token"
+// tokenExtra and siteExtra are where the token and the site's URL wait in
+// auth.TokenInfo.Extra, the one value the SDK hands from the HTTP request
+// to a tool handler.
+const (
+	tokenExtra = "tickit.token"
+	siteExtra  = "tickit.site"
+)
 
 // Handler returns the handler of /mcp.
 func Handler(svc api.Service, authn Authenticator, guard Guard, opts Options) http.Handler {
@@ -113,7 +120,7 @@ func Handler(svc api.Service, authn Authenticator, guard Guard, opts Options) ht
 		if !ok {
 			return nil, auth.ErrInvalidToken
 		}
-		return &auth.TokenInfo{UserID: tok.Person.ID, Extra: map[string]any{tokenExtra: tok}}, nil
+		return &auth.TokenInfo{UserID: tok.Person.ID, Extra: map[string]any{tokenExtra: tok, siteExtra: h.site(r)}}, nil
 	}, &auth.RequireBearerTokenOptions{AllowMissingExpiration: true})(stream)
 	return h
 }
@@ -178,6 +185,18 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	r.ContentLength = int64(len(body))
 	h.inner.ServeHTTP(w, r)
+}
+
+// site is the site's URL: BaseURL, else the request's host.
+func (h *handler) site(r *http.Request) string {
+	if h.base != nil {
+		return h.base.Scheme + "://" + h.base.Host
+	}
+	scheme := "http"
+	if h.opts.Secure || r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
 }
 
 // sameSite lets a request without Origin pass and one from this site.
@@ -250,10 +269,11 @@ func rateLimited(wait time.Duration) *api.Error {
 		Message: "Too many requests. Try again in " + strconv.Itoa(seconds(wait)) + " s."}
 }
 
-// errorBody is the error of FR-151.8, with a conflict's issue beside it.
+// errorBody is the error of FR-151.8, with a conflict's issue beside it
+// as get_issue gives it.
 type errorBody struct {
 	Error *api.Error `json:"error"`
-	Issue *api.Issue `json:"issue,omitempty"`
+	Issue *issueOut  `json:"issue,omitempty"`
 }
 
 var statusOf = map[string]int{
@@ -281,7 +301,12 @@ func errorAnswer(err error) api.Reply {
 	if status == 0 {
 		status = http.StatusUnprocessableEntity
 	}
-	b, _ := json.Marshal(errorBody{Error: e, Issue: e.Issue})
+	body := errorBody{Error: e}
+	if e.Issue != nil {
+		i := markupIssue(*e.Issue)
+		body.Issue = &i
+	}
+	b, _ := json.Marshal(body)
 	return api.Reply{Status: status, Body: b}
 }
 

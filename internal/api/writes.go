@@ -47,8 +47,17 @@ func (s *Writes) CreateIssue(ctx context.Context, c Caller, in NewIssue) (Issue,
 	if err := canWrite(c); err != nil {
 		return Issue{}, err
 	}
-	if in.Assignee != "" && !people.ValidID(in.Assignee) {
+	assignee := meAs(c, in.Assignee)
+	if assignee != "" && !people.ValidID(assignee) {
 		return Issue{}, writeRefused(tracker.FieldAssignee, "That person does not exist.")
+	}
+	var estimate *int
+	if in.Estimate != nil {
+		m, err := minutes(*in.Estimate)
+		if err != nil {
+			return Issue{}, err
+		}
+		estimate = &m
 	}
 	desc, err := s.parse(ctx, c.Token.Person, in.Description, markup.Text, tracker.FieldDescription)
 	if err != nil {
@@ -61,7 +70,8 @@ func (s *Writes) CreateIssue(ctx context.Context, c Caller, in NewIssue) (Issue,
 			return nil, err
 		}
 		cmd := tracker.CreateIssue{By: by, Project: p.ID, Type: tracker.IssueType(strings.ToLower(in.Type)), Summary: in.Summary,
-			Description: desc, Priority: tracker.Priority(strings.ToLower(in.Priority)), Assignee: in.Assignee, Labels: in.Labels}
+			Description: desc, Priority: tracker.Priority(strings.ToLower(in.Priority)), Assignee: assignee, Labels: in.Labels,
+			Due: strings.TrimSpace(in.Due), Estimate: estimate}
 		if in.Parent != "" {
 			if cmd.Parent, err = otherIssue(tx, by.Actor, in.Parent, tracker.FieldParent, "That issue does not exist."); err != nil {
 				return nil, err
@@ -115,6 +125,9 @@ func (s *Writes) UpdateIssue(ctx context.Context, c Caller, key string, in Issue
 			if err != nil {
 				return Issue{}, err
 			}
+			if name == "assignee" {
+				v = meAs(c, v)
+			}
 			if name == "assignee" && v != "" && !people.ValidID(v) {
 				return Issue{}, writeRefused(tracker.FieldAssignee, "That person does not exist.")
 			}
@@ -129,10 +142,13 @@ func (s *Writes) UpdateIssue(ctx context.Context, c Caller, key string, in Issue
 			e := tracker.FieldEdit{Field: tracker.FieldEstimate}
 			if !null {
 				var hours float64
-				if err := json.Unmarshal(raw, &hours); err != nil || math.IsNaN(hours) || math.Abs(hours) > 1e6 {
+				if err := json.Unmarshal(raw, &hours); err != nil {
 					return Issue{}, writeInvalid(name, "The estimate is a number of hours.")
 				}
-				m := int(math.Round(hours * 60))
+				m, err := minutes(hours)
+				if err != nil {
+					return Issue{}, err
+				}
 				e.Num = &m
 			}
 			cmd.Edits = append(cmd.Edits, e)
@@ -300,6 +316,58 @@ func (s *Writes) Link(ctx context.Context, c Caller, key string, in LinkIn) (Iss
 		return Issue{}, err
 	}
 	return s.Load(ctx, c, key)
+}
+
+// Unlink is DELETE /api/v1/issues/{key}/links: the issue page's unlink
+// (FR-22), the link named as Link names it. A link that is not there
+// changes nothing.
+func (s *Writes) Unlink(ctx context.Context, c Caller, key string, in LinkIn) (Issue, error) {
+	if err := canWrite(c); err != nil {
+		return Issue{}, err
+	}
+	t, outward, ok := linkKind(in.Kind)
+	if !ok {
+		return Issue{}, writeRefused(tracker.FieldLinks, "Pick blocks, is blocked by, relates to, duplicates or is duplicated by.")
+	}
+	by := callerBy(c)
+	_, err := s.do(ctx, func(tx *writer.Tx) ([]byte, error) {
+		id, err := readableIssueID(tx, by.Actor, key)
+		if err != nil {
+			return nil, err
+		}
+		other, err := otherIssue(tx, by.Actor, in.Issue, tracker.FieldLinks, "No issue has the key "+strings.ToUpper(strings.TrimSpace(in.Issue))+".")
+		if err != nil {
+			return nil, err
+		}
+		cmd := tracker.UnlinkIssues{By: by, Issue: id, Type: t, Other: other}
+		if !outward {
+			cmd.Issue, cmd.Other = other, id
+		}
+		if err := cmd.Validate(); err != nil {
+			return nil, err
+		}
+		return nil, cmd.Apply(tx)
+	})
+	if err != nil {
+		return Issue{}, err
+	}
+	return s.Load(ctx, c, key)
+}
+
+// meAs is a person id a write takes, me for the token's person.
+func meAs(c Caller, id string) string {
+	if id = strings.TrimSpace(id); strings.EqualFold(id, tracker.Me) {
+		return c.Token.Person.ID
+	}
+	return id
+}
+
+// minutes is an estimate in hours as the tracker keeps it.
+func minutes(hours float64) (int, error) {
+	if math.IsNaN(hours) || math.Abs(hours) > 1e6 {
+		return 0, writeInvalid(tracker.FieldEstimate, "The estimate is a number of hours.")
+	}
+	return int(math.Round(hours * 60)), nil
 }
 
 // do runs fn in the writer and turns its failure into an *Error.

@@ -206,8 +206,9 @@ func namesOf(ps []api.Person) []string {
 }
 
 // FR-151.4, FR-151.7, FR-12: one issue with its fields, people, parent,
-// children, links, description as markup and Markdown, comments and
-// history; its ETag; an old key answers the issue under its key now.
+// children, links, description as markup and Markdown, its newest
+// comments and, when asked, history; its ETag; an old key answers the
+// issue under its key now.
 func TestAPIIssue(t *testing.T) {
 	w := newWorld(t, worldOptions{})
 	var i api.Issue
@@ -225,11 +226,35 @@ func TestAPIIssue(t *testing.T) {
 	if len(i.Comments) != 1 || i.Comments[0].Body != "A comment" || i.Comments[0].Author.Name != "The other" || i.CommentsNext != "" {
 		t.Errorf("comments: %+v", i.Comments)
 	}
-	if len(i.History) == 0 || i.History[len(i.History)-1].Field != tracker.EntryCreated {
-		t.Errorf("history: %+v", i.History)
+	// FR-151.4: no history unless asked, with a cursor of it all.
+	if len(i.History) != 0 || i.HistoryNext == "" {
+		t.Errorf("history by default: %+v %q", i.History, i.HistoryNext)
+	}
+	var hp api.HistoryPage
+	w.get("/api/v1/issues/OPN-2/history?cursor="+url.QueryEscape(i.HistoryNext), tokOwner, 200, &hp)
+	var full api.Issue
+	w.get("/api/v1/issues/OPN-2?history=50", tokOwner, 200, &full)
+	if len(full.History) == 0 || full.History[len(full.History)-1].Field != tracker.EntryCreated || full.HistoryNext != "" {
+		t.Errorf("history: %+v", full.History)
+	}
+	if len(hp.History) != len(full.History) {
+		t.Errorf("history_next reads %d entries, history=50 %d", len(hp.History), len(full.History))
 	}
 	if !strings.HasSuffix(i.Version, ".1") || h.Get("ETag") != `"`+i.Version+`"` {
 		t.Errorf("version %q, ETag %q", i.Version, h.Get("ETag"))
+	}
+	// FR-151.4: comments=0 holds none, with a cursor that reads them.
+	var bare api.Issue
+	w.get("/api/v1/issues/OPN-2?comments=0", tokOwner, 200, &bare)
+	var cp api.CommentPage
+	w.get("/api/v1/issues/OPN-2/comments?cursor="+url.QueryEscape(bare.CommentsNext), tokOwner, 200, &cp)
+	if len(bare.Comments) != 0 || len(cp.Comments) != 1 || cp.Comments[0].Body != "A comment" {
+		t.Errorf("comments=0: %+v %q, then %+v", bare.Comments, bare.CommentsNext, cp.Comments)
+	}
+	for _, q := range []string{"comments=51", "comments=-1", "history=x", "history=51"} {
+		if res, body := w.call("GET", "/api/v1/issues/OPN-2?"+q, tokOwner, ""); res.StatusCode != http.StatusBadRequest || errorOf(t, body).Field != strings.Split(q, "=")[0] {
+			t.Errorf("%s: %d %s", q, res.StatusCode, body)
+		}
 	}
 	if i.Created.Location() != time.UTC || i.Updated.Location() != time.UTC {
 		t.Errorf("times not in UTC: %v %v", i.Created, i.Updated)
@@ -248,6 +273,60 @@ func TestAPIIssue(t *testing.T) {
 		t.Errorf("an old key: %s in %s", moved.Key, moved.Project)
 	}
 	w.get("/api/v1/issues/OPN-3", tokOther, 404, nil)
+}
+
+// FR-151.4: who the token is, a project's sprints and components, and
+// the parent filter; another's project answers 404.
+func TestAPIMeSprintsComponentsParent(t *testing.T) {
+	w := newWorld(t, worldOptions{})
+	var me api.Me
+	w.get("/api/v1/me", tokOwner, 200, &me)
+	if me != (api.Me{ID: w.p["owner"].ID, Name: "The owner", Permission: api.PermissionWrite}) {
+		t.Errorf("me: %+v", me)
+	}
+	w.get("/api/v1/me", tokReadOnly, 200, &me)
+	if me.Permission != api.PermissionRead {
+		t.Errorf("a read-only token: %+v", me)
+	}
+	w.e.Do(t, tracker.CreateSprint{By: w.by("owner"), Project: w.ids["opn"], Name: "Sprint 1", Goal: "Ship"})
+	w.e.Do(t, tracker.DefineComponent{By: w.by("owner"), Project: w.ids["opn"], Name: "Search", Description: "Finding things"})
+	var sp struct{ Sprints []api.Sprint }
+	w.get("/api/v1/projects/opn/sprints", tokOther, 200, &sp)
+	if len(sp.Sprints) != 1 || sp.Sprints[0].Name != "Sprint 1" || sp.Sprints[0].State != tracker.SprintFuture || sp.Sprints[0].Goal != "Ship" || sp.Sprints[0].ID == "" {
+		t.Errorf("sprints: %+v", sp)
+	}
+	var cs struct{ Components []api.Component }
+	w.get("/api/v1/projects/OPN/components", tokOther, 200, &cs)
+	if len(cs.Components) != 1 || cs.Components[0] != (api.Component{Name: "Search", Description: "Finding things"}) {
+		t.Errorf("components: %+v", cs)
+	}
+	w.get("/api/v1/projects/SEC/sprints", tokOther, 404, nil)
+	w.get("/api/v1/projects/SEC/components", tokOther, 404, nil)
+	var page api.IssuePage
+	w.get("/api/v1/issues?parent=opn-1&sprint="+sp.Sprints[0].ID, tokOther, 200, &page)
+	if len(page.Issues) != 0 {
+		t.Errorf("parent and a sprint: %+v", page.Issues)
+	}
+	w.get("/api/v1/issues?parent=opn-1", tokOther, 200, &page)
+	if len(page.Issues) != 1 || page.Issues[0].Key != "OPN-2" {
+		t.Errorf("parent OPN-1: %+v", page.Issues)
+	}
+	if res, body := w.call("GET", "/api/v1/issues?parent=nope", tokOther, ""); res.StatusCode != 400 || errorOf(t, body).Field != "parent" {
+		t.Errorf("a parent that is no key: %d %s", res.StatusCode, body)
+	}
+	// FR-151.5: DELETE of a link, named as POST names it.
+	res, body := w.call("DELETE", "/api/v1/issues/OPN-2/links", tokOwner, `{"kind":"blocks","issue":"OPN-1"}`)
+	var i api.Issue
+	json.Unmarshal([]byte(body), &i)
+	if res.StatusCode != 200 || len(i.Links) != 1 || i.Links[0].Issue == "OPN-1" || res.Header.Get("ETag") == "" {
+		t.Errorf("DELETE links: %d %s", res.StatusCode, body)
+	}
+	if res, _ := w.call("DELETE", "/api/v1/issues/OPN-2/links", tokReadOnly, `{"kind":"blocks","issue":"OPN-1"}`); res.StatusCode != 403 {
+		t.Errorf("DELETE links with a read-only token: %d", res.StatusCode)
+	}
+	if res, _ := w.call("PUT", "/api/v1/issues/OPN-2/links", tokOwner, ``); res.StatusCode != 405 || res.Header.Get("Allow") != "POST, DELETE" {
+		t.Errorf("PUT links: %d %q", res.StatusCode, res.Header.Get("Allow"))
+	}
 }
 
 // FR-151.4: description_exact is false where the markup does not read

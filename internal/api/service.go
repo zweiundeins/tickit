@@ -42,7 +42,9 @@ func NewSvc(cfg SvcConfig) *Svc {
 		cfg.Now = time.Now
 	}
 	s := &Svc{db: cfg.DB, w: cfg.W, now: cfg.Now, demo: cfg.Demo}
-	s.Writes = NewWrites(cfg.DB, cfg.W, s.Issue)
+	s.Writes = NewWrites(cfg.DB, cfg.W, func(ctx context.Context, c Caller, key string) (Issue, error) {
+		return s.Issue(ctx, c, key, DefaultIssue)
+	})
 	return s
 }
 
