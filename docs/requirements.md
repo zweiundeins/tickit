@@ -921,7 +921,7 @@ Should · Source: Q26, Q27; `internal/routes/api.go:26-111` (the old routes, whi
 9. A write may carry `Idempotency-Key` (1 to 64 characters), which becomes the command's operation id. A successful answer is kept for 24 hours with the route and a hash of the body and its `If-Match`: the same key with the same route and body answers the kept successful answer again and changes nothing; a failed answer is not kept, so the same key may be sent again with a corrected body. With another route, body or `If-Match`, it answers 422 `idempotency_mismatch`.
 10. A change through the API reaches every open page within two ticks, as a change from a page does, and its history, activity and notifications name the token's person (FR-155).
 11. Limits per token: creating issues 30 at once, then 1 a second; field changes, transitions, comments and links 60 at once, then 5 a second; reads 40 at once, then 20 a second. Over a limit, 429 with `Retry-After`.
-12. `GET /api/v1/openapi.json` describes every route, parameter, body and answer; a test checks that it lists exactly the routes the server registers.
+12. `GET /api/v1/openapi.json` describes every route, parameter, body and answer, and answers without a token: it is the API's public description and holds no data. A test checks that it lists exactly the routes the server registers.
 13. Times are RFC 3339 in UTC; projects and issues are named by their keys, people by id and display name.
 14. `GET` routes write nothing (NFR-06): a token's last use is kept in memory and stored by the hourly sweep.
 
@@ -1188,7 +1188,7 @@ Should · Source: Q26 · Today: missing. Every part of the demo is always on.
 4. In both modes, the limits of DM-04.1 apply per session and per person, and NFR-09's login limits, the cap on streams per client address and the site's limits per address hold. With `-demo`, DM-04.1's limits per client address hold as well.
 5. Without `-demo`, a project's or space's Admin hides and deletes content as section 3.2 allows, and the moderator role grants no right beyond an account without a site role; `/admin` offers only the roles none and admin.
 6. Without `-demo`, `serve` refuses to start without `-operator` (`TICKIT_OPERATOR`), the operator's name and contact, which the login page and the privacy page show (NFR-05).
-7. Safe rendering (DM-06.1 to DM-06.3), content limits (DM-05) and keeping search engines out (DM-09) hold in both modes. `-limits private` (DM-05.1) is independent of `-demo`, and `-dev` implies `-demo`.
+7. Safe rendering (DM-06.1 to DM-06.3), content limits (DM-05) and keeping search engines out (DM-09) hold in both modes. `-limits private` (DM-05.1) and `-dev` are independent of `-demo`.
 8. The security suite (`go tool task security`) and the `webtest` world run in both modes. `deploy/smoke-test.sh` and `deploy/security-smoke.sh` take the mode the host should run, and fail the deploy when the site answers in the other: a guest's page where a login redirect belongs, or the reverse.
 9. The log line at start and `/admin` name the mode and whether the database is a demo's (DM-13).
 
