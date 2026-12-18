@@ -37,7 +37,7 @@ var (
 	tokKind   = `$_tok.again || $_tok.secret ? 'ok' : $_tok.msg && !$_tok.field ? ($_tok.ok ? 'ok' : 'refused') : false`
 	tokShown  = `$_tok.secret !== ''`
 	// tokFocus moves the focus to the copy button as the token arrives.
-	tokFocus  = `$_tok.secret && requestAnimationFrame(() => el.querySelector('sb-copy-button')?.focus())`
+	tokFocus  = `$_tok.secret && requestAnimationFrame(() => el.querySelector('sb-copy-button')?.shadowRoot?.getElementById('b')?.focus())`
 	tokForget = `$_tok.secret = '', document.getElementById('tok-name')?.focus()`
 	tokRevoke = Ask("Revoke this token? Scripts and agents that use it are refused from their next call.", "Revoke",
 		`$_tok.secret = '', $_tok.again = false, $_tok.kind = 'revoke', `+Act("_tok.op", "/cmd/tokens/revoke", "token: +el.dataset.token"))
