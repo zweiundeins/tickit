@@ -2,6 +2,10 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- An MCP endpoint (FR-154, `internal/mcp`, not mounted yet): ten tools that read and change issues through the API's service, over streamable HTTP without sessions, on the MCP Go SDK v1.9.1.
+
 ## v0.6.3 (2026-12-18)
 
 - lith v0.5.13 (minify and prom with it) and modernc.org/sqlite v1.64.0.

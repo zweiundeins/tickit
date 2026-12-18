@@ -176,7 +176,7 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 | FR-151 | JSON API | Should | not done | none | Specified on 18 December 2026 (Q27); no `/api/` route exists. |
 | FR-152 | Export issues and pages | Could | done | internal/web/list_test.go: TestListCSV; internal/web/export_test.go: TestPageMarkdown; e2e/export_test.go: TestPageMarkdownDownload (Chromium) | The issue list's "Export CSV" exports its whole result (`GET /issues.csv?<query>`). A page's "Download Markdown", among its actions, is `GET /pages/{id}/markdown`: its document as it is now, CommonMark with GitHub's tables and task lists (`docnodes.Markdown`) under its title as a heading, for whoever may read the page (404 for anyone else), saved as `<slug>.md`; it writes nothing. |
 | FR-153 | Personal API tokens | Should | not done | none | Specified on 18 December 2026 (Q27). |
-| FR-154 | MCP endpoint | Should | not done | none | Specified on 18 December 2026 (Q27). |
+| FR-154 | MCP endpoint | Should | partly done | internal/mcp/mcp_test.go: TestProtocolStateless, TestProtocolRevision, TestAuth, TestOrigin, TestToolList, TestReadOnlyRefusesWrites, TestTools, TestErrorsAreToolResults, TestIdempotencyKey, TestLimits | `internal/mcp` serves the ten tools on `api.Service` over stateless streamable HTTP (MCP Go SDK v1.9.1, revision 2026-07-28), tested with fakes of the Service, the tokens and the limits. Not yet mounted at `/mcp` behind `-api`; FR-154.7, the comparison of every tool with its JSON route, comes with the real Service. |
 
 ## Audit
 
