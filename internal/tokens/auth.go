@@ -17,7 +17,9 @@ import (
 
 // ErrBlocked is Check's answer to an address that failed too often: the
 // transport answers 429 without looking at the token (FR-153.8).
-var ErrBlocked = errors.New("tokens: too many failed authentications from this address")
+var ErrBlocked = api.ErrBlocked
+
+var _ api.Checker = (*Auth)(nil)
 
 // Auth resolves bearer tokens (api.Authenticator) from the read pool, and
 // keeps in memory what a call may not write: each token's last use and

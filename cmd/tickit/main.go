@@ -159,7 +159,7 @@ func serve(args []string) error {
 	notify.Bind(w) // the reactions' commands
 	runner := events.NewRunner(store, db, w, events.Options{Log: log})
 	var ln, metricsLn net.Listener
-	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: store, Log: log, Dev: *dev, Secure: *secure, SessionTTL: *sessionTTL, Projectors: runner.Stats, API: *apiOn})
+	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: store, Log: log, Dev: *dev, Secure: *secure, SessionTTL: *sessionTTL, Projectors: runner.Stats, API: *apiOn, Version: buildVersion()})
 	if err == nil {
 		ln, err = listen(*addr)
 	}

@@ -19,6 +19,7 @@ import (
 // Svc is the Service of tickit's database: its reads here and in
 // reads.go, its writes in writes.go.
 type Svc struct {
+	*Writes
 	db   *sqlite.DB
 	w    *writer.Writer
 	now  func() time.Time
@@ -40,7 +41,9 @@ func NewSvc(cfg SvcConfig) *Svc {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	return &Svc{db: cfg.DB, w: cfg.W, now: cfg.Now, demo: cfg.Demo}
+	s := &Svc{db: cfg.DB, w: cfg.W, now: cfg.Now, demo: cfg.Demo}
+	s.Writes = NewWrites(cfg.DB, cfg.W, s.Issue)
+	return s
 }
 
 var _ Service = (*Svc)(nil)

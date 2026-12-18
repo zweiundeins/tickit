@@ -1,0 +1,521 @@
+package web_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/zweiundeins/lith/writer"
+
+	"github.com/zweiundeins/tickit/internal/access"
+	"github.com/zweiundeins/tickit/internal/api"
+	"github.com/zweiundeins/tickit/internal/people"
+	"github.com/zweiundeins/tickit/internal/tabs"
+	"github.com/zweiundeins/tickit/internal/tracker"
+	"github.com/zweiundeins/tickit/internal/web/webtest"
+)
+
+// apiEnv is a server with -api, an account ada logged in on a page, and
+// her project WEB with WEB-1 and WEB-2.
+type apiEnv struct {
+	t       *testing.T
+	e       *webtest.Env
+	ada, bo people.Person // bo is a member of WEB
+	c       *http.Client  // ada's browser
+	project string
+	n       int
+}
+
+func startAPI(t *testing.T) *apiEnv {
+	t.Helper()
+	e := webtest.StartWith(t, webtest.Options{API: true})
+	id := e.Account(t, "ada@example.com", "a long password 1", people.NoRole)
+	c := webtest.Client(t)
+	e.Login(t, c, "ada@example.com", "a long password 1")
+	ada, err := people.Get(context.Background(), e.DB.R, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	boID := e.Account(t, "bo@example.com", "a long password 2", people.NoRole)
+	bo, err := people.Get(context.Background(), e.DB.R, boID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := tracker.NewID()
+	a := &apiEnv{t: t, e: e, ada: ada, bo: bo, c: c, project: project}
+	e.Do(t, tracker.CreateProject{By: a.by(), ID: project, Key: "WEB", Name: "Website", Lead: id})
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		return access.SetMember(tx, access.ProjectScope(project), boID, access.Member, id, time.Now())
+	}))
+	e.Do(t, tracker.CreateIssue{By: a.by(), Project: project, Type: tracker.Epic, Summary: "The first"})
+	e.Do(t, tracker.CreateIssue{By: a.by(), Project: project, Type: tracker.Story, Summary: "The second", Description: tracker.PlainDoc("Some text")})
+	return a
+}
+
+func (a *apiEnv) by() tabs.By {
+	a.n++
+	return tabs.By{Actor: a.ada, Op: fmt.Sprintf("seed%d", a.n), At: time.Now()}
+}
+
+func (a *apiEnv) boBy() tabs.By {
+	a.n++
+	return tabs.By{Actor: a.bo, Op: fmt.Sprintf("bo%d", a.n), At: time.Now()}
+}
+
+func (a *apiEnv) issueID(key string) string {
+	a.t.Helper()
+	var id string
+	if err := a.e.DB.R.QueryRow(`SELECT id FROM issues WHERE key = ?`, key).Scan(&id); err != nil {
+		a.t.Fatal(err)
+	}
+	return id
+}
+
+// token creates a token through /account's create action (FR-153.3).
+func (a *apiEnv) token(name string, write bool) string {
+	a.t.Helper()
+	a.n++
+	body := fmt.Sprintf(`{"tab":"tab1","op":"tok%d","name":%q,"write":%t,"expiry":"90"}`, a.n, name, write)
+	_, answer := webtest.Post(a.t, a.c, a.e.URL+"/cmd/tokens/create", body)
+	m := tokenRe.FindStringSubmatch(answer)
+	if m == nil {
+		a.t.Fatalf("create a token: %s", answer)
+	}
+	webtest.Secret(m[1])
+	return m[1]
+}
+
+// call sends a request with a bearer token and no cookie.
+func (a *apiEnv) call(method, path, token, body string, header ...string) (*http.Response, string) {
+	a.t.Helper()
+	var r io.Reader
+	if body != "" {
+		r = strings.NewReader(body)
+	}
+	req, err := http.NewRequest(method, a.e.URL+path, r)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res, string(b)
+}
+
+// want calls and fails unless the status is status; v gets the body.
+func (a *apiEnv) want(status int, v any, method, path, token, body string, header ...string) *http.Response {
+	a.t.Helper()
+	res, got := a.call(method, path, token, body, header...)
+	if res.StatusCode != status {
+		a.t.Fatalf("%s %s: %d, want %d: %s", method, path, res.StatusCode, status, got)
+	}
+	if v != nil {
+		if err := json.Unmarshal([]byte(got), v); err != nil {
+			a.t.Fatalf("%s %s: %v in %s", method, path, err, got)
+		}
+	}
+	return res
+}
+
+func apiErrorOf(t *testing.T, body string) (api.Error, *api.Issue) {
+	t.Helper()
+	var e struct {
+		Error api.Error  `json:"error"`
+		Issue *api.Issue `json:"issue"`
+	}
+	if err := json.Unmarshal([]byte(body), &e); err != nil {
+		t.Fatalf("%v in %s", err, body)
+	}
+	return e.Error, e.Issue
+}
+
+// FR-151, FR-153: a token made on /account reads and writes /api/v1 as
+// its account: fields in the API's formats, If-Match on fields and the
+// description, a conflict with the issue as it is, transitions, comments,
+// links, idempotent replays and mismatches; a read-only token may not
+// write, a revoked one answers 401, and an address that sent bad tokens
+// waits with 429.
+func TestAPIWithAccountToken(t *testing.T) {
+	a := startAPI(t)
+	tok := a.token("script", true)
+	ro := a.token("reader", false)
+
+	var projects struct{ Projects []api.Project }
+	a.want(200, &projects, "GET", "/api/v1/projects", tok, "")
+	if len(projects.Projects) != 1 || projects.Projects[0].Key != "WEB" || projects.Projects[0].OpenIssues != 2 {
+		t.Errorf("projects: %+v", projects)
+	}
+
+	var is api.Issue
+	res := a.want(201, &is, "POST", "/api/v1/issues", tok, `{"project":"WEB","type":"Task","summary":"From the API","description":"Some **text**","labels":["api"]}`)
+	if is.Key != "WEB-3" || is.Reporter == nil || is.Reporter.ID != a.ada.ID || is.Description != "Some **text**" || !is.DescriptionExact ||
+		res.Header.Get("ETag") != `"`+is.Version+`"` || !slices.Equal(is.Labels, []string{"api"}) {
+		t.Fatalf("FR-151.5: created %+v, ETag %s", is, res.Header.Get("ETag"))
+	}
+	etag := a.want(200, nil, "GET", "/api/v1/issues/WEB-3", tok, "").Header.Get("ETag")
+	if etag != `"`+is.Version+`"` || !strings.HasSuffix(is.Version, ".0") && !strings.HasSuffix(is.Version, ".1") {
+		t.Errorf("FR-151.7: ETag %s, version %s", etag, is.Version)
+	}
+
+	// FR-151.6, FR-151.13: the fields in the formats the reads give.
+	res = a.want(200, &is, "PATCH", "/api/v1/issues/WEB-3", tok,
+		`{"summary":"Renamed","estimate":1.5,"due":"2027-01-15","assignee":"`+a.ada.ID+`","parent":"WEB-1","priority":"high"}`, "If-Match", etag)
+	if is.Summary != "Renamed" || is.Estimate == nil || *is.Estimate != 1.5 || is.Due != "2027-01-15" || is.Assignee == nil || is.Assignee.ID != a.ada.ID ||
+		is.Parent != "WEB-1" || is.Priority != "high" {
+		t.Errorf("FR-151.6: patched %+v", is)
+	}
+	newTag := res.Header.Get("ETag")
+	if newTag == etag || newTag != `"`+is.Version+`"` {
+		t.Errorf("FR-151.7: ETag %s after %s", newTag, etag)
+	}
+	var cleared api.Issue
+	a.want(200, &cleared, "PATCH", "/api/v1/issues/WEB-3", tok, `{"parent":null,"estimate":null,"due":null}`, "If-Match", newTag)
+	if cleared.Parent != "" || cleared.Estimate != nil || cleared.Due != "" {
+		t.Errorf("FR-151.6: null clears: %+v", cleared)
+	}
+
+	// FR-151.7, FR-151.8: a field someone else changed since the ETag
+	// answers 409 with the issue as it is now; so does a stale description.
+	a.e.Do(t, tracker.UpdateIssue{By: a.boBy(), Issue: a.issueID("WEB-3"), Seen: tracker.AnyVersion, Edits: []tracker.FieldEdit{{Field: tracker.FieldSummary, Text: "Bo's words"}}})
+	_, body := a.call("PATCH", "/api/v1/issues/WEB-3", tok, `{"summary":"Stale"}`, "If-Match", etag)
+	e, now := apiErrorOf(t, body)
+	if e.Code != api.CodeConflict || !slices.Equal(e.Fields, []string{"summary"}) || now == nil || now.Summary != "Bo's words" {
+		t.Errorf("FR-151.8: a stale summary: %s", body)
+	}
+	cur := a.want(200, &is, "GET", "/api/v1/issues/WEB-3", tok, "").Header.Get("ETag")
+	descBefore := is.Version[strings.Index(is.Version, ".")+1:]
+	res = a.want(200, &is, "PATCH", "/api/v1/issues/WEB-3", tok, `{"description":"New text"}`, "If-Match", cur)
+	if is.Description != "New text" || is.Version[strings.Index(is.Version, ".")+1:] == descBefore {
+		t.Errorf("FR-151.7: the description %q, version %s after %s", is.Description, is.Version, cur)
+	}
+	res2, body := a.call("PATCH", "/api/v1/issues/WEB-3", tok, `{"description":"Other text"}`, "If-Match", cur)
+	if e, _ := apiErrorOf(t, body); res2.StatusCode != 409 || !slices.Contains(e.Fields, "description") {
+		t.Errorf("FR-151.7: a stale description: %d %s", res2.StatusCode, body)
+	}
+	cur = res.Header.Get("ETag")
+
+	a.want(200, &is, "POST", "/api/v1/issues/WEB-3/transitions", tok, `{"status":"In Progress"}`, "If-Match", cur)
+	if is.Status.Name != "In Progress" {
+		t.Errorf("FR-16: status %+v", is.Status)
+	}
+	var cm api.Comment
+	a.want(201, &cm, "POST", "/api/v1/issues/WEB-3/comments", tok, `{"body":"Looks good"}`)
+	if cm.Author.ID != a.ada.ID || cm.Body != "Looks good" {
+		t.Errorf("FR-65: comment %+v", cm)
+	}
+	a.want(201, &is, "POST", "/api/v1/issues/WEB-3/links", tok, `{"kind":"blocks","issue":"WEB-1"}`)
+	if !slices.Contains(is.Links, api.IssueLink{Kind: "blocks", Issue: "WEB-1"}) {
+		t.Errorf("FR-22: links %+v", is.Links)
+	}
+	var other api.Issue
+	a.want(200, &other, "GET", "/api/v1/issues/WEB-1", tok, "")
+	if !slices.Contains(other.Links, api.IssueLink{Kind: "is blocked by", Issue: "WEB-3"}) {
+		t.Errorf("FR-22: the other side's links %+v", other.Links)
+	}
+
+	// FR-151.10: history names the token's person.
+	var hist api.HistoryPage
+	a.want(200, &hist, "GET", "/api/v1/issues/WEB-3/history", tok, "")
+	if len(hist.History) == 0 || slices.ContainsFunc(hist.History, func(h api.HistoryEntry) bool { return h.Person.ID != a.ada.ID && h.Person.ID != a.bo.ID }) ||
+		hist.History[0].Person.ID != a.ada.ID {
+		t.Errorf("FR-151.10: history %+v", hist.History)
+	}
+
+	// FR-151.9: the same key and body replays; another body is a mismatch.
+	var first, again api.Issue
+	a.want(201, &first, "POST", "/api/v1/issues", tok, `{"project":"WEB","type":"Bug","summary":"Once"}`, "Idempotency-Key", "create-once")
+	res = a.want(201, &again, "POST", "/api/v1/issues", tok, `{ "summary": "Once", "type": "Bug", "project": "WEB" }`, "Idempotency-Key", "create-once")
+	if res.Header.Get("Idempotent-Replayed") != "true" || !reflect.DeepEqual(first, again) {
+		t.Errorf("FR-151.9: the replay %+v", again)
+	}
+	var n int
+	a.e.DB.R.QueryRow(`SELECT count(*) FROM issues WHERE summary = 'Once'`).Scan(&n)
+	if n != 1 {
+		t.Errorf("FR-151.9: %d issues after a replay", n)
+	}
+	_, body = a.call("POST", "/api/v1/issues", tok, `{"project":"WEB","type":"Bug","summary":"Twice"}`, "Idempotency-Key", "create-once")
+	if e, _ := apiErrorOf(t, body); e.Code != api.CodeIdempotencyMismatch {
+		t.Errorf("FR-151.9: a mismatch: %s", body)
+	}
+
+	// FR-151.3: a read-only token reads and may not write.
+	a.want(200, nil, "GET", "/api/v1/issues/WEB-3", ro, "")
+	_, body = a.call("POST", "/api/v1/issues/WEB-3/comments", ro, `{"body":"No"}`)
+	if e, _ := apiErrorOf(t, body); e.Code != api.CodeForbidden {
+		t.Errorf("FR-151.3: a read-only write: %s", body)
+	}
+
+	// FR-153.4: revoked on /account, its next call answers 401.
+	var id int64
+	a.e.DB.R.QueryRow(`SELECT id FROM api_tokens WHERE name = 'reader'`).Scan(&id)
+	if code, _ := webtest.Post(t, a.c, a.e.URL+"/cmd/tokens/revoke", fmt.Sprintf(`{"tab":"tab1","op":"rv1","token":%d}`, id)); code != http.StatusNoContent {
+		t.Fatalf("revoke: %d", code)
+	}
+	res, body = a.call("GET", "/api/v1/projects", ro, "")
+	if res.StatusCode != 401 || res.Header.Get("WWW-Authenticate") != "Bearer" {
+		t.Errorf("FR-153.4: a revoked token: %d %s", res.StatusCode, body)
+	}
+
+	// FR-153.8: an address that keeps sending bad tokens waits, on /api/
+	// and /mcp alike, even with a good token.
+	blocked := false
+	for i := 0; i < 10 && !blocked; i++ {
+		res, _ = a.call("GET", "/api/v1/projects", "tk_"+strings.Repeat("x", 43), "")
+		blocked = res.StatusCode == http.StatusTooManyRequests
+	}
+	if !blocked {
+		t.Fatal("FR-153.8: bad tokens are never limited")
+	}
+	for _, path := range []string{"/api/v1/projects", "/mcp"} {
+		method := "GET"
+		if path == "/mcp" {
+			method = "POST"
+		}
+		res, body = a.call(method, path, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+		if e, _ := apiErrorOf(t, body); res.StatusCode != 429 || res.Header.Get("Retry-After") != "900" || e.Code != api.CodeRateLimited {
+			t.Errorf("FR-153.8: %s from a blocked address: %d Retry-After %q %s", path, res.StatusCode, res.Header.Get("Retry-After"), body)
+		}
+	}
+}
+
+// mcpSession connects the MCP Go SDK's client to /mcp with a token.
+func mcpSession(t *testing.T, endpoint, token string) *sdk.ClientSession {
+	t.Helper()
+	c := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "v0"}, nil)
+	s, err := c.Connect(context.Background(), &sdk.StreamableClientTransport{
+		Endpoint:             endpoint,
+		HTTPClient:           &http.Client{Transport: bearerTransport{token, http.DefaultTransport}},
+		DisableStandaloneSSE: true,
+		MaxRetries:           -1,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+type bearerTransport struct {
+	token string
+	next  http.RoundTripper
+}
+
+func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+b.token)
+	return b.next.RoundTrip(r)
+}
+
+// sameJSONText fails unless two JSON texts hold the same value.
+func sameJSONText(t *testing.T, what, got, want string) {
+	t.Helper()
+	var g, w any
+	if err := json.Unmarshal([]byte(got), &g); err != nil {
+		t.Fatalf("%s: %v in %s", what, err, got)
+	}
+	if err := json.Unmarshal([]byte(want), &w); err != nil {
+		t.Fatalf("%s: %v in %s", what, err, want)
+	}
+	if !reflect.DeepEqual(g, w) {
+		t.Errorf("%s:\nMCP  %s\nJSON %s", what, got, want)
+	}
+}
+
+// FR-154.7, FR-154.3, FR-154.5: every MCP tool, called through the SDK's
+// client with a real token, answers what its JSON route answers: the
+// reads the same body, a write the issue or comment the route then
+// reads, an error the route's error, and an idempotency key one answer
+// for both.
+func TestMCPToolsMatchRoutes(t *testing.T) {
+	a := startAPI(t)
+	tok := a.token("agent", true)
+	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	s := mcpSession(t, a.e.URL+"/mcp", tok)
+	called := map[string]bool{}
+	tool := func(name string, args map[string]any) (*sdk.CallToolResult, string) {
+		t.Helper()
+		called[name] = true
+		res, err := s.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: args})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		b, _ := json.Marshal(res.StructuredContent)
+		return res, string(b)
+	}
+	route := func(status int, method, path, body string, header ...string) string {
+		t.Helper()
+		res, got := a.call(method, path, tok, body, header...)
+		if res.StatusCode != status {
+			t.Fatalf("%s %s: %d, want %d: %s", method, path, res.StatusCode, status, got)
+		}
+		return got
+	}
+	ok := func(name string, res *sdk.CallToolResult) {
+		t.Helper()
+		if res.IsError {
+			var text []string
+			for _, c := range res.Content {
+				if tc, ok := c.(*sdk.TextContent); ok {
+					text = append(text, tc.Text)
+				}
+			}
+			t.Fatalf("%s: an error: %s", name, strings.Join(text, " "))
+		}
+	}
+
+	// The reads.
+	reads := []struct {
+		name string
+		args map[string]any
+		path string
+	}{
+		{"list_projects", map[string]any{}, "/api/v1/projects"},
+		{"list_people", map[string]any{"project": "WEB"}, "/api/v1/projects/WEB/people"},
+		{"search_issues", map[string]any{"project": []string{"WEB"}, "limit": 1}, "/api/v1/issues?project=WEB&limit=1"},
+		{"get_issue", map[string]any{"key": "WEB-2"}, "/api/v1/issues/WEB-2"},
+		{"recent_activity", map[string]any{"since": since, "project": "WEB"}, "/api/v1/activity?project=WEB&since=" + url.QueryEscape(since)},
+	}
+	for _, r := range reads {
+		res, got := tool(r.name, r.args)
+		ok(r.name, res)
+		sameJSONText(t, r.name, got, route(200, "GET", r.path, ""))
+	}
+	res, got := tool("get_issue", map[string]any{"key": "WEB-99"})
+	if !res.IsError {
+		t.Error("FR-154.5: a missing issue is no error result")
+	}
+	sameJSONText(t, "get_issue of a missing issue", got, route(404, "GET", "/api/v1/issues/WEB-99", ""))
+
+	// create_issue: the result is the issue the route reads, and its key
+	// answers the route the kept result.
+	createArgs := map[string]any{"project": "WEB", "type": "task", "summary": "By an agent", "description": "Steps *here*", "labels": []string{"mcp"}, "idempotency_key": "mcp-create"}
+	res, created := tool("create_issue", createArgs)
+	ok("create_issue", res)
+	var is api.Issue
+	json.Unmarshal([]byte(created), &is)
+	sameJSONText(t, "create_issue and GET", created, route(200, "GET", "/api/v1/issues/"+is.Key, ""))
+	res2, replay := a.call("POST", "/api/v1/issues", tok, `{"project":"WEB","type":"task","summary":"By an agent","description":"Steps *here*","labels":["mcp"]}`,
+		"Idempotency-Key", "mcp-create")
+	if res2.StatusCode != 201 || res2.Header.Get("Idempotent-Replayed") != "true" {
+		t.Errorf("FR-154.4: the route with the tool's key: %d %s", res2.StatusCode, res2.Header.Get("Idempotent-Replayed"))
+	}
+	sameJSONText(t, "create_issue and the route's replay", created, replay)
+
+	// update_issue with the version, then a stale one: the route's 409.
+	old := is.Version
+	res, got = tool("update_issue", map[string]any{"key": is.Key, "summary": "Renamed by an agent", "estimate": 2, "due": "2027-02-01", "assignee": a.ada.ID, "version": old})
+	ok("update_issue", res)
+	sameJSONText(t, "update_issue and GET", got, route(200, "GET", "/api/v1/issues/"+is.Key, ""))
+	a.e.Do(t, tracker.UpdateIssue{By: a.boBy(), Issue: a.issueID(is.Key), Seen: tracker.AnyVersion, Edits: []tracker.FieldEdit{{Field: tracker.FieldSummary, Text: "Bo's words"}}})
+	res, got = tool("update_issue", map[string]any{"key": is.Key, "summary": "Stale", "version": old})
+	if !res.IsError {
+		t.Error("FR-154.5: a conflict is no error result")
+	}
+	sameJSONText(t, "update_issue's conflict", got, route(409, "PATCH", "/api/v1/issues/"+is.Key, `{"summary":"Stale"}`, "If-Match", `"`+old+`"`))
+
+	// move_issue, and a status the workflow does not have.
+	res, got = tool("move_issue", map[string]any{"key": is.Key, "status": "In Progress"})
+	ok("move_issue", res)
+	sameJSONText(t, "move_issue and GET", got, route(200, "GET", "/api/v1/issues/"+is.Key, ""))
+	res, got = tool("move_issue", map[string]any{"key": is.Key, "status": "Nowhere"})
+	if !res.IsError {
+		t.Error("FR-154.5: a refusal is no error result")
+	}
+	sameJSONText(t, "move_issue's refusal", got, route(422, "POST", "/api/v1/issues/"+is.Key+"/transitions", `{"status":"Nowhere"}`))
+
+	// add_comment: the comment the route lists; a key used on the route
+	// first answers the tool the route's answer.
+	res, got = tool("add_comment", map[string]any{"key": is.Key, "body": "Started"})
+	ok("add_comment", res)
+	var cm api.Comment
+	json.Unmarshal([]byte(got), &cm)
+	var page struct {
+		Comments []json.RawMessage `json:"comments"`
+	}
+	json.Unmarshal([]byte(route(200, "GET", "/api/v1/issues/"+is.Key+"/comments", "")), &page)
+	found := false
+	for _, c := range page.Comments {
+		var id struct{ ID string }
+		json.Unmarshal(c, &id)
+		if id.ID == cm.ID {
+			found = true
+			sameJSONText(t, "add_comment and the comments", got, string(c))
+		}
+	}
+	if !found {
+		t.Errorf("add_comment: %s not among the comments", cm.ID)
+	}
+	first := route(201, "POST", "/api/v1/issues/"+is.Key+"/comments", `{"body":"From the route"}`, "Idempotency-Key", "route-comment")
+	res, got = tool("add_comment", map[string]any{"key": is.Key, "body": "From the route", "idempotency_key": "route-comment"})
+	ok("add_comment again", res)
+	sameJSONText(t, "add_comment with the route's key", got, first)
+
+	// link_issues.
+	res, got = tool("link_issues", map[string]any{"key": is.Key, "kind": "relates to", "issue": "WEB-1"})
+	ok("link_issues", res)
+	sameJSONText(t, "link_issues and GET", got, route(200, "GET", "/api/v1/issues/"+is.Key, ""))
+	if !strings.Contains(got, `"relates to"`) {
+		t.Errorf("link_issues: %s", got)
+	}
+
+	list, err := s.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tl := range list.Tools {
+		if !called[tl.Name] {
+			t.Errorf("FR-154.7: the tool %s is not compared", tl.Name)
+		}
+	}
+	if len(list.Tools) != 10 {
+		t.Errorf("FR-154.3: %d tools", len(list.Tools))
+	}
+}
+
+// FR-151.1, FR-154.1: without -api, /api/ and /mcp answer 404 to anyone,
+// a token or a cookie; with it, a GET of /mcp answers 405 and neither
+// sets a cookie.
+func TestAPIAndMCPMounted(t *testing.T) {
+	off := webtest.Start(t)
+	for _, path := range []string{"/api/v1/projects", "/api/", "/mcp"} {
+		for _, method := range []string{"GET", "POST"} {
+			req, _ := http.NewRequest(method, off.URL+path, strings.NewReader(`{}`))
+			req.Header.Set("Authorization", "Bearer tk_"+strings.Repeat("a", 43))
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			if res.StatusCode != 404 || len(res.Cookies()) > 0 {
+				t.Errorf("without -api, %s %s: %d %v", method, path, res.StatusCode, res.Cookies())
+			}
+		}
+	}
+	a := startAPI(t)
+	res, _ := a.call("GET", "/mcp", "", "")
+	if res.StatusCode != 405 || len(res.Cookies()) > 0 {
+		t.Errorf("GET /mcp: %d", res.StatusCode)
+	}
+	res, _ = a.call("POST", "/mcp", "", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	if res.StatusCode != 401 || res.Header.Get("WWW-Authenticate") != "Bearer" || len(res.Cookies()) > 0 || res.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Errorf("POST /mcp without a token: %d", res.StatusCode)
+	}
+}

@@ -259,7 +259,7 @@ func (s *Writes) AddComment(ctx context.Context, c Caller, key string, in Commen
 	if err := json.Unmarshal(res, &m); err != nil {
 		return Comment{}, err
 	}
-	out := Comment{ID: m["id"], Author: Person{ID: by.Actor.ID, Name: by.Actor.Name}, Created: by.At.UTC()}
+	out := Comment{ID: m["id"], Author: Person{ID: by.Actor.ID, Name: by.Actor.Name}, Created: by.At.UTC().Truncate(time.Millisecond)} // as the reads give it
 	if out.Body, err = markup.Write(body, nil); err != nil {
 		return Comment{}, err
 	}
@@ -592,16 +592,18 @@ func exactDescription(tx *writer.Tx, issue string) error {
 	default:
 		raw = docnodes.Marshal(h.Doc)
 	}
-	if !markupExact(raw) {
+	if !markupExact(tx.Context(), tx, raw) {
 		return tabs.Refuse(tracker.FieldDescription, "The description holds what tickit's markup cannot say: send \"description_replace\": true to replace it all the same.")
 	}
 	return nil
 }
 
-// markupExact reports whether markup says a document without loss: Parse of
-// Write of it gives it again. Mentions keep their labels and page links
-// their ids, so a renamed person or page does not count as a loss.
-func markupExact(raw json.RawMessage) bool {
+// markupExact reports whether markup says a document without loss: Parse
+// of Write of it, with what q holds, gives it again. Mentions keep their
+// labels, so a renamed person does not count as a loss; a person, issue,
+// page or image that is gone does. The reads' description_exact and the
+// writes' check are this one function.
+func markupExact(ctx context.Context, q sqlite.Querier, raw json.RawMessage) bool {
 	if docnodes.IsBlank(raw) {
 		return true
 	}
@@ -614,11 +616,8 @@ func markupExact(raw json.RawMessage) bool {
 		return false
 	}
 	labels := map[string]string{}
-	for _, r := range docnodes.References(d).People {
-		labels[r] = ""
-	}
 	collectLabels(raw, labels)
-	again, err := markup.Parse(text, selfResolver(labels))
+	again, err := markup.Parse(text, exactResolver{markupResolver{ctx, q}, labels})
 	if err != nil {
 		return false
 	}
@@ -629,16 +628,18 @@ func markupExact(raw json.RawMessage) bool {
 	return bytes.Equal(docnodes.Marshal(d), docnodes.Marshal(d2))
 }
 
-// selfResolver resolves what a document itself names.
-type selfResolver map[string]string
-
-func (r selfResolver) Issue(string) bool { return true }
-func (r selfResolver) Person(id string) (string, bool) {
-	l, ok := r[id]
-	return l, ok
+// exactResolver resolves as the writes do, a mention by its own label.
+type exactResolver struct {
+	markupResolver
+	labels map[string]string
 }
-func (r selfResolver) Page(ref string) (string, bool) { return ref, true }
-func (r selfResolver) Image(string) bool              { return true }
+
+func (r exactResolver) Person(id string) (string, bool) {
+	if _, ok := r.markupResolver.Person(id); !ok {
+		return "", false
+	}
+	return r.labels[id], true
+}
 
 // collectLabels finds the labels of a document's mentions.
 func collectLabels(raw json.RawMessage, into map[string]string) {

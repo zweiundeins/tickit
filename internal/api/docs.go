@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -166,19 +165,8 @@ func (r *docResolver) render(raw json.RawMessage) (text, error) {
 	if err != nil {
 		return text{}, err
 	}
-	t := text{Markup: m, Markdown: docnodes.Markdown(d, r), Exact: r.descriptionExact(m, stored)}
+	t := text{Markup: m, Markdown: docnodes.Markdown(d, r), Exact: markupExact(r.ctx, r.q, stored)}
 	return t, nil
-}
-
-// descriptionExact reports whether markup.Parse of m gives the stored
-// document (FR-151.4). The writes' markupExact replaces it at the merge.
-func (r *docResolver) descriptionExact(m string, stored json.RawMessage) bool {
-	back, err := markup.Parse(m, r.textResolver)
-	if err != nil {
-		return false
-	}
-	bd, err := docnodes.ParseDoc(back)
-	return err == nil && bytes.Equal(docnodes.Marshal(bd), stored)
 }
 
 // description is an issue's description as it is now (the head of its

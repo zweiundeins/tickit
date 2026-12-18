@@ -127,7 +127,7 @@ type updateSchema struct {
 	Labels             []string `json:"labels,omitempty" jsonschema:"The issue's labels, replacing all it has."`
 	Parent             *string  `json:"parent,omitempty" jsonschema:"The parent issue's key; null removes the parent."`
 	Due                *string  `json:"due,omitempty" jsonschema:"The due date, YYYY-MM-DD; null clears it."`
-	Estimate           *float64 `json:"estimate,omitempty" jsonschema:"The estimate in story points; null clears it."`
+	Estimate           *float64 `json:"estimate,omitempty" jsonschema:"The estimate in hours; null clears it."`
 	Version            string   `json:"version,omitempty" jsonschema:"The version get_issue gave. When given, a field or description someone changed since answers a conflict instead of being overwritten."`
 	idem
 }
@@ -258,7 +258,7 @@ func (h *handler) writeTools(s *sdk.Server) {
 	}, ClassWrite, issueOut, func(in moveIn) (string, write) {
 		t := api.TransitionIn{Status: in.Status, IfMatch: in.Version}
 		return in.IdempotencyKey, write{
-			route: "POST /api/v1/issues/" + in.Key + "/transitions", body: t,
+			route: "POST /api/v1/issues/" + url.PathEscape(in.Key) + "/transitions", body: t,
 			do: func(ctx context.Context, c api.Caller) (any, error) { return h.svc.Transition(ctx, c, in.Key, t) },
 		}
 	})
@@ -271,7 +271,7 @@ func (h *handler) writeTools(s *sdk.Server) {
 	}, ClassWrite, schemaOf[api.Comment](nil), func(in commentIn) (string, write) {
 		b := api.CommentIn{Body: in.Body}
 		return in.IdempotencyKey, write{
-			route: "POST /api/v1/issues/" + in.Key + "/comments", status: http.StatusCreated, body: b,
+			route: "POST /api/v1/issues/" + url.PathEscape(in.Key) + "/comments", status: http.StatusCreated, body: b,
 			do: func(ctx context.Context, c api.Caller) (any, error) { return h.svc.AddComment(ctx, c, in.Key, b) },
 		}
 	})
@@ -284,7 +284,7 @@ func (h *handler) writeTools(s *sdk.Server) {
 	}, ClassWrite, issueOut, func(in linkIn) (string, write) {
 		l := api.LinkIn{Kind: in.Kind, Issue: in.Issue}
 		return in.IdempotencyKey, write{
-			route: "POST /api/v1/issues/" + in.Key + "/links", status: http.StatusCreated, body: l,
+			route: "POST /api/v1/issues/" + url.PathEscape(in.Key) + "/links", status: http.StatusCreated, body: l,
 			do: func(ctx context.Context, c api.Caller) (any, error) { return h.svc.Link(ctx, c, in.Key, l) },
 		}
 	})
@@ -312,7 +312,7 @@ func updateIssue(h *handler) func(args map[string]json.RawMessage) (string, writ
 			body["description_replace"] = true
 		}
 		return idemKey, write{
-			route: "PATCH /api/v1/issues/" + key, body: body,
+			route: "PATCH /api/v1/issues/" + url.PathEscape(key), body: body,
 			do: func(ctx context.Context, c api.Caller) (any, error) { return h.svc.UpdateIssue(ctx, c, key, p) },
 		}
 	}

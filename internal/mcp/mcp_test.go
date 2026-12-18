@@ -29,9 +29,10 @@ var (
 	when   = time.Date(2026, 12, 18, 9, 30, 0, 0, time.UTC)
 )
 
+// fakeAuth is the tokens' Checker behind an api.Gate, as the server has.
 type fakeAuth struct{}
 
-func (fakeAuth) Authenticate(_ context.Context, bearer string, now time.Time) (api.Token, error) {
+func (fakeAuth) Check(_ context.Context, bearer, _ string, now time.Time) (api.Token, error) {
 	if !now.Equal(when) {
 		return api.Token{}, errors.New("wrong clock")
 	}
@@ -188,7 +189,7 @@ func start(t *testing.T, opts Options) *fixture {
 	f := &fixture{svc: &fakeService{}, guard: &fakeGuard{deny: map[Class]bool{}, kept: map[string]kept{}}}
 	opts.Now = func() time.Time { return when }
 	opts.Version = "test"
-	srv := httptest.NewServer(Handler(f.svc, fakeAuth{}, f.guard, opts))
+	srv := httptest.NewServer(Handler(f.svc, api.NewGate(fakeAuth{}, nil, opts.Now), f.guard, opts))
 	t.Cleanup(srv.Close)
 	f.url = srv.URL
 	return f
@@ -401,7 +402,7 @@ func TestAuth(t *testing.T) {
 			t.Errorf("%s: body %s differs from %s", name, body, first)
 		}
 	}
-	sameJSON(t, first, map[string]any{"error": map[string]any{"code": "unauthorized", "message": "A valid API token is required."}})
+	sameJSON(t, first, map[string]any{"error": map[string]any{"code": "unauthorized", "message": "A valid bearer token is required."}})
 	if f.svc.count() != 0 {
 		t.Error("the service was called without a token")
 	}

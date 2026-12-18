@@ -54,6 +54,14 @@ type Guard interface {
 	Once(ctx context.Context, c api.Caller, route string, body []byte, fn func() Answer) (Answer, error)
 }
 
+// Authenticator turns a request's bearer token, the only credential
+// (FR-151.2), into its caller, or the *api.Error to answer: 401, or 429
+// with RetryAfter for an address that failed too often (FR-153.8).
+// *api.Gate is one, shared with the JSON routes.
+type Authenticator interface {
+	Caller(r *http.Request) (api.Caller, error)
+}
+
 // Options configure Handler.
 type Options struct {
 	// BaseURL is the site's public URL. An Origin header must name it;
@@ -70,7 +78,7 @@ type Options struct {
 
 type handler struct {
 	svc   api.Service
-	auth  api.Authenticator
+	auth  Authenticator
 	guard Guard
 	opts  Options
 	base  *url.URL
@@ -84,7 +92,7 @@ type tokenKey struct{}
 const tokenExtra = "tickit.token"
 
 // Handler returns the handler of /mcp.
-func Handler(svc api.Service, authn api.Authenticator, guard Guard, opts Options) http.Handler {
+func Handler(svc api.Service, authn Authenticator, guard Guard, opts Options) http.Handler {
 	if opts.Logger == nil {
 		opts.Logger = slog.New(slog.DiscardHandler)
 	}
@@ -136,10 +144,16 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, &api.Error{Status: http.StatusForbidden, Code: api.CodeForbidden, Message: "Requests from other sites are refused."})
 		return
 	}
-	tok, err := h.authenticate(r)
-	if errors.Is(err, api.ErrUnauthorized) {
-		w.Header().Set("WWW-Authenticate", "Bearer")
-		writeError(w, &api.Error{Status: http.StatusUnauthorized, Code: api.CodeUnauthorized, Message: "A valid API token is required."})
+	c, err := h.auth.Caller(r)
+	var e *api.Error
+	if errors.As(err, &e) {
+		if e.Status == http.StatusUnauthorized {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+		}
+		if e.RetryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(seconds(e.RetryAfter)))
+		}
+		writeError(w, e)
 		return
 	}
 	if err != nil {
@@ -147,6 +161,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
+	tok := c.Token
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, h.opts.MaxBody))
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
@@ -173,15 +188,6 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	r.ContentLength = int64(len(body))
 	h.inner.ServeHTTP(w, r)
-}
-
-// authenticate reads the bearer token, the only credential (FR-151.2).
-func (h *handler) authenticate(r *http.Request) (api.Token, error) {
-	f := strings.Fields(r.Header.Get("Authorization"))
-	if len(f) != 2 || !strings.EqualFold(f[0], "bearer") {
-		return api.Token{}, api.ErrUnauthorized
-	}
-	return h.auth.Authenticate(r.Context(), f[1], h.opts.Now())
 }
 
 // sameSite lets a request without Origin pass and one from this site.

@@ -26,6 +26,7 @@ import (
 
 	"github.com/zweiundeins/tickit/internal/api"
 	"github.com/zweiundeins/tickit/internal/demo"
+	"github.com/zweiundeins/tickit/internal/mcp"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tokens"
 	"github.com/zweiundeins/tickit/internal/ui"
@@ -63,6 +64,8 @@ type Config struct {
 	APITokens api.Checker
 	// APIConfig changes the API's config before it is built, for tests.
 	APIConfig func(*api.Config)
+	// Version is the binary's version, MCP's serverInfo.version.
+	Version string
 }
 
 // DefaultStreamWait is Config.StreamWait when it is zero.
@@ -188,6 +191,8 @@ func New(cfg Config) (*Server, error) {
 			return nil, err
 		}
 		s.apiH = s.api
+		s.mcpH = mcp.Handler(s.api.Service(), s.api.Gate(), mcp.APIGuard(s.api.Guard()),
+			mcp.Options{Version: cfg.Version, Logger: cfg.Log, MaxBody: api.MaxBody})
 	}
 	if s.demo, err = demo.New(demo.Config{DB: cfg.DB, W: cfg.W, Log: cfg.Log, Changed: cfg.Hub.Changed, MarkAll: cfg.Hub.MarkAll,
 		Projectors: cfg.Projectors, OnReset: s.metrics.reset}); err != nil {
@@ -277,8 +282,8 @@ func (s *Server) Actions() []string { return slices.Clone(s.actions) }
 // of requests. The static files skip the session and the actor: their
 // answers are public and immutable, and a cookie on one would go to
 // everyone a shared cache gives it to. /healthz and /readyz stay outside
-// it (cmd/tickit). /api/ skips them too, and the CSRF check: it takes a
-// bearer token alone, never a cookie (NFR-03.2).
+// it (cmd/tickit). /api/ and /mcp skip them too, and the CSRF check: they
+// take a bearer token alone, never a cookie (NFR-03.2).
 func (s *Server) Handler() http.Handler {
 	// Recovery inside the actor's middleware: the error page's shell is theirs.
 	h := people.Middleware(s.db, s.log)(s.recoverPages(s.mux))
@@ -299,6 +304,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /static/", static) // precompressed by edge.Static
 	mux.Handle("/api/", apiH)
 	mux.Handle("/api", apiH)
+	mcpH := noIndex(edge.SecurityHeaders{CSP: edge.DefaultCSP(), HSTS: s.secure}.Handler(s.mcpH))
+	mux.Handle("/mcp", edge.LogRequests(requestLog(s.log), edge.Recover(s.log, mcpH)))
 	mux.Handle("/", h)
 	return mux
 }
