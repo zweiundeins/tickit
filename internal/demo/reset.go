@@ -38,11 +38,11 @@ import (
 //     MsgResetting, so no page shows the emptied or half-seeded state.
 
 // Kept are the tables a reset keeps: staff accounts with their login
-// sessions and the preferences of every session (people rows of guests go;
+// sessions and API tokens and the preferences of every session (people rows of guests go;
 // display preferences are no content), the security and moderation logs,
 // blocks, the demo's own state, and lith's bookkeeping.
 var Kept = []string{
-	"accounts", "login_sessions", "security_log", "prefs",
+	"accounts", "login_sessions", "api_tokens", "security_log", "prefs",
 	"demo_state", "demo_resets", "moderation_log", "blocks",
 	"lith_projections", "lith_event_kinds", "sqlite_sequence",
 }
