@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -105,6 +106,9 @@ func (s *Svc) People(ctx context.Context, c Caller, project string) ([]Person, e
 var issueParams = []string{"project", "type", "status", "category", "priority", "assignee", "reporter", "label", "component", "sprint",
 	"due_from", "due_to", "created_from", "created_to", "resolved_from", "resolved_to", "q", "sort", "dir"}
 
+// listParams take a list of values; the others one.
+var listParams = []string{"project", "type", "status", "category", "priority", "assignee", "reporter", "label", "component", "sprint"}
+
 func (s *Svc) Issues(ctx context.Context, c Caller, in IssueQuery) (IssuePage, error) {
 	for name := range in.Params {
 		if !slices.Contains(issueParams, name) {
@@ -125,13 +129,12 @@ func (s *Svc) Issues(ctx context.Context, c Caller, in IssueQuery) (IssuePage, e
 		if err != nil {
 			return IssuePage{}, err
 		}
-		f := tracker.ParseFilter(in.Params)
-		for _, key := range f.Projects {
-			if _, err := r.project(key); err != nil {
-				return IssuePage{}, err
-			}
+		params, err := r.issueParams(in.Params)
+		if err != nil {
+			return IssuePage{}, err
 		}
-		sort := tracker.ParseSort(in.Params)
+		f := tracker.ParseFilter(params)
+		sort := tracker.ParseSort(params)
 		q := tracker.Query{Readable: r.readable, Me: c.Token.Person.ID, Filter: f, Sort: sort}
 		bound := listKey(q)
 		var after []any
@@ -162,6 +165,100 @@ func (s *Svc) Issues(ctx context.Context, c Caller, in IssueQuery) (IssuePage, e
 		}
 		return page, nil
 	})
+}
+
+// issueParams checks the issue list's parameters: a value the list does
+// not have (tracker.Filter.Normalize would drop it) is a 400 on its
+// parameter, a project the person may not read a 404, and a status by
+// name becomes the ids of the statuses of that name in the projects the
+// person reads. Empty values are left out.
+func (r *reader) issueParams(in url.Values) (url.Values, error) {
+	out := url.Values{}
+	for name, vs := range in {
+		var vals []string
+		for _, v := range vs {
+			if strings.TrimSpace(v) != "" {
+				vals = append(vals, v)
+			}
+		}
+		if len(vals) == 0 {
+			continue
+		}
+		if len(vals) > 1 && !slices.Contains(listParams, name) {
+			return nil, invalid(name, "The parameter "+name+" takes one value.")
+		}
+		bad := func(v string) error { return invalid(name, "The issue list has no "+name+" "+strconv.Quote(v)+".") }
+		switch name {
+		case "q":
+		case "project":
+			for _, v := range vals {
+				if _, err := r.project(v); err != nil {
+					return nil, err
+				}
+			}
+		case "status":
+			ids, err := r.statusIDs(vals, bad)
+			if err != nil {
+				return nil, err
+			}
+			vals = ids
+		case "sort":
+			if !(tracker.Sort{By: vals[0]}).Valid() {
+				return nil, bad(vals[0])
+			}
+		case "dir":
+			if vals[0] != "asc" && vals[0] != "desc" {
+				return nil, bad(vals[0])
+			}
+		default:
+			for _, v := range vals {
+				if tracker.ParseFilter(url.Values{name: {v}}).IsZero() {
+					return nil, bad(v)
+				}
+			}
+		}
+		out[name] = vals
+	}
+	return out, nil
+}
+
+// statusIDs are the ids of statuses named by id or by name, as a
+// transition takes them (statusID), in the projects the person reads.
+func (r *reader) statusIDs(vals []string, bad func(string) error) ([]string, error) {
+	var all []tracker.WorkflowStatus
+	for _, p := range r.readable {
+		sts, err := tracker.Statuses(r.ctx, r.q, p)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, sts...)
+	}
+	var out []string
+	for _, v := range vals {
+		v = strings.TrimSpace(v)
+		var ids []string
+		for _, st := range all {
+			if st.ID == v {
+				ids = append(ids, st.ID)
+			}
+		}
+		if len(ids) == 0 {
+			for _, st := range all {
+				if strings.EqualFold(st.Name, v) {
+					ids = append(ids, st.ID)
+				}
+			}
+		}
+		if len(ids) == 0 {
+			return nil, bad(v)
+		}
+		for _, id := range ids {
+			if !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+		}
+	}
+	return out, nil
 }
 
 func summary(i tracker.Issue, names map[string]people.Person) IssueSummary {

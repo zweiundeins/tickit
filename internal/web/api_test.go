@@ -437,6 +437,7 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 		{"list_projects", map[string]any{}, "/api/v1/projects"},
 		{"list_people", map[string]any{"project": "WEB"}, "/api/v1/projects/WEB/people"},
 		{"search_issues", map[string]any{"project": []string{"WEB"}, "limit": 1}, "/api/v1/issues?project=WEB&limit=1"},
+		{"search_issues", map[string]any{"status": []string{"To Do"}, "assignee": []string{"unassigned"}}, "/api/v1/issues?status=To+Do&assignee=unassigned"},
 		{"get_issue", map[string]any{"key": "WEB-2"}, "/api/v1/issues/WEB-2"},
 		{"recent_activity", map[string]any{"since": since, "project": "WEB"}, "/api/v1/activity?project=WEB&since=" + url.QueryEscape(since)},
 	}
@@ -450,6 +451,12 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 		t.Error("FR-154.5: a missing issue is no error result")
 	}
 	sameJSONText(t, "get_issue of a missing issue", got, route(404, "GET", "/api/v1/issues/WEB-99", ""))
+	// FR-151.4: a filter value the list does not have is an error, not dropped.
+	res, got = tool("search_issues", map[string]any{"status": []string{"Nowhere"}})
+	if !res.IsError {
+		t.Errorf("search_issues with an unknown status: %s", got)
+	}
+	sameJSONText(t, "search_issues with an unknown status", got, route(400, "GET", "/api/v1/issues?status=Nowhere", ""))
 
 	// create_issue: the result is the issue the route reads, and its key
 	// answers the route the kept result.

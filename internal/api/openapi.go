@@ -88,7 +88,7 @@ func oaBody(schema any) oaMap {
 func spec() oaMap {
 	issueParams := []any{}
 	for _, p := range [][2]string{
-		{"project", "Project keys"}, {"type", "epic, story, task, bug, subtask"}, {"status", "Status ids"},
+		{"project", "Project keys"}, {"type", "epic, story, task, bug, subtask"}, {"status", "Statuses by id or name"},
 		{"category", "todo, inprogress, done"}, {"priority", "low, medium, high, critical"},
 		{"assignee", "Person ids, me or unassigned"}, {"reporter", "Person ids or me"}, {"label", "Labels"},
 		{"component", "Components"}, {"sprint", "Sprint ids or none"},

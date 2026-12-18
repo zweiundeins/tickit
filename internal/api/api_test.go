@@ -557,6 +557,52 @@ func TestAPIIdempotency(t *testing.T) {
 	}
 }
 
+// FR-151.4, FR-51: a filter value the issue list does not have answers
+// 400 with its field instead of being dropped; a status filters by id or
+// name, a person by id, me or unassigned.
+func TestAPIIssueFilters(t *testing.T) {
+	w := newWorld(t, worldOptions{})
+	w.e.Do(t, tracker.SetStatus{By: w.by("owner"), Issue: w.ids["story"], Seen: tracker.AnyVersion, Status: "inprogress"})
+	keys := func(q string) []string {
+		t.Helper()
+		var page api.IssuePage
+		w.get("/api/v1/issues?"+q, tokOwner, 200, &page)
+		var out []string
+		for _, i := range page.Issues {
+			out = append(out, i.Key)
+		}
+		slices.Sort(out)
+		return out
+	}
+	for q, want := range map[string][]string{
+		"project=OPN&status=todo":                    {"OPN-1"},
+		"project=OPN&status=To+Do":                   {"OPN-1"},
+		"project=OPN&status=in+progress":             {"OPN-2"},
+		"project=OPN&status=todo&status=In+Progress": {"OPN-1", "OPN-2"},
+		"project=OPN&status=Done":                    nil,
+		"project=OPN&assignee=me":                    {"OPN-2"},
+		"project=OPN&assignee=unassigned":            {"OPN-1"},
+		"project=OPN&assignee=" + w.p["owner"].ID:    {"OPN-2"},
+		"project=OPN&reporter=me&type=epic":          {"OPN-1"},
+		"project=OPN&q=":                             {"OPN-1", "OPN-2"},
+	} {
+		if got := keys(q); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", q, got, want)
+		}
+	}
+	for q, field := range map[string]string{
+		"status=Nowhere": "status", "priority=urgent": "priority", "type=saga": "type", "category=later": "category",
+		"assignee=nobody": "assignee", "reporter=unassigned": "reporter", "due_from=2026-13-45": "due_from", "created_to=yesterday": "created_to",
+		"sprint=next": "sprint", "label=" + url.QueryEscape("two words"): "label", "sort=colour": "sort", "dir=sideways": "dir",
+		"due_to=2026-01-01&due_to=2026-02-01": "due_to",
+	} {
+		res, b := w.call("GET", "/api/v1/issues?"+q, tokOwner, "")
+		if e := errorOf(t, b); res.StatusCode != http.StatusBadRequest || e.Code != api.CodeInvalid || e.Field != field {
+			t.Errorf("%s: %d %s, want 400 on %s", q, res.StatusCode, b, field)
+		}
+	}
+}
+
 // FR-151.9: If-Match is part of the request a key names, and an expired
 // answer is replaced by the next call's.
 func TestAPIIdempotencyIfMatchAndExpiry(t *testing.T) {
