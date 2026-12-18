@@ -507,6 +507,23 @@ func TestToolListBudget(t *testing.T) {
 	}
 }
 
+// instructionsBudget is how large the server's own instructions may grow,
+// in bytes; an instance's add at most MaxInstructions (FR-157.6).
+const instructionsBudget = 1500
+
+// FR-157.6, FR-154.4: the server's instructions stay within their budget;
+// an instance's follow them under "This instance".
+func TestInstructions(t *testing.T) {
+	if n := len(Instructions("")); n > instructionsBudget {
+		t.Errorf("the instructions are %d bytes, over their budget of %d", n, instructionsBudget)
+	}
+	f := start(t, Options{Instructions: "  Use the project of your repository.\n"})
+	got := f.client(t, "tk_read").InitializeResult().Instructions
+	if !strings.HasPrefix(got, Instructions("")) || !strings.HasSuffix(got, "\n\n## This instance\n\nUse the project of your repository.") {
+		t.Errorf("instructions %q", got)
+	}
+}
+
 // FR-154.4, FR-154.6
 func TestToolList(t *testing.T) {
 	f := start(t, Options{})

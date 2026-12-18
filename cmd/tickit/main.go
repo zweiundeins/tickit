@@ -33,6 +33,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
@@ -47,6 +48,7 @@ import (
 	"github.com/zweiundeins/tickit/internal/api"
 	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/docnodes"
+	"github.com/zweiundeins/tickit/internal/mcp"
 	"github.com/zweiundeins/tickit/internal/notify"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/recent"
@@ -115,6 +117,11 @@ type serveOptions struct {
 	// API serves the JSON API, MCP and personal tokens (FR-151, FR-153,
 	// FR-154); never with the demo (FR-151.1).
 	API bool
+	// MCPInstructions is a Markdown file the MCP server's instructions end
+	// with, under "This instance" (FR-157.6); Instructions its text, which
+	// check reads.
+	MCPInstructions string
+	Instructions    string
 }
 
 // serveFlags adds the flags of serveOptions to f; check them with check
@@ -124,6 +131,7 @@ func serveFlags(f *flag.FlagSet) *serveOptions {
 	f.BoolVar(&o.Demo, "demo", false, "run the public demo: guests, the seed of an empty database, the nightly reset, moderation, the caps and the demo notice; without it every page needs a login")
 	f.BoolVar(&o.API, "api", false, "serve the JSON API under /api/v1/ and /mcp, and personal tokens on /account (FR-151, FR-153, FR-154); not with -demo")
 	f.StringVar(&o.Operator, "operator", "", "who runs this tickit and how to reach them, as the login and privacy pages show it (required without -demo)")
+	f.StringVar(&o.MCPInstructions, "mcp-instructions", "", "a Markdown file of at most 8 KB that the MCP server's instructions end with, under \"This instance\" (FR-157.6); needs -api")
 	return o
 }
 
@@ -138,6 +146,21 @@ func (o *serveOptions) check() error {
 	}
 	if !o.Demo && o.Operator == "" {
 		return errors.New("without -demo, set -operator (TICKIT_OPERATOR): who runs this tickit and how to reach them, as the login and privacy pages show it")
+	}
+	if o.MCPInstructions != "" {
+		if !o.API {
+			return errors.New("-mcp-instructions needs -api: without it there is no MCP server")
+		}
+		b, err := os.ReadFile(o.MCPInstructions)
+		switch {
+		case err != nil:
+			return fmt.Errorf("-mcp-instructions: %w", err)
+		case len(b) > mcp.MaxInstructions:
+			return fmt.Errorf("-mcp-instructions: %s has %d bytes, more than %d", o.MCPInstructions, len(b), mcp.MaxInstructions)
+		case !utf8.Valid(b):
+			return fmt.Errorf("-mcp-instructions: %s is not UTF-8", o.MCPInstructions)
+		}
+		o.Instructions = string(b)
 	}
 	return nil
 }
@@ -216,7 +239,7 @@ func serve(args []string) error {
 	runner := events.NewRunner(store, db, w, events.Options{Log: log})
 	var ln, metricsLn net.Listener
 	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: store, Log: log, Dev: *dev, Secure: *secure, SessionTTL: *sessionTTL, Projectors: runner.Stats,
-		Demo: opts.Demo, Operator: opts.Operator, API: opts.API, Version: buildVersion()})
+		Demo: opts.Demo, Operator: opts.Operator, API: opts.API, MCPInstructions: opts.Instructions, Version: buildVersion()})
 	if err == nil {
 		ln, err = listen(*addr)
 	}

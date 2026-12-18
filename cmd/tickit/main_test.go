@@ -9,6 +9,7 @@ import (
 
 	"github.com/zweiundeins/lith/sqlite"
 
+	"github.com/zweiundeins/tickit/internal/mcp"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/migrations"
 )
@@ -145,6 +146,42 @@ func TestServeOptions(t *testing.T) {
 	}
 	if err := serve([]string{"-dev", "-demo", "-api"}); err == nil || !strings.Contains(err.Error(), "-api") {
 		t.Errorf("-dev -demo -api: %v", err)
+	}
+}
+
+// FR-157.6: -mcp-instructions reads its file at start; a missing file, one
+// over 8 KB and the flag without -api are errors.
+func TestMCPInstructionsFlag(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "mcp.md")
+	if err := os.WriteFile(file, []byte("Use the project of your repository."), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	big := filepath.Join(dir, "big.md")
+	if err := os.WriteFile(big, []byte(strings.Repeat("x", mcp.MaxInstructions+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		args []string
+		err  string
+	}{
+		{[]string{"-api", "-mcp-instructions", file}, ""},
+		{[]string{"-api", "-mcp-instructions", filepath.Join(dir, "missing.md")}, "no such file"},
+		{[]string{"-api", "-mcp-instructions", big}, "more than 8192"},
+		{[]string{"-mcp-instructions", file}, "needs -api"},
+	} {
+		f := flags("serve")
+		o := serveFlags(f)
+		if err := f.Parse(append(c.args, "-operator", "Example AG, it@example.com")); err != nil {
+			t.Fatal(err)
+		}
+		err := o.check()
+		switch {
+		case c.err == "" && (err != nil || o.Instructions != "Use the project of your repository."):
+			t.Errorf("%q: %q %v", c.args, o.Instructions, err)
+		case c.err != "" && (err == nil || !strings.Contains(err.Error(), c.err)):
+			t.Errorf("%q: %v, want %q", c.args, err, c.err)
+		}
 	}
 }
 

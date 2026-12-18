@@ -62,6 +62,21 @@ type Options struct {
 	Now func() time.Time
 	// MaxBody limits a request's body, 4 MiB when 0.
 	MaxBody int64
+	// Instructions are the instance's own, Markdown the operator wrote,
+	// which the server's instructions end with (FR-157.6).
+	Instructions string
+}
+
+// MaxInstructions is how long the instance's instructions may be.
+const MaxInstructions = 8 << 10
+
+// Instructions are the server's instructions with the instance's own
+// under a heading "This instance", when there are any.
+func Instructions(instance string) string {
+	if instance = strings.TrimSpace(instance); instance == "" {
+		return instructions
+	}
+	return instructions + "\n\n## This instance\n\n" + instance
 }
 
 type handler struct {

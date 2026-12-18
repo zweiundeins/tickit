@@ -35,7 +35,7 @@ var writeTools = []string{"create_project", "create_issue", "update_issue", "mov
 
 func (h *handler) server(write bool) *sdk.Server {
 	s := sdk.NewServer(&sdk.Implementation{Name: "tickit", Version: h.opts.Version}, &sdk.ServerOptions{
-		Instructions: instructions,
+		Instructions: Instructions(h.opts.Instructions),
 		Logger:       h.opts.Logger,
 		Capabilities: &sdk.ServerCapabilities{Tools: &sdk.ToolCapabilities{}},
 		// The tool list differs per token.

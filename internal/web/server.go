@@ -76,6 +76,8 @@ type Config struct {
 	APIConfig func(*api.Config)
 	// Version is the binary's version, MCP's serverInfo.version.
 	Version string
+	// MCPInstructions end the MCP server's instructions (FR-157.6).
+	MCPInstructions string
 }
 
 // DefaultStreamWait is Config.StreamWait when it is zero.
@@ -207,7 +209,7 @@ func New(cfg Config) (*Server, error) {
 		}
 		s.apiH = s.api
 		s.mcpH = mcp.Handler(s.api.Service(), s.api.Gate(), mcp.APIGuard(s.api.Guard()),
-			mcp.Options{Version: cfg.Version, Logger: cfg.Log, MaxBody: api.MaxBody, Secure: cfg.Secure})
+			mcp.Options{Version: cfg.Version, Logger: cfg.Log, MaxBody: api.MaxBody, Secure: cfg.Secure, Instructions: cfg.MCPInstructions})
 	}
 	// DM-06.4 is the demo's. The switch is process-wide, since commands in tracker, wiki and people call words.Blocked.
 	words.Use(cfg.Demo)
