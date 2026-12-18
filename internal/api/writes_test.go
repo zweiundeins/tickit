@@ -382,6 +382,38 @@ func TestWritesConflicts(t *testing.T) {
 	}
 }
 
+// FR-151.7: with If-Match, a field changed since that version conflicts
+// whoever changed it, the caller too; without it nothing is checked.
+func TestWritesStrictIfMatch(t *testing.T) {
+	e := newWenv(t)
+	ctx := context.Background()
+	is, err := e.w.CreateIssue(ctx, e.caller(mia), NewIssue{Project: "WEB", Type: "Task", Summary: "Fix it"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	etag := is.Version
+	if _, err := e.w.UpdateIssue(ctx, e.caller(mia), is.Key, patch(`{"priority":"high"}`)); err != nil {
+		t.Fatal(err)
+	}
+	p := patch(`{"priority":"low"}`)
+	p.IfMatch = `"` + etag + `"`
+	if a := apiErr(t, second(e.w.UpdateIssue(ctx, e.caller(mia), is.Key, p))); a.Status != http.StatusConflict || !slices.Equal(a.Fields, []string{"priority"}) {
+		t.Errorf("the caller's own change since the ETag: %+v", a)
+	}
+	if _, err := e.w.Transition(ctx, e.caller(mia), is.Key, TransitionIn{Status: "In Progress"}); err != nil {
+		t.Fatal(err)
+	}
+	if a := apiErr(t, second(e.w.Transition(ctx, e.caller(mia), is.Key, TransitionIn{Status: "done", IfMatch: etag}))); a.Status != http.StatusConflict {
+		t.Errorf("the caller's own transition since the ETag: %+v", a)
+	}
+	if _, err := e.w.UpdateIssue(ctx, e.caller(mia), is.Key, patch(`{"priority":"low"}`)); err != nil {
+		t.Errorf("without If-Match: %v", err)
+	}
+	if _, err := e.w.Transition(ctx, e.caller(mia), is.Key, TransitionIn{Status: "done"}); err != nil {
+		t.Errorf("a transition without If-Match: %v", err)
+	}
+}
+
 // FR-151.7: a description markup cannot say without loss is replaced
 // only with description_replace.
 func TestWritesDescriptionExact(t *testing.T) {

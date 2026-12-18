@@ -32,6 +32,9 @@ type UpdateIssue struct {
 	By    tabs.By
 	Issue string
 	Seen  int64
+	// Strict counts the actor's own changes since Seen as conflicts too:
+	// the API's If-Match (FR-151.7). The pages leave it false (MP-08).
+	Strict bool
 	// Edits are the fields to change, one each: summary, type, status,
 	// priority, assignee, parent, due, points, estimate, remaining,
 	// sprint. An empty Text, or a nil Num, clears an optional field.
@@ -201,12 +204,14 @@ func (c UpdateIssue) Apply(tx *writer.Tx) error {
 			}
 		}
 	}
-	own, err := ownChanges(tx, c.By, c.Issue, s, c.Seen, fields...)
-	if err != nil {
-		return err
-	}
-	for i := range u.edits {
-		u.edits[i].own = own
+	if !c.Strict {
+		own, err := ownChanges(tx, c.By, c.Issue, s, c.Seen, fields...)
+		if err != nil {
+			return err
+		}
+		for i := range u.edits {
+			u.edits[i].own = own
+		}
 	}
 	d, err := c.prepareDescription(tx, s, &u)
 	if err != nil {

@@ -92,7 +92,7 @@ func (s *Writes) UpdateIssue(ctx context.Context, c Caller, key string, in Issue
 	if err != nil {
 		return Issue{}, err
 	}
-	cmd := tracker.UpdateIssue{By: callerBy(c), Seen: seen}
+	cmd := tracker.UpdateIssue{By: callerBy(c), Seen: seen, Strict: seen != tracker.AnyVersion}
 	var parent *string // a key, "" to clear
 	var descText *string
 	for _, name := range patchFields(in.Fields) {
@@ -216,7 +216,7 @@ func (s *Writes) Transition(ctx context.Context, c Caller, key string, in Transi
 		if err != nil {
 			return nil, err
 		}
-		cmd := tracker.SetStatus{By: by, Issue: id, Seen: seen, Status: status}
+		cmd := tracker.SetStatus{By: by, Issue: id, Seen: seen, Status: status, Strict: seen != tracker.AnyVersion}
 		if err := cmd.Validate(); err != nil {
 			return nil, err
 		}

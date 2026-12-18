@@ -393,6 +393,7 @@ type edit struct {
 	children int
 	assign   assignCheck
 	own      []string // fields whose last change since Seen was the actor's own
+	strict   bool     // own changes conflict too (SetStatus.Strict)
 }
 
 var editDecider = issueDecider(decideEdit)
@@ -563,8 +564,10 @@ func executeEdit(tx *writer.Tx, by tabs.By, id string, c edit) error {
 	if err := prepareEdit(tx, by, id, s, p, &c); err != nil {
 		return err
 	}
-	if c.own, err = ownChanges(tx, by, id, s, c.Seen, c.Field); err != nil {
-		return err
+	if !c.strict {
+		if c.own, err = ownChanges(tx, by, id, s, c.Seen, c.Field); err != nil {
+			return err
+		}
 	}
 	err = events.Execute(Store(), tx, editDecider, IssueStream.ID(id), events.Any, c, meta(by))
 	var ce *conflictErr
@@ -831,6 +834,8 @@ type (
 		Issue  string
 		Seen   int64
 		Status string
+		// Strict is UpdateIssue.Strict: the API's If-Match.
+		Strict bool
 	}
 	SetPriority struct {
 		By       tabs.By
@@ -924,7 +929,7 @@ func (c SetType) Apply(tx *writer.Tx) error {
 }
 
 func (c SetStatus) Apply(tx *writer.Tx) error {
-	return executeEdit(tx, c.By, c.Issue, edit{Field: FieldStatus, Seen: c.Seen, Text: c.Status})
+	return executeEdit(tx, c.By, c.Issue, edit{Field: FieldStatus, Seen: c.Seen, Text: c.Status, strict: c.Strict})
 }
 
 func (c SetPriority) Apply(tx *writer.Tx) error {

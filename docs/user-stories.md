@@ -238,7 +238,7 @@ What each kind of person does in tickit, one line per story, with the requiremen
 - **US-165** As an API client, I list projects and who can be assigned in them, search issues with the issue list's filters, and read an issue with its comments, links and history, so that I know the state of the work. (FR-151)
 - **US-166** As an API client, I create an issue, change its fields, move its status, comment and link it, and a retry with the same idempotency key creates nothing twice. (FR-151)
 - **US-167** As an API client, I read what changed in a project since a time, so that I catch up without reading every issue. (FR-151)
-- **US-168** As an API client, I get a conflict with the current values when someone changed a field since I read it, so that I do not overwrite their change. (FR-151.7, MP-08)
+- **US-168** As an API client, I get a conflict with the current values when a field I change changed since the version I read, by anyone, me included, so that I do not overwrite a change I have not seen. (FR-151.7)
 - **US-169** As a person in the browser, I see an API client's changes live, under the name of the person whose token made them. (FR-151.10, FR-155)
 
 ## Gaps
