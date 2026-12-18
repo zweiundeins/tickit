@@ -230,16 +230,16 @@ What each kind of person does in tickit, one line per story, with the requiremen
 
 ## Instances and the API
 
-- **US-160** As a site admin, I run tickit with every demo flag off, so that only accounts log in, nothing resets and no demo notice shows. (DM-12, DM-14)
-- **US-161** As a site admin, I trust that a database holding real work is never reset or seeded, whatever flags a deploy passes. (DM-13)
+- **US-160** As a site admin, I run tickit without `-demo`, so that only accounts log in, nothing resets and no demo notice shows. (DM-12, DM-14)
+- **US-161** As a site admin, I know that a database holding real work is never reset or seeded, whatever flags a deploy passes. (DM-13)
 - **US-162** As an account holder, I create a token with a name, read or read-and-write permission and an expiry on my account page, and copy it once, so that a script or an LLM acts as me. (FR-153)
 - **US-163** As an account holder, I see when each of my tokens was last used and revoke one, so that a lost token stops working at once. (FR-153)
 - **US-164** As an API client, I connect to `/mcp` with a token and get the tools my token may use, each with a description of when to use it. (FR-154)
-- **US-165** As an API client, I list projects and search issues with the issue list's filters, and read an issue with its comments, links and history, so that I know the state of the work. (FR-151)
+- **US-165** As an API client, I list projects and who can be assigned in them, search issues with the issue list's filters, and read an issue with its comments, links and history, so that I know the state of the work. (FR-151)
 - **US-166** As an API client, I create an issue, change its fields, move its status, comment and link it, and a retry with the same idempotency key creates nothing twice. (FR-151)
 - **US-167** As an API client, I read what changed in a project since a time, so that I catch up without reading every issue. (FR-151)
-- **US-168** As an API client, I get a conflict with the current values when someone changed a field since I read it, so that I do not overwrite their change. (FR-151.6, MP-08)
-- **US-169** As a person in the browser, I see an API client's changes live, under the name of the person whose token made them. (FR-151.9, FR-155)
+- **US-168** As an API client, I get a conflict with the current values when someone changed a field since I read it, so that I do not overwrite their change. (FR-151.7, MP-08)
+- **US-169** As a person in the browser, I see an API client's changes live, under the name of the person whose token made them. (FR-151.10, FR-155)
 
 ## Gaps
 

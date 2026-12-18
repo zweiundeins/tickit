@@ -1,6 +1,6 @@
 # Requirement status
 
-Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; the performance rows are measured on lith v0.4.1. It covers the 166 Must and Should requirements of docs/requirements.md (Could and Won't for now are left out) and judges each against the code today, not against the "Today:" line of the requirements, which describes the old codebase. "Done" means every acceptance criterion is implemented; "partly" that some are, and the note says which are missing. The Tests column names the tests that cite the requirement, or that prove it where none cites it. Tests in `e2e/` and `editor/test/run.mjs` drive a browser and need Chromium; `editor/test/` runs with `node test/run.mjs` in `editor/`, not with `go test`. The performance requirements are judged from the load test `cmd/tickit-load` (`go tool task load`), whose numbers are in benchmarks/RESULTS.md. Update a row with the change that finishes or breaks its requirement.
+Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; the performance rows are measured on lith v0.4.1. It covers the 167 Must and Should requirements of docs/requirements.md (Could and Won't for now are left out) and judges each against the code today, not against the "Today:" line of the requirements, which describes the old codebase. "Done" means every acceptance criterion is implemented; "partly" that some are, and the note says which are missing. The Tests column names the tests that cite the requirement, or that prove it where none cites it. Tests in `e2e/` and `editor/test/run.mjs` drive a browser and need Chromium; `editor/test/` runs with `node test/run.mjs` in `editor/`, not with `go test`. The performance requirements are judged from the load test `cmd/tickit-load` (`go tool task load`), whose numbers are in benchmarks/RESULTS.md. Update a row with the change that finishes or breaks its requirement.
 
 ## Summary
 
@@ -16,7 +16,7 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 | Links between pages and issues | 2 | 0 | 0 | 2 | 0 | 0 |
 | Notifications | 4 | 0 | 0 | 3 | 0 | 0 |
 | Identity, accounts and sign-in | 5 | 0 | 0 | 1 | 0 | 0 |
-| Administration | 0 | 0 | 0 | 3 | 0 | 0 |
+| Administration | 0 | 0 | 0 | 4 | 0 | 0 |
 | Import, export and API | 0 | 0 | 0 | 0 | 0 | 3 |
 | Audit | 1 | 0 | 0 | 1 | 0 | 0 |
 | Multiplayer | 10 | 0 | 0 | 3 | 0 | 0 |
@@ -29,7 +29,7 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 | Non-functional: Deployment on the shared host | 8 | 0 | 0 | 0 | 0 | 0 |
 | Non-functional: Backups | 2 | 0 | 0 | 1 | 0 | 0 |
 | Non-functional: Observability | 3 | 0 | 0 | 1 | 0 | 0 |
-| **All** | **102** | **7** | **0** | **49** | **2** | **6** |
+| **All** | **102** | **7** | **0** | **50** | **2** | **6** |
 
 ## Projects
 
@@ -165,6 +165,7 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 | ID | Title | Priority | Status | Tests | Note |
 | --- | --- | --- | --- | --- | --- |
 | FR-140 | Account list | Should | done | internal/web/demo_test.go: TestStaffOnly | No test cites it; `/admin` lists accounts 50 a page with search, role and status filters and last login, and `/admin/guests` the guests of 24 hours; tests check only the 403s and screenshots (e2e/demo_test.go: TestDemoShots, Chromium, needs TICKIT_SHOTS). |
+| FR-141 | Create an account | Should | done | e2e/admin_test.go: TestAdminForms | A site admin creates an account with email, name and site role on `/admin` (`people.NewAccount`), with a first password the person must change at the first login (`MustChange`); `tickit account create` makes one on the host. Raised from Could on 18 December 2026, since an instance without the demo (DM-14.4) rests on it. |
 | FR-142 | Assign site roles | Should | done | internal/web/demo_test.go: TestAccounts; e2e/sbnav_test.go: TestAdminRowMenu (Chromium) | The accounts share one row menu (sb-context-menu). |
 | FR-143 | Deactivate and reactivate accounts | Should | done | internal/web/demo_test.go: TestAccounts | Reactivation restoring login is implemented in `people.SetActive` but not tested. |
 
@@ -215,9 +216,9 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 | DM-07 | Moderation | Should | done | internal/tracker/moderation_test.go: TestHideIssue; internal/wiki/moderation_test.go: TestHideVersion; internal/wiki/moderation_test.go: TestHideImage; internal/web/demo_test.go: TestModerateLive; internal/web/moderation_test.go: TestModerateVersionsAndImages; internal/web/demo_test.go: TestBlockedGuest; e2e/demo_test.go: TestModerationHide (Chromium); e2e/comment_hide_test.go: TestModeratorHidesPageComment (Chromium); e2e/comment_hide_test.go: TestModeratorHidesIssueComment, TestHiddenCommentText (Chromium); internal/web/moderation_test.go: TestModeratorHidesPage; e2e/page_hide_test.go: TestModeratorHidesPage (Chromium) | A moderator hides a page where it is (US-135): Hide asks the reason, the page goes to the trash and the tab where Move to trash sends it; readers but staff lose its text in their open tabs; the log offers Restore while a thing is hidden. Issues, comments, pages, page versions and library images are moderated kinds. A hidden version leaves history and compare for everyone but staff (the newest is never hidden); a hidden image shows as "Image hidden by a moderator" in every open reader within a tick and `/img/lib/<id>` answers 404, but the editor shows it as a broken image and a browser that cached it (one day for the library, a year for an upload, privately) keeps its copy. Uploaded images (FR-85, a Could) are a kind of their own, "upload", listed newest first with a thumbnail; hiding one hides it in every page as a library image is hidden, and deleting one removes its bytes and keeps it hidden (internal/web/images_test.go: TestModerateUpload). DM-08 (a Could) is built too: internal/web/moderation_test.go: TestReports. |
 | DM-09 | Search engines stay out of visitor content | Must | done | internal/web/action_test.go: TestHeaders |  |
 | DM-10 | Demo notice and privacy page | Must | done | internal/demo/notice_test.go: TestNotice; e2e/prefs_test.go: TestDisplayPrefs (Chromium) | The privacy page (internal/views/pages.templ) names the operator and a contact, but no test checks its content (DM-10.2). |
-| DM-12 | Demo features behind flags | Should | not done | none | Specified on 18 December 2026 (Q26); every demo part is always on. |
-| DM-13 | Only a demo database is reset or seeded | Should | not done | none | Specified on 18 December 2026 (Q26). |
-| DM-14 | Login required without guests | Should | not done | none | Specified on 18 December 2026 (Q26). |
+| DM-12 | The demo behind one flag | Should | not done | none | Specified on 18 December 2026 (Q26); every part of the demo is always on. |
+| DM-13 | Only a demo's database runs the demo | Should | not done | none | Specified on 18 December 2026 (Q26). |
+| DM-14 | Login required without the demo | Should | not done | none | Specified on 18 December 2026 (Q26). |
 
 ## Non-functional: Security
 
