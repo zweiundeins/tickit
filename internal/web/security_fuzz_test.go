@@ -84,9 +84,14 @@ func send(t testing.TB, c *http.Client, url string, body []byte) int {
 // TestMalformedEveryAction is the sweep: every action, every whole odd
 // body, and every field of its body as every odd value and as missing.
 func TestMalformedEveryAction(t *testing.T) {
-	f := newFixture(t)
+	for _, f := range []*fixture{newFixture(t), newAPIFixture(t)} {
+		malformedEveryAction(t, f)
+	}
+}
+
+func malformedEveryAction(t *testing.T, f *fixture) {
 	n := 0
-	for _, c := range secCases {
+	for _, c := range casesOf(f) {
 		w := sweepBy(c)
 		cl := f.client(w)
 		path, valid := c.req(f, c.open)
@@ -158,8 +163,8 @@ func firstLines(log, want string, n int) string {
 // sel picks the action, body is what the fuzzer makes of its payload.
 // No answer is a 500, and a refusal, an answer of 4xx or an outcome that
 // is not OK, leaves every table but the bookkeeping as it was.
+// The cases of -api run on a fixture of their own, without the demo.
 func fuzzFamily(f *testing.F, prefixes ...string) {
-	fx := newFixture(f)
 	var cases []secCase
 	for _, c := range secCases {
 		for _, p := range prefixes {
@@ -171,7 +176,9 @@ func fuzzFamily(f *testing.F, prefixes ...string) {
 	if len(cases) == 0 {
 		f.Fatalf("no actions start with %v", prefixes)
 	}
+	fixtures := map[bool]*fixture{}
 	type target struct {
+		fx   *fixture
 		url  string
 		w    who
 		c    *http.Client
@@ -179,17 +186,23 @@ func fuzzFamily(f *testing.F, prefixes ...string) {
 	}
 	targets := make([]target, len(cases))
 	for i, c := range cases {
+		fx := fixtures[c.api]
+		if fx == nil {
+			fx = fixtureOf(f, c)
+			fx.countChanges(f)
+			fixtures[c.api] = fx
+		}
 		path, body := c.req(fx, c.open)
 		body["tab"], body["op"] = "fuzz", "seed"
-		targets[i] = target{fx.e.URL + path, sweepBy(c), fx.client(sweepBy(c)), c.name == "login"}
+		targets[i] = target{fx, fx.e.URL + path, sweepBy(c), fx.client(sweepBy(c)), c.name == "login"}
 		b, _ := json.Marshal(body)
 		f.Add(uint8(i), b)
 		f.Add(uint8(i), b[:len(b)/2])
 		f.Add(uint8(i), bytes.ReplaceAll(b, []byte(`"`), []byte(`'`)))
 	}
-	fx.countChanges(f)
 	f.Fuzz(func(t *testing.T, sel uint8, body []byte) {
 		tg := targets[int(sel)%len(targets)]
+		fx := tg.fx
 		before := fx.changes(t)
 		code := send(t, tg.c, tg.url, body)
 		if code >= 500 {
@@ -324,7 +337,9 @@ func FuzzEditorActions(f *testing.F) {
 	fuzzFamily(f, "pages/open", "pages/commit", "pages/presence", "pages/image", "issues/description/")
 }
 func FuzzNotifyActions(f *testing.F) { fuzzFamily(f, "notify/") }
-func FuzzStaffActions(f *testing.F)  { fuzzFamily(f, "moderation/", "report", "admin/", "account/") }
+func FuzzStaffActions(f *testing.F) {
+	fuzzFamily(f, "moderation/", "report", "admin/", "account/", "tokens/")
+}
 
 // FuzzUploads sends the uploads (FR-85) with every file the fuzzer makes,
 // as the editor sends them: none answers 500.

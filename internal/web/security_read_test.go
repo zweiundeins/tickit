@@ -21,8 +21,16 @@ import (
 // every kind of person. NFR-01.2: a view of a scope the person may not
 // read answers 404 or 403, never its frames.
 func TestEveryGetReadOnly(t *testing.T) {
-	f := newFixture(t)
-	everyone := []who{wGuest, wViewer, wMember, wOwner, wMod, wRoot, wBlocked, wMust}
+	for _, f := range []*fixture{newFixture(t), newAPIFixture(t)} {
+		everyGetReadOnly(t, f)
+	}
+}
+
+func everyGetReadOnly(t *testing.T, f *fixture) {
+	everyone := []who{wGuest, wViewer, wMember, wOwner, wMod, wRoot, wMust}
+	if !f.api {
+		everyone = append(everyone, wBlocked)
+	}
 	clients := map[string]*http.Client{"no cookie": {Transport: fromAddr{http.DefaultTransport, "198.51.100.1"}}}
 	for _, w := range everyone {
 		clients[string(w)] = f.client(w)
@@ -41,9 +49,9 @@ func TestEveryGetReadOnly(t *testing.T) {
 			"/issues/"+scope.issue+"/description/editor", "/issues/"+scope.issue+"/description?v=1", "/"+scope.key+"-1?edit=description")
 	}
 	urls = append(urls, "/dashboards/"+f.id("dashboard", false), "/people/"+f.p[wOwner].ID)
-	// The API is on in this world: a cookie never authenticates its paths
-	// (FR-151.2), and they write nothing for anyone; internal/api and
-	// api_test.go test its GETs with tokens, TestAPIAndMCPMounted it off.
+	// With -api a cookie never authenticates the API's paths (FR-151.2),
+	// and they write nothing for anyone; internal/api and api_test.go test
+	// its GETs with tokens, TestAPIAndMCPMounted it off.
 	urls = append(urls, "/api/v1/projects", "/api/v1/issues/SEC-1", "/api/v1/openapi.json", "/mcp")
 	urls = append(urls, "/filters", "/admin", "/admin/guests", "/admin/stats", "/admin/security", "/admin/demo", "/account", "/moderation", "/labels/urgent")
 
@@ -117,7 +125,8 @@ func TestEveryGetReadOnly(t *testing.T) {
 				}
 				// A closed scope's view shows nothing to a guest.
 				outsider := name == "guest" || name == "no cookie" || name == "blocked"
-				if outsider && strings.HasPrefix(u, "/stream") && code == http.StatusOK && slices.ContainsFunc(closed, func(id string) bool { return strings.Contains(u, id) }) {
+				toLogin := f.api && strings.Contains(body, `"_revoked":true`) && !strings.Contains(body, "patch-elements") // DM-14.1
+				if outsider && !toLogin && strings.HasPrefix(u, "/stream") && code == http.StatusOK && slices.ContainsFunc(closed, func(id string) bool { return strings.Contains(u, id) }) {
 					t.Errorf("NFR-01.2: %s got the stream %s: %.200s", name, u, body)
 				}
 			}

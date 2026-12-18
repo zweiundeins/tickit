@@ -47,6 +47,7 @@ type secCase struct {
 	pattern string
 	need    need
 	guard   bool // through the demo's guard: a blocked guest is refused
+	api     bool // registered with -api alone, so tested without the demo (FR-151.1)
 	mustOK  bool // allowed with a first password to change
 	outcome bool // through tabs.Act: the tab's row records it
 	noop    bool // the rightful request changes no table but the bookkeeping
@@ -273,10 +274,10 @@ var secCases = []secCase{
 	{name: "admin/active", pattern: "POST /cmd/admin/active", need: siteAdmin, guard: true, outcome: true, by: wRoot, targets: []string{"account"}, req: at("/cmd/admin/active", "account", "@victim", "active", false)},
 	{name: "admin/erase", pattern: "POST /cmd/admin/erase", need: siteAdmin, guard: true, outcome: true, by: wRoot, targets: []string{"account"}, req: at("/cmd/admin/erase", "account", "@victim")},
 	{name: "admin/reset", pattern: "POST /cmd/admin/reset", need: siteAdmin, guard: true, outcome: true, reseeds: true, by: wRoot, req: at("/cmd/admin/reset")},
-	// FR-153: personal API tokens, with -api.
-	{name: "tokens/create", pattern: "POST /cmd/tokens/create", need: account, guard: true, outcome: true, by: wViewer, req: at("/cmd/tokens/create", "name", "release script", "write", true, "expiry", "90")},
-	{name: "tokens/revoke", pattern: "POST /cmd/tokens/revoke", need: account, guard: true, outcome: true, by: wViewer, req: at("/cmd/tokens/revoke", "token", "#token")},
-	{name: "admin/tokens", pattern: "POST /cmd/admin/tokens", need: siteAdmin, guard: true, outcome: true, by: wRoot, targets: []string{"account"}, req: at("/cmd/admin/tokens", "account", "@victim")},
+	// FR-153: personal API tokens, with -api, which runs without the demo.
+	{name: "tokens/create", api: true, pattern: "POST /cmd/tokens/create", need: account, guard: true, outcome: true, by: wViewer, req: at("/cmd/tokens/create", "name", "release script", "write", true, "expiry", "90")},
+	{name: "tokens/revoke", api: true, pattern: "POST /cmd/tokens/revoke", need: account, guard: true, outcome: true, by: wViewer, req: at("/cmd/tokens/revoke", "token", "#token")},
+	{name: "admin/tokens", api: true, pattern: "POST /cmd/admin/tokens", need: siteAdmin, guard: true, outcome: true, by: wRoot, targets: []string{"account"}, req: at("/cmd/admin/tokens", "account", "@victim")},
 	{name: "account/password", pattern: "POST /cmd/account/password", need: account, guard: true, outcome: true, mustOK: true, by: wViewer, req: at("/cmd/account/password", "current", fixturePassword, "password", "a new password here", "again", "a new password here")},
 	{name: "account/end-session", pattern: "POST /cmd/account/end-session", need: account, guard: true, outcome: true, by: wViewer, req: at("/cmd/account/end-session", "session", "@session"),
 		setup: func(f *fixture) {
@@ -391,10 +392,20 @@ func (c secCase) lacking() []struct {
 // TestEveryActionCovered: every registered action has a case, and every
 // field of an issue too.
 func TestEveryActionCovered(t *testing.T) {
-	e := webtest.StartWith(t, webtest.Options{Store: wikiStore(), API: true})
-	for _, p := range e.Server.Actions() {
-		if !slices.ContainsFunc(secCases, func(c secCase) bool { return c.pattern == p }) {
-			t.Errorf("NFR-01.1: the action %s has no case in the security suite", p)
+	// DM-12.3: each mode's own set, the demo's without -api and the
+	// private one with it (FR-151.1).
+	for _, o := range []webtest.Options{{Store: wikiStore()}, {Store: wikiStore(), Private: true, API: true}} {
+		e := webtest.StartWith(t, o)
+		for _, p := range e.Server.Actions() {
+			i := slices.IndexFunc(secCases, func(c secCase) bool { return c.pattern == p })
+			if i < 0 {
+				t.Errorf("NFR-01.1: the action %s has no case in the security suite", p)
+			} else if secCases[i].api && !o.API {
+				t.Errorf("the action %s is registered without -api", p)
+			}
+		}
+		if len(e.Server.Actions()) < 50 {
+			t.Errorf("only %d actions registered", len(e.Server.Actions()))
 		}
 	}
 	for _, f := range issueFields {
@@ -402,17 +413,39 @@ func TestEveryActionCovered(t *testing.T) {
 			t.Errorf("NFR-01.1: the issue field %s has no case in the security suite", f)
 		}
 	}
-	if len(e.Server.Actions()) < 50 {
-		t.Errorf("only %d actions registered", len(e.Server.Actions()))
+}
+
+// casesOf are the cases of the fixture's mode: the API's on f with -api.
+func casesOf(f *fixture) []secCase {
+	var out []secCase
+	for _, c := range secCases {
+		if c.api == f.api {
+			out = append(out, c)
+		}
 	}
+	return out
+}
+
+// fixtureOf is the fixture c runs on: the demo's, or with -api the
+// private one.
+func fixtureOf(t testing.TB, c secCase) *fixture {
+	if c.api {
+		return newAPIFixture(t)
+	}
+	return newFixture(t)
 }
 
 // NFR-01.1, requirements 12.3: every action, sent by each kind of person
 // without its right, answers 403 (404 for a scope the person may not
 // read, which does not tell that it exists) and changes nothing.
 func TestEveryActionRefused(t *testing.T) {
-	f := newFixture(t)
-	for _, c := range secCases {
+	for _, f := range []*fixture{newFixture(t), newAPIFixture(t)} {
+		everyActionRefused(t, f)
+	}
+}
+
+func everyActionRefused(t *testing.T, f *fixture) {
+	for _, c := range casesOf(f) {
 		for _, l := range c.lacking() {
 			path, body := c.req(f, l.open)
 			body["tab"], body["op"] = "sec", fmt.Sprintf("op%d", f.n.Add(1))
@@ -422,6 +455,9 @@ func TestEveryActionRefused(t *testing.T) {
 			want := []int{http.StatusForbidden}
 			if c.name == "pages/commit" || c.name == "issues/description/commit" {
 				want = append(want, http.StatusConflict) // collab's Readonly: the frame says readonly (docs/editor.md)
+			}
+			if l.w == wGuest && f.api {
+				want = append(want, http.StatusUnauthorized) // a visitor without the demo (DM-14.1)
 			}
 			if l.w == wGuest && !l.open {
 				want = append(want, http.StatusNotFound)
@@ -451,7 +487,7 @@ func TestEveryActionAllowed(t *testing.T) {
 		}
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			f := newFixture(t)
+			f := fixtureOf(t, c)
 			c := c
 			f.client(c.by)
 			if c.setup != nil {
@@ -514,12 +550,20 @@ func TestEveryActionAllowed(t *testing.T) {
 // NFR-03, NFR-55.3: a POST from another site, from another origin, or
 // with neither header answers 403 for every action and changes nothing.
 func TestEveryActionCrossSite(t *testing.T) {
-	f := newFixture(t)
-	for _, w := range []who{wGuest, wMember, wRoot, wBlocked} {
+	for _, f := range []*fixture{newFixture(t), newAPIFixture(t)} {
+		everyActionCrossSite(t, f)
+	}
+}
+
+func everyActionCrossSite(t *testing.T, f *fixture) {
+	for _, w := range []who{wGuest, wMember, wRoot} {
 		f.client(w)
 	}
+	if !f.api {
+		f.client(wBlocked)
+	}
 	before := f.state()
-	for _, c := range secCases {
+	for _, c := range casesOf(f) {
 		for name, h := range map[string]http.Header{
 			"cross-site":     {"Sec-Fetch-Site": {"cross-site"}},
 			"same-site":      {"Sec-Fetch-Site": {"same-site"}},

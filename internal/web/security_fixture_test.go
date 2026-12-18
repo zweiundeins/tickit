@@ -66,6 +66,7 @@ var fixtureHash = sync.OnceValue(func() string {
 // fixture is the suite's world on one server.
 type fixture struct {
 	t   testing.TB
+	api bool // without the demo, with -api (newAPIFixture)
 	e   *webtest.Env
 	p   map[who]people.Person
 	ids map[string]string // "issue" is SEC's, "o.issue" OPN's: see id
@@ -74,11 +75,18 @@ type fixture struct {
 	n   atomic.Int64
 }
 
-// newFixture starts a server without rate limits and writes the world.
-func newFixture(t testing.TB) *fixture {
+// newFixture starts the demo without rate limits and -api, and writes
+// the world.
+func newFixture(t testing.TB) *fixture { return startFixture(t, false) }
+
+// newAPIFixture starts tickit without the demo, with -api (FR-151.1),
+// and writes the same world; its guest is a visitor without a login.
+func newAPIFixture(t testing.TB) *fixture { return startFixture(t, true) }
+
+func startFixture(t testing.TB, api bool) *fixture {
 	t.Helper()
-	e := webtest.StartWith(t, webtest.Options{Store: wikiStore(), Configure: web.Unlimited, API: true})
-	f := &fixture{t: t, e: e, p: map[who]people.Person{}, ids: map[string]string{}, c: map[who]*http.Client{}}
+	e := webtest.StartWith(t, webtest.Options{Store: wikiStore(), Configure: web.Unlimited, API: api, Private: api})
+	f := &fixture{t: t, api: api, e: e, p: map[who]people.Person{}, ids: map[string]string{}, c: map[who]*http.Client{}}
 	now := time.Now().Add(-time.Hour)
 	for _, w := range accountsOf {
 		role := people.NoRole
@@ -258,7 +266,7 @@ func (f *fixture) client(w who) *http.Client {
 	default:
 		e.Login(t, c, string(w)+"@example.com", fixturePassword)
 	}
-	if w == wGuest || w == wBlocked { // a guest's row, with their first action
+	if (w == wGuest || w == wBlocked) && !f.api { // a guest's row, with their first action
 		if code, _ := webtest.Post(t, c, e.URL+"/cmd/prefs", `{"tab":"warm","op":"warm","key":"theme","value":"light"}`); code != http.StatusNoContent {
 			t.Fatalf("%s's first action: %d", w, code)
 		}
