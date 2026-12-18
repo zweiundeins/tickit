@@ -51,6 +51,9 @@ type Options struct {
 	// StreamWait is web.Config.StreamWait; none by default, since a
 	// Client opens a tab's stream when an action finds none.
 	StreamWait time.Duration
+	// API makes web.Config.API of the server's database and writer: the
+	// routes of FR-151 (api.New). Without it /api/ answers 404.
+	API func(db *sqlite.DB, w *writer.Writer, log *slog.Logger) http.Handler
 }
 
 // Env is a running server.
@@ -93,7 +96,11 @@ func StartWith(t testing.TB, o Options) *Env {
 	if o.StreamWait == 0 {
 		o.StreamWait = -1
 	}
-	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: o.Store, Log: log, SessionTTL: o.SessionTTL, Secure: o.Secure, StreamWait: o.StreamWait})
+	var apiH http.Handler
+	if o.API != nil {
+		apiH = o.API(db, w, log)
+	}
+	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: o.Store, Log: log, SessionTTL: o.SessionTTL, Secure: o.Secure, StreamWait: o.StreamWait, API: apiH})
 	if err != nil {
 		t.Fatal(err)
 	}

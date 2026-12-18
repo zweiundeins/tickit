@@ -24,6 +24,7 @@ import (
 	"github.com/zweiundeins/lith/sqlite"
 	"github.com/zweiundeins/lith/writer"
 
+	"github.com/zweiundeins/tickit/internal/api"
 	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/ui"
@@ -52,6 +53,9 @@ type Config struct {
 	// before it answers 409 (DefaultStreamWait when zero, negative: no
 	// wait): a page posts some actions as it loads, while its stream opens.
 	StreamWait time.Duration
+	// API serves /api/ (FR-151, api.New) outside the session; nil
+	// answers 404 there, as without -api.
+	API http.Handler
 }
 
 // DefaultStreamWait is Config.StreamWait when it is zero.
@@ -88,7 +92,8 @@ type Server struct {
 	probes  []string // a URL of every GET route, for the test that GET never writes (NFR-06)
 	actions []string // the pattern of every action, for the security tests (NFR-01, NFR-03)
 	views   *ViewRegistry
-	demo    *demo.Demo // the reset, caps and blocks (routes_demo.go)
+	demo    *demo.Demo   // the reset, caps and blocks (routes_demo.go)
+	api     http.Handler // /api/, outside the session (FR-151.2)
 }
 
 // New returns the server of cfg's database, writer and hub, with every
@@ -156,6 +161,10 @@ func New(cfg Config) (*Server, error) {
 		lists:    &listsCache{hub: cfg.Hub},
 		mux:      http.NewServeMux(),
 		views:    newViewRegistry(),
+		api:      cfg.API,
+	}
+	if s.api == nil {
+		s.api = api.Off()
 	}
 	if s.demo, err = demo.New(demo.Config{DB: cfg.DB, W: cfg.W, Log: cfg.Log, Changed: cfg.Hub.Changed, MarkAll: cfg.Hub.MarkAll,
 		Projectors: cfg.Projectors, OnReset: s.metrics.reset}); err != nil {
@@ -234,7 +243,8 @@ func (s *Server) Actions() []string { return slices.Clone(s.actions) }
 // of requests. The static files skip the session and the actor: their
 // answers are public and immutable, and a cookie on one would go to
 // everyone a shared cache gives it to. /healthz and /readyz stay outside
-// it (cmd/tickit).
+// it (cmd/tickit). /api/ skips them too, and the CSRF check: it takes a
+// bearer token alone, never a cookie (NFR-03.2).
 func (s *Server) Handler() http.Handler {
 	// Recovery inside the actor's middleware: the error page's shell is theirs.
 	h := people.Middleware(s.db, s.log)(s.recoverPages(s.mux))
@@ -248,8 +258,13 @@ func (s *Server) Handler() http.Handler {
 
 	static := noIndex(edge.SecurityHeaders{CSP: edge.DefaultCSP(), HSTS: s.secure}.Handler(s.static))
 	static = edge.LogRequests(requestLog(s.log), edge.Recover(s.log, static))
+	apiH := noIndex(edge.SecurityHeaders{CSP: edge.DefaultCSP(), HSTS: s.secure}.Handler(s.api))
+	// No compression: it would weaken the issues' ETags (FR-151.7).
+	apiH = edge.LogRequests(requestLog(s.log), edge.Recover(s.log, apiH))
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", static) // precompressed by edge.Static
+	mux.Handle("/api/", apiH)
+	mux.Handle("/api", apiH)
 	mux.Handle("/", h)
 	return mux
 }

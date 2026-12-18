@@ -43,6 +43,7 @@ import (
 	"github.com/zweiundeins/lith/sqlite"
 	"github.com/zweiundeins/lith/writer"
 
+	"github.com/zweiundeins/tickit/internal/api"
 	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/docnodes"
 	"github.com/zweiundeins/tickit/internal/notify"
@@ -109,6 +110,7 @@ func serve(args []string) error {
 	secure := f.Bool("secure", false, "served over HTTPS: a __Host- cookie and HSTS")
 	dev := f.Bool("dev", false, "development: serve the static files as written, not minified, and seed an empty database")
 	debugLog := f.Bool("debug", false, "log at debug level")
+	apiOn := f.Bool("api", false, "serve the JSON API under /api/v1/ for personal tokens (FR-151)")
 	pageLimits := f.String("limits", "demo", "a page's size limits: demo (200 KB, 2,000 blocks) for the public demo, private (1 MB, 10,000 blocks) for a private instance (PI-18)")
 	if err := parse(f, args); err != nil {
 		return err
@@ -156,7 +158,17 @@ func serve(args []string) error {
 	notify.Bind(w) // the reactions' commands
 	runner := events.NewRunner(store, db, w, events.Options{Log: log})
 	var ln, metricsLn net.Listener
-	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: store, Log: log, Dev: *dev, Secure: *secure, SessionTTL: *sessionTTL, Projectors: runner.Stats})
+	var apiH http.Handler
+	if *apiOn {
+		// rw/tokens: the personal tokens' Authenticator and Failures go here.
+		var auth api.Authenticator = noTokens{}
+		var h *api.Handler
+		if h, err = api.New(api.Config{DB: db, W: w, Auth: auth, Log: log}); err != nil {
+			return errors.Join(err, w.Close(), db.Close())
+		}
+		apiH = h
+	}
+	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: store, Log: log, Dev: *dev, Secure: *secure, SessionTTL: *sessionTTL, Projectors: runner.Stats, API: apiH})
 	if err == nil {
 		ln, err = listen(*addr)
 	}
@@ -332,7 +344,8 @@ func metricsServer(w *writer.Writer, hub *live.Hub, runner *events.Runner, store
 
 // sweep keeps the tables that grow bounded, every hour: the rows of tabs
 // gone for 3 days, expired login sessions, the old security log, old
-// notifications (FR-117), old views (FR-59.1) and old op ids.
+// notifications (FR-117), old views (FR-59.1), old op ids and the
+// API's kept answers (FR-151.9).
 func sweep(ctx context.Context, w *writer.Writer, log *slog.Logger) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
@@ -343,12 +356,20 @@ func sweep(ctx context.Context, w *writer.Writer, log *slog.Logger) {
 		case <-t.C:
 		}
 		now := time.Now()
-		for _, cmd := range []writer.Command{tabs.Sweep{At: now}, people.Sweep{At: now}, notify.Sweep{At: now}, recent.Sweep{At: now}, demo.SweepBlocks{At: now}, writer.PruneOnce(24 * time.Hour)} {
+		for _, cmd := range []writer.Command{tabs.Sweep{At: now}, people.Sweep{At: now}, notify.Sweep{At: now}, recent.Sweep{At: now}, demo.SweepBlocks{At: now}, writer.PruneOnce(24 * time.Hour), api.Prune(now)} {
 			if err := w.Do(ctx, cmd); err != nil && ctx.Err() == nil {
 				log.Warn("sweep", "err", err)
 			}
 		}
 	}
+}
+
+// noTokens authenticates no token: every API call answers 401 until
+// internal/tokens brings the Authenticator.
+type noTokens struct{}
+
+func (noTokens) Authenticate(context.Context, string, time.Time) (api.Token, error) {
+	return api.Token{}, api.ErrUnauthorized
 }
 
 // backup writes a consistent copy of the database (VACUUM INTO, safe while
