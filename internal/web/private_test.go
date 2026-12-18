@@ -3,6 +3,7 @@ package web_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
 	"slices"
@@ -265,6 +266,31 @@ func TestPrivatePickers(t *testing.T) {
 		slices.Sort(want)
 		if !slices.Equal(got, want) {
 			t.Errorf("open %v: %v, want %v", open, got, want)
+		}
+	}
+}
+
+// DM-12.4: a class's limit per address holds on the demo, where guests
+// share an address, and not without it, where a login is a person; the
+// limit per person holds in both.
+func TestPrivateAddressLimit(t *testing.T) {
+	for _, private := range []bool{false, true} {
+		e := webtest.StartWith(t, webtest.Options{Private: private})
+		limited := 0
+		for i := range 5 {
+			email := fmt.Sprintf("p%d@example.com", i)
+			e.Account(t, email, "correct horse battery", people.NoRole)
+			c := webtest.Client(t)
+			e.Login(t, c, email, "correct horse battery")
+			for j := range 3 { // two projects a day each (DM-04.1), eight tries an address
+				body := fmt.Sprintf(`{"tab":"t%d","op":"o%d","name":"P %d %d","key":"K%d%c"}`, i, j, i, j, i, 'A'+j)
+				if code, _ := webtest.Post(t, c, e.URL+"/cmd/projects/create", body); code == http.StatusTooManyRequests {
+					limited++
+				}
+			}
+		}
+		if want := map[bool]int{false: 9, true: 5}[private]; limited != want {
+			t.Errorf("private %v: %d of 15 limited, want %d", private, limited, want)
 		}
 	}
 }
