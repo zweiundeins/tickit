@@ -2,6 +2,10 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- Personal API tokens (FR-153), with `web.Config.API`: an account lists, creates and revokes them on `/account`, read or read and write, for 30, 90 or 365 days or without expiry, at most 10; the new token shows once, with a copy button. A site admin revokes an account's every token on `/admin`; deactivating an account revokes them and erasing it deletes them. The database keeps their SHA-256 only (migration 095).
+
 ## v0.6.3 (2026-12-18)
 
 - lith v0.5.13 (minify and prom with it) and modernc.org/sqlite v1.64.0.

@@ -17,7 +17,7 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 | Notifications | 4 | 0 | 0 | 3 | 0 | 0 |
 | Identity, accounts and sign-in | 5 | 0 | 0 | 1 | 0 | 0 |
 | Administration | 0 | 0 | 0 | 4 | 0 | 0 |
-| Import, export and API | 0 | 0 | 0 | 0 | 0 | 3 |
+| Import, export and API | 0 | 0 | 0 | 0 | 1 | 2 |
 | Audit | 1 | 0 | 0 | 1 | 0 | 0 |
 | Multiplayer | 10 | 0 | 0 | 3 | 0 | 0 |
 | Demo operation | 8 | 0 | 0 | 1 | 0 | 3 |
@@ -29,7 +29,7 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 | Non-functional: Deployment on the shared host | 8 | 0 | 0 | 0 | 0 | 0 |
 | Non-functional: Backups | 2 | 0 | 0 | 1 | 0 | 0 |
 | Non-functional: Observability | 3 | 0 | 0 | 1 | 0 | 0 |
-| **All** | **102** | **7** | **0** | **50** | **2** | **6** |
+| **All** | **102** | **7** | **0** | **50** | **3** | **5** |
 
 ## Projects
 
@@ -175,7 +175,7 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 | --- | --- | --- | --- | --- | --- |
 | FR-151 | JSON API | Should | not done | none | Specified on 18 December 2026 (Q27); no `/api/` route exists. |
 | FR-152 | Export issues and pages | Could | done | internal/web/list_test.go: TestListCSV; internal/web/export_test.go: TestPageMarkdown; e2e/export_test.go: TestPageMarkdownDownload (Chromium) | The issue list's "Export CSV" exports its whole result (`GET /issues.csv?<query>`). A page's "Download Markdown", among its actions, is `GET /pages/{id}/markdown`: its document as it is now, CommonMark with GitHub's tables and task lists (`docnodes.Markdown`) under its title as a heading, for whoever may read the page (404 for anyone else), saved as `<slug>.md`; it writes nothing. |
-| FR-153 | Personal API tokens | Should | not done | none | Specified on 18 December 2026 (Q27). |
+| FR-153 | Personal API tokens | Should | partly | internal/tokens/tokens_test.go: TestCreate, TestAuthenticate, TestRevokeAll, TestLastUse, TestFailuresLimited, TestSweep; internal/web/tokens_test.go: TestTokensNeedAPI, TestTokensOnAccountPage, TestAdminRevokesTokens; e2e/tokens_test.go: TestTokensCreateCopyRevoke (Chromium) | `internal/tokens` keeps them (migration 095, the SHA-256 only); `/account` lists, creates and revokes them and `/admin`'s row menu revokes an account's every token, with `web.Config.API` only. The new token comes once in the create action's answer (`$_tok.secret`, `Cache-Control: no-store, no-transform`), and the op sent again answers `$_tok.again`. Deactivating revokes them (`people.RegisterDeactivator`), erasing deletes them; create and revoke are in the security log with name and permission. `tokens.Auth` resolves a bearer token and keeps the last use in memory for the hourly sweep; its `Check` locks an address after 5 failures within 15 minutes for 15 minutes (FR-153.8, NFR-09.2). Missing: the `-api` flag and the API's routes that call `Check` (FR-151). |
 | FR-154 | MCP endpoint | Should | not done | none | Specified on 18 December 2026 (Q27). |
 
 ## Audit
