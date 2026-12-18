@@ -2,20 +2,16 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
-## Unreleased
+## v0.7.0 (2026-12-18)
 
-- tickit runs without the demo: `serve -demo` (`TICKIT_DEMO=1`) turns on guests, the seed, the nightly reset, moderation, reports, the word list, the caps and the demo notice together; without it every page needs a login, `-operator` names who runs the instance on the login and privacy pages, and the moderator role grants nothing (DM-12, DM-14). `-dev` only serves the static files as written: `go tool task dev` passes `-demo`, and `go tool task dev-private` serves a private instance with `-api` from `data/private.db`.
-- A database records that it is a demo's (migration 094). Only a demo's database is seeded over or reset, and `serve -demo` refuses a database with content that is not one; `tickit demo mark` and `tickit demo unmark` change the mark of a stopped server's database (DM-13).
-- Deploying this release to the public demo takes a one-time runbook (docs/deploy.md, "The release that brings `-demo`, once"): stop the server, take a copy with the old binary, run the new binary's `tickit demo mark` from a staging path (it migrates and marks), add `TICKIT_DEMO=1` to `/etc/tickit/tickit.env`, then `tickit-deploy`. `tickit-deploy` alone would start `serve -demo` on the unmarked database, which refuses it. Going back after the mark needs that copy. A development database from before needs `tickit demo mark -db data/tickit.db` too.
-- `deploy/tickit.env.example` leaves both modes commented out, so a copy of it no longer turns an install into the demo. When the binary it puts back refuses a database migrated before the deploy, `tickit-deploy` says to restore a copy.
-- docs/deploy.md has a section on a private instance: where it runs, its settings (`-operator`, `-limits private`, `-api`), the edits to the Caddy block and the monitoring files, the first admin, API tokens, a curl example and connecting an MCP client.
-- `tickit account create -role moderator` refuses a database that is not a demo's, where the role grants nothing.
-- `deploy/smoke-test.sh` and `deploy/security-smoke.sh` take the mode the host should run, `demo` or `private`, and fail when the site answers in the other.
-- `serve -api` (`TICKIT_API`, refused with `-demo`) serves a JSON API under `/api/v1/` and an MCP endpoint at `/mcp` for personal tokens (FR-151, FR-154): projects, people, the issue list with cursors, issues with their comments and history, and the activity since a time; creating, changing, moving, commenting on and linking issues as the token's person, with `If-Match` on fields and the description, idempotency keys and limits per token; an OpenAPI document at `/api/v1/openapi.json`; and ten MCP tools on the same functions (MCP Go SDK v1.9.1). Migration 097 keeps the answers of idempotent writes for 24 hours.
-- Personal API tokens (FR-153), with `-api`: an account lists, creates and revokes them on `/account`, read or read and write, for 30, 90 or 365 days or without expiry, at most 10; the new token shows once, with a copy button. A site admin revokes an account's every token on `/admin`; deactivating an account revokes them and erasing it deletes them. The database keeps their SHA-256 only (migration 095), and an address that sends bad tokens waits 15 minutes after 5.
-- The API and MCP for an LLM agent (FR-151, FR-154): `GET /api/v1/me` and `whoami`; a project's sprints and components (`list_sprints`, `list_components`); the issue list's `parent` filter; `DELETE /api/v1/issues/{key}/links` and `unlink_issues`; `due` and `estimate` when creating an issue; `assignee: me` on create and update; type and priority in any case through MCP too. An issue holds its newest 10 comments and no history unless `comments` and `history` (0 to 50) ask for others. MCP answers hold markup only, a write tool answers the issue's key, summary, status, version and URL, and the tools have no output schemas, so `tools/list` is 10.8 KB with fourteen tools, down from 28 KB with ten.
-- A description's Markdown keeps its headings' levels (a page's Markdown export still puts them one level under the page's title), and a list item's nested blocks are indented to the item's text, not by six spaces, which CommonMark read as code.
-- `tracker.UpdateIssue` changes several fields and the description of an issue in one command, with per-field and description version checks.
+- `serve -demo` (`TICKIT_DEMO=1`) turns on the demo's parts together: guests, the seed and nightly reset, moderation, caps and the notice. Without it, every page needs a login and `-operator` names who runs the instance (DM-12, DM-14).
+- Only a database marked as a demo's is seeded or reset; `tickit demo mark` and `unmark` set the mark (DM-13, migration 094).
+- Upgrading the public demo needs a one-time runbook, in docs/deploy.md. An existing development database needs `tickit demo mark -db data/tickit.db`.
+- `serve -api` serves a JSON API under `/api/v1/` and an MCP endpoint at `/mcp`, for LLM agents and scripts with personal tokens. It reads and changes issues, comments, links and activity as the token's person, with `If-Match`, idempotency keys and per-token limits, and is refused with `-demo` (FR-151, FR-154).
+- Personal API tokens on `/account`: read or read and write, with an expiry, stored as a hash, revoked with the account (FR-153).
+- docs/deploy.md describes a private instance; `go tool task dev-private` runs one locally.
+- The smoke tests take the mode the host should run, `demo` or `private`.
+- Markdown exports keep heading levels and indent nested list items correctly.
 
 ## v0.6.3 (2026-12-18)
 
