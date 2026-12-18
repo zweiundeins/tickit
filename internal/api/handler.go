@@ -194,10 +194,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(allow) > 0 {
 			w.Header().Set("Allow", strings.Join(allow, ", "))
-			writeError(w, &Error{Status: http.StatusMethodNotAllowed, Code: CodeInvalid, Message: "This route takes " + strings.Join(allow, ", ") + "."})
+			sendError(w, &Error{Status: http.StatusMethodNotAllowed, Code: CodeInvalid, Message: "This route takes " + strings.Join(allow, ", ") + "."})
 			return
 		}
-		writeError(w, notFound("The route"))
+		sendError(w, notFound("The route"))
 		return
 	}
 	h.mux.ServeHTTP(w, r)
@@ -207,7 +207,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // (FR-151.1).
 func Off() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, notFound("The route"))
+		sendError(w, notFound("The route"))
 	})
 }
 
@@ -288,7 +288,7 @@ func (h *Handler) caller(w http.ResponseWriter, r *http.Request) (Caller, bool) 
 // WriteError answers an error as FR-151.8 says: an *Error with its
 // status, code and headers (WWW-Authenticate, Retry-After), any other
 // error as a bare 500.
-func WriteError(w http.ResponseWriter, err error) { writeError(w, asError(err)) }
+func WriteError(w http.ResponseWriter, err error) { sendError(w, asError(err)) }
 
 // fail answers an error (FR-151.8); one that is no *Error is logged and
 // answered 500.
@@ -299,7 +299,7 @@ func (h *Handler) fail(w http.ResponseWriter, err error) {
 			h.log.Error("api", "err", err)
 		}
 	}
-	writeError(w, asError(err))
+	sendError(w, asError(err))
 }
 
 // send answers a reply, with the ETag of an issue it holds.
@@ -324,7 +324,7 @@ func versionOf(body []byte) string {
 	return v.Version
 }
 
-func writeError(w http.ResponseWriter, e *Error) {
+func sendError(w http.ResponseWriter, e *Error) {
 	if e.Status == http.StatusUnauthorized {
 		w.Header().Set("WWW-Authenticate", "Bearer")
 	}
@@ -337,7 +337,7 @@ func writeError(w http.ResponseWriter, e *Error) {
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	b, err := json.Marshal(v)
 	if err != nil {
-		writeError(w, asError(err))
+		sendError(w, asError(err))
 		return
 	}
 	writeRaw(w, status, b)

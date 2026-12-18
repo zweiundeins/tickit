@@ -230,8 +230,8 @@ func (r *reader) fullIssue(key string) (Issue, error) {
 	}
 	out := Issue{IssueSummary: summary(d.Issue, names), Project: d.ProjectKey, Reporter: personPtr(names, d.Reporter),
 		Children: []string{}, Links: []IssueLink{}, Created: d.Created.UTC()}
-	if d.Points != nil {
-		v := float64(*d.Points)
+	if d.Estimate != nil {
+		v := float64(*d.Estimate) / 60 // hours, as the writes take them
 		out.Estimate = &v
 	}
 	if d.Parent != nil && r.can[d.Parent.ProjectID] && !d.Parent.Deleted {

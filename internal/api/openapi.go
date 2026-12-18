@@ -39,7 +39,7 @@ func oaParam(name, in, desc string, required bool) oaMap {
 	return oaMap{"name": name, "in": in, "description": desc, "required": required, "schema": oaMap{"type": "string"}}
 }
 
-var keyParam = oaParam("key", "path", "An issue key such as WEB-12, any case; an old key answers the issue under its key now.", true)
+var oaKeyParam = oaParam("key", "path", "An issue key such as WEB-12, any case; an old key answers the issue under its key now.", true)
 
 func oaAnswer(desc string, schema any) oaMap {
 	return oaMap{"description": desc, "content": oaMap{"application/json": oaMap{"schema": schema}}}
@@ -70,14 +70,14 @@ func oaWith(a, b oaMap) oaMap {
 	return a
 }
 
-var readErrors = []string{"400", "401", "404", "429"}
-var writeErrors = []string{"400", "401", "403", "404", "409", "422", "429"}
+var oaReadErrors = []string{"400", "401", "404", "429"}
+var oaWriteErrors = []string{"400", "401", "403", "404", "409", "422", "429"}
 
-var idemParam = oaMap{"name": "Idempotency-Key", "in": "header", "required": false,
+var oaIdemParam = oaMap{"name": "Idempotency-Key", "in": "header", "required": false,
 	"description": "1 to 64 characters: the operation's id. The answer is kept 24 hours; the same key with the same route and body answers it again, with another route or body 422 idempotency_mismatch.",
 	"schema":      oaMap{"type": "string", "minLength": 1, "maxLength": 64}}
 
-var ifMatchParam = oaMap{"name": "If-Match", "in": "header", "required": false,
+var oaIfMatchParam = oaMap{"name": "If-Match", "in": "header", "required": false,
 	"description": "The ETag of the issue as the client last read it, \"<issue>.<description>\": a field or the description changed since answers 409.",
 	"schema":      oaMap{"type": "string"}}
 
@@ -115,35 +115,35 @@ func spec() oaMap {
 			"responses": oaWith(oaMap{"200": oaAnswer("Projects", oaObj([]string{"projects"}, oaMap{"projects": oaArr(oaRef("Project"))}))}, oaErrors("401", "429"))}},
 		Prefix + "projects/{key}/people": oaMap{"get": oaMap{"summary": "Who may be assigned and mentioned in a project",
 			"parameters": []any{oaParam("key", "path", "A project key", true)},
-			"responses":  oaWith(oaMap{"200": oaAnswer("People", oaObj([]string{"people"}, oaMap{"people": oaArr(oaRef("Person"))}))}, oaErrors(readErrors...))}},
+			"responses":  oaWith(oaMap{"200": oaAnswer("People", oaObj([]string{"people"}, oaMap{"people": oaArr(oaRef("Person"))}))}, oaErrors(oaReadErrors...))}},
 		Prefix + "issues": oaMap{
 			"get": oaMap{"summary": "The issue list: filters, text search and sort, a page at a time", "parameters": issueParams,
 				"responses": oaWith(oaMap{"200": oaAnswer("A page of issues", oaRef("IssuePage"))}, oaErrors("400", "401", "404", "422", "429"))},
-			"post": oaMap{"summary": "Create an issue", "parameters": []any{idemParam}, "requestBody": oaBody(oaRef("NewIssue")),
-				"responses": oaWith(oaMap{"201": oaAnswer("The new issue", oaRef("Issue"))}, oaErrors(writeErrors...))},
+			"post": oaMap{"summary": "Create an issue", "parameters": []any{oaIdemParam}, "requestBody": oaBody(oaRef("NewIssue")),
+				"responses": oaWith(oaMap{"201": oaAnswer("The new issue", oaRef("Issue"))}, oaErrors(oaWriteErrors...))},
 		},
 		Prefix + "issues/{key}": oaMap{
-			"get": oaMap{"summary": "One issue, with its newest 50 comments and history entries; the ETag is its version", "parameters": []any{keyParam},
-				"responses": oaWith(oaMap{"200": oaAnswer("The issue", oaRef("Issue"))}, oaErrors(readErrors...))},
+			"get": oaMap{"summary": "One issue, with its newest 50 comments and history entries; the ETag is its version", "parameters": []any{oaKeyParam},
+				"responses": oaWith(oaMap{"200": oaAnswer("The issue", oaRef("Issue"))}, oaErrors(oaReadErrors...))},
 			"patch": oaMap{"summary": "Change fields of an issue in one command: null clears an optional field, labels replace the set",
-				"parameters": []any{keyParam, ifMatchParam, idemParam}, "requestBody": oaBody(oaRef("IssuePatch")),
-				"responses": oaWith(oaMap{"200": oaAnswer("The issue as it is now", oaRef("Issue"))}, oaErrors(writeErrors...))},
+				"parameters": []any{oaKeyParam, oaIfMatchParam, oaIdemParam}, "requestBody": oaBody(oaRef("IssuePatch")),
+				"responses": oaWith(oaMap{"200": oaAnswer("The issue as it is now", oaRef("Issue"))}, oaErrors(oaWriteErrors...))},
 		},
 		Prefix + "issues/{key}/comments": oaMap{
-			"get": oaMap{"summary": "An issue's comments, newest first, 50 a page", "parameters": []any{keyParam, oaParam("cursor", "query", "The next of the page before", false)},
+			"get": oaMap{"summary": "An issue's comments, newest first, 50 a page", "parameters": []any{oaKeyParam, oaParam("cursor", "query", "The next of the page before", false)},
 				"responses": oaWith(oaMap{"200": oaAnswer("A page of comments", oaRef("CommentPage"))}, oaErrors("401", "404", "422", "429"))},
-			"post": oaMap{"summary": "Add a comment, with its mentions", "parameters": []any{keyParam, idemParam}, "requestBody": oaBody(oaRef("CommentIn")),
-				"responses": oaWith(oaMap{"201": oaAnswer("The comment", oaRef("Comment"))}, oaErrors(writeErrors...))},
+			"post": oaMap{"summary": "Add a comment, with its mentions", "parameters": []any{oaKeyParam, oaIdemParam}, "requestBody": oaBody(oaRef("CommentIn")),
+				"responses": oaWith(oaMap{"201": oaAnswer("The comment", oaRef("Comment"))}, oaErrors(oaWriteErrors...))},
 		},
 		Prefix + "issues/{key}/history": oaMap{"get": oaMap{"summary": "An issue's history, newest first, 50 a page",
-			"parameters": []any{keyParam, oaParam("cursor", "query", "The next of the page before", false)},
+			"parameters": []any{oaKeyParam, oaParam("cursor", "query", "The next of the page before", false)},
 			"responses":  oaWith(oaMap{"200": oaAnswer("A page of history", oaRef("HistoryPage"))}, oaErrors("401", "404", "422", "429"))}},
 		Prefix + "issues/{key}/transitions": oaMap{"post": oaMap{"summary": "Move an issue to a status of its workflow",
-			"parameters": []any{keyParam, ifMatchParam, idemParam}, "requestBody": oaBody(oaRef("TransitionIn")),
-			"responses": oaWith(oaMap{"200": oaAnswer("The issue as it is now", oaRef("Issue"))}, oaErrors(writeErrors...))}},
+			"parameters": []any{oaKeyParam, oaIfMatchParam, oaIdemParam}, "requestBody": oaBody(oaRef("TransitionIn")),
+			"responses": oaWith(oaMap{"200": oaAnswer("The issue as it is now", oaRef("Issue"))}, oaErrors(oaWriteErrors...))}},
 		Prefix + "issues/{key}/links": oaMap{"post": oaMap{"summary": "Link an issue to another",
-			"parameters": []any{keyParam, idemParam}, "requestBody": oaBody(oaRef("LinkIn")),
-			"responses": oaWith(oaMap{"200": oaAnswer("The issue as it is now", oaRef("Issue"))}, oaErrors(writeErrors...))}},
+			"parameters": []any{oaKeyParam, oaIdemParam}, "requestBody": oaBody(oaRef("LinkIn")),
+			"responses": oaWith(oaMap{"201": oaAnswer("The issue as it is now", oaRef("Issue"))}, oaErrors(oaWriteErrors...))}},
 		Prefix + "activity": oaMap{"get": oaMap{"summary": "Changes of issues the token's person may read, oldest first, 100 a page",
 			"parameters": []any{
 				oaParam("since", "query", "From this time, RFC 3339; 24 hours back without since or cursor", false),
@@ -161,7 +161,7 @@ func spec() oaMap {
 	}
 	issueProps := oaMap{
 		"project": oaStr("The project's key"), "reporter": oaRef("Person"), "parent": oaStr("The parent's key"),
-		"children": oaArr(oaMap{"type": "string"}), "links": oaArr(oaRef("IssueLink")), "estimate": oaMap{"type": "number", "description": "Story points"},
+		"children": oaArr(oaMap{"type": "string"}), "links": oaArr(oaRef("IssueLink")), "estimate": oaMap{"type": "number", "description": "The original estimate in hours"},
 		"created":              oaMap{"type": "string", "format": "date-time"},
 		"description":          oaStr("The description in tickit's text markup, written by people"),
 		"description_markdown": oaStr("The description as Markdown, for display"),
@@ -196,15 +196,15 @@ func spec() oaMap {
 			"fields": oaArr(oaMap{"type": "string"})}),
 		"ActivityPage": oaObj([]string{"changes", "next"}, oaMap{"changes": oaArr(oaRef("Change")), "next": oaStr("The position read up to: the cursor of the next page")}),
 		"NewIssue": oaObj([]string{"project", "type", "summary"}, oaMap{"project": oaStr("The project's key"), "type": oaStr("epic, story, task, bug or subtask"),
-			"summary": oaStr("1 to 255 characters"), "description": oaStr("Markup"), "assignee": oaStr("A person's id"), "priority": oaStr("low, medium (the default), high or critical"),
+			"summary": oaStr("1 to 255 characters"), "description": oaStr("Markup"), "assignee": oaStr("A person's id"), "priority": oaStr("low, medium (the default), high or critical, any case"),
 			"labels": oaArr(oaMap{"type": "string"}), "parent": oaStr("The parent's key")}),
 		"IssuePatch": oaObj(nil, oaMap{"summary": oaStr("1 to 255 characters"), "description": oaNull("string", "Markup; null clears it"),
 			"assignee": oaNull("string", "A person's id; null unassigns"), "priority": oaStr("low, medium, high or critical"), "type": oaStr("The type"),
 			"labels": oaArr(oaMap{"type": "string"}), "parent": oaNull("string", "The parent's key; null clears it"), "due": oaNull("string", "YYYY-MM-DD; null clears it"),
-			"estimate":            oaNull("number", "Story points; null clears them"),
+			"estimate":            oaNull("number", "The original estimate in hours; null clears it"),
 			"description_replace": oaMap{"type": "boolean", "description": "Replace a description whose description_exact is false"}}),
 		"TransitionIn": oaObj([]string{"status"}, oaMap{"status": oaStr("A status of the workflow, by id or name")}),
-		"CommentIn":    oaObj([]string{"body"}, oaMap{"body": oaStr("Markup; @<person id> mentions")}),
+		"CommentIn":    oaObj([]string{"body"}, oaMap{"body": oaStr("Markup; @<person id> mentions, [[KEY]] chips, [[page:<id or SPACE/Title>]] page links")}),
 		"LinkIn":       oaObj([]string{"kind", "issue"}, oaMap{"kind": oaStr("blocks, is blocked by, relates to, duplicates or is duplicated by"), "issue": oaStr("The other issue's key")}),
 	}
 	return oaMap{
