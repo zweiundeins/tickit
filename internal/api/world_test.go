@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/zweiundeins/lith/sqlite"
 	"github.com/zweiundeins/lith/writer"
 
 	"github.com/zweiundeins/tickit/internal/access"
@@ -22,44 +20,27 @@ import (
 	"github.com/zweiundeins/tickit/internal/web/webtest"
 )
 
-// fakeAuth maps bearer strings to tokens: the tests' Authenticator.
+// fakeAuth maps bearer strings to tokens and blocks an address after 3
+// failures, unless block is false: the tests' Checker.
 type fakeAuth struct {
 	mu     sync.Mutex
 	tokens map[string]api.Token
-	calls  int
+	fails  map[string]int
+	block  bool
 }
 
-func (f *fakeAuth) Authenticate(_ context.Context, bearer string, _ time.Time) (api.Token, error) {
+func (f *fakeAuth) Check(_ context.Context, bearer, addr string, _ time.Time) (api.Token, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls++
+	if f.block && f.fails[addr] >= 3 {
+		return api.Token{}, api.ErrBlocked
+	}
 	t, ok := f.tokens[bearer]
 	if !ok {
+		f.fails[addr]++
 		return api.Token{}, api.ErrUnauthorized
 	}
 	return t, nil
-}
-
-// fakeFailures counts failures per address and makes one wait once told.
-type fakeFailures struct {
-	mu    sync.Mutex
-	fails map[string]int
-	wait  time.Duration
-}
-
-func (f *fakeFailures) Wait(addr string, _ time.Time) time.Duration {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.fails[addr] >= 3 {
-		return f.wait
-	}
-	return 0
-}
-
-func (f *fakeFailures) Fail(addr string, _ time.Time) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.fails[addr]++
 }
 
 // world is a server with the API on and its data: a closed project SEC
@@ -70,7 +51,6 @@ type world struct {
 	e       *webtest.Env
 	h       *api.Handler
 	auth    *fakeAuth
-	fails   *fakeFailures
 	p       map[string]people.Person
 	ids     map[string]string
 	options worldOptions
@@ -90,20 +70,15 @@ const (
 
 func newWorld(t *testing.T, o worldOptions) *world {
 	t.Helper()
-	w := &world{t: t, auth: &fakeAuth{tokens: map[string]api.Token{}}, fails: &fakeFailures{fails: map[string]int{}, wait: 15 * time.Minute},
+	w := &world{t: t, auth: &fakeAuth{tokens: map[string]api.Token{}, fails: map[string]int{}, block: true},
 		p: map[string]people.Person{}, ids: map[string]string{}, options: o}
-	w.e = webtest.StartWith(t, webtest.Options{API: func(db *sqlite.DB, wr *writer.Writer, log *slog.Logger) http.Handler {
-		cfg := api.Config{DB: db, W: wr, Auth: w.auth, Failures: w.fails, Log: log, Now: o.now}
+	w.e = webtest.StartWith(t, webtest.Options{API: true, APITokens: w.auth, APIConfig: func(c *api.Config) {
+		c.Now = o.now
 		if o.service != nil {
-			cfg.Service = o.service(api.NewSvc(api.SvcConfig{DB: db, W: wr, Now: o.now}))
+			c.Service = o.service(api.NewSvc(api.SvcConfig{DB: c.DB, W: c.W, Now: o.now}))
 		}
-		h, err := api.New(cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		w.h = h
-		return h
 	}})
+	w.h = w.e.Server.API()
 	at := time.Now().Add(-time.Hour)
 	for _, name := range []string{"owner", "member", "other"} {
 		id := people.NewAccountID()

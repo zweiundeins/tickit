@@ -158,17 +158,7 @@ func serve(args []string) error {
 	notify.Bind(w) // the reactions' commands
 	runner := events.NewRunner(store, db, w, events.Options{Log: log})
 	var ln, metricsLn net.Listener
-	var apiH http.Handler
-	if *apiOn {
-		// rw/tokens: the personal tokens' Authenticator and Failures go here.
-		var auth api.Authenticator = noTokens{}
-		var h *api.Handler
-		if h, err = api.New(api.Config{DB: db, W: w, Auth: auth, Log: log}); err != nil {
-			return errors.Join(err, w.Close(), db.Close())
-		}
-		apiH = h
-	}
-	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: store, Log: log, Dev: *dev, Secure: *secure, SessionTTL: *sessionTTL, Projectors: runner.Stats, API: apiH})
+	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: store, Log: log, Dev: *dev, Secure: *secure, SessionTTL: *sessionTTL, Projectors: runner.Stats, API: *apiOn})
 	if err == nil {
 		ln, err = listen(*addr)
 	}
@@ -362,14 +352,6 @@ func sweep(ctx context.Context, w *writer.Writer, log *slog.Logger) {
 			}
 		}
 	}
-}
-
-// noTokens authenticates no token: every API call answers 401 until
-// internal/tokens brings the Authenticator.
-type noTokens struct{}
-
-func (noTokens) Authenticate(context.Context, string, time.Time) (api.Token, error) {
-	return api.Token{}, api.ErrUnauthorized
 }
 
 // backup writes a consistent copy of the database (VACUUM INTO, safe while

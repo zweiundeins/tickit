@@ -288,28 +288,3 @@ func init() {
 		return err
 	})
 }
-
-// Failures limits the calls of a client address whose token does not
-// authenticate (FR-153.8), as NFR-09 limits failed logins. internal/tokens
-// gives one; LockoutFailures makes one of people.Lockout.
-type Failures interface {
-	// Wait is how long addr must wait before it may call again, 0 for none.
-	Wait(addr string, now time.Time) time.Duration
-	// Fail counts a call from addr whose token did not authenticate.
-	Fail(addr string, now time.Time)
-}
-
-// LockoutFailures is Failures by a people.Lockout: its Tries failures
-// within its Window make an address wait its Wait.
-func LockoutFailures(l *people.Lockout) Failures { return lockoutFailures{l} }
-
-type lockoutFailures struct{ l *people.Lockout }
-
-func (f lockoutFailures) Wait(addr string, now time.Time) time.Duration {
-	if f.l.Locked("api\x00"+addr, now) {
-		return f.l.Wait
-	}
-	return 0
-}
-
-func (f lockoutFailures) Fail(addr string, now time.Time) { f.l.Fail("api\x00"+addr, now) }

@@ -53,9 +53,13 @@ type Config struct {
 	// before it answers 409 (DefaultStreamWait when zero, negative: no
 	// wait): a page posts some actions as it loads, while its stream opens.
 	StreamWait time.Duration
-	// API serves /api/ (FR-151, api.New) outside the session; nil
-	// answers 404 there, as without -api.
-	API http.Handler
+	// API serves the JSON API under /api/v1/ (FR-151) outside the
+	// session; without it /api/ answers 404.
+	API bool
+	// APITokens checks the API's bearer tokens; nil authenticates none.
+	APITokens api.Checker
+	// APIConfig changes the API's config before it is built, for tests.
+	APIConfig func(*api.Config)
 }
 
 // DefaultStreamWait is Config.StreamWait when it is zero.
@@ -93,7 +97,8 @@ type Server struct {
 	actions []string // the pattern of every action, for the security tests (NFR-01, NFR-03)
 	views   *ViewRegistry
 	demo    *demo.Demo   // the reset, caps and blocks (routes_demo.go)
-	api     http.Handler // /api/, outside the session (FR-151.2)
+	api     *api.Handler // Config.API, nil without
+	apiH    http.Handler // /api/, outside the session (FR-151.2)
 }
 
 // New returns the server of cfg's database, writer and hub, with every
@@ -161,10 +166,18 @@ func New(cfg Config) (*Server, error) {
 		lists:    &listsCache{hub: cfg.Hub},
 		mux:      http.NewServeMux(),
 		views:    newViewRegistry(),
-		api:      cfg.API,
+		apiH:     api.Off(),
 	}
-	if s.api == nil {
-		s.api = api.Off()
+	if cfg.API {
+		// rw/tokens: the personal tokens (s.tokens) are the Checker.
+		c := api.Config{DB: cfg.DB, W: cfg.W, Tokens: cfg.APITokens, Log: cfg.Log}
+		if cfg.APIConfig != nil {
+			cfg.APIConfig(&c)
+		}
+		if s.api, err = api.New(c); err != nil {
+			return nil, err
+		}
+		s.apiH = s.api
 	}
 	if s.demo, err = demo.New(demo.Config{DB: cfg.DB, W: cfg.W, Log: cfg.Log, Changed: cfg.Hub.Changed, MarkAll: cfg.Hub.MarkAll,
 		Projectors: cfg.Projectors, OnReset: s.metrics.reset}); err != nil {
@@ -173,6 +186,10 @@ func New(cfg Config) (*Server, error) {
 	s.register()
 	return s, nil
 }
+
+// API is the JSON API's routes, nil without Config.API: /mcp shares
+// their Service, Guard and Gate.
+func (s *Server) API() *api.Handler { return s.api }
 
 // Demo is the demo's reset, caps and blocks: cmd/tickit runs its schedule.
 func (s *Server) Demo() *demo.Demo { return s.demo }
@@ -258,7 +275,7 @@ func (s *Server) Handler() http.Handler {
 
 	static := noIndex(edge.SecurityHeaders{CSP: edge.DefaultCSP(), HSTS: s.secure}.Handler(s.static))
 	static = edge.LogRequests(requestLog(s.log), edge.Recover(s.log, static))
-	apiH := noIndex(edge.SecurityHeaders{CSP: edge.DefaultCSP(), HSTS: s.secure}.Handler(s.api))
+	apiH := noIndex(edge.SecurityHeaders{CSP: edge.DefaultCSP(), HSTS: s.secure}.Handler(s.apiH))
 	// No compression: it would weaken the issues' ETags (FR-151.7).
 	apiH = edge.LogRequests(requestLog(s.log), edge.Recover(s.log, apiH))
 	mux := http.NewServeMux()

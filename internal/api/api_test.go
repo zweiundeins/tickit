@@ -41,7 +41,7 @@ func TestAPIOff(t *testing.T) {
 // answers the same 401 with WWW-Authenticate; no cookie, no CORS headers.
 func TestAPIAuth(t *testing.T) {
 	w := newWorld(t, worldOptions{})
-	w.fails.wait = 0 // this test's failures make nobody wait
+	w.auth.block = false // this test's failures block nobody
 	logged := webtest.Client(t)
 	w.e.Account(t, "staff@example.com", "correct horse battery", "none")
 	w.e.Login(t, logged, "staff@example.com", "correct horse battery")

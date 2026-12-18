@@ -18,8 +18,6 @@ import (
 	"github.com/zweiundeins/lith/edge"
 	"github.com/zweiundeins/lith/sqlite"
 	"github.com/zweiundeins/lith/writer"
-
-	"github.com/zweiundeins/tickit/internal/people"
 )
 
 // The JSON routes of FR-151 under /api/v1/. web.Handler mounts them beside
@@ -37,11 +35,9 @@ const MaxBody = 1 << 20
 type Config struct {
 	DB *sqlite.DB
 	W  *writer.Writer
-	// Auth resolves bearer tokens (internal/tokens).
-	Auth Authenticator
-	// Failures limits the addresses whose tokens fail (FR-153.8);
-	// LockoutFailures(people.NewLockout()) when nil.
-	Failures Failures
+	// Tokens checks bearer tokens (internal/tokens); nil authenticates
+	// none.
+	Tokens Checker
 	// Service answers the calls; NewSvc of DB and W when nil.
 	Service Service
 	// Guard limits and keeps answers; NewGuard of DB and W when nil.
@@ -66,9 +62,6 @@ type Handler struct {
 
 // New returns the routes of cfg.
 func New(cfg Config) (*Handler, error) {
-	if cfg.Auth == nil {
-		return nil, errors.New("api: the routes need an Authenticator")
-	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
@@ -86,7 +79,7 @@ func New(cfg Config) (*Handler, error) {
 	if cfg.Guard == nil {
 		cfg.Guard = NewGuard(cfg.DB, cfg.W, cfg.Now)
 	}
-	h := &Handler{gate: NewGate(cfg.Auth, cfg.Failures, cfg.Log, cfg.Now), svc: cfg.Service, guard: cfg.Guard, log: cfg.Log, now: cfg.Now, mux: http.NewServeMux()}
+	h := &Handler{gate: NewGate(cfg.Tokens, cfg.Log, cfg.Now), svc: cfg.Service, guard: cfg.Guard, log: cfg.Log, now: cfg.Now, mux: http.NewServeMux()}
 	h.register()
 	return h, nil
 }
@@ -218,22 +211,33 @@ var unauthorized = &Error{Status: http.StatusUnauthorized, Code: CodeUnauthorize
 // MaxToken is how long a bearer token may be before it is not one.
 const MaxToken = 256
 
-// Gate authenticates a request by its bearer token and nothing else
-// (FR-151.2): a cookie never counts. A token that fails counts against
-// the client address, which waits once its Failures say so (FR-153.8).
-// The JSON routes and /mcp share one.
-type Gate struct {
-	auth     Authenticator
-	failures Failures
-	log      *slog.Logger
-	now      func() time.Time
+// Checker authenticates a bearer token sent from a client address and
+// limits the address's failures (FR-153.8): ErrBlocked while it waits,
+// ErrUnauthorized counted against it. *tokens.Auth is one.
+type Checker interface {
+	Check(ctx context.Context, bearer, addr string, now time.Time) (Token, error)
 }
 
-// NewGate returns the gate of an Authenticator; failures nil is
-// LockoutFailures(people.NewLockout()), now nil time.Now.
-func NewGate(auth Authenticator, failures Failures, log *slog.Logger, now func() time.Time) *Gate {
-	if failures == nil {
-		failures = LockoutFailures(people.NewLockout())
+// ErrBlocked is a Checker's answer to an address that failed too often.
+var ErrBlocked = errors.New("api: too many failed authentications from this address")
+
+// BlockedWait is the Retry-After of a blocked address: people.Lockout's
+// wait, as the tokens use it.
+const BlockedWait = 15 * time.Minute
+
+// Gate authenticates a request by its bearer token and nothing else
+// (FR-151.2): a cookie never counts. The JSON routes and /mcp share one.
+type Gate struct {
+	tokens Checker
+	log    *slog.Logger
+	now    func() time.Time
+}
+
+// NewGate returns the gate of a Checker; tokens nil authenticates none,
+// now nil is time.Now.
+func NewGate(tokens Checker, log *slog.Logger, now func() time.Time) *Gate {
+	if tokens == nil {
+		tokens = noTokens{}
 	}
 	if log == nil {
 		log = slog.Default()
@@ -241,34 +245,33 @@ func NewGate(auth Authenticator, failures Failures, log *slog.Logger, now func()
 	if now == nil {
 		now = time.Now
 	}
-	return &Gate{auth: auth, failures: failures, log: log, now: now}
+	return &Gate{tokens: tokens, log: log, now: now}
+}
+
+type noTokens struct{}
+
+func (noTokens) Check(context.Context, string, string, time.Time) (Token, error) {
+	return Token{}, ErrUnauthorized
 }
 
 // Caller is who calls with r: the 401 or 429 to answer (an *Error,
 // for WriteError) when the token does not authenticate or the address
 // waits.
 func (g *Gate) Caller(r *http.Request) (Caller, error) {
-	now := g.now()
-	addr := edge.ClientKey(r)
-	if wait := g.failures.Wait(addr, now); wait > 0 {
-		return Caller{}, &Error{Status: http.StatusTooManyRequests, Code: CodeRateLimited, Message: "Too many requests with tokens that do not authenticate.", RetryAfter: wait}
-	}
 	scheme, bearer, ok := strings.Cut(r.Header.Get("Authorization"), " ")
 	bearer = strings.TrimSpace(bearer)
-	if !ok || !strings.EqualFold(scheme, "Bearer") || bearer == "" {
+	if !ok || !strings.EqualFold(scheme, "Bearer") || bearer == "" || len(bearer) > MaxToken {
 		return Caller{}, unauthorized
 	}
-	var t Token
-	err := ErrUnauthorized
-	if len(bearer) <= MaxToken {
-		t, err = g.auth.Authenticate(r.Context(), bearer, now)
-	}
-	if err != nil {
-		if !errors.Is(err, ErrUnauthorized) {
-			return Caller{}, fmt.Errorf("api: authenticate: %w", err)
-		}
-		g.failures.Fail(addr, now)
+	now := g.now()
+	t, err := g.tokens.Check(r.Context(), bearer, edge.ClientKey(r), now)
+	switch {
+	case errors.Is(err, ErrBlocked):
+		return Caller{}, &Error{Status: http.StatusTooManyRequests, Code: CodeRateLimited, Message: "Too many requests with tokens that do not authenticate.", RetryAfter: BlockedWait}
+	case errors.Is(err, ErrUnauthorized):
 		return Caller{}, unauthorized
+	case err != nil:
+		return Caller{}, fmt.Errorf("api: authenticate: %w", err)
 	}
 	return Caller{Token: t, At: now}, nil
 }

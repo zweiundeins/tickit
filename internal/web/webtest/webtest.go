@@ -31,6 +31,7 @@ import (
 	"github.com/zweiundeins/lith/sqlite"
 	"github.com/zweiundeins/lith/writer"
 
+	"github.com/zweiundeins/tickit/internal/api"
 	"github.com/zweiundeins/tickit/internal/dbtest"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/web"
@@ -51,9 +52,11 @@ type Options struct {
 	// StreamWait is web.Config.StreamWait; none by default, since a
 	// Client opens a tab's stream when an action finds none.
 	StreamWait time.Duration
-	// API makes web.Config.API of the server's database and writer: the
-	// routes of FR-151 (api.New). Without it /api/ answers 404.
-	API func(db *sqlite.DB, w *writer.Writer, log *slog.Logger) http.Handler
+	// API is web.Config.API: the JSON API of FR-151.
+	API bool
+	// APITokens and APIConfig are web.Config's.
+	APITokens api.Checker
+	APIConfig func(*api.Config)
 }
 
 // Env is a running server.
@@ -96,11 +99,8 @@ func StartWith(t testing.TB, o Options) *Env {
 	if o.StreamWait == 0 {
 		o.StreamWait = -1
 	}
-	var apiH http.Handler
-	if o.API != nil {
-		apiH = o.API(db, w, log)
-	}
-	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: o.Store, Log: log, SessionTTL: o.SessionTTL, Secure: o.Secure, StreamWait: o.StreamWait, API: apiH})
+	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: o.Store, Log: log, SessionTTL: o.SessionTTL, Secure: o.Secure, StreamWait: o.StreamWait,
+		API: o.API, APITokens: o.APITokens, APIConfig: o.APIConfig})
 	if err != nil {
 		t.Fatal(err)
 	}
