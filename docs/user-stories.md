@@ -9,7 +9,8 @@ What each kind of person does in tickit, one line per story, with the requiremen
 - **Space editor**: a Member of a space (every guest in the demo).
 - **Moderator**: a staff account that hides, restores and deletes content and pauses guests.
 - **Site admin**: a staff account that manages accounts and the demo.
-- **Account holder**: any logged-in staff account, moderator or admin.
+- **Account holder**: any logged-in staff account, moderator or admin; on an instance without guests (DM-14), everyone who works in it.
+- **API client**: a script or an LLM agent that acts for an account with the account's token, on an instance with the API turned on (FR-151).
 
 ## Projects
 
@@ -227,13 +228,26 @@ What each kind of person does in tickit, one line per story, with the requiremen
 - **US-158** As a phone user, I use every page at 390 pixels, so that tickit works on my phone. (NFR-46, NFR-56)
 - **US-159** As a screen reader user, I hear refusals and the unread count, and controls named for what they show, so that I can work alone. (NFR-48, NFR-45, NFR-50)
 
+## Instances and the API
+
+- **US-160** As a site admin, I run tickit with every demo flag off, so that only accounts log in, nothing resets and no demo notice shows. (DM-12, DM-14)
+- **US-161** As a site admin, I trust that a database holding real work is never reset or seeded, whatever flags a deploy passes. (DM-13)
+- **US-162** As an account holder, I create a token with a name, read or read-and-write permission and an expiry on my account page, and copy it once, so that a script or an LLM acts as me. (FR-153)
+- **US-163** As an account holder, I see when each of my tokens was last used and revoke one, so that a lost token stops working at once. (FR-153)
+- **US-164** As an API client, I connect to `/mcp` with a token and get the tools my token may use, each with a description of when to use it. (FR-154)
+- **US-165** As an API client, I list projects and search issues with the issue list's filters, and read an issue with its comments, links and history, so that I know the state of the work. (FR-151)
+- **US-166** As an API client, I create an issue, change its fields, move its status, comment and link it, and a retry with the same idempotency key creates nothing twice. (FR-151)
+- **US-167** As an API client, I read what changed in a project since a time, so that I catch up without reading every issue. (FR-151)
+- **US-168** As an API client, I get a conflict with the current values when someone changed a field since I read it, so that I do not overwrite their change. (FR-151.6, MP-08)
+- **US-169** As a person in the browser, I see an API client's changes live, under the name of the person whose token made them. (FR-151.9, FR-155)
+
 ## Gaps
 
 ### Requirements with no story
 
 These are not things a person does in the interface: operation, security and performance rules, and what is out of scope.
 
-- Won't for now, no story by design: FR-06, FR-07, FR-30, FR-61, FR-118, FR-131 to FR-136, FR-145, FR-150, FR-151, MP-12.
+- Won't for now, no story by design: FR-06, FR-07, FR-30, FR-61, FR-118, FR-131 to FR-136, FR-145, FR-150, MP-12.
 - Rules with no action of their own: FR-11 (numbering), FR-35 (default workflow; seen in US-15 and US-52), FR-116 (no notification for views and restarts), FR-117 (notification retention), FR-155 (author and time on every change), MP-11 (one render per shared view), DM-09 (search engines kept out).
 - Non-functional: NFR-01 to NFR-20 (security), NFR-25 to NFR-30 except NFR-27, NFR-35 to NFR-44 except NFR-42 (performance), NFR-51 (language and dates; seen in every relative time), NFR-55 (browsers), NFR-60 to NFR-78 (deployment, backups, observability).
 

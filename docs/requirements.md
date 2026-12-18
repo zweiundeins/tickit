@@ -30,17 +30,20 @@ tickit is a public demo of an issue tracker in the manner of Jira and a wiki in 
 
 tickit is also lith's first app with logins (analysis §2, gap G8), so its auth code becomes the reference for later lith apps.
 
+The same binary runs without the demo's parts (DM-12) as the tracker of one team's real projects, where only accounts log in and nothing resets. There, scripts and LLM agents read and change issues through a JSON API and an MCP endpoint, each acting for an account with its personal token (FR-151, FR-153, FR-154).
+
 ### 1.2 Who uses it
 
 - **Visitors** of the demo: developers who evaluate lith and Datastar, and prospective clients of zwei und eins gmbh. They try it alone in two browser windows or together with colleagues, mostly for a few minutes, on desktop and phone.
 - **Moderators**, staff of zwei und eins gmbh, who keep the public content clean between resets.
 - **Site admins**, who run the host, reset the demo and manage accounts.
 - **lith's developers**, who use tickit as a test bed for `lith/events`, the hub and load tests.
+- **API clients** on an instance without the demo: scripts and LLM agents that act for an account with its token (FR-153).
 
 ### 1.3 What tickit is not
 
-- A place for confidential data: everything in the demo is public and is wiped at the next reset (DM-03).
-- A product with an API for other clients: the JSON `/api/*` routes go (Q10).
+- A place for confidential data on the public demo: everything there is public and is wiped at the next reset (DM-03). An instance without the demo's parts (DM-12) keeps its data.
+- An API for anonymous clients: the old JSON `/api/*` routes go (Q10). The API of FR-151 answers only a personal token (FR-153), on an instance that turns it on.
 - A helpdesk with a customer portal. The "Internal" comment checkbox and the "Max (Agent)" placeholder (`web/ui/components/issues.templ:188-198`) are not carried over.
 - Multi-tenant, mail-driven, or integrated with Git, Slack or other tools.
 - An importer or exporter of real Jira or Confluence data.
@@ -894,14 +897,57 @@ Won't for now · Source: analysis §3, decision 4 · Today: missing.
 1. The rewrite starts from the seed (DM-02); nothing of today's databases moves.
 
 #### FR-151 JSON API
-Won't for now · Source: `internal/routes/api.go:26-111`; analysis decision 10 · Today: broken. The issue, project and notification routes need no login (analysis §5).
+Should · Source: Q26, Q27; `internal/routes/api.go:26-111` (the old routes, which needed no login) · Today: missing. The old routes are gone (Q10); every action is a Datastar action of the pages.
 
-1. The first version has no JSON API; every action is a form or Datastar action of the pages.
+1. With `serve -api` (`TICKIT_API`), the routes under `/api/v1/` take and give JSON (`application/json`, UTF-8); without it, every path under `/api/` answers 404. The public demo runs without it.
+2. A request authenticates with `Authorization: Bearer <token>`, a token of FR-153, and with nothing else: a session cookie never authenticates an API request. A missing, unknown, expired or revoked token answers 401 with `WWW-Authenticate: Bearer` and the same body in each case.
+3. Every call acts as the token's person with that person's rights (section 3.2, NFR-01): a project the person may not read answers 404 and is absent from every list; a write without the right answers 403; any write with a read-only token answers 403 and changes nothing.
+4. Reads:
+   - `GET /api/v1/projects`: the projects the person may read, with key, name, lead, workflow statuses and open issue count.
+   - `GET /api/v1/issues`: the issue list's result for the filters, text search and sort of FR-51 to FR-53, as query parameters with the issue list's names, 50 issues to a page and at most 100, paged by an opaque cursor.
+   - `GET /api/v1/issues/{key}`: one issue with its fields, people, parent, children, links, labels, the description as Markdown (`docnodes.Markdown`), its comments and its history (FR-13, FR-68); an old key answers with the issue under its current key (FR-12).
+   - `GET /api/v1/activity?since=&project=`: the changes the person may read since a time or a cursor, oldest first, each with time, person, issue key, kind and the fields it changed, paged as the issue list (FR-69).
+5. Writes, each through the command the page's action runs, with the page's checks and refusals:
+   - `POST /api/v1/issues` creates an issue (FR-10).
+   - `PATCH /api/v1/issues/{key}` changes summary, description, assignee, priority, type, labels, parent, due date and estimate (FR-14 to FR-26).
+   - `POST /api/v1/issues/{key}/transitions` moves the issue to a status of its workflow (FR-16).
+   - `POST /api/v1/issues/{key}/comments` adds a comment, with its mentions (FR-65, FR-67).
+   - `POST /api/v1/issues/{key}/links` links it to another issue (FR-22).
+   Descriptions and comments are written in the text markup the create dialog and the comment box take (`markup.Parse`) and read as Markdown.
+6. `GET` of an issue answers with an `ETag` of its version. A `PATCH` with `If-Match` is checked per field as MP-08 says: a field changed since that version answers 409 with the issue as it is now. A `PATCH` without `If-Match` changes the fields it names on the current version.
+7. A refusal answers 422 with `{"error": {"code": "refused", "field": "summary", "message": "..."}}`, the message in the page's words; other errors carry `code` alone (`unauthorized`, `forbidden`, `not_found`, `conflict`, `rate_limited`).
+8. A write may carry `Idempotency-Key` (1 to 64 characters), which becomes the command's operation id: the same key from the same token within 24 hours answers the first outcome again and changes nothing more.
+9. A change through the API reaches every open page within two ticks, as a change from a page does, and its history, activity and notifications name the token's person (FR-155).
+10. Limits per token: writes as DM-04.1 allows a session; reads 10 a second, 50 at once; over a limit, 429 with `Retry-After`.
+11. `GET /api/v1/openapi.json` describes every route, parameter, body and answer; a test checks that it lists exactly the routes the server registers.
+12. Times are RFC 3339 in UTC; projects and issues are named by their keys, people by id and display name.
+13. `GET` routes write nothing (NFR-06): a token's last use is kept in memory and stored by the hourly sweep.
 
 #### FR-152 Export issues and pages
 Could · Source: inferred (Jira, Confluence) · Today: missing.
 
 1. The issue list exports its current result as CSV; a page exports as Markdown.
+
+#### FR-153 Personal API tokens
+Should · Source: Q27; NFR-08 · Today: missing.
+
+1. With `-api`, an account's `/account` page lists the account's tokens and creates one with a name (1 to 50 characters), a permission (read, or read and write) and an expiry (30, 90 or 365 days, or none). Guests have no tokens.
+2. A token is `tk_` followed by 43 base64url characters (256 random bits). The page shows it once, with a copy button; the database holds its SHA-256 only (NFR-08), and no log line, URL or event holds it (NFR-11).
+3. The list shows each token's name, permission, creation, expiry and last use to the hour. Revoke asks first and works at once: the token's next call answers 401.
+4. An account holds at most 10 tokens that are neither expired nor revoked.
+5. Deactivating or erasing an account revokes its tokens (FR-143, NFR-27); a change of the person's roles applies at the token's next call; a password change keeps them.
+6. Creating and revoking a token go into the security log with its name and permission, never the token itself (FR-156). A site admin sees on `/admin` how many tokens each account holds and revokes them.
+7. Calls with a token that does not authenticate are limited per client address as NFR-09 limits failed logins.
+
+#### FR-154 MCP endpoint
+Should · Source: Q27 · Today: missing.
+
+1. With `-api`, `/mcp` serves the Model Context Protocol over streamable HTTP, without sessions: each POST is answered on its own, no answer carries `Mcp-Session-Id`, and the server sends no requests of its own. A GET answers 405.
+2. It authenticates as FR-151.2 says, with the same tokens, and refuses a request whose `Origin` is another site's.
+3. Its tools are `list_projects`, `search_issues`, `get_issue`, `create_issue`, `update_issue`, `move_issue`, `add_comment`, `link_issues` and `recent_activity`. Each calls the handler of its FR-151 route, so rights, refusals, conflicts, idempotency and limits are the same.
+4. Each tool has a description that says what it does and when to use it, and a JSON Schema for its input and its output; the read tools carry `readOnlyHint`. With a read-only token, `tools/list` holds only the read tools.
+5. A refusal, a conflict or a missing issue is a tool result with `isError` and the page's words, not a protocol error.
+6. A test calls every tool through an MCP client and compares its result with its FR-151 route's.
 
 ### 5.13 Audit
 
@@ -1128,6 +1174,44 @@ Must · Source: inferred (demo); `web/ui/layouts/base.templ:85` ("Maintained by 
 Could · Source: inferred (demo) · Today: missing.
 
 1. A first visit shows a dismissible hint: "Open this page in a private window to see a second person arrive."
+
+#### DM-12 Demo features behind flags
+Should · Source: Q26 · Today: missing. Every demo feature is always on.
+
+1. Each part of the demo has a flag of `serve`, with its environment variable, and every flag is off by default:
+
+   | Flag | Variable | Turns on |
+   | --- | --- | --- |
+   | `-guests` | `TICKIT_GUESTS` | Guests under a pseudonym with Member rights in open scopes (DM-01, FR-120) |
+   | `-reset` | `TICKIT_RESET` | The seed of an empty database and the nightly reset with "Reset now" (DM-02, DM-03) |
+   | `-moderation` | `TICKIT_MODERATION` | Moderation, blocks, reports and the word list (DM-06.4, DM-07, DM-08) |
+   | `-caps` | `TICKIT_CAPS` | The daily caps, the upload caps and rate limits per client address (DM-04.1, DM-04.3) |
+   | `-notice` | `TICKIT_NOTICE` | The demo notice, the first-visit hint and the demo's privacy page (DM-10, DM-11) |
+   | `-demo` | `TICKIT_DEMO` | All five; a flag named after it overrides it, so `-demo -reset=false` runs the demo without its reset |
+
+2. With `-demo`, every test of today passes unchanged. The release that brings these flags adds `TICKIT_DEMO=1` to the public demo's env file in the same deploy, and its release notes say so.
+3. Each part that is off is gone, not hidden: its routes are not registered (so `Server.Actions` and the security suite see each combination's own set), its admin tabs and its UI do not render, and its background jobs do not start.
+4. Without `-caps`, rate limits apply per session and per account (DM-04.1's table), not per client address.
+5. Without `-moderation`, a project's or space's Admin hides and deletes content as section 3.2 allows, and names, labels and keys are not checked against the word list.
+6. Without `-notice`, the privacy page names the instance's operator and contact, from `-operator` (`TICKIT_OPERATOR`).
+7. Safe rendering (DM-06.1 to DM-06.3), content limits (DM-05) and keeping search engines out (DM-09) hold with every combination.
+8. The security suite (`go tool task security`) and the `webtest` world run with `-demo` and with every flag off.
+
+#### DM-13 Only a demo database is reset or seeded
+Should · Source: Q26 · Today: missing. `demo.Wipe` deletes every issue and page of whatever database it runs on.
+
+1. A database records at its first start whether it is a demo's: an empty database started with `-reset` is one, an empty database started without it is not. A database with content and no record is a demo's if it holds the seed's projects under their stable ids (DM-02.4), and is not otherwise.
+2. `serve -reset` refuses to start on a database that is not a demo's, and says so; `tickit seed`, `demo.Wipe` and "Reset now" refuse it whatever the flags. A test runs each against such a database and finds its rows unchanged.
+3. `tickit demo mark` and `tickit demo unmark` change the record of a stopped server's database, on purpose, and write it to the security log.
+
+#### DM-14 Login required without guests
+Should · Source: Q26; FR-122 · Today: missing. Every request without a login acts as a guest.
+
+1. Without `-guests`, a request without a valid login session gets: a document, 303 to `/login?next=<path>`; a stream, one frame that leads to the login page; an action, 401. Only login, the privacy page, `/static/`, `/healthz` and `/readyz` answer without a login; `/api/` and `/mcp` answer as FR-151.2 says.
+2. The security suite's anonymous visitor gets these answers on every probe, every view kind and every action, and changes nothing.
+3. A page open when its login expires goes to the login page within one reconnect, and returns to its address after the login.
+4. The first site admin comes from `tickit account create` on the host; a site admin creates every further account with a first password the person changes at the first login (FR-141).
+5. Without guests, assignee and mention pickers offer every active account that may read the project or space (FR-17, FR-67).
 
 ## 8. Non-functional requirements
 
@@ -1632,7 +1716,7 @@ Decided on 16 October 2026: every proposal below holds. Co-editing runs on lith,
 | Q7 | Concurrent edits of issue fields? | Expected versions, checked per field (MP-08). | A check of the whole issue refuses two people who change different fields of one issue, which happens all the time on a live board. | MP-08, FR-14 to FR-18, FR-41 |
 | Q8 | Carry over today's sessions? | No: everyone logs in again; with Q14, only staff log in at all. | The old cookie holds a user id signed with a key that may be the default (analysis §3). | FR-122, FR-124, section 12 |
 | Q9 | Where do filters live? | In the URL, mirrored in the tab's state. | Links reproduce a list; a tab keeps its filter across navigation. | FR-42, FR-55, FR-56 |
-| Q10 | Keep the JSON `/api/*`? | Drop it. | Nothing but the pages uses it, and it is the largest hole in the demo today. | FR-151, NFR-01, NFR-02 |
+| Q10 | Keep the JSON `/api/*`? | Drop it. Q27 adds an API with personal tokens in its place. | Nothing but the pages uses it, and it is the largest hole in the demo today. | FR-151, NFR-01, NFR-02 |
 | Q11 | How to pin lith? | `replace` to the `v0.3.0` branch (now `3fcebd5`, which documents G2 and G3) until the tag; bring G1, G5, G6 and the needs of section 6.1 to lith before tagging, and check whether a projector's rebuild, which copies tables from their `CREATE` statements, handles an FTS5 search table (`lith:site/content/docs/guides/events.md:185`). | `events` is unreleased and may change (analysis §6). | NFR-60, MP-05, FR-57, FR-69 |
 | Q12 | The demo until the cut-over? | Hotfix it now (analysis §6, slice 0), or take it offline. | Its APIs take writes without a login today. | Nothing in the rewrite |
 | Q13 | Comments and history now or later? | Issue comments (FR-65), issue history (FR-68) and page versions (FR-87) are Must; page comments, diff and restore Should; inline comments Could. | Comments, history and versions are what make it feel like Jira and Confluence, and lith's events give history at little cost. | FR-65 to FR-70, FR-87 to FR-91 |
@@ -1648,6 +1732,8 @@ Decided on 16 October 2026: every proposal below holds. Co-editing runs on lith,
 | Q23 | Which password rules? | 8 to 128 characters, every character significant, no composition rule. | The sources disagree (section 10.2, item 5). | NFR-07 |
 | Q24 | Who creates projects and spaces? | Members, guests included, 2 per session a day. | Creating a project belongs to the Jira experience; the limit and the reset bound the clutter. | FR-02, FR-76, DM-04 |
 | Q25 | Does the privacy page and the single cookie need a legal check? | Yes: zwei und eins gmbh checks the privacy page against the Swiss FADP and the GDPR before go-live; one strictly necessary cookie and no banner. | The demo takes free text from the public. | NFR-31, DM-10 |
+| Q26 | Can tickit run as something other than the demo? (18 December 2026) | Yes: each part of the demo sits behind a flag of its own, every flag is off by default, and `-demo` turns them all on; a database records whether it is a demo's, and only a demo's is reset. | The owner tracks real projects in tickit; one binary serves both, and a missing flag removes a demo part instead of wiping data. | DM-12, DM-13, DM-14 |
+| Q27 | An API for LLM clients? (18 December 2026) | Yes, on an instance that turns it on: a JSON API under `/api/v1` with an OpenAPI description, and an MCP endpoint whose tools call the same handlers; personal tokens per account, read or read and write; issues and activity first. | An LLM tracks the owner's projects through it. The token's person acts with their own rights through the pages' commands, so the API adds no second path to the data. | FR-151, FR-153, FR-154 |
 
 Q14, Q13, Q19 and Q18 block the most Must requirements; Q1 blocks the most requirements in number, most of them Could or Won't for now.
 

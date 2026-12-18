@@ -1,6 +1,6 @@
 # Requirement status
 
-Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; the performance rows are measured on lith v0.4.1. It covers the 160 Must and Should requirements of docs/requirements.md (Could and Won't for now are left out) and judges each against the code today, not against the "Today:" line of the requirements, which describes the old codebase. "Done" means every acceptance criterion is implemented; "partly" that some are, and the note says which are missing. The Tests column names the tests that cite the requirement, or that prove it where none cites it. Tests in `e2e/` and `editor/test/run.mjs` drive a browser and need Chromium; `editor/test/` runs with `node test/run.mjs` in `editor/`, not with `go test`. The performance requirements are judged from the load test `cmd/tickit-load` (`go tool task load`), whose numbers are in benchmarks/RESULTS.md. Update a row with the change that finishes or breaks its requirement.
+Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; the performance rows are measured on lith v0.4.1. It covers the 166 Must and Should requirements of docs/requirements.md (Could and Won't for now are left out) and judges each against the code today, not against the "Today:" line of the requirements, which describes the old codebase. "Done" means every acceptance criterion is implemented; "partly" that some are, and the note says which are missing. The Tests column names the tests that cite the requirement, or that prove it where none cites it. Tests in `e2e/` and `editor/test/run.mjs` drive a browser and need Chromium; `editor/test/` runs with `node test/run.mjs` in `editor/`, not with `go test`. The performance requirements are judged from the load test `cmd/tickit-load` (`go tool task load`), whose numbers are in benchmarks/RESULTS.md. Update a row with the change that finishes or breaks its requirement.
 
 ## Summary
 
@@ -17,10 +17,10 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 | Notifications | 4 | 0 | 0 | 3 | 0 | 0 |
 | Identity, accounts and sign-in | 5 | 0 | 0 | 1 | 0 | 0 |
 | Administration | 0 | 0 | 0 | 3 | 0 | 0 |
-| Import, export and API | 0 | 0 | 0 | 0 | 0 | 0 |
+| Import, export and API | 0 | 0 | 0 | 0 | 0 | 3 |
 | Audit | 1 | 0 | 0 | 1 | 0 | 0 |
 | Multiplayer | 10 | 0 | 0 | 3 | 0 | 0 |
-| Demo operation | 8 | 0 | 0 | 1 | 0 | 0 |
+| Demo operation | 8 | 0 | 0 | 1 | 0 | 3 |
 | Non-functional: Security | 17 | 0 | 0 | 3 | 0 | 0 |
 | Non-functional: Privacy | 4 | 2 | 0 | 1 | 0 | 0 |
 | Non-functional: Performance and realtime | 4 | 4 | 0 | 1 | 1 | 0 |
@@ -29,7 +29,7 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 | Non-functional: Deployment on the shared host | 8 | 0 | 0 | 0 | 0 | 0 |
 | Non-functional: Backups | 2 | 0 | 0 | 1 | 0 | 0 |
 | Non-functional: Observability | 3 | 0 | 0 | 1 | 0 | 0 |
-| **All** | **102** | **7** | **0** | **49** | **2** | **0** |
+| **All** | **102** | **7** | **0** | **49** | **2** | **6** |
 
 ## Projects
 
@@ -170,11 +170,12 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 
 ## Import, export and API
 
-No Must or Should requirements; of the Coulds:
-
 | ID | Title | Priority | Status | Tests | Note |
 | --- | --- | --- | --- | --- | --- |
+| FR-151 | JSON API | Should | not done | none | Specified on 18 December 2026 (Q27); no `/api/` route exists. |
 | FR-152 | Export issues and pages | Could | done | internal/web/list_test.go: TestListCSV; internal/web/export_test.go: TestPageMarkdown; e2e/export_test.go: TestPageMarkdownDownload (Chromium) | The issue list's "Export CSV" exports its whole result (`GET /issues.csv?<query>`). A page's "Download Markdown", among its actions, is `GET /pages/{id}/markdown`: its document as it is now, CommonMark with GitHub's tables and task lists (`docnodes.Markdown`) under its title as a heading, for whoever may read the page (404 for anyone else), saved as `<slug>.md`; it writes nothing. |
+| FR-153 | Personal API tokens | Should | not done | none | Specified on 18 December 2026 (Q27). |
+| FR-154 | MCP endpoint | Should | not done | none | Specified on 18 December 2026 (Q27). |
 
 ## Audit
 
@@ -214,6 +215,9 @@ No Must or Should requirements; of the Coulds:
 | DM-07 | Moderation | Should | done | internal/tracker/moderation_test.go: TestHideIssue; internal/wiki/moderation_test.go: TestHideVersion; internal/wiki/moderation_test.go: TestHideImage; internal/web/demo_test.go: TestModerateLive; internal/web/moderation_test.go: TestModerateVersionsAndImages; internal/web/demo_test.go: TestBlockedGuest; e2e/demo_test.go: TestModerationHide (Chromium); e2e/comment_hide_test.go: TestModeratorHidesPageComment (Chromium); e2e/comment_hide_test.go: TestModeratorHidesIssueComment, TestHiddenCommentText (Chromium); internal/web/moderation_test.go: TestModeratorHidesPage; e2e/page_hide_test.go: TestModeratorHidesPage (Chromium) | A moderator hides a page where it is (US-135): Hide asks the reason, the page goes to the trash and the tab where Move to trash sends it; readers but staff lose its text in their open tabs; the log offers Restore while a thing is hidden. Issues, comments, pages, page versions and library images are moderated kinds. A hidden version leaves history and compare for everyone but staff (the newest is never hidden); a hidden image shows as "Image hidden by a moderator" in every open reader within a tick and `/img/lib/<id>` answers 404, but the editor shows it as a broken image and a browser that cached it (one day for the library, a year for an upload, privately) keeps its copy. Uploaded images (FR-85, a Could) are a kind of their own, "upload", listed newest first with a thumbnail; hiding one hides it in every page as a library image is hidden, and deleting one removes its bytes and keeps it hidden (internal/web/images_test.go: TestModerateUpload). DM-08 (a Could) is built too: internal/web/moderation_test.go: TestReports. |
 | DM-09 | Search engines stay out of visitor content | Must | done | internal/web/action_test.go: TestHeaders |  |
 | DM-10 | Demo notice and privacy page | Must | done | internal/demo/notice_test.go: TestNotice; e2e/prefs_test.go: TestDisplayPrefs (Chromium) | The privacy page (internal/views/pages.templ) names the operator and a contact, but no test checks its content (DM-10.2). |
+| DM-12 | Demo features behind flags | Should | not done | none | Specified on 18 December 2026 (Q26); every demo part is always on. |
+| DM-13 | Only a demo database is reset or seeded | Should | not done | none | Specified on 18 December 2026 (Q26). |
+| DM-14 | Login required without guests | Should | not done | none | Specified on 18 December 2026 (Q26). |
 
 ## Non-functional: Security
 
