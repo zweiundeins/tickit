@@ -1,0 +1,230 @@
+// Package api is tickit's JSON API (FR-151) and the functions its routes
+// and the MCP tools (FR-154) share. This file is the contract the parts
+// are built against: the transport, the tokens, the writes and MCP.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/zweiundeins/tickit/internal/people"
+)
+
+// Token is an authenticated personal token (FR-153): the person it acts
+// for, as people.Lookup gives them at the time of the call.
+type Token struct {
+	ID     string // the token's row id, never the token itself
+	Person people.Person
+	Write  bool // read and write; false is read only
+}
+
+// Authenticator resolves a bearer token. internal/tokens implements it.
+// Every failure is ErrUnauthorized, so the 401 is the same in each case.
+type Authenticator interface {
+	Authenticate(ctx context.Context, bearer string, now time.Time) (Token, error)
+}
+
+// ErrUnauthorized is a missing, unknown, expired or revoked token.
+var ErrUnauthorized = errors.New("api: unauthorized")
+
+// Codes of FR-151.8.
+const (
+	CodeRefused             = "refused"
+	CodeConflict            = "conflict"
+	CodeUnauthorized        = "unauthorized"
+	CodeForbidden           = "forbidden"
+	CodeNotFound            = "not_found"
+	CodeIdempotencyMismatch = "idempotency_mismatch"
+	CodeRateLimited         = "rate_limited"
+	CodeInvalid             = "invalid" // a body or parameter that does not parse, 400
+)
+
+// Error is the error of FR-151.8, for the JSON routes and the MCP tools.
+type Error struct {
+	Status  int      `json:"-"`
+	Code    string   `json:"code"`
+	Message string   `json:"message,omitempty"`
+	Field   string   `json:"field,omitempty"`
+	Fields  []string `json:"fields,omitempty"`
+	Issue   *Issue   `json:"-"` // a 409's issue as it is now, sent beside "error"
+}
+
+func (e *Error) Error() string { return e.Code + ": " + e.Message }
+
+// Caller is who makes a call: the token and the operation id of
+// FR-151.9 (the Idempotency-Key, or a fresh id).
+type Caller struct {
+	Token Token
+	Op    string
+	At    time.Time
+}
+
+// Service is every call of FR-151.4 and FR-151.5. The JSON routes and the
+// MCP tools call it; neither calls the other over HTTP. A method returns
+// an *Error for every failure a client is told about.
+type Service interface {
+	Projects(ctx context.Context, c Caller) ([]Project, error)
+	People(ctx context.Context, c Caller, project string) ([]Person, error)
+	Issues(ctx context.Context, c Caller, q IssueQuery) (IssuePage, error)
+	Issue(ctx context.Context, c Caller, key string) (Issue, error)
+	Comments(ctx context.Context, c Caller, key, cursor string) (CommentPage, error)
+	History(ctx context.Context, c Caller, key, cursor string) (HistoryPage, error)
+	Activity(ctx context.Context, c Caller, q ActivityQuery) (ActivityPage, error)
+
+	CreateIssue(ctx context.Context, c Caller, in NewIssue) (Issue, error)
+	UpdateIssue(ctx context.Context, c Caller, key string, in IssuePatch) (Issue, error)
+	Transition(ctx context.Context, c Caller, key string, in TransitionIn) (Issue, error)
+	AddComment(ctx context.Context, c Caller, key string, in CommentIn) (Comment, error)
+	Link(ctx context.Context, c Caller, key string, in LinkIn) (Issue, error)
+}
+
+type Project struct {
+	Key        string   `json:"key"`
+	Name       string   `json:"name"`
+	Lead       *Person  `json:"lead,omitempty"`
+	Statuses   []Status `json:"statuses"`
+	OpenIssues int      `json:"open_issues"`
+}
+
+type Status struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Category string `json:"category"`
+}
+
+type Person struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// IssueQuery holds the issue list's query parameters by their names
+// (tracker.Filter's Values and Sort), plus limit and cursor.
+type IssueQuery struct {
+	Params map[string][]string
+	Limit  int // 50 when 0, at most 100
+	Cursor string
+}
+
+type IssuePage struct {
+	Issues []IssueSummary `json:"issues"`
+	Next   string         `json:"next,omitempty"`
+}
+
+type IssueSummary struct {
+	Key      string     `json:"key"`
+	Summary  string     `json:"summary"`
+	Type     string     `json:"type"`
+	Status   Status     `json:"status"`
+	Priority string     `json:"priority"`
+	Assignee *Person    `json:"assignee,omitempty"`
+	Labels   []string   `json:"labels"`
+	Due      string     `json:"due,omitempty"` // YYYY-MM-DD
+	Updated  time.Time  `json:"updated"`
+}
+
+type Issue struct {
+	IssueSummary
+	Project             string         `json:"project"`
+	Reporter            *Person        `json:"reporter,omitempty"`
+	Parent              string         `json:"parent,omitempty"`
+	Children            []string       `json:"children"`
+	Links               []IssueLink    `json:"links"`
+	Estimate            *float64       `json:"estimate,omitempty"`
+	Created             time.Time      `json:"created"`
+	Description         string         `json:"description"`
+	DescriptionMarkdown string         `json:"description_markdown"`
+	DescriptionExact    bool           `json:"description_exact"`
+	Comments            []Comment      `json:"comments"`
+	CommentsNext        string         `json:"comments_next,omitempty"`
+	History             []HistoryEntry `json:"history"`
+	HistoryNext         string         `json:"history_next,omitempty"`
+	// Version is the ETag of FR-151.7: the issue's version and its
+	// description document's, "<issue>.<description>".
+	Version string `json:"version"`
+}
+
+type IssueLink struct {
+	Kind  string `json:"kind"` // as the issue page names it, e.g. "blocks"
+	Issue string `json:"issue"`
+}
+
+type Comment struct {
+	ID       string    `json:"id"`
+	Author   Person    `json:"author"`
+	Created  time.Time `json:"created"`
+	Body     string    `json:"body"`          // markup
+	Markdown string    `json:"body_markdown"` // for display
+}
+
+type CommentPage struct {
+	Comments []Comment `json:"comments"`
+	Next     string    `json:"next,omitempty"`
+}
+
+type HistoryEntry struct {
+	At     time.Time       `json:"at"`
+	Person Person          `json:"person"`
+	Field  string          `json:"field"`
+	From   json.RawMessage `json:"from"`
+	To     json.RawMessage `json:"to"`
+}
+
+type HistoryPage struct {
+	History []HistoryEntry `json:"history"`
+	Next    string         `json:"next,omitempty"`
+}
+
+type ActivityQuery struct {
+	Since   time.Time
+	Cursor  string
+	Project string
+}
+
+type ActivityPage struct {
+	Changes []Change `json:"changes"`
+	Next    string   `json:"next,omitempty"`
+}
+
+type Change struct {
+	At     time.Time `json:"at"`
+	Person Person    `json:"person"`
+	Issue  string    `json:"issue"`
+	Kind   string    `json:"kind"`
+	Fields []string  `json:"fields,omitempty"`
+}
+
+type NewIssue struct {
+	Project     string   `json:"project"`
+	Type        string   `json:"type"`
+	Summary     string   `json:"summary"`
+	Description string   `json:"description,omitempty"` // markup
+	Assignee    string   `json:"assignee,omitempty"`
+	Priority    string   `json:"priority,omitempty"`
+	Labels      []string `json:"labels,omitempty"`
+	Parent      string   `json:"parent,omitempty"`
+}
+
+// IssuePatch is a PATCH body (FR-151.6): a field present with null clears
+// it, a field absent stays. Each value is the field's raw JSON so the two
+// can be told apart; IfMatch comes from the If-Match header.
+type IssuePatch struct {
+	Fields             map[string]json.RawMessage
+	DescriptionReplace bool
+	IfMatch            string
+}
+
+type TransitionIn struct {
+	Status  string `json:"status"` // id or name
+	IfMatch string `json:"-"`
+}
+
+type CommentIn struct {
+	Body string `json:"body"` // markup
+}
+
+type LinkIn struct {
+	Kind  string `json:"kind"`
+	Issue string `json:"issue"`
+}
