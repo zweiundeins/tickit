@@ -273,7 +273,7 @@ func (s *Server) issuePage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		m, err := loadIssue(ctx, q, f.k.Issue, time.Now(), can)
+		m, err := s.loadIssue(ctx, q, f.k.Issue, time.Now(), can)
 		if err != nil {
 			return Page{}, err
 		}
@@ -412,7 +412,7 @@ func (s *Server) issueView(ctx context.Context, q sqlite.Querier, actor people.P
 			if err != nil {
 				return nil, err
 			}
-			m, err := loadIssue(ctx, q, arg, time.Now(), can)
+			m, err := s.loadIssue(ctx, q, arg, time.Now(), can)
 			if err != nil {
 				return nil, err
 			}
@@ -496,6 +496,16 @@ func (s *Server) issueTypingView(ctx context.Context, q sqlite.Querier, actor pe
 }
 
 // loadIssue reads everything the issue's view shows.
+// loadIssue is loadIssue with the server's assignee picker (DM-14.5).
+func (s *Server) loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time, can func(string) bool) (views.Issue, error) {
+	m, err := loadIssue(ctx, q, id, now, can)
+	if err != nil || s.demoOn {
+		return m, err
+	}
+	m.Assignable, err = s.assignable(ctx, q, m.ProjectID)
+	return m, err
+}
+
 func loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time, can func(string) bool) (views.Issue, error) {
 	d, err := tracker.IssueDetail(ctx, q, id)
 	if err != nil {
@@ -947,7 +957,7 @@ func (s *Server) issueCommand(ctx context.Context, a action, id, field string, r
 		case "cdelete":
 			return tracker.DeleteComment{By: by, Comment: req.Ref}, nil
 		case "chide":
-			if access.SiteCan(by.Actor, access.Moderate) { // logged as on the moderation page (DM-07.4)
+			if s.moderates(by.Actor) { // logged as on the moderation page (DM-07.4)
 				action := demo.ActHide
 				if v == "show" {
 					action = demo.ActRestore
@@ -1149,7 +1159,7 @@ func (s *Server) createDialog(ctx context.Context, q sqlite.Querier, actor peopl
 		}
 	}
 	if p.Project != "" {
-		if p.People, err = tracker.Assignable(ctx, q, p.Project, "", time.Now()); err != nil {
+		if p.People, err = s.assignable(ctx, q, p.Project); err != nil {
 			return nil, err
 		}
 	}

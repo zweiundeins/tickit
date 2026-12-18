@@ -72,18 +72,22 @@ templ Layout(s Shell) {
 				Header:       header(s),
 				Sidebar:      s.Sidebar,
 				SidebarLabel: s.SidebarLabel,
-				Notice:       DemoNotice(s.NextReset, s.Prefs.HideDemo),
+				Notice:       demoNotice(s),
 				Footer:       ui.FooterProps{Links: []ui.NavItem{{Label: "Privacy", Href: "/privacy"}, {Label: "Design system", Href: "/design"}}},
 				Width:        s.Width,
 			}) {
 				{ children... }
 			}
-			if !s.Prefs.HideHint {
+			if s.Demo && !s.Prefs.HideHint {
 				@firstVisitHint(s.Present)
 			}
-			@ReportDialog()
+			if s.Demo {
+				@ReportDialog()
+			}
 			<div class="tk-float">
-				@DemoAlert(s.DemoAlert)
+				if s.Demo {
+					@DemoAlert(s.DemoAlert)
+				}
 				@ui.Notice(ui.NoticeProps{Tone: ui.ToneWarn, Icon: "clock", Class: "tk-reconnecting", Attrs: templ.Attributes{"id": "reconnecting", "hidden": true, "data-attr:hidden": reconnectHidden}}) {
 					<p aria-hidden="true" data-text={ reconnectText }>Reconnecting…</p>
 				}
@@ -203,8 +207,14 @@ templ firstVisitHint(present bool) {
 // personMenu is what the person's menu holds besides their face and name:
 // who they are, their name to change (FR-121), and login or logout.
 templ personMenu(s Shell) {
+	if s.Me.Kind == people.Visitor {
+		@ui.MenuItem(ui.MenuItemProps{Label: "Log in", Icon: "login", Href: loginURL(s.Path)})
+		return
+	}
 	<div class="tk-me__body">
-		if s.Me.Kind == people.Account {
+		if s.Me.Kind == people.Account && !s.Demo {
+			<p class="tk-me__who">Logged in.</p>
+		} else if s.Me.Kind == people.Account {
 			<p class="tk-me__who">Logged in as staff.</p>
 		} else {
 			<p class="tk-me__who">You are a guest. Others see this name beside what you do.</p>

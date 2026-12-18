@@ -24,7 +24,9 @@ import (
 	"github.com/zweiundeins/lith/sqlite"
 	"github.com/zweiundeins/lith/writer"
 
+	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/demo"
+	"github.com/zweiundeins/tickit/internal/demo/words"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/ui"
 )
@@ -48,6 +50,14 @@ type Config struct {
 	// Projectors are the events runner's stats, which the demo's reset
 	// waits on (demo.Config.Projectors); nil without a runner.
 	Projectors func() events.Stats
+	// Demo runs tickit as the public demo (DM-12): guests, the nightly
+	// reset and "Reset now", moderation, reports, the word list, the
+	// caps, the demo notice and the demo's privacy page. Without it every
+	// page needs a login (DM-14) and those parts are not registered.
+	Demo bool
+	// Operator is who runs an instance without the demo, with a contact:
+	// the login and privacy pages name them (DM-12.6).
+	Operator string
 	// StreamWait is how long an action waits for its tab's stream to open
 	// before it answers 409 (DefaultStreamWait when zero, negative: no
 	// wait): a page posts some actions as it loads, while its stream opens.
@@ -88,7 +98,10 @@ type Server struct {
 	probes  []string // a URL of every GET route, for the test that GET never writes (NFR-06)
 	actions []string // the pattern of every action, for the security tests (NFR-01, NFR-03)
 	views   *ViewRegistry
-	demo    *demo.Demo // the reset, caps and blocks (routes_demo.go)
+	demo    *demo.Demo // the reset, caps and blocks (routes_demo.go); nil without the demo
+	// demoOn: the server runs the demo's parts (Config.Demo).
+	demoOn   bool
+	operator string
 }
 
 // New returns the server of cfg's database, writer and hub, with every
@@ -156,17 +169,31 @@ func New(cfg Config) (*Server, error) {
 		lists:    &listsCache{hub: cfg.Hub},
 		mux:      http.NewServeMux(),
 		views:    newViewRegistry(),
+		demoOn:   cfg.Demo,
+		operator: cfg.Operator,
 	}
-	if s.demo, err = demo.New(demo.Config{DB: cfg.DB, W: cfg.W, Log: cfg.Log, Changed: cfg.Hub.Changed, MarkAll: cfg.Hub.MarkAll,
-		Projectors: cfg.Projectors, OnReset: s.metrics.reset}); err != nil {
-		return nil, err
+	words.Use(cfg.Demo) // DM-06.4 is the demo's: one mode per process
+	if cfg.Demo {
+		if s.demo, err = demo.New(demo.Config{DB: cfg.DB, W: cfg.W, Log: cfg.Log, Changed: cfg.Hub.Changed, MarkAll: cfg.Hub.MarkAll,
+			Projectors: cfg.Projectors, OnReset: s.metrics.reset}); err != nil {
+			return nil, err
+		}
 	}
 	s.register()
 	return s, nil
 }
 
 // Demo is the demo's reset, caps and blocks: cmd/tickit runs its schedule.
+// It is nil without the demo.
 func (s *Server) Demo() *demo.Demo { return s.demo }
+
+// DemoOn reports whether the server runs the demo's parts (Config.Demo).
+func (s *Server) DemoOn() bool { return s.demoOn }
+
+// moderates reports whether p moderates: a demo's part (DM-12.5).
+func (s *Server) moderates(p people.Person) bool {
+	return s.demoOn && access.SiteCan(p, access.Moderate)
+}
 
 // register calls every area's registration, each in its own file, so that
 // areas add routes and views without touching another's file.
@@ -188,8 +215,10 @@ func (s *Server) register() {
 	s.routesPeople()
 	s.routesDashboards()
 	s.routesAdmin()
-	s.routesModeration()
-	s.routesDemo()
+	if s.demoOn { // gone, not hidden, without the demo (DM-12.3)
+		s.routesModeration()
+		s.routesDemo()
+	}
 	s.routesDesign()
 }
 
@@ -237,7 +266,11 @@ func (s *Server) Actions() []string { return slices.Clone(s.actions) }
 // it (cmd/tickit).
 func (s *Server) Handler() http.Handler {
 	// Recovery inside the actor's middleware: the error page's shell is theirs.
-	h := people.Middleware(s.db, s.log)(s.recoverPages(s.mux))
+	h := s.recoverPages(s.mux)
+	if !s.demoOn {
+		h = s.loginGate(h)
+	}
+	h = people.Middleware(s.db, s.log, s.demoOn)(h)
 	h = s.sessions.Handler(h) // inside CSRF: a refused request gets no cookie
 	h = edge.CSRF{Datastar: []string{"POST /cmd/", "POST /pace", "POST /ack", "POST /alive"}}.Handler(h)
 	h = edge.SecurityHeaders{CSP: edge.DefaultCSP(), HSTS: s.secure}.Handler(h)

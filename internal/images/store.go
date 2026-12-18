@@ -45,6 +45,9 @@ type Upload struct {
 	On      string // the subject's id
 	Image   Image
 	Gate    func(tx *writer.Tx) error
+	// Uncapped leaves out the caps between two resets: without the demo
+	// there is no reset (DM-12.1).
+	Uncapped bool
 }
 
 func (c Upload) Validate() error {
@@ -84,6 +87,7 @@ func (c Upload) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	}
 	size := int64(len(c.Image.Data))
 	switch {
+	case c.Uncapped:
 	case n >= PerPerson:
 		return nil, &writer.Refusal{Msg: fmt.Sprintf("You uploaded %d images since the last reset, the most one person may. Use one of them again or an image of the library.", PerPerson)}
 	case mine+size > PerPersonBytes:

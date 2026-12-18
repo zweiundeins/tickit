@@ -12,16 +12,17 @@ import (
 // Admin is an admin page (FR-140 to FR-144): the tabs, then the tab's
 // content (the children). One outcome line serves every action of the
 // page.
-templ Admin(tab AdminTab) {
+templ Admin(tab AdminTab, mode AdminMode) {
 	<div class="tk-admin" data-signals={ adminSignals } data-effect={ adminSettled }>
 		<header class="tk-pagehead">
 			<div>
 				<p class="tk-eyebrow">Site admin</p>
 				<h1>Administration</h1>
+				<p id="admin-mode">{ mode.Text() }</p>
 			</div>
 			@ui.Outcome(ui.OutcomeProps{ID: "admin-outcome", Attrs: templ.Attributes{"data-text": "$_admin.field ? '' : $_admin.msg", "data-attr:data-kind": adminKind}})
 		</header>
-		@ui.TabNav("Administration", adminTabs(tab))
+		@ui.TabNav("Administration", adminTabs(DemoOn(ctx), tab))
 		<div class="tk-admin__body">
 			{ children... }
 		</div>
@@ -40,12 +41,7 @@ templ AdminAccountsTab(a AdminAccounts) {
 				}
 				{{ role := ui.FieldProps{ID: "admin-role", Label: "Site role", HideLabel: true} }}
 				@ui.Field(role) {
-					@ui.Select(ui.SelectProps{ID: role.ID, Name: "role", Size: ui.SizeSM, Options: []ui.Option{
-						{Value: "", Label: "Any role", Selected: a.Filter.Role == ""},
-						{Value: "admin", Label: "Site admins", Selected: a.Filter.Role == people.Admin},
-						{Value: "moderator", Label: "Moderators", Selected: a.Filter.Role == people.Moderator},
-						{Value: "none", Label: "No role", Selected: a.Filter.Role == people.NoRole},
-					}})
+					@ui.Select(ui.SelectProps{ID: role.ID, Name: "role", Size: ui.SizeSM, Options: roleFilter(DemoOn(ctx), a.Filter.Role)})
 				}
 				{{ status := ui.FieldProps{ID: "admin-status", Label: "Status", HideLabel: true} }}
 				@ui.Field(status) {
@@ -132,7 +128,7 @@ templ adminMenu() {
 		<template data-sb-menu>
 			<div role="group" aria-label="Site role">
 				<div class="tk-menu__label-group tk-eyebrow" aria-hidden="true">Site role</div>
-				for _, role := range []people.SiteRole{people.NoRole, people.Moderator, people.Admin} {
+				for _, role := range siteRoles(DemoOn(ctx)) {
 					<button type="button" class="tk-menu__item" role="menuitem" data-action={ templ.SafeURL("role:" + string(role)) } data-menu-check="radio">
 						<span class="tk-menu__check">
 							@ui.Icon("check")
@@ -189,11 +185,7 @@ templ adminCreateForm() {
 			}
 			{{ role := ui.FieldProps{ID: "new-role", Label: "Site role", ErrorAttrs: FieldError("_admin", "role")} }}
 			@ui.Field(role) {
-				@ui.Select(ui.SelectProps{ID: role.ID, Size: ui.SizeSM, DescribedBy: role.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_admin.role"}, Options: []ui.Option{
-					{Value: "none", Label: "No role", Selected: true},
-					{Value: "moderator", Label: "Moderator"},
-					{Value: "admin", Label: "Site admin"},
-				}})
+				@ui.Select(ui.SelectProps{ID: role.ID, Size: ui.SizeSM, DescribedBy: role.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_admin.role"}, Options: newRoles(DemoOn(ctx))})
 			}
 			{{ pw := ui.FieldProps{ID: "new-password", Label: "First password", Required: true, Hint: "8 to 128 characters. They change it when they first log in.", ErrorAttrs: FieldError("_admin", "password")} }}
 			@ui.Field(pw) {

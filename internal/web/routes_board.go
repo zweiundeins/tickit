@@ -870,7 +870,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		cands, err := tracker.Assignable(ctx, q, p.ID, "", time.Now())
+		cands, err := s.assignable(ctx, q, p.ID)
 		if err != nil {
 			return Page{}, err
 		}

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/base64"
@@ -42,23 +43,27 @@ const PasswordPath = "/account"
 // the writer.
 func (s *Server) routesAdmin() {
 	s.get("GET /admin", s.adminPage(views.TabAccounts, s.adminAccounts), "/admin", "/admin?q=ada&role=admin&status=active&page=2")
-	s.get("GET /admin/guests", s.adminPage(views.TabGuests, s.adminGuests))
 	s.get("GET /admin/stats", s.adminPage(views.TabStats, s.adminStats))
 	s.get("GET /admin/security", s.adminPage(views.TabSecurity, s.adminSecurity), "/admin/security", "/admin/security?kind=login&before=5&account=a-x")
-	s.get("GET /admin/demo", s.adminPage(views.TabDemo, s.adminDemo))
 	s.get("GET "+PasswordPath, http.HandlerFunc(s.accountPage))
-	s.probes = append(s.probes, "/stream?tab=probe&v=admin-accounts:,admin-stats:,admin-demo:,account:nope")
 	s.post("POST /cmd/admin/create", s.adminCreate)
 	s.post("POST /cmd/admin/role", s.adminRole)
 	s.post("POST /cmd/admin/active", s.adminActive)
 	s.post("POST /cmd/admin/erase", s.adminErase)
-	s.post("POST /cmd/admin/reset", s.adminReset)
 	s.post("POST /cmd/account/password", s.changePassword)
 	s.post("POST /cmd/account/end-session", s.endSession)
 	s.views.Register("admin-accounts", s.adminAccountsView)
 	s.views.Register("admin-stats", s.adminStatsView)
-	s.views.Register("admin-demo", s.adminDemoView)
 	s.views.Register("account", s.accountView)
+	if !s.demoOn { // guests and the reset are the demo's (DM-12.3)
+		s.probes = append(s.probes, "/stream?tab=probe&v=admin-accounts:,admin-stats:,account:nope")
+		return
+	}
+	s.get("GET /admin/guests", s.adminPage(views.TabGuests, s.adminGuests))
+	s.get("GET /admin/demo", s.adminPage(views.TabDemo, s.adminDemo))
+	s.probes = append(s.probes, "/stream?tab=probe&v=admin-accounts:,admin-stats:,admin-demo:,account:nope")
+	s.post("POST /cmd/admin/reset", s.adminReset)
+	s.views.Register("admin-demo", s.adminDemoView)
 }
 
 // errForbidden is a view's answer to a person without the right: 403.
@@ -79,7 +84,11 @@ func (s *Server) adminPage(tab views.AdminTab, build adminTab) http.HandlerFunc 
 			if err != nil {
 				return Page{}, err
 			}
-			return Page{Title: "Administration", Nav: "admin", Width: "full", Views: vs, Components: []string{"context-menu"}, Body: within(views.Admin(tab), body)}, nil
+			mode := views.AdminMode{Demo: s.demoOn} // DM-12.9
+			if mode.DemoDB, err = demo.IsDemo(ctx, q); err != nil {
+				return Page{}, err
+			}
+			return Page{Title: "Administration", Nav: "admin", Width: "full", Views: vs, Components: []string{"context-menu"}, Body: within(views.Admin(tab, mode), body)}, nil
 		})
 	}
 }
@@ -260,7 +269,7 @@ func (s *Server) adminSecurity(ctx context.Context, q sqlite.Querier, r *http.Re
 	if !people.ValidID(f.Person) {
 		f.Person = ""
 	}
-	if !contains(append(people.SecurityKinds, demo.EventReset), f.Kind) {
+	if !contains(append(people.SecurityKinds, demo.EventReset, demo.EventMark), f.Kind) {
 		f.Kind = ""
 	}
 	f.Before, _ = strconv.ParseInt(v.Get("before"), 10, 64)
@@ -372,7 +381,7 @@ func (s *Server) newAccount(a action, email, username, name, role, password stri
 		return nil, tabs.Refuse("password", "A password has 8 to 128 characters.")
 	}
 	sr := people.SiteRole(role)
-	if !sr.Valid() {
+	if !sr.Valid() || !s.demoOn && sr == people.Moderator { // DM-12.5
 		return nil, tabs.Refuse("role", "Pick a site role.")
 	}
 	c := people.NewAccount{Admin: a.By.Actor, CreateAccount: people.CreateAccount{ID: people.NewAccountID(), Email: email, Username: username,
@@ -405,6 +414,10 @@ func (s *Server) adminRole(w http.ResponseWriter, r *http.Request) {
 	}
 	a, ok := s.decode(w, r, classField, &req)
 	if !ok {
+		return
+	}
+	if !s.demoOn && people.SiteRole(req.Role) == people.Moderator { // DM-12.5: none and admin alone
+		s.act(w, r, a, refuse("role", "Pick a site role: none or admin."))
 		return
 	}
 	if s.actStaff(w, r, a, people.SetRole{Admin: a.By.Actor, Account: req.Account, Role: people.SiteRole(req.Role), At: a.By.At}) {
@@ -491,6 +504,9 @@ func (s *Server) adminReset(w http.ResponseWriter, r *http.Request) {
 	res, ok := s.run(w, r, a, writer.Func(func(tx *writer.Tx) error {
 		if err := access.Require(tx, a.By.Actor, access.Administer, access.Scope{}); err != nil {
 			return err
+		}
+		if on, err := demo.IsDemo(tx.Context(), tx); err != nil || !on { // DM-13.3
+			return cmp.Or(err, error(&writer.Refusal{Msg: "This database is not a demo's, so it is never reset."}))
 		}
 		return people.LogSecurity{Kind: demo.EventReset, Outcome: people.OutcomeOK, Person: a.By.Actor.ID, Actor: a.By.Actor.ID, Detail: "reset now", At: a.By.At}.Apply(tx)
 	}))

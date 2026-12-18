@@ -51,8 +51,15 @@ func demoAlert(st demo.Status) string {
 // read in between would show a half-seeded board. The reset renders every
 // view again once it ends (Demo.Reset's MarkAll). The demo's, the tab's and
 // the prefs' views stay out of it: they say that the demo resets.
+//
+// Without the demo there is no reset: quiet marks the render's context
+// instead, so the view leaves out the demo's parts (views.DemoOn).
 func (s *Server) quiet(v live.View) live.View {
 	render := v.Render
+	if !s.demoOn {
+		v.Render = func(ctx context.Context, tx *sql.Tx) (any, error) { return render(views.WithoutDemo(ctx), tx) }
+		return v
+	}
 	v.Render = func(ctx context.Context, tx *sql.Tx) (any, error) {
 		q := s.demo.Quiet()
 		if q%2 == 1 {

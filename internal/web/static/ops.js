@@ -24,6 +24,14 @@ window.tkOps = (() => {
 		const s = document.getElementById('stream')
 		if (s) s.replaceWith(s.cloneNode(true))
 	}
+	// An action answered 401 has no login behind it (DM-14.1): the stream
+	// opened again brings the frame that leads to the login page.
+	const fetch0 = window.fetch
+	window.fetch = async (...args) => {
+		const res = await fetch0(...args)
+		if (res.status === 401) reopen()
+		return res
+	}
 	return {
 		// send follows op, whose request is the promise of an @post.
 		send(op, request) {

@@ -218,7 +218,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if len(specs) > 0 && mustChange(w, actor) { // FR-141.1: the account's page alone, which has no views
+	if len(specs) > 0 && !slices.Equal(specs, []string{PublicView}) && mustChange(w, actor) { // FR-141.1: the account's page alone, which has no views
 		return
 	}
 	var list []live.View
@@ -253,7 +253,13 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	// Shared views first, the tab's own last: its outcomes arrive with
 	// the frames they concern, in the same tick.
-	list = append(list, s.quiet(s.personView(actor)), s.demoView(), connectedView, tabs.PrefsView(sid, tab), tabs.View(sid, tab))
+	if actor.Kind != people.Visitor { // a visitor is nobody (DM-14)
+		list = append(list, s.quiet(s.personView(actor)))
+	}
+	if s.demoOn {
+		list = append(list, s.demoView())
+	}
+	list = append(list, connectedView, tabs.PrefsView(sid, tab), tabs.View(sid, tab))
 	spec := live.Spec{
 		ID:        streamID(actor, tab),
 		Client:    client,

@@ -33,17 +33,48 @@ const (
 	TabDemo     AdminTab = "demo"
 )
 
-func adminTabs(cur AdminTab) []ui.NavItem {
+// adminTabs are the admin pages' tabs; Guests and Demo are the demo's
+// (DM-12.3).
+func adminTabs(demo bool, cur AdminTab) []ui.NavItem {
 	item := func(t AdminTab, label, href, icon string) ui.NavItem {
 		return ui.NavItem{Label: label, Href: href, Icon: icon, Current: t == cur}
 	}
-	return []ui.NavItem{
-		item(TabAccounts, "Accounts", "/admin", "users"),
-		item(TabGuests, "Guests", "/admin/guests", "user"),
-		item(TabStats, "Statistics", "/admin/stats", "chart"),
-		item(TabSecurity, "Security log", "/admin/security", "lock"),
-		item(TabDemo, "Demo", "/admin/demo", "clock"),
+	tabs := []ui.NavItem{item(TabAccounts, "Accounts", "/admin", "users")}
+	if demo {
+		tabs = append(tabs, item(TabGuests, "Guests", "/admin/guests", "user"))
 	}
+	tabs = append(tabs, item(TabStats, "Statistics", "/admin/stats", "chart"), item(TabSecurity, "Security log", "/admin/security", "lock"))
+	if demo {
+		tabs = append(tabs, item(TabDemo, "Demo", "/admin/demo", "clock"))
+	}
+	return tabs
+}
+
+// roleFilter is the accounts filter's choice of site roles.
+func roleFilter(demo bool, cur people.SiteRole) []ui.Option {
+	opts := []ui.Option{{Value: "", Label: "Any role", Selected: cur == ""}, {Value: "admin", Label: "Site admins", Selected: cur == people.Admin}}
+	if demo {
+		opts = append(opts, ui.Option{Value: "moderator", Label: "Moderators", Selected: cur == people.Moderator})
+	}
+	return append(opts, ui.Option{Value: "none", Label: "No role", Selected: cur == people.NoRole})
+}
+
+// newRoles are the site roles of the new account form.
+func newRoles(demo bool) []ui.Option {
+	opts := []ui.Option{{Value: "none", Label: "No role", Selected: true}}
+	if demo {
+		opts = append(opts, ui.Option{Value: "moderator", Label: "Moderator"})
+	}
+	return append(opts, ui.Option{Value: "admin", Label: "Site admin"})
+}
+
+// siteRoles are the roles an admin gives: the moderator is the demo's
+// (DM-12.5).
+func siteRoles(demo bool) []people.SiteRole {
+	if demo {
+		return []people.SiteRole{people.NoRole, people.Moderator, people.Admin}
+	}
+	return []people.SiteRole{people.NoRole, people.Admin}
 }
 
 // AdminAccounts is the accounts list (FR-140.1).

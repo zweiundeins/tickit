@@ -37,7 +37,7 @@ func (s *server) start() (time.Time, error) {
 		res.Body.Close()
 		return time.Time{}, fmt.Errorf("something serves %s already", s.addr)
 	}
-	args := []string{s.bin, "serve", "-db", s.db, "-addr", s.addr, "-metrics", s.metrics, "-streams", "200"}
+	args := []string{s.bin, "serve", "-demo", "-db", s.db, "-addr", s.addr, "-metrics", s.metrics, "-streams", "200"} // guests on the seeded demo
 	if s.cpus != "" {
 		args = append([]string{"taskset", "-c", s.cpus}, args...)
 	}

@@ -623,7 +623,12 @@ func (s *Server) pick(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		case "person":
-			rows, err := tx.QueryContext(ctx, `SELECT id FROM people WHERE instr(lower(display_name), ?) > 0 ORDER BY instr(lower(display_name), ?) != 1, display_name LIMIT 8`, low, low)
+			list := `SELECT id FROM people WHERE instr(lower(display_name), ?) > 0 ORDER BY instr(lower(display_name), ?) != 1, display_name LIMIT 8`
+			if !s.demoOn { // DM-14.5: accounts alone, no guests or seeded people
+				list = `SELECT p.id FROM people p JOIN accounts a ON a.person_id = p.id WHERE a.status = 'active' AND instr(lower(p.display_name), ?) > 0
+					ORDER BY instr(lower(p.display_name), ?) != 1, p.display_name LIMIT 8`
+			}
+			rows, err := tx.QueryContext(ctx, list, low, low)
 			if err != nil {
 				return err
 			}

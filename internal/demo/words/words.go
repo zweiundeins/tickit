@@ -7,6 +7,7 @@ package words
 import (
 	_ "embed"
 	"strings"
+	"sync/atomic"
 	"unicode"
 )
 
@@ -53,10 +54,20 @@ func rot13(s string) string {
 // swaps are the digits and signs people type for letters.
 var swaps = strings.NewReplacer("0", "o", "1", "i", "3", "e", "4", "a", "5", "s", "7", "t", "@", "a", "$", "s", "!", "i")
 
+// off turns the list off for the process: tickit without the demo (DM-12).
+var off atomic.Bool
+
+// Use turns the list on or off for the whole process: on with the demo,
+// off without it (DM-12.1). It is on until Use says otherwise.
+func Use(on bool) { off.Store(!on) }
+
 // Blocked reports whether s holds a word of the list: a whole word after
 // lower case and the usual swaps, or a starred entry anywhere in its
-// letters.
+// letters. It is false for everything while the list is off.
 func Blocked(s string) bool {
+	if off.Load() {
+		return false
+	}
 	s = swaps.Replace(strings.ToLower(s))
 	for _, w := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) }) {
 		if whole[w] {

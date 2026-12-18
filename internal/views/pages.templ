@@ -2,12 +2,18 @@ package views
 
 import "github.com/zweiundeins/tickit/internal/ui"
 
-// Login is the login page of staff (FR-122). Visitors need no account
-// (DM-01), and the page publishes no shared password (DM-01.3).
-templ Login() {
+// Login is the login page (FR-122). On the demo only staff log in, since
+// visitors need no account (DM-01), and the page publishes no shared
+// password (DM-01.3). Without the demo everyone logs in, and the page
+// names the operator (DM-12.6).
+templ Login(operator string) {
 	<section class="tk-login" aria-labelledby="login-title" data-signals={ loginSignals }>
 		<h1 id="login-title">Log in</h1>
-		<p class="tk-login__lede">Only the staff of zwei und eins gmbh log in, to moderate and to run the demo. Everyone else uses tickit as a guest, without an account.</p>
+		if DemoOn(ctx) {
+			<p class="tk-login__lede">Only the staff of zwei und eins gmbh log in, to moderate and to run the demo. Everyone else uses tickit as a guest, without an account.</p>
+		} else {
+			<p class="tk-login__lede">Log in with the account a site admin made for you. This tickit is run by { operator }.</p>
+		}
 		<form class="stack" novalidate data-on:submit__prevent={ login } data-on:datastar-fetch={ loginFailed } data-effect={ loginSettled }>
 			{{ email := ui.FieldProps{ID: "login-email", Label: "Email", Required: true, ErrorAttrs: fieldMsg("_login", "problem", "email")} }}
 			@ui.Field(email) {
@@ -49,6 +55,34 @@ templ Privacy() {
 			<p>Pages load nothing from other sites: no fonts, scripts, images, analytics or embeds.</p>
 			<h2>Contact</h2>
 			<p>zwei und eins gmbh runs tickit. For questions about your data, write to <a href="mailto:hello@zweiundeins.gmbh">hello@zweiundeins.gmbh</a>.</p>
+		</div>
+	</article>
+}
+
+// PrivacyPrivate is the privacy page of tickit without the demo
+// (DM-12.1, DM-12.6): what it stores, for how long, and who runs it.
+templ PrivacyPrivate(operator string) {
+	<article class="tk-privacy" aria-labelledby="privacy-title">
+		<header class="tk-pagehead">
+			<div>
+				<p class="tk-eyebrow">Your data</p>
+				<h1 id="privacy-title">Privacy</h1>
+			</div>
+		</header>
+		<div class="prose">
+			<p>This tickit is run by { operator }. Only people with an account log in, and only they see what is in it.</p>
+			<h2>Your account</h2>
+			<p>An account holds an email address, a username, a full name, a hash of the password and a site role. A site admin creates it, and deactivates or erases it. A login lasts as long as the operator set; tickit keeps it with the browser's name and the times, never the address. Logins, failed logins and changes of roles go into a security log, which keeps them 90 days.</p>
+			<h2>What you write</h2>
+			<p>tickit stores what you write (issues, pages, comments, images) with your name and the time, and the history of every change, until someone deletes it. It keeps the state of the pages you have open for 3 days, notifications for 90 days, and your display settings until a year after you last changed them.</p>
+			<h2>Addresses and logs</h2>
+			<p>Your network address is held in memory only, to limit how fast one address may log in or make changes, and in the web server's access log, if the operator keeps one. tickit's own logs hold no text of issues, pages or comments.</p>
+			<h2>The one cookie</h2>
+			<p>tickit sets one cookie, <code>__Host-sid</code>, which it needs to work: it tells tickit which login a request belongs to. It holds a random id and nothing else. tickit sets no other cookie, so it asks for no consent.</p>
+			<h2>No third parties</h2>
+			<p>Pages load nothing from other sites: no fonts, scripts, images, analytics or embeds.</p>
+			<h2>Contact</h2>
+			<p>For questions about your data, contact { operator }.</p>
 		</div>
 	</article>
 }
