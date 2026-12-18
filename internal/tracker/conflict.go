@@ -22,17 +22,18 @@ import (
 // To use the refused value anyway, the page sends the same change again
 // with Seen set to version.
 type Conflict struct {
-	Kind           string `json:"kind"`             // "conflict"
-	Field          string `json:"field"`            // the field the page shows the message at: FieldPriority, FieldMove
-	Label          string `json:"label"`            // the field as the message names it: "priority", "due date"
-	By             string `json:"by"`               // who changed it
-	Name           string `json:"name"`             // their display name
-	At             int64  `json:"at"`               // when, in unix ms
-	Theirs         string `json:"theirs"`           // the value they set, as the page shows it
-	Yours          string `json:"yours"`            // the value refused
-	Version        int64  `json:"version"`          // the issue's version now: resend with Seen = Version
-	Key            string `json:"key,omitempty"`    // a move's issue key
-	Status         string `json:"status,omitempty"` // a move's status now, by id
+	Kind           string   `json:"kind"`             // "conflict"
+	Field          string   `json:"field"`            // the field the page shows the message at: FieldPriority, FieldMove
+	Label          string   `json:"label"`            // the field as the message names it: "priority", "due date"
+	By             string   `json:"by"`               // who changed it
+	Name           string   `json:"name"`             // their display name
+	At             int64    `json:"at"`               // when, in unix ms
+	Theirs         string   `json:"theirs"`           // the value they set, as the page shows it
+	Yours          string   `json:"yours"`            // the value refused
+	Version        int64    `json:"version"`          // the issue's version now: resend with Seen = Version
+	Key            string   `json:"key,omitempty"`    // a move's issue key
+	Status         string   `json:"status,omitempty"` // a move's status now, by id
+	Fields         []string `json:"fields,omitempty"` // every field UpdateIssue refused as changed, Field first
 	writer.Refusal `json:"-"`
 }
 
