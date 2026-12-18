@@ -56,8 +56,13 @@ func (s *Svc) CreateProject(ctx context.Context, c Caller, in NewProject) (Proje
 	if !people.ValidID(lead) {
 		return Project{}, writeRefused("lead", "That person does not exist.")
 	}
+	wf, err := newWorkflow(in)
+	if err != nil {
+		return Project{}, err
+	}
 	res, err := s.do(ctx, func(tx *writer.Tx) ([]byte, error) {
-		cmd := tracker.CreateProject{By: callerBy(c), Key: in.Key, Name: in.Name, Description: in.Description, Lead: lead, Open: true}
+		cmd := tracker.CreateProject{By: callerBy(c), Key: in.Key, Name: in.Name, Description: in.Description, Lead: lead, Open: true,
+			Repo: in.Repo, Workflow: wf}
 		if err := cmd.Validate(); err != nil {
 			return nil, err
 		}
@@ -106,40 +111,16 @@ func (s *Writes) CreateIssue(ctx context.Context, c Caller, in NewIssue) (Issue,
 	if err := canWrite(c); err != nil {
 		return Issue{}, err
 	}
-	assignee := meAs(c, in.Assignee)
-	if assignee != "" && !people.ValidID(assignee) {
-		return Issue{}, writeRefused(tracker.FieldAssignee, "That person does not exist.")
-	}
-	var estimate *int
-	if in.Estimate != nil {
-		m, err := minutes(*in.Estimate)
-		if err != nil {
-			return Issue{}, err
-		}
-		estimate = &m
-	}
-	desc, err := s.parse(ctx, c.Token.Person, in.Description, markup.Text, tracker.FieldDescription)
+	plan, err := s.prepareCreate(ctx, c, in)
 	if err != nil {
 		return Issue{}, err
 	}
-	by := callerBy(c)
 	res, err := s.do(ctx, func(tx *writer.Tx) ([]byte, error) {
 		p, err := tracker.ProjectByKey(tx.Context(), tx, in.Project)
 		if err != nil {
 			return nil, err
 		}
-		cmd := tracker.CreateIssue{By: by, Project: p.ID, Type: tracker.IssueType(strings.ToLower(in.Type)), Summary: in.Summary,
-			Description: desc, Priority: tracker.Priority(strings.ToLower(in.Priority)), Assignee: assignee, Labels: in.Labels,
-			Due: strings.TrimSpace(in.Due), Estimate: estimate}
-		if in.Parent != "" {
-			if cmd.Parent, err = otherIssue(tx, by.Actor, in.Parent, tracker.FieldParent, "That issue does not exist."); err != nil {
-				return nil, err
-			}
-		}
-		if err := cmd.Validate(); err != nil {
-			return nil, err
-		}
-		return cmd.ApplyResult(tx)
+		return plan.apply(tx, p.ID)
 	})
 	if err != nil {
 		return Issue{}, err
@@ -151,17 +132,87 @@ func (s *Writes) CreateIssue(ctx context.Context, c Caller, in NewIssue) (Issue,
 	return s.Load(ctx, c, m["key"])
 }
 
+// issueCreate is a create's command as far as it is decided outside the
+// writer: apply resolves the project and the parent's key in it.
+type issueCreate struct {
+	cmd    tracker.CreateIssue
+	parent string
+}
+
+func (s *Writes) prepareCreate(ctx context.Context, c Caller, in NewIssue) (issueCreate, error) {
+	assignee := meAs(c, in.Assignee)
+	if assignee != "" && !people.ValidID(assignee) {
+		return issueCreate{}, writeRefused(tracker.FieldAssignee, "That person does not exist.")
+	}
+	var estimate *int
+	if in.Estimate != nil {
+		m, err := minutes(*in.Estimate)
+		if err != nil {
+			return issueCreate{}, err
+		}
+		estimate = &m
+	}
+	desc, err := s.parse(ctx, c.Token.Person, in.Description, markup.Text, tracker.FieldDescription)
+	if err != nil {
+		return issueCreate{}, err
+	}
+	return issueCreate{parent: in.Parent, cmd: tracker.CreateIssue{By: callerBy(c), Type: tracker.IssueType(strings.ToLower(in.Type)), Summary: in.Summary,
+		Description: desc, Priority: tracker.Priority(strings.ToLower(in.Priority)), Assignee: assignee, Labels: in.Labels,
+		Due: strings.TrimSpace(in.Due), Estimate: estimate, Ref: in.Ref}}, nil
+}
+
+func (p issueCreate) apply(tx *writer.Tx, project string) ([]byte, error) {
+	cmd := p.cmd
+	cmd.Project = project
+	if p.parent != "" {
+		var err error
+		if cmd.Parent, err = otherIssue(tx, cmd.By.Actor, p.parent, tracker.FieldParent, "That issue does not exist."); err != nil {
+			return nil, err
+		}
+	}
+	if err := cmd.Validate(); err != nil {
+		return nil, err
+	}
+	return cmd.ApplyResult(tx)
+}
+
 // UpdateIssue is PATCH /api/v1/issues/{key} (FR-151.6, FR-151.7).
 func (s *Writes) UpdateIssue(ctx context.Context, c Caller, key string, in IssuePatch) (Issue, error) {
 	if err := canWrite(c); err != nil {
 		return Issue{}, err
 	}
-	seen, descSeen, err := parseIfMatch(in.IfMatch)
+	plan, err := s.preparePatch(ctx, c, in)
 	if err != nil {
 		return Issue{}, err
 	}
-	cmd := tracker.UpdateIssue{By: callerBy(c), Seen: seen, Strict: seen != tracker.AnyVersion}
-	var parent *string // a key, "" to clear
+	_, err = s.do(ctx, func(tx *writer.Tx) ([]byte, error) {
+		id, err := readableIssueID(tx, plan.cmd.By.Actor, key)
+		if err != nil {
+			return nil, err
+		}
+		return nil, plan.apply(tx, id)
+	})
+	if err != nil {
+		return Issue{}, s.withIssue(ctx, c, key, err)
+	}
+	return s.Load(ctx, c, key)
+}
+
+// issuePatch is a PATCH's command as far as it is decided outside the
+// writer: apply names the issue and resolves the parent's key.
+type issuePatch struct {
+	cmd     tracker.UpdateIssue
+	parent  *string // a key, "" to clear
+	replace bool
+}
+
+func (s *Writes) preparePatch(ctx context.Context, c Caller, in IssuePatch) (issuePatch, error) {
+	seen, descSeen, err := parseIfMatch(in.IfMatch)
+	if err != nil {
+		return issuePatch{}, err
+	}
+	p := issuePatch{cmd: tracker.UpdateIssue{By: callerBy(c), Seen: seen, Strict: seen != tracker.AnyVersion}, replace: in.DescriptionReplace}
+	cmd := &p.cmd
 	var descText *string
 	for _, name := range patchFields(in.Fields) {
 		raw := in.Fields[name]
@@ -169,44 +220,44 @@ func (s *Writes) UpdateIssue(ctx context.Context, c Caller, key string, in Issue
 		switch name {
 		case "summary", "type", "priority":
 			if null {
-				return Issue{}, writeRefused(name, "The "+name+" cannot be cleared.")
+				return issuePatch{}, writeRefused(name, "The "+name+" cannot be cleared.")
 			}
 			v, err := jsonString(name, raw)
 			if err != nil {
-				return Issue{}, err
+				return issuePatch{}, err
 			}
 			if name != "summary" {
 				v = strings.ToLower(v)
 			}
 			cmd.Edits = append(cmd.Edits, tracker.FieldEdit{Field: name, Text: v})
-		case "assignee", "due":
+		case "assignee", "due", "ref":
 			v, err := jsonOptString(name, raw, null)
 			if err != nil {
-				return Issue{}, err
+				return issuePatch{}, err
 			}
 			if name == "assignee" {
 				v = meAs(c, v)
 			}
 			if name == "assignee" && v != "" && !people.ValidID(v) {
-				return Issue{}, writeRefused(tracker.FieldAssignee, "That person does not exist.")
+				return issuePatch{}, writeRefused(tracker.FieldAssignee, "That person does not exist.")
 			}
 			cmd.Edits = append(cmd.Edits, tracker.FieldEdit{Field: name, Text: v})
 		case "parent":
 			v, err := jsonOptString(name, raw, null)
 			if err != nil {
-				return Issue{}, err
+				return issuePatch{}, err
 			}
-			parent = &v
+			p.parent = &v
 		case "estimate":
 			e := tracker.FieldEdit{Field: tracker.FieldEstimate}
 			if !null {
 				var hours float64
 				if err := json.Unmarshal(raw, &hours); err != nil {
-					return Issue{}, writeInvalid(name, "The estimate is a number of hours.")
+					return issuePatch{}, writeInvalid(name, "The estimate is a number of hours.")
 				}
 				m, err := minutes(hours)
 				if err != nil {
-					return Issue{}, err
+					return issuePatch{}, err
 				}
 				e.Num = &m
 			}
@@ -215,57 +266,53 @@ func (s *Writes) UpdateIssue(ctx context.Context, c Caller, key string, in Issue
 			labels := []string{}
 			if !null {
 				if err := json.Unmarshal(raw, &labels); err != nil {
-					return Issue{}, writeInvalid(name, "The labels are a list of words.")
+					return issuePatch{}, writeInvalid(name, "The labels are a list of words.")
 				}
 			}
 			cmd.Labels = &labels
 		case "description":
 			v, err := jsonOptString(name, raw, null)
 			if err != nil {
-				return Issue{}, err
+				return issuePatch{}, err
 			}
 			descText = &v
 		default:
-			return Issue{}, writeInvalid(name, "No field "+name+" can be changed.")
+			return issuePatch{}, writeInvalid(name, "No field "+name+" can be changed.")
 		}
 	}
 	if descText != nil {
 		doc, err := s.parse(ctx, c.Token.Person, *descText, markup.Text, tracker.FieldDescription)
 		if err != nil {
-			return Issue{}, err
+			return issuePatch{}, err
 		}
 		cmd.Description = &tracker.DescriptionEdit{Doc: doc, Seen: descSeen}
 	}
-	replace := in.DescriptionReplace
-	_, err = s.do(ctx, func(tx *writer.Tx) ([]byte, error) {
-		id, err := readableIssueID(tx, cmd.By.Actor, key)
-		if err != nil {
-			return nil, err
-		}
-		cmd.Issue = id
-		if parent != nil {
-			e := tracker.FieldEdit{Field: tracker.FieldParent}
-			if *parent != "" {
-				if e.Text, err = otherIssue(tx, cmd.By.Actor, *parent, tracker.FieldParent, "That issue does not exist."); err != nil {
-					return nil, err
-				}
-			}
-			cmd.Edits = append(cmd.Edits, e)
-		}
-		if cmd.Description != nil && !replace {
-			if err := exactDescription(tx, cmd.By.Actor, id); err != nil {
-				return nil, err
+	return p, nil
+}
+
+func (p issuePatch) apply(tx *writer.Tx, id string) error {
+	cmd := p.cmd
+	cmd.Issue = id
+	cmd.Edits = slices.Clone(cmd.Edits)
+	if p.parent != nil {
+		e := tracker.FieldEdit{Field: tracker.FieldParent}
+		if *p.parent != "" {
+			var err error
+			if e.Text, err = otherIssue(tx, cmd.By.Actor, *p.parent, tracker.FieldParent, "That issue does not exist."); err != nil {
+				return err
 			}
 		}
-		if err := cmd.Validate(); err != nil {
-			return nil, err
-		}
-		return nil, cmd.Apply(tx)
-	})
-	if err != nil {
-		return Issue{}, s.withIssue(ctx, c, key, err)
+		cmd.Edits = append(cmd.Edits, e)
 	}
-	return s.Load(ctx, c, key)
+	if cmd.Description != nil && !p.replace {
+		if err := exactDescription(tx, cmd.By.Actor, id); err != nil {
+			return err
+		}
+	}
+	if err := cmd.Validate(); err != nil {
+		return err
+	}
+	return cmd.Apply(tx)
 }
 
 // Transition is POST /api/v1/issues/{key}/transitions: the status menu's
@@ -530,7 +577,7 @@ func parseIfMatch(h string) (issue, desc int64, err error) {
 
 // PatchFields are the fields a PATCH changes (FR-151.6), in the order
 // they are decided and named.
-var PatchFields = []string{"summary", "type", "priority", "assignee", "parent", "due", "estimate", "labels", "description"}
+var PatchFields = []string{"summary", "type", "priority", "assignee", "parent", "due", "estimate", "labels", "description", "ref"}
 
 // patchFields are a PATCH's fields in PatchFields' order, the others
 // after them (refused as unknown).

@@ -115,11 +115,12 @@ func (h *Handler) register() {
 	h.write("POST "+Prefix+"issues/{key}/comments", ClassWrite, h.addComment)
 	h.write("POST "+Prefix+"issues/{key}/links", ClassWrite, h.link)
 	h.write("DELETE "+Prefix+"issues/{key}/links", ClassWrite, h.unlink)
+	h.write("PUT "+Prefix+"projects/{key}/issues/by-ref/{ref...}", ClassWrite, h.upsertIssue) // FR-157.4
 }
 
 // read registers a read: authenticated, limited by ClassRead.
 func (h *Handler) read(pattern string, fn func(http.ResponseWriter, *http.Request, Caller)) {
-	h.routes = append(h.routes, pattern)
+	h.routes = append(h.routes, routeName(pattern))
 	h.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		c, ok := h.caller(w, r)
 		if !ok {
@@ -137,7 +138,7 @@ func (h *Handler) read(pattern string, fn func(http.ResponseWriter, *http.Reques
 // before anything runs (FR-151.3), limited by its class, its body read
 // whole and run through Guard.Once with the Idempotency-Key.
 func (h *Handler) write(pattern string, class Class, fn func(context.Context, *http.Request, Caller, []byte) Reply) {
-	h.routes = append(h.routes, pattern)
+	h.routes = append(h.routes, routeName(pattern))
 	h.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		c, ok := h.caller(w, r)
 		if !ok {
@@ -178,13 +179,17 @@ func (h *Handler) write(pattern string, class Class, fn func(context.Context, *h
 	})
 }
 
+// routeName is a pattern as the OpenAPI document names its path: {ref...}
+// is {ref}.
+func routeName(pattern string) string { return strings.ReplaceAll(pattern, "...}", "}") }
+
 // ServeHTTP answers every path under /api/: an unknown one 404, a known
 // one with another method 405.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if _, pattern := h.mux.Handler(r); pattern == "" {
 		var allow []string
-		for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPatch, http.MethodDelete} {
+		for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
 			probe := r.Clone(r.Context())
 			probe.Method = m
 			if _, p := h.mux.Handler(probe); p != "" {
@@ -376,7 +381,7 @@ func (h *Handler) answer(w http.ResponseWriter, v any, err error) {
 // The reads.
 
 func (h *Handler) projects(w http.ResponseWriter, r *http.Request, c Caller) {
-	list, err := h.svc.Projects(r.Context(), c)
+	list, err := h.svc.Projects(r.Context(), c, ProjectQuery{Repo: r.URL.Query().Get("repo")})
 	h.answer(w, struct {
 		Projects []Project `json:"projects"`
 	}{list}, err)

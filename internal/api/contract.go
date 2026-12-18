@@ -68,7 +68,7 @@ type Caller struct {
 // MCP tools call it; neither calls the other over HTTP. A method returns
 // an *Error for every failure a client is told about.
 type Service interface {
-	Projects(ctx context.Context, c Caller) ([]Project, error)
+	Projects(ctx context.Context, c Caller, q ProjectQuery) ([]Project, error)
 	People(ctx context.Context, c Caller, project string) ([]Person, error)
 	Issues(ctx context.Context, c Caller, q IssueQuery) (IssuePage, error)
 	Me(ctx context.Context, c Caller) (Me, error)
@@ -86,6 +86,10 @@ type Service interface {
 	AddComment(ctx context.Context, c Caller, key string, in CommentIn) (Comment, error)
 	Link(ctx context.Context, c Caller, key string, in LinkIn) (Issue, error)
 	Unlink(ctx context.Context, c Caller, key string, in LinkIn) (Issue, error)
+
+	// UpsertIssue creates the issue of a project that holds a ref, or
+	// changes it; created says which (FR-157.4).
+	UpsertIssue(ctx context.Context, c Caller, project, ref string, in IssueUpsert) (i Issue, created bool, err error)
 }
 
 // Me is the token's person and what the token may do.
@@ -131,12 +135,19 @@ type Project struct {
 	Lead       *Person  `json:"lead,omitempty"`
 	Statuses   []Status `json:"statuses"`
 	OpenIssues int      `json:"open_issues"`
+	Repo       string   `json:"repo,omitempty"` // FR-157.2
+}
+
+// ProjectQuery filters the projects: Repo, when set, exactly.
+type ProjectQuery struct {
+	Repo string
 }
 
 type Status struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Category string `json:"category"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Category  string `json:"category"`
+	Attention bool   `json:"attention,omitempty"` // shows as a warning
 }
 
 type Person struct {
@@ -166,6 +177,7 @@ type IssueSummary struct {
 	Assignee *Person   `json:"assignee,omitempty"`
 	Labels   []string  `json:"labels"`
 	Due      string    `json:"due,omitempty"` // YYYY-MM-DD
+	Ref      string    `json:"ref,omitempty"` // FR-157.3
 	Updated  time.Time `json:"updated"`
 }
 
@@ -245,6 +257,19 @@ type NewProject struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"` // plain text
 	Lead        string `json:"lead,omitempty"`        // a person id or me; the caller when empty
+	Repo        string `json:"repo,omitempty"`        // FR-157.2
+	// Statuses and Start are the workflow (FR-157.1); none: the default.
+	Statuses []NewStatus `json:"statuses,omitempty"`
+	Start    string      `json:"start,omitempty"` // a status's id or name
+}
+
+// NewStatus is a status of a new project's workflow; its id comes from
+// its name when empty.
+type NewStatus struct {
+	ID        string `json:"id,omitempty"`
+	Name      string `json:"name"`
+	Category  string `json:"category"`
+	Attention bool   `json:"attention,omitempty"`
 }
 
 type NewIssue struct {
@@ -258,6 +283,17 @@ type NewIssue struct {
 	Parent      string   `json:"parent,omitempty"`
 	Due         string   `json:"due,omitempty"`      // YYYY-MM-DD
 	Estimate    *float64 `json:"estimate,omitempty"` // hours
+	Ref         string   `json:"ref,omitempty"`      // FR-157.3
+}
+
+// IssueUpsert is the body of PUT .../issues/by-ref/{ref} (FR-157.4): the
+// fields of a create, or of a PATCH when an issue holds the ref, and
+// Reopen, which moves a closed issue to the workflow's start.
+type IssueUpsert struct {
+	Fields             map[string]json.RawMessage
+	Reopen             bool
+	DescriptionReplace bool
+	IfMatch            string
 }
 
 // IssuePatch is a PATCH body (FR-151.6): a field present with null clears

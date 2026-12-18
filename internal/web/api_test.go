@@ -500,6 +500,9 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 	s := mcpSession(t, a.e.URL+"/mcp", tok)
 	a.e.Do(t, tracker.CreateSprint{By: a.by(), Project: a.project, Name: "Sprint 1", Goal: "Ship"})
 	a.e.Do(t, tracker.DefineComponent{By: a.by(), Project: a.project, Name: "Search"})
+	a.e.Do(t, tracker.SetDue{By: a.by(), Issue: a.issueID("WEB-2"), Due: "2027-01-20", Seen: tracker.AnyVersion})
+	repo := "/develop/web"
+	a.e.Do(t, tracker.EditProject{By: a.by(), Project: a.project, Repo: &repo})
 	called := map[string]bool{}
 	tool := func(name string, args map[string]any) (*sdk.CallToolResult, string) {
 		t.Helper()
@@ -546,6 +549,10 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 		{"search_issues", map[string]any{"project": []string{"WEB"}, "limit": 1}, "/api/v1/issues?project=WEB&limit=1"},
 		{"search_issues", map[string]any{"status": []string{"To Do"}, "assignee": []string{"unassigned"}}, "/api/v1/issues?status=To+Do&assignee=unassigned"},
 		{"search_issues", map[string]any{"priority": []string{"Medium"}, "type": []string{"STORY", "bug"}}, "/api/v1/issues?priority=Medium&type=STORY&type=bug"},
+		// FR-157.5: sessel's question, open issues due by a day in every project.
+		{"search_issues", map[string]any{"due_to": "2027-01-31", "category": []string{"todo", "inprogress"}, "sort": "due", "dir": "asc"},
+			"/api/v1/issues?due_to=2027-01-31&category=todo&category=inprogress&sort=due&dir=asc"},
+		{"list_projects", map[string]any{"repo": "/develop/web"}, "/api/v1/projects?repo=/develop/web"},
 		{"get_issue", map[string]any{"key": "WEB-2"}, "/api/v1/issues/WEB-2"},
 		{"get_issue", map[string]any{"key": "WEB-2", "comments": 0, "history": 5}, "/api/v1/issues/WEB-2?comments=0&history=5"},
 		{"recent_activity", map[string]any{"since": since, "project": "WEB"}, "/api/v1/activity?project=WEB&since=" + url.QueryEscape(since)},
@@ -690,7 +697,30 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 		t.Errorf("the new project's board: %d", code)
 	}
 
-	list, err := s.ListTools(context.Background(), nil)
+	// upsert_issue (FR-157.4): the short result and created, first true
+	// and then false; its key answers the route the kept result.
+	upserted := func(got string, created bool) string {
+		var short map[string]any
+		var u struct{ Key string }
+		json.Unmarshal([]byte(got), &u)
+		json.Unmarshal([]byte(shortOf(t, a.e.URL, route(200, "GET", "/api/v1/issues/"+u.Key, ""))), &short)
+		short["created"] = created
+		b, _ := json.Marshal(short)
+		return string(b)
+	}
+	res, got = tool("upsert_issue", map[string]any{"project": "WEB", "ref": "ops-check:nats", "type": "task", "summary": "Old nats", "idempotency_key": "mcp-upsert"})
+	ok("upsert_issue", res)
+	sameJSONText(t, "upsert_issue, created", got, upserted(got, true))
+	res2, replay = a.call("PUT", "/api/v1/projects/WEB/issues/by-ref/ops-check:nats", tok, `{"type":"task","summary":"Old nats"}`, "Idempotency-Key", "mcp-upsert")
+	if res2.StatusCode != 201 || res2.Header.Get("Idempotent-Replayed") != "true" {
+		t.Errorf("FR-154.4: PUT with upsert_issue's key: %d %s", res2.StatusCode, replay)
+	}
+	res, got = tool("upsert_issue", map[string]any{"project": "WEB", "ref": "ops-check:nats", "summary": "Still old", "due": nil})
+	ok("upsert_issue again", res)
+	sameJSONText(t, "upsert_issue, changed", got, upserted(got, false))
+
+	// Another token's session: this one's reads are spent.
+	list, err := mcpSession(t, a.e.URL+"/mcp", a.token("lister", true)).ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -699,7 +729,7 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 			t.Errorf("FR-154.7: the tool %s is not compared", tl.Name)
 		}
 	}
-	if len(list.Tools) != 15 {
+	if len(list.Tools) != 16 {
 		t.Errorf("FR-154.3: %d tools", len(list.Tools))
 	}
 }

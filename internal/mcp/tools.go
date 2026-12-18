@@ -31,7 +31,7 @@ const instructions = "tickit is an issue tracker. These tools act as the API tok
 	"[[WEB-12]] links an issue, @<person id> mentions a person (list_people), [[page:SPACE/Title]] links a page; a backslash escapes punctuation."
 
 // writeTools are the tools a read-only token neither lists nor calls.
-var writeTools = []string{"create_project", "create_issue", "update_issue", "move_issue", "add_comment", "link_issues", "unlink_issues"}
+var writeTools = []string{"create_project", "create_issue", "update_issue", "move_issue", "add_comment", "link_issues", "unlink_issues", "upsert_issue"}
 
 func (h *handler) server(write bool) *sdk.Server {
 	s := sdk.NewServer(&sdk.Implementation{Name: "tickit", Version: h.opts.Version}, &sdk.ServerOptions{
@@ -66,6 +66,10 @@ func refuseWrites(next sdk.MethodHandler) sdk.MethodHandler {
 
 type noInput struct{}
 
+type projectsIn struct {
+	Repo string `json:"repo,omitempty"`
+}
+
 type projectIn struct {
 	Project string `json:"project" jsonschema:"A project key, such as WEB."`
 }
@@ -83,6 +87,7 @@ type searchIn struct {
 	Component    []string `json:"component,omitempty" jsonschema:"Names."`
 	Sprint       []string `json:"sprint,omitempty" jsonschema:"Ids, none."`
 	Parent       []string `json:"parent,omitempty" jsonschema:"Keys: their children."`
+	Ref          []string `json:"ref,omitempty"`
 	DueFrom      string   `json:"due_from,omitempty" jsonschema:"YYYY-MM-DD, as all dates; inclusive."`
 	DueTo        string   `json:"due_to,omitempty"`
 	CreatedFrom  string   `json:"created_from,omitempty"`
@@ -117,7 +122,18 @@ type newProjectIn struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty" jsonschema:"Plain text."`
 	Lead        string `json:"lead,omitempty" jsonschema:"A person id; you by default."`
+	Repo        string `json:"repo,omitempty" jsonschema:"A path or URL."`
+	// The workflow (FR-157.1); the default without statuses.
+	Statuses []statusIn `json:"statuses,omitempty"`
+	Start    string     `json:"start,omitempty" jsonschema:"New issues' status."`
 	idem
+}
+
+// statusIn is api.NewStatus without the id, which comes from the name.
+type statusIn struct {
+	Name      string `json:"name"`
+	Category  string `json:"category" jsonschema:"todo, inprogress or done."`
+	Attention bool   `json:"attention,omitempty"`
 }
 
 type createIn struct {
@@ -225,6 +241,7 @@ type writeOut struct {
 	Status  string `json:"status"`
 	Version string `json:"version"`
 	URL     string `json:"url"`
+	Created *bool  `json:"created,omitempty"` // upsert_issue's: whether it created the issue
 }
 
 // projectWriteOut is create_project's answer.
@@ -278,9 +295,9 @@ func (h *handler) readTools(s *sdk.Server) {
 
 	addRead(h, s, &sdk.Tool{
 		Name:        "list_projects",
-		Description: "Lists readable projects: key, name, lead, statuses (id, name, category), open issues. Call it first.",
-	}, func(ctx context.Context, c api.Caller, _ noInput) (any, error) {
-		ps, err := h.svc.Projects(ctx, c)
+		Description: "Lists readable projects: key, name, lead, repo, statuses (id, name, category, attention), open issues; repo filters exactly. Call it first.",
+	}, func(ctx context.Context, c api.Caller, in projectsIn) (any, error) {
+		ps, err := h.svc.Projects(ctx, c, api.ProjectQuery{Repo: in.Repo})
 		return projectsOut{Projects: nonNil(ps)}, err
 	})
 
@@ -355,9 +372,12 @@ const writeNote = " Returns key, summary, status, version and url." + untrusted
 func (h *handler) writeTools(s *sdk.Server) {
 	addWrite(h, s, &sdk.Tool{
 		Name:        "create_project",
-		Description: "Creates a project with the default workflow; you become its admin and, by default, lead. Returns key, name and url.",
+		Description: "Creates a project with the statuses given or the default workflow; you become its admin and, by default, lead. Returns key, name and url.",
 	}, api.ClassCreate, func(in newProjectIn) (string, write) {
-		n := api.NewProject{Key: in.Key, Name: in.Name, Description: in.Description, Lead: in.Lead}
+		n := api.NewProject{Key: in.Key, Name: in.Name, Description: in.Description, Lead: in.Lead, Repo: in.Repo, Start: in.Start}
+		for _, st := range in.Statuses {
+			n.Statuses = append(n.Statuses, api.NewStatus{Name: st.Name, Category: st.Category, Attention: st.Attention})
+		}
 		return in.IdempotencyKey, write{
 			route: "POST /api/v1/projects", status: http.StatusCreated, body: n,
 			out: func(site string, body []byte) (any, error) {
@@ -388,6 +408,8 @@ func (h *handler) writeTools(s *sdk.Server) {
 		Description: "Changes an issue's fields: only those given; null clears one. All change or none. Pass version so a change made since is not overwritten." + writeNote,
 		InputSchema: inputSchema[updateSchema](),
 	}, api.ClassWrite, updateIssue(h))
+
+	h.refTools(s)
 
 	addWrite(h, s, &sdk.Tool{
 		Name:        "move_issue",
@@ -480,6 +502,15 @@ type write struct {
 	ifMatch string
 	out     func(site string, body []byte) (any, error)
 	do      func(ctx context.Context, c api.Caller) (any, error)
+	// created adds to a writeOut whether the call created its issue: a
+	// withStatus of 201 from do.
+	created bool
+}
+
+// withStatus is a do's result with a success status of its own.
+type withStatus struct {
+	status int
+	v      any
 }
 
 // addRead registers a read tool.
@@ -532,11 +563,15 @@ func (h *handler) runWrite(ctx context.Context, req *sdk.CallToolRequest, class 
 		if err != nil {
 			return errorAnswer(err)
 		}
+		st := status
+		if ws, ok := v.(withStatus); ok {
+			st, v = ws.status, ws.v
+		}
 		b, err := json.Marshal(v)
 		if err != nil {
 			return api.Reply{Status: http.StatusInternalServerError}
 		}
-		return api.Reply{Status: status, Body: b}
+		return api.Reply{Status: st, Body: b}
 	}
 	var a api.Reply
 	if key == "" {
@@ -557,6 +592,10 @@ func (h *handler) runWrite(ctx context.Context, req *sdk.CallToolRequest, class 
 	v, err := w.out(siteOf(req), a.Body)
 	if err != nil {
 		return nil, nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: "internal error"}
+	}
+	if o, ok := v.(writeOut); ok && w.created {
+		o.Created = ptr(a.Status == http.StatusCreated)
+		v = o
 	}
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -637,6 +676,7 @@ func (in searchIn) query() api.IssueQuery {
 	add("component", in.Component...)
 	add("sprint", in.Sprint...)
 	add("parent", in.Parent...)
+	add("ref", in.Ref...)
 	add("due_from", in.DueFrom)
 	add("due_to", in.DueTo)
 	add("created_from", in.CreatedFrom)
@@ -666,7 +706,7 @@ func inputSchema[In any]() *jsonschema.Schema {
 	if err != nil {
 		panic(err)
 	}
-	clears := reflect.TypeFor[In]() == reflect.TypeFor[updateSchema]()
+	clears := reflect.TypeFor[In]() == reflect.TypeFor[updateSchema]() || reflect.TypeFor[In]() == reflect.TypeFor[upsertSchema]()
 	for name, p := range s.Properties {
 		if len(p.Types) == 2 && p.Types[0] == "null" && (!clears || p.Types[1] == "array") {
 			p.Types, p.Type = nil, p.Types[1]

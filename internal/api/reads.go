@@ -30,13 +30,26 @@ const (
 	maxActivityRun = 20000 // events an activity call reads at most
 )
 
-func (s *Svc) Projects(ctx context.Context, c Caller) ([]Project, error) {
+func (s *Svc) Projects(ctx context.Context, c Caller, q ProjectQuery) ([]Project, error) {
 	return view(ctx, s, func(tx *sql.Tx) ([]Project, error) {
 		r, err := s.reader(ctx, tx, c)
 		if err != nil {
 			return nil, err
 		}
-		return projectsOf(ctx, tx, r.readable)
+		ids := r.readable
+		if repo := strings.TrimSpace(q.Repo); repo != "" { // FR-157.2
+			list, err := tracker.Projects(ctx, tx, ids)
+			if err != nil {
+				return nil, err
+			}
+			ids = nil
+			for _, p := range list {
+				if p.Repo == repo {
+					ids = append(ids, p.ID)
+				}
+			}
+		}
+		return projectsOf(ctx, tx, ids)
 	})
 }
 
@@ -60,9 +73,9 @@ func projectsOf(ctx context.Context, q sqlite.Querier, ids []string) ([]Project,
 		if err != nil {
 			return nil, err
 		}
-		pr := Project{Key: p.Key, Name: p.Name, Lead: personPtr(names, p.Lead), Statuses: []Status{}, OpenIssues: p.OpenIssues}
+		pr := Project{Key: p.Key, Name: p.Name, Lead: personPtr(names, p.Lead), Statuses: []Status{}, OpenIssues: p.OpenIssues, Repo: p.Repo}
 		for _, st := range sts {
-			pr.Statuses = append(pr.Statuses, Status{ID: st.ID, Name: st.Name, Category: string(st.Category)})
+			pr.Statuses = append(pr.Statuses, Status{ID: st.ID, Name: st.Name, Category: string(st.Category), Attention: st.Attention})
 		}
 		out = append(out, pr)
 	}
@@ -110,11 +123,11 @@ func (s *Svc) People(ctx context.Context, c Caller, project string) ([]Person, e
 
 // issueParams are the issue list's query parameters (tracker.Filter's
 // and tracker.Sort's Values) and the API's own.
-var issueParams = []string{"project", "type", "status", "category", "priority", "assignee", "reporter", "label", "component", "sprint", "parent",
+var issueParams = []string{"project", "type", "status", "category", "priority", "assignee", "reporter", "label", "component", "sprint", "parent", "ref",
 	"due_from", "due_to", "created_from", "created_to", "resolved_from", "resolved_to", "q", "sort", "dir"}
 
 // listParams take a list of values; the others one.
-var listParams = []string{"project", "type", "status", "category", "priority", "assignee", "reporter", "label", "component", "sprint", "parent"}
+var listParams = []string{"project", "type", "status", "category", "priority", "assignee", "reporter", "label", "component", "sprint", "parent", "ref"}
 
 func (s *Svc) Issues(ctx context.Context, c Caller, in IssueQuery) (IssuePage, error) {
 	for name := range in.Params {
@@ -275,8 +288,8 @@ func summary(i tracker.Issue, names map[string]people.Person) IssueSummary {
 	}
 	return IssueSummary{
 		Key: i.Key, Summary: i.Summary, Type: string(i.Type),
-		Status:   Status{ID: i.Status, Name: i.StatusName, Category: string(i.Category)},
-		Priority: string(i.Priority), Assignee: personPtr(names, i.Assignee), Labels: labels, Due: i.Due, Updated: i.Updated.UTC(),
+		Status:   Status{ID: i.Status, Name: i.StatusName, Category: string(i.Category), Attention: i.Attention},
+		Priority: string(i.Priority), Assignee: personPtr(names, i.Assignee), Labels: labels, Due: i.Due, Ref: i.Ref, Updated: i.Updated.UTC(),
 	}
 }
 
