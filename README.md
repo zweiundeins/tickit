@@ -35,12 +35,13 @@ Open [tickit.zweiundeins.gmbh](https://tickit.zweiundeins.gmbh) in two windows, 
 You need Go 1.27.3 (`go` fetches it with `GOTOOLCHAIN=auto`). No Node: the editor's bundle is committed. Until prosemirror-go and lith-coedit are published, check them out beside this repository (`../prosemirror-go`, `../lith-coedit`): go.mod replaces them with those paths.
 
 ```sh
-go tool task dev     # http://127.0.0.1:8080, seeded on first start, rebuilt on every change
+go tool task dev     # the demo on http://127.0.0.1:8080, seeded on first start, rebuilt on every change
+go tool task dev-private  # a private instance with the API, from data/private.db
 go tool task test    # vet, formatting, go test ./...
 go tool task build   # the static binary, everything embedded
 ```
 
-`-dev` writes the seed into an empty database (`data/tickit.db`). To seed by hand: `go run ./cmd/tickit seed -db data/tickit.db` (`-force` empties a database first and keeps its staff accounts). After editing a `.templ` file run `go tool templ generate`; the generated files are committed. `tickit serve -h` lists every setting; each can also come from the environment, `-db` as `TICKIT_DB`.
+`-demo` writes the seed into an empty database (`data/tickit.db`); `-dev` only serves the static files as written. To seed by hand: `go run ./cmd/tickit seed -db data/tickit.db` (`-force` empties a database first and keeps its staff accounts). After editing a `.templ` file run `go tool templ generate`; the generated files are committed. `tickit serve -h` lists every setting; each can also come from the environment, `-db` as `TICKIT_DB`.
 
 A staff account, on the host as the user that runs tickit:
 

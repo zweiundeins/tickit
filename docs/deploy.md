@@ -1,6 +1,6 @@
 # Deploying tickit
 
-tickit runs as one static binary and one SQLite file on the shared host, behind its Caddy, at https://tickit.zweiundeins.gmbh. The unit and the site are both `tickit`. This page covers the first install, staff accounts, deploys and rollbacks, backups and restores, and the monitoring. lith's guides [Deploying](https://lith.zweiundeins.gmbh/docs/guides/deploying), [Metrics and monitoring](https://lith.zweiundeins.gmbh/docs/guides/monitoring) and [Backups](https://lith.zweiundeins.gmbh/docs/guides/backups) explain the design these files come from.
+tickit runs as one static binary and one SQLite file on the shared host, behind its Caddy, at https://tickit.zweiundeins.gmbh. The unit and the site are both `tickit`. This page covers the first install, a private instance, staff accounts, deploys and rollbacks, backups and restores, and the monitoring. lith's guides [Deploying](https://lith.zweiundeins.gmbh/docs/guides/deploying), [Metrics and monitoring](https://lith.zweiundeins.gmbh/docs/guides/monitoring) and [Backups](https://lith.zweiundeins.gmbh/docs/guides/backups) explain the design these files come from.
 
 ## Where things live
 
@@ -131,6 +131,42 @@ bash setup-host.sh tickit-deploy-key.pub                           # on the host
 
 A job then deploys with `ssh tickit-deploy@<host> < tickit`. lith's `site/deploy/README.md` shows a GitHub workflow that does this, with the key as an environment secret. Deleting `/var/lib/tickit-deploy/.ssh/authorized_keys` takes the access away.
 
+## A private instance
+
+The same binary runs a team's real projects without the demo's parts (DM-12, DM-14): no guests, no seed, no nightly reset, every page behind a login, and with `-api` the JSON API and `/mcp` for scripts and LLM agents acting for an account (FR-151, FR-153, FR-154). It runs anywhere but the public demo's host, whose data is public and whose people include strangers; for confidential data, on a host reached only through a VPN.
+
+The files in `deploy/` assume one instance per host, named `tickit`, on `127.0.0.1:7105` with metrics on `7205`, so a private instance on its own host takes the steps of [First install](#first-install) unchanged, with three edits:
+
+- `/etc/tickit/tickit.env`: no `TICKIT_DEMO`, and
+  ```sh
+  TICKIT_OPERATOR=Example AG, it@example.com   # who runs it, on the login and privacy pages
+  TICKIT_LIMITS=private                        # a page's private sizes (PI-18)
+  TICKIT_API=1                                 # /api/v1/, /mcp and the tokens on /account
+  ```
+- `/etc/caddy/sites/tickit.caddy`: the instance's host name in place of `tickit.zweiundeins.gmbh`. Behind a VPN, either let Caddy listen on the VPN's address only (`bind`), or answer other clients with a 403 (`@outside not remote_ip 10.0.0.0/8` and `respond @outside 403`).
+- `observability/tickit.targets.yml`: the instance's URLs for the probes. In `observability/rules-tickit.yaml`, leave out the rules `tickit-reset-failed` and `tickit-reset-missing`: nothing resets, so the second would fire after 26 hours.
+
+`security-smoke.sh` and the curl after a deploy take the instance's URL and `private`. The first admin comes from `tickit account create` as in [The demo content and the admin account](#the-demo-content-and-the-admin-account); `-role moderator` is refused, since the role grants nothing without the demo. That admin creates every further account on `/admin` (DM-14.4, FR-141).
+
+### API tokens and an MCP client
+
+A person creates a token on `/account` (read, or read and write; 30, 90 or 365 days or no expiry; at most 10), and the page shows it once. It acts with that person's rights and nothing else. With the token in an environment variable rather than on the command line:
+
+```sh
+export TICKIT_TOKEN=tk_...
+curl -fsS -H "Authorization: Bearer $TICKIT_TOKEN" https://tickit.example.com/api/v1/projects
+curl -fsS -H "Authorization: Bearer $TICKIT_TOKEN" 'https://tickit.example.com/api/v1/issues?q=checkout'
+curl -fsS https://tickit.example.com/api/v1/openapi.json   # every route, parameter, body and answer
+```
+
+Claude Code connects to the MCP endpoint with:
+
+```sh
+claude mcp add --transport http tickit https://tickit.example.com/mcp --header "Authorization: Bearer $TICKIT_TOKEN"
+```
+
+Its ten tools (`list_projects`, `search_issues`, `create_issue` and the rest) call the same functions as the API's routes, with the same rights and limits; a read-only token lists only the read tools. A revoked or expired token answers 401 at its next call. A site admin revokes all of an account's tokens on `/admin`.
+
 ## Staff accounts
 
 Visitors need no account. Staff accounts (moderators and admins) are made on the host, as the `tickit` user, with the password on standard input so it appears in no process list and no shell history:
@@ -142,7 +178,7 @@ printf '%s\n' "$pw" | runuser -u tickit -- /opt/tickit/tickit account create \
 unset pw
 ```
 
-`TICKIT_PASSWORD` in the environment works too, and wins over standard input. The password has 8 to 128 characters; `-role` is `none`, `moderator` or `admin`. Always run it as `tickit`: run as root, it would leave root-owned `-wal` and `-shm` files that the server cannot open. It works while the server runs. Staff accounts survive the nightly reset.
+`TICKIT_PASSWORD` in the environment works too, and wins over standard input. The password has 8 to 128 characters; `-role` is `none`, `moderator` or `admin`, and `moderator` is refused on a database that is not a demo's, where the role grants nothing (DM-12.5). Always run it as `tickit`: run as root, it would leave root-owned `-wal` and `-shm` files that the server cannot open. It works while the server runs. Staff accounts survive the nightly reset.
 
 ## Deploying
 
@@ -157,23 +193,6 @@ bash deploy/security-smoke.sh https://tickit.zweiundeins.gmbh demo
 
 The second argument is the mode the host should run, `demo` or `private`: the script fails when the site answers in the other (DM-12.8).
 
-### The release that brings `-demo`, once
-
-The release that brings the flag (DM-12.2, DM-13.4) needs two steps on libretto in the same deploy, or the server refuses to start: the env file gets the demo's flag, and the database, which holds the demo's content from before the mark existed, is marked as a demo's while the server is stopped.
-
-```sh
-echo TICKIT_DEMO=1 >> /etc/tickit/tickit.env
-systemctl stop tickit
-tickit-deploy ./tickit   # migrates, and fails to start until the database is marked
-systemctl stop tickit
-runuser -u tickit -- /opt/tickit/tickit demo mark -db /var/lib/tickit/tickit.db
-systemctl start tickit
-curl -fsS https://tickit.zweiundeins.gmbh/healthz
-bash deploy/security-smoke.sh https://tickit.zweiundeins.gmbh demo
-```
-
-`tickit demo mark` writes itself to the security log; `tickit demo unmark` takes the mark off, after which no seed, reset or "Reset now" touches the database.
-
 CI deploys the same way as the restricted user: `ssh tickit-deploy@<host> < tickit` ([Deploys from CI](#deploys-from-ci)). A dirty tree builds a version ending in `-dirty`, which `/healthz` then reports.
 
 `tickit-deploy`:
@@ -182,11 +201,35 @@ CI deploys the same way as the restricted user: `ssh tickit-deploy@<host> < tick
 2. runs the new binary's `migrations-pending` on the database. If the binary refuses the database (its schema is newer than the binary's newest migration), the script stops and nothing changes. If the binary would apply migrations, the script first takes a copy with `tickit backup` into `/var/lib/tickit/backups/pre-deploy` (NFR-71), and stops if the copy fails;
 3. keeps the running binary aside, moves the new one in place and restarts `tickit`;
 4. waits up to 30 seconds for `http://127.0.0.1:7105/healthz` to answer `ok <new version>`;
-5. if it does not, puts the old binary back. If the new binary migrated the database and the old one refuses it, the script stops `tickit`, moves the migrated database to `tickit.db.failed-<time>` and puts the copy from step 2 in its place, then starts the old binary.
+5. if it does not, puts the old binary back. If the new binary migrated the database and the old one refuses it, the script stops `tickit`, moves the migrated database to `tickit.db.failed-<time>` and puts the copy from step 2 in its place, then starts the old binary. If the old binary refuses a database that was migrated before the deploy, as after `tickit demo mark`, there is no copy from step 2, and the script says to restore one by hand.
 
 On a restart every open page reconnects: the streams end with `sse.Reconnect`, and the pages open them again on the new process (NFR-42). The unit's `TimeoutStopSec=30` covers the drain: the streams end at once, requests get ten seconds and still reach the writer, then the writer commits its queue.
 
 Migrations run when the binary opens the database (NFR-65). `tickit migrations-pending -db /var/lib/tickit/tickit.db` prints how many the binary would apply.
+
+### The release that brings `-demo`, once
+
+The release that brings the flag (DM-12.2, DM-13.4) runs only with `TICKIT_DEMO=1` in the env file and on a database marked as a demo's. libretto's database holds the demo's content from before the mark existed, so `serve -demo` refuses it, and `tickit-deploy` alone would put the old binary back. v0.6.3 has no `tickit demo mark`, so the new binary marks the database from a staging path before the deploy, with the server stopped. As root on the host, with the new `./tickit` and a copy of `deploy/` in the current directory:
+
+```sh
+systemctl stop tickit
+runuser -u tickit -- /opt/tickit/tickit backup -db /var/lib/tickit/tickit.db \
+	-backups /var/lib/tickit/backups/pre-deploy -keep 10            # the copy, taken by the old binary
+ls -t /var/lib/tickit/backups/pre-deploy/ | head -n 1               # note its name
+install -m 0755 ./tickit /opt/tickit/tickit.mark
+runuser -u tickit -- /opt/tickit/tickit.mark demo mark -db /var/lib/tickit/tickit.db   # migrates, then marks
+rm /opt/tickit/tickit.mark
+grep -qx TICKIT_DEMO=1 /etc/tickit/tickit.env || printf '\nTICKIT_DEMO=1\n' >> /etc/tickit/tickit.env
+tickit-deploy ./tickit                                              # nothing left to migrate, so no second copy
+curl -fsS https://tickit.zweiundeins.gmbh/healthz
+bash deploy/security-smoke.sh https://tickit.zweiundeins.gmbh demo
+```
+
+`demo mark` applies the release's migrations as it opens the database, so from then on the old binary refuses it. Going back after the mark therefore needs the copy from the second step: stop `tickit`, restore that copy as [Restoring a copy](#restoring-a-copy) says without starting `tickit`, then `tickit-deploy rollback`. v0.6.3 ignores `TICKIT_DEMO`, so the env file can stay. What was written since the mark is lost. If `tickit-deploy` itself fails after the mark, it puts the old binary back, which refuses the migrated database, and says to restore a copy: restore it the same way, then `systemctl start tickit` in place of the rollback.
+
+`tickit demo mark` writes itself to the security log; `tickit demo unmark` takes the mark off, after which no seed, reset or "Reset now" touches the database.
+
+The sequence was rehearsed on 2026-12-18 on a development machine, with the host's paths in a scratch directory and the unit's command line run by hand in place of systemd: a database seeded by v0.6.3 (139 issues, 42 pages, 1,150 events, an admin, schema 93), started and stopped once, then these steps with the new binary. `demo mark` applied 3 migrations and set the mark, `tickit-deploy`'s check found 0 pending, `serve` with the env file started with `mode=demo demo_db=true`, the counts were unchanged at schema 97, and `security-smoke.sh ... demo` passed against it. v0.6.3 refused the migrated database and served the copy again once it was restored.
 
 ## Rolling back
 
@@ -237,7 +280,7 @@ With the database lost, the latest copy brings back the staff accounts and the m
 
 The demo resets every night at 04:00 Europe/Zurich (DM-03). The app schedules it itself, so the host needs no timer or cron job for it. Ten minutes before, every open page says "The demo resets in 10 minutes. Your changes will be deleted."; while it runs, actions answer 503 and pages say "The demo is resetting". It deletes every visitor's issues, pages, comments, notifications, tab state, events and guests, keeps the staff accounts with their logins, the display preferences of every session, the security log, the moderation log and the blocks, then writes the seed again. It takes well under a second (`benchmarks/RESULTS.md`). The reset counts itself in `tickit_resets_total{outcome}`, both outcomes from 0 on, which the alert rules read, and its duration in `tickit_reset_seconds`; a failed reset is logged at ERROR with its cause, and the admin page's Demo tab lists the last resets.
 
-A site admin resets by hand with "Reset now" on `/admin/demo`. `serve -demo` (and `serve -dev`, which implies it) seeds an empty database at startup, and `tickit seed -db data/tickit.db` seeds a new one (`-force` empties one first, as the reset does, and keeps its staff accounts). Only a database marked as a demo's is seeded over or reset (DM-13): the seed marks the database it seeds, `tickit demo mark` and `unmark` change the mark of a stopped server's database, and a reset, "Reset now" and `tickit seed -force` refuse a database without it. A development database from before the mark needs `tickit demo mark -db data/tickit.db` once.
+A site admin resets by hand with "Reset now" on `/admin/demo`. `serve -demo` seeds an empty database at startup, and `tickit seed -db data/tickit.db` seeds a new one (`-force` empties one first, as the reset does, and keeps its staff accounts). Only a database marked as a demo's is seeded over or reset (DM-13): the seed marks the database it seeds, `tickit demo mark` and `unmark` change the mark of a stopped server's database, and a reset, "Reset now" and `tickit seed -force` refuse a database without it. A development database from before the mark needs `tickit demo mark -db data/tickit.db` once.
 
 ## The cut-over of 2026-10-20
 
@@ -277,7 +320,9 @@ Every flag can also come from the environment as `TICKIT_<FLAG>`, upper case wit
 | `-secure` | `TICKIT_SECURE` | `false` | `true` | served over HTTPS: a `__Host-` cookie and HSTS |
 | `-demo` | `TICKIT_DEMO` | `false` | `true` on libretto | the public demo: guests, the seed of an empty database, the nightly reset and "Reset now", moderation, reports, the word list, the caps, the demo notice and its privacy page (DM-12); without it every page needs a login (DM-14). It refuses a database with content that is not a demo's (DM-13.2) |
 | `-operator` | `TICKIT_OPERATOR` | none | none on libretto | who runs the instance and how to reach them, which the login and privacy pages show; required without `-demo` |
-| `-dev` | `TICKIT_DEV` | `false` | `false` | development: static files as written, not minified; implies `-demo` |
+| `-api` | `TICKIT_API` | `false` | `false` on libretto | the JSON API under `/api/v1/`, `/mcp` and the personal tokens on `/account` (FR-151, FR-153, FR-154); refused with `-demo` |
+| `-limits` | `TICKIT_LIMITS` | `demo` | `demo` on libretto | a page's size limits: `demo` (200 KB, 2,000 blocks) or `private` (1 MB, 10,000 blocks; PI-18), apart from `-demo` |
+| `-dev` | `TICKIT_DEV` | `false` | `false` | development: static files as written, not minified; the mode comes from `-demo` or `-operator` as without it |
 | `-debug` | `TICKIT_DEBUG` | `false` | `false` | log at debug level |
 
 `tickit backup`:
@@ -296,12 +341,12 @@ Every flag can also come from the environment as `TICKIT_<FLAG>`, upper case wit
 | `-email` | `TICKIT_EMAIL` | none | the account's email address |
 | `-username` | `TICKIT_USERNAME` | none | 2 to 50 letters, digits, `.`, `-` or `_` |
 | `-name` | `TICKIT_NAME` | the username | the full name shown beside what the account does |
-| `-role` | `TICKIT_ROLE` | `none` | the site role: `none`, `moderator` or `admin` |
+| `-role` | `TICKIT_ROLE` | `none` | the site role: `none`, `moderator` (a demo's database only) or `admin` |
 | (none) | `TICKIT_PASSWORD` | standard input | the password, 8 to 128 characters; never a flag |
 
 `tickit migrations-pending` takes `-db` (`TICKIT_DB`, default `data/tickit.db`) and prints how many migrations the binary would apply to it. `tickit --version` prints `tickit <version>`, the version from `git describe` that the build stamps into `main.version`.
 
-The unit also sets `GOMEMLIMIT=448MiB`, beside `MemoryHigh=512M` and `MemoryMax=640M`. The live hub gives the streams half of `GOMEMLIMIT` for their encoders and frames, which holds 200 streams once the budget moves them to smaller windows; change the three and `-streams` together. At NFR-38's load (200 streams, 20 editors, a database of 1,000,000 events) the process held up to 519 MiB of anonymous memory besides the database pages it maps, a little above `MemoryHigh`, where systemd starts to reclaim and throttle (benchmarks/RESULTS.md, Capacity); `GOMEMLIMIT=400MiB` or `MemoryHigh=576M` would leave room. `go tool task dev` serves on `127.0.0.1:8080` with `-dev` and without metrics.
+The unit also sets `GOMEMLIMIT=448MiB`, beside `MemoryHigh=512M` and `MemoryMax=640M`. The live hub gives the streams half of `GOMEMLIMIT` for their encoders and frames, which holds 200 streams once the budget moves them to smaller windows; change the three and `-streams` together. At NFR-38's load (200 streams, 20 editors, a database of 1,000,000 events) the process held up to 519 MiB of anonymous memory besides the database pages it maps, a little above `MemoryHigh`, where systemd starts to reclaim and throttle (benchmarks/RESULTS.md, Capacity); `GOMEMLIMIT=400MiB` or `MemoryHigh=576M` would leave room. `go tool task dev` serves the demo on `127.0.0.1:8080` with `-dev -demo` and without metrics, `go tool task dev-private` a private instance with `-api` from `data/private.db`.
 
 ## Checking a build locally
 

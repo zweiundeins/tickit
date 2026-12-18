@@ -14,6 +14,7 @@ import (
 	"github.com/zweiundeins/lith/sqlite"
 	"github.com/zweiundeins/lith/writer"
 
+	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/migrations"
 )
@@ -62,6 +63,15 @@ func account(args []string) error {
 	db, err := sqlite.Open(ctx, *dbPath, sqlite.Options{Migrations: migrations.FS, Readers: 1})
 	if err != nil {
 		return err
+	}
+	if cmd.Role == people.Moderator { // DM-12.5
+		isDemo, err := demo.IsDemo(ctx, db.R)
+		if err == nil && !isDemo {
+			err = errors.New("-role moderator grants nothing outside the demo, and this database is not a demo's: use -role none or admin")
+		}
+		if err != nil {
+			return errors.Join(err, db.Close())
+		}
 	}
 	w, err := writer.New(db, writer.Options{})
 	if err != nil {

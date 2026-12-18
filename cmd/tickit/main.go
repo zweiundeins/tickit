@@ -108,7 +108,6 @@ func parts() []events.Part {
 type serveOptions struct {
 	// Demo runs the public demo (DM-12): guests, the seed of an empty
 	// database, the nightly reset, moderation, the caps and the notice.
-	// -dev implies it.
 	Demo bool
 	// Operator names who runs an instance without the demo, and how to
 	// reach them (DM-12.6, NFR-05): required without -demo.
@@ -128,15 +127,14 @@ func serveFlags(f *flag.FlagSet) *serveOptions {
 	return o
 }
 
-// check completes o once the flags are parsed: -dev implies -demo,
-// without the demo the operator is required (DM-12.6), and the API is
-// refused with the demo, where strangers write the text an API client
-// would read (FR-151.1).
-func (o *serveOptions) check(dev bool) error {
-	o.Demo = o.Demo || dev
+// check completes o once the flags are parsed: without the demo the
+// operator is required (DM-12.6), and the API is refused with the demo,
+// where strangers write the text an API client would read (FR-151.1).
+// -dev has no say in either, so a development server runs both modes.
+func (o *serveOptions) check() error {
 	o.Operator = strings.TrimSpace(o.Operator)
 	if o.Demo && o.API {
-		return errors.New("-api cannot run with -demo or -dev: on the demo, strangers write the issue text an API client would read")
+		return errors.New("-api cannot run with -demo: on the demo, strangers write the issue text an API client would read")
 	}
 	if !o.Demo && o.Operator == "" {
 		return errors.New("without -demo, set -operator (TICKIT_OPERATOR): who runs this tickit and how to reach them, as the login and privacy pages show it")
@@ -162,13 +160,13 @@ func serve(args []string) error {
 	streams := f.Int("streams", 200, "how many streams may be open at once; more get 503")
 	sessionTTL := f.Duration("session-ttl", people.DefaultSessionTTL, "how long a login lasts")
 	secure := f.Bool("secure", false, "served over HTTPS: a __Host- cookie and HSTS")
-	dev := f.Bool("dev", false, "development: serve the static files as written, not minified; implies -demo")
+	dev := f.Bool("dev", false, "development: serve the static files as written, not minified; the mode still comes from -demo or -operator")
 	debugLog := f.Bool("debug", false, "log at debug level")
 	pageLimits := f.String("limits", "demo", "a page's size limits: demo (200 KB, 2,000 blocks) for the public demo, private (1 MB, 10,000 blocks) for a private instance (PI-18)")
 	if err := parse(f, args); err != nil {
 		return err
 	}
-	if err := opts.check(*dev); err != nil {
+	if err := opts.check(); err != nil {
 		return err
 	}
 	switch *pageLimits {

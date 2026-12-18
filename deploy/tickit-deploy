@@ -127,8 +127,12 @@ journalctl -u "$NAME" -n 20 --no-pager >&2 || true
 if [[ -f "$DIR/$NAME.running" ]]; then
 	mv -f "$DIR/$NAME.running" "$DIR/$NAME"
 	# The new binary may have migrated the database, which the old one refuses.
-	if [[ -n "$COPY" ]] && ! in_state "$DIR/$NAME" migrations-pending -db "$DB" >/dev/null; then
-		restore_copy "$COPY"
+	if ! in_state "$DIR/$NAME" migrations-pending -db "$DB" >/dev/null; then
+		if [[ -n "$COPY" ]]; then
+			restore_copy "$COPY"
+		else # migrated before this deploy, as by `tickit demo mark` (docs/deploy.md)
+			echo "!! $OLD refuses the database and this deploy took no copy: restore one from $PRE (docs/deploy.md, Rolling back)" >&2
+		fi
 	fi
 	systemctl restart "$NAME"
 	healthy "$OLD" && echo ">> back on $OLD" >&2
