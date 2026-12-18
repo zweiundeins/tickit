@@ -117,7 +117,7 @@ func readAll(res *http.Response) string {
 }
 
 // FR-153.8: tokens that do not authenticate count against the address,
-// which then waits with 429 and Retry-After, even with a good token.
+// which then waits with 429 and Retry-After; a good token still passes.
 func TestAPIFailuresPerAddress(t *testing.T) {
 	w := newWorld(t, worldOptions{})
 	for range 3 {
@@ -125,9 +125,12 @@ func TestAPIFailuresPerAddress(t *testing.T) {
 			t.Fatalf("a guess: %d", res.StatusCode)
 		}
 	}
-	res, body := w.call("GET", "/api/v1/projects", tokOwner, "")
+	res, body := w.call("GET", "/api/v1/projects", "tk_guess", "")
 	if res.StatusCode != http.StatusTooManyRequests || res.Header.Get("Retry-After") != "900" || errorOf(t, body).Code != api.CodeRateLimited {
 		t.Errorf("after 3 failures: %d %q %s", res.StatusCode, res.Header.Get("Retry-After"), body)
+	}
+	if res, body := w.call("GET", "/api/v1/projects", tokOwner, ""); res.StatusCode != http.StatusOK {
+		t.Errorf("a good token after 3 failures: %d %s", res.StatusCode, body)
 	}
 }
 

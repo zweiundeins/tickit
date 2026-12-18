@@ -307,7 +307,8 @@ func TestLastUse(t *testing.T) {
 }
 
 // FR-153.8: an address whose tokens fail 5 times within 15 minutes waits
-// 15 minutes, a valid token or not; another address does not.
+// 15 minutes with its bad tokens; a valid token passes, and another
+// address does not wait.
 func TestFailuresLimited(t *testing.T) {
 	e := dbtest.Open(t)
 	ctx, now := context.Background(), time.Now()
@@ -321,8 +322,11 @@ func TestFailuresLimited(t *testing.T) {
 		}
 	}
 	at := now.Add(5 * time.Minute)
-	if _, err := auth.Check(ctx, tok, "1.2.3.4", at); !errors.Is(err, tokens.ErrBlocked) {
-		t.Errorf("blocked address: %v", err)
+	if _, err := auth.Check(ctx, bad, "1.2.3.4", at); !errors.Is(err, tokens.ErrBlocked) {
+		t.Errorf("a bad token from the blocked address: %v", err)
+	}
+	if _, err := auth.Check(ctx, tok, "1.2.3.4", at); err != nil {
+		t.Errorf("a valid token from the blocked address: %v", err)
 	}
 	if _, err := auth.Check(ctx, tok, "5.6.7.8", at); err != nil {
 		t.Errorf("another address: %v", err)

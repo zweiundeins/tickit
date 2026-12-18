@@ -940,7 +940,7 @@ Should · Source: Q27 · Today: missing.
 5. An account holds at most 10 tokens that are neither expired nor revoked.
 6. Deactivating or erasing an account revokes its tokens (FR-143, NFR-27); a change of the person's roles applies at the token's next call; a password change keeps them.
 7. Creating and revoking a token go into the security log with its name and permission, never the token itself (FR-156). A site admin revokes every token of an account on `/admin`.
-8. Calls with a token that does not authenticate are limited per client address as NFR-09 limits failed logins.
+8. Calls with a token that does not authenticate are limited per client address as NFR-09 limits failed logins: while an address waits, its tokens that do not authenticate answer 429; a valid token from it passes.
 
 #### FR-154 MCP endpoint
 Should · Source: Q27 · Today: missing.

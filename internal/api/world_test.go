@@ -20,8 +20,8 @@ import (
 	"github.com/zweiundeins/tickit/internal/web/webtest"
 )
 
-// fakeAuth maps bearer strings to tokens and blocks an address after 3
-// failures, unless block is false: the tests' Checker.
+// fakeAuth maps bearer strings to tokens and blocks an address's bad
+// tokens after 3 failures, unless block is false: the tests' Checker.
 type fakeAuth struct {
 	mu     sync.Mutex
 	tokens map[string]api.Token
@@ -32,15 +32,15 @@ type fakeAuth struct {
 func (f *fakeAuth) Check(_ context.Context, bearer, addr string, _ time.Time) (api.Token, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.block && f.fails[addr] >= 3 {
+	t, ok := f.tokens[bearer]
+	switch {
+	case ok:
+		return t, nil
+	case f.block && f.fails[addr] >= 3:
 		return api.Token{}, api.ErrBlocked
 	}
-	t, ok := f.tokens[bearer]
-	if !ok {
-		f.fails[addr]++
-		return api.Token{}, api.ErrUnauthorized
-	}
-	return t, nil
+	f.fails[addr]++
+	return api.Token{}, api.ErrUnauthorized
 }
 
 // world is a server with the API on and its data: a closed project SEC

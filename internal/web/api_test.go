@@ -302,10 +302,11 @@ func TestAPIWithAccountToken(t *testing.T) {
 	a.want(200, nil, "GET", "/api/v1/projects", tok, "")
 
 	// FR-153.8: an address that keeps sending bad tokens waits, on /api/
-	// and /mcp alike, even with a good token.
+	// and /mcp alike; a good token from it still passes.
+	bad := "tk_" + strings.Repeat("x", 43)
 	blocked := false
 	for i := 0; i < 10 && !blocked; i++ {
-		res, _ = a.call("GET", "/api/v1/projects", "tk_"+strings.Repeat("x", 43), "")
+		res, _ = a.call("GET", "/api/v1/projects", bad, "")
 		blocked = res.StatusCode == http.StatusTooManyRequests
 	}
 	if !blocked {
@@ -316,9 +317,13 @@ func TestAPIWithAccountToken(t *testing.T) {
 		if path == "/mcp" {
 			method = "POST"
 		}
-		res, body = a.call(method, path, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+		res, body = a.call(method, path, bad, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 		if e, _ := apiErrorOf(t, body); res.StatusCode != 429 || res.Header.Get("Retry-After") != "900" || e.Code != api.CodeRateLimited {
-			t.Errorf("FR-153.8: %s from a blocked address: %d Retry-After %q %s", path, res.StatusCode, res.Header.Get("Retry-After"), body)
+			t.Errorf("FR-153.8: %s with a bad token from a blocked address: %d Retry-After %q %s", path, res.StatusCode, res.Header.Get("Retry-After"), body)
+		}
+		res, body = a.call(method, path, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, "Accept", "application/json, text/event-stream", "Content-Type", "application/json")
+		if res.StatusCode != 200 {
+			t.Errorf("FR-153.8: %s with a good token from a blocked address: %d %s", path, res.StatusCode, body)
 		}
 	}
 }

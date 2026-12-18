@@ -15,8 +15,8 @@ import (
 	"github.com/zweiundeins/tickit/internal/people"
 )
 
-// ErrBlocked is Check's answer to an address that failed too often: the
-// transport answers 429 without looking at the token (FR-153.8).
+// ErrBlocked is Check's answer to a bad token from an address that failed
+// too often: the transport answers 429 (FR-153.8).
 var ErrBlocked = api.ErrBlocked
 
 var _ api.Checker = (*Auth)(nil)
@@ -83,17 +83,19 @@ func (a *Auth) Authenticate(ctx context.Context, bearer string, now time.Time) (
 	return api.Token{ID: strconv.FormatInt(id, 10), Person: p, Write: write}, nil
 }
 
-// Check is Authenticate for a call from addr (edge.ClientKey): ErrBlocked
-// while the address waits, and api.ErrUnauthorized counted against it.
-// The transport calls it, or Blocked, Authenticate and Failed itself.
+// Check is Authenticate for a call from addr (edge.ClientKey): a valid
+// token passes whatever the address did; a token that does not
+// authenticate is counted against the address, and answers ErrBlocked
+// while the address waits, else api.ErrUnauthorized (FR-153.8).
 func (a *Auth) Check(ctx context.Context, bearer, addr string, now time.Time) (api.Token, error) {
+	t, err := a.Authenticate(ctx, bearer, now)
+	if !errors.Is(err, api.ErrUnauthorized) {
+		return t, err
+	}
 	if a.Blocked(addr, now) {
 		return api.Token{}, ErrBlocked
 	}
-	t, err := a.Authenticate(ctx, bearer, now)
-	if errors.Is(err, api.ErrUnauthorized) {
-		a.Failed(addr, now)
-	}
+	a.Failed(addr, now)
 	return t, err
 }
 

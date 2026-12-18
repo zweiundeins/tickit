@@ -213,13 +213,15 @@ var unauthorized = &Error{Status: http.StatusUnauthorized, Code: CodeUnauthorize
 const MaxToken = 256
 
 // Checker authenticates a bearer token sent from a client address and
-// limits the address's failures (FR-153.8): ErrBlocked while it waits,
-// ErrUnauthorized counted against it. *tokens.Auth is one.
+// limits the address's failures (FR-153.8): a valid token passes, a bad
+// one is ErrUnauthorized counted against the address, or ErrBlocked while
+// it waits. *tokens.Auth is one.
 type Checker interface {
 	Check(ctx context.Context, bearer, addr string, now time.Time) (Token, error)
 }
 
-// ErrBlocked is a Checker's answer to an address that failed too often.
+// ErrBlocked is a Checker's answer to a bad token from an address that
+// failed too often.
 var ErrBlocked = errors.New("api: too many failed authentications from this address")
 
 // BlockedWait is the Retry-After of a blocked address: people.Lockout's
