@@ -42,6 +42,31 @@ func TestAccountCreate(t *testing.T) {
 	}
 }
 
+// DM-12.5: the moderator role grants nothing outside the demo, so the host
+// refuses it on a database that is not a demo's.
+func TestAccountCreateModerator(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "tickit.db")
+	t.Setenv("TICKIT_PASSWORD", "correct horse battery")
+	create := func(username string) error {
+		return account([]string{"create", "-db", db, "-email", username + "@example.com", "-username", username, "-role", "moderator"})
+	}
+	if err := create("mo"); err == nil || !strings.Contains(err.Error(), "outside the demo") {
+		t.Errorf("a moderator on a database that is not a demo's: %v", err)
+	}
+	if err := seedCommand([]string{"-db", db}); err != nil {
+		t.Fatal(err)
+	}
+	if err := create("mo"); err != nil {
+		t.Errorf("a moderator on a demo's database: %v", err)
+	}
+	if err := demoCommand([]string{"unmark", "-db", db}); err != nil {
+		t.Fatal(err)
+	}
+	if err := create("mo2"); err == nil {
+		t.Error("a moderator on a database unmarked since")
+	}
+}
+
 func TestReadPassword(t *testing.T) {
 	t.Setenv("TICKIT_PASSWORD", "")
 	os.Unsetenv("TICKIT_PASSWORD") // restored after the test
