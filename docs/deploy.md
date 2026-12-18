@@ -155,9 +155,14 @@ A person creates a token on `/account` (read, or read and write; 30, 90 or 365 d
 ```sh
 export TICKIT_TOKEN=tk_...
 curl -fsS -H "Authorization: Bearer $TICKIT_TOKEN" https://tickit.example.com/api/v1/projects
-curl -fsS -H "Authorization: Bearer $TICKIT_TOKEN" 'https://tickit.example.com/api/v1/issues?q=checkout'
+curl -fsS -H "Authorization: Bearer $TICKIT_TOKEN" 'https://tickit.example.com/api/v1/issues?q=checkout&assignee=me'
+curl -fsS -H "Authorization: Bearer $TICKIT_TOKEN" -H 'Content-Type: application/json' -H 'Idempotency-Key: plan-step-1' \
+  -d '{"project":"WEB","type":"task","summary":"Write the import","priority":"high","assignee":"me","due":"2027-01-15","estimate":4}' \
+  https://tickit.example.com/api/v1/issues
 curl -fsS https://tickit.example.com/api/v1/openapi.json   # every route, parameter, body and answer
 ```
+
+The `type` is `epic`, `story`, `task`, `bug` or `subtask` (a subtask needs a `parent`), the priority `low`, `medium`, `high` or `critical`, both in any case; the estimate is in hours. The same `Idempotency-Key` sent again answers the issue it created and creates no second one.
 
 Claude Code connects to the MCP endpoint with:
 
@@ -165,7 +170,7 @@ Claude Code connects to the MCP endpoint with:
 claude mcp add --transport http tickit https://tickit.example.com/mcp --header "Authorization: Bearer $TICKIT_TOKEN"
 ```
 
-Its ten tools (`list_projects`, `search_issues`, `create_issue` and the rest) call the same functions as the API's routes, with the same rights and limits; a read-only token lists only the read tools. A revoked or expired token answers 401 at its next call. A site admin revokes all of an account's tokens on `/admin`.
+Its fourteen tools (`whoami`, `search_issues`, `get_issue`, `create_issue` and the rest) call the same functions as the API's routes, with the same rights and limits; a read-only token lists only the read tools. A revoked or expired token answers 401 at its next call. A site admin revokes all of an account's tokens on `/admin`.
 
 ## Staff accounts
 
