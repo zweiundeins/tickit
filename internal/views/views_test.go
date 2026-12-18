@@ -15,10 +15,10 @@ import (
 // data-action as a URL, which would turn "role:moderator" into about:invalid.
 func TestAdminMenuActions(t *testing.T) {
 	var b bytes.Buffer
-	if err := adminMenu().Render(context.Background(), &b); err != nil {
+	if err := adminMenu(true).Render(context.Background(), &b); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`data-action="role:none"`, `data-action="role:moderator"`, `data-action="role:admin"`} {
+	for _, want := range []string{`data-action="role:none"`, `data-action="role:moderator"`, `data-action="role:admin"`, `data-action="tokens"`} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("no %s in the admin menu", want)
 		}

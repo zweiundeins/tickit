@@ -1,0 +1,79 @@
+package views
+
+import (
+	"github.com/zweiundeins/tickit/internal/tokens"
+	"github.com/zweiundeins/tickit/internal/ui"
+)
+
+// AccountTokensSection is the account page's personal API tokens
+// (FR-153): the list, the new token once, and the form that creates one.
+templ AccountTokensSection(t AccountTokens) {
+	<section id="account-tokens" class="tk-box" aria-labelledby="account-tokens-title" data-signals={ tokSignals } data-effect={ tokSettled }>
+		<header><h2 class="tk-eyebrow" id="account-tokens-title">API tokens</h2></header>
+		<p class="muted">A token lets a script or an LLM agent use tickit's API and MCP endpoint as you, with your rights.</p>
+		@TokenList(t)
+		<div id="token-new" data-show={ tokShown } style="display: none" data-effect={ tokFocus }>
+			@ui.Notice(ui.NoticeProps{Tone: ui.ToneOK, Icon: "lock", Title: "Your new token",
+				Action: ui.Button(ui.ButtonProps{Label: "I copied it", Icon: "check", Size: ui.SizeSM, Variant: ui.Ghost, Attrs: templ.Attributes{"data-on:click": tokForget}})}) {
+				<p>Copy it now: it is not shown again.</p>
+				<p class="tk-token cluster">
+					<code class="mono" data-text="$_tok.secret"></code>
+					@ui.CopyButton(ui.CopyProps{Label: "Copy the token", Copied: "Token copied", Attrs: templ.Attributes{"data-attr:value": "$_tok.secret"}})
+				</p>
+			}
+		</div>
+		<form class="stack" novalidate data-on:submit__prevent={ tokCreate } data-on:datastar-fetch={ tokFailed }>
+			<h3 class="tk-eyebrow">New token</h3>
+			{{ name := ui.FieldProps{ID: "tok-name", Label: "Name", Required: true, Hint: "What uses it, as \"release script\". 1 to 50 characters.", ErrorAttrs: FieldError("_tok", "name")} }}
+			@ui.Field(name) {
+				@ui.Input(ui.InputProps{ID: name.ID, Autocomplete: "off", MaxLength: 50, DescribedBy: name.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_tok.name"}, invalidIf("_tok", "name")), required)})
+			}
+			{{ perm := ui.FieldProps{ID: "tok-perm", Label: "Permission"} }}
+			@ui.Field(perm) {
+				@ui.Select(ui.SelectProps{ID: perm.ID, DescribedBy: perm.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_tok.perm"}, Options: []ui.Option{
+					{Value: "read", Label: "Read", Selected: true},
+					{Value: "write", Label: "Read and write"},
+				}})
+			}
+			{{ expiry := ui.FieldProps{ID: "tok-expiry", Label: "Expires", ErrorAttrs: FieldError("_tok", "expiry")} }}
+			@ui.Field(expiry) {
+				@ui.Select(ui.SelectProps{ID: expiry.ID, DescribedBy: expiry.DescribedBy(), Attrs: merge(templ.Attributes{"data-bind": "_tok.expiry"}, invalidIf("_tok", "expiry")), Options: []ui.Option{
+					{Value: "30", Label: "In 30 days"},
+					{Value: "90", Label: "In 90 days", Selected: true},
+					{Value: "365", Label: "In 365 days"},
+					{Value: "none", Label: "Never"},
+				}})
+			}
+			@ui.Outcome(ui.OutcomeProps{ID: "tok-outcome", Attrs: templ.Attributes{"data-text": tokText, "data-attr:data-kind": tokKind}})
+			@ui.Button(ui.ButtonProps{Label: "Create token", Icon: "plus", Type: "submit", Variant: ui.Primary, Attrs: templ.Attributes{"data-attr:aria-busy": tokBusy}})
+		</form>
+	</section>
+}
+
+// TokenList is the account's tokens, which its view renders again; Revoke
+// asks first.
+templ TokenList(t AccountTokens) {
+	<div id={ TokensID }>
+		if len(t.List) == 0 {
+			<p class="muted" id="tokens-none" tabindex="-1">No tokens yet.</p>
+		} else {
+			<ul class="tk-modlog" role="list" { RowsAttrs("tok-name")... }>
+				for _, tok := range t.List {
+					<li class="split" { RowAttrs("token", tokenID(tok), tok.Name)... }>
+						<div>
+							<p class="truncate">
+								{ tok.Name }
+								if tok.Expired(t.Now) {
+									<span class="tk-admin__status tk-admin__status--danger">Expired</span>
+								}
+							</p>
+							<p class="muted">{ capitalized(tokens.Permission(tok.Write)) }, created { tokenDay(tok.Created) }, { tokenExpiry(tok, t.Now) }, last used { tokenHour(tok.LastUsed) }</p>
+						</div>
+						@ui.Button(ui.ButtonProps{Label: "Revoke", Name: "Revoke the token " + tok.Name, Icon: "lock", Size: ui.SizeSM, Variant: ui.Ghost,
+							Attrs: merge(removes("token"), templ.Attributes{"data-token": tokenID(tok), "data-on:click": tokRevoke, "data-on:datastar-fetch": tokFailed})})
+					</li>
+				}
+			</ul>
+		}
+	</div>
+}

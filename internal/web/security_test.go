@@ -273,6 +273,10 @@ var secCases = []secCase{
 	{name: "admin/active", pattern: "POST /cmd/admin/active", need: siteAdmin, guard: true, outcome: true, by: wRoot, targets: []string{"account"}, req: at("/cmd/admin/active", "account", "@victim", "active", false)},
 	{name: "admin/erase", pattern: "POST /cmd/admin/erase", need: siteAdmin, guard: true, outcome: true, by: wRoot, targets: []string{"account"}, req: at("/cmd/admin/erase", "account", "@victim")},
 	{name: "admin/reset", pattern: "POST /cmd/admin/reset", need: siteAdmin, guard: true, outcome: true, reseeds: true, by: wRoot, req: at("/cmd/admin/reset")},
+	// FR-153: personal API tokens, with -api.
+	{name: "tokens/create", pattern: "POST /cmd/tokens/create", need: account, guard: true, outcome: true, by: wViewer, req: at("/cmd/tokens/create", "name", "release script", "write", true, "expiry", "90")},
+	{name: "tokens/revoke", pattern: "POST /cmd/tokens/revoke", need: account, guard: true, outcome: true, by: wViewer, req: at("/cmd/tokens/revoke", "token", "#token")},
+	{name: "admin/tokens", pattern: "POST /cmd/admin/tokens", need: siteAdmin, guard: true, outcome: true, by: wRoot, targets: []string{"account"}, req: at("/cmd/admin/tokens", "account", "@victim")},
 	{name: "account/password", pattern: "POST /cmd/account/password", need: account, guard: true, outcome: true, mustOK: true, by: wViewer, req: at("/cmd/account/password", "current", fixturePassword, "password", "a new password here", "again", "a new password here")},
 	{name: "account/end-session", pattern: "POST /cmd/account/end-session", need: account, guard: true, outcome: true, by: wViewer, req: at("/cmd/account/end-session", "session", "@session"),
 		setup: func(f *fixture) {
@@ -387,7 +391,7 @@ func (c secCase) lacking() []struct {
 // TestEveryActionCovered: every registered action has a case, and every
 // field of an issue too.
 func TestEveryActionCovered(t *testing.T) {
-	e := startWiki(t)
+	e := webtest.StartWith(t, webtest.Options{Store: wikiStore(), API: true})
 	for _, p := range e.Server.Actions() {
 		if !slices.ContainsFunc(secCases, func(c secCase) bool { return c.pattern == p }) {
 			t.Errorf("NFR-01.1: the action %s has no case in the security suite", p)

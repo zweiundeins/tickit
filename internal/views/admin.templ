@@ -58,7 +58,7 @@ templ AdminAccountsTab(a AdminAccounts) {
 				}
 			</form>
 			@AdminAccountsTable(a)
-			@adminMenu()
+			@adminMenu(a.API)
 		</div>
 		@adminCreateForm()
 	</div>
@@ -127,7 +127,7 @@ templ AdminAccountsTable(a AdminAccounts) {
 // adminMenu is the one menu of every account's row (sb-context-menu):
 // each row's button says which role is checked and what does not apply.
 // templ reads data-action as a URL, so "role:…" goes in as a SafeURL.
-templ adminMenu() {
+templ adminMenu(api bool) {
 	@sb.ContextMenu(sb.ContextMenuProps{ID: AdminMenuID, Class: "tk-menu tk-menu--end", Attrs: templ.Attributes{"aria-label": "Account actions", "data-ignore-morph": true, "data-on:sb-menu-action": adminMenuAction, "data-on:datastar-fetch": adminFailed}}) {
 		<template data-sb-menu>
 			<div role="group" aria-label="Site role">
@@ -150,6 +150,12 @@ templ adminMenu() {
 				@ui.Icon("lock")
 				<span class="tk-menu__label">Deactivate</span>
 			</button>
+			if api {
+				<button type="button" class="tk-menu__item tk-menu__item--danger" role="menuitem" data-action="tokens">
+					@ui.Icon("lock")
+					<span class="tk-menu__label">Revoke API tokens…</span>
+				</button>
+			}
 			<button type="button" class="tk-menu__item tk-menu__item--danger" role="menuitem" data-action="erase">
 				@ui.Icon("trash")
 				<span class="tk-menu__label">Erase…</span>
@@ -158,6 +164,9 @@ templ adminMenu() {
 	}
 	<button id={ AdminMenuID + "-erase" } type="button" hidden data-on:click={ adminErase } data-on:datastar-fetch={ adminFailed }></button>
 	<button id={ AdminMenuID + "-deactivate" } type="button" hidden data-on:click={ adminDeactivate } data-on:datastar-fetch={ adminFailed }></button>
+	if api {
+		<button id={ AdminMenuID + "-tokens" } type="button" hidden data-on:click={ adminTokens } data-on:datastar-fetch={ adminFailed }></button>
+	}
 }
 
 func statusLabel(s string) string {
@@ -385,6 +394,8 @@ func kindLabel(k string) string {
 		return "Moderation"
 	case people.EventErased:
 		return "Account erased"
+	case people.EventToken:
+		return "API token"
 	case demo.EventReset:
 		return "Demo reset"
 	}

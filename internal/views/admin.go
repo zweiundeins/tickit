@@ -53,6 +53,8 @@ type AdminAccounts struct {
 	Filter people.AccountFilter
 	Me     string // the admin's person id
 	Now    time.Time
+	// API offers revoking an account's API tokens (FR-153.7).
+	API bool
 }
 
 // Pages is how many pages the list has.
@@ -143,6 +145,8 @@ type AccountPage struct {
 	Me       people.Person
 	Sessions []people.SessionInfo
 	Now      time.Time
+	// Tokens are the account's API tokens, nil without -api (FR-153).
+	Tokens *AccountTokens
 }
 
 // Moderation is the moderation page (DM-07.3): what visitors wrote
@@ -259,9 +263,10 @@ var (
 	// beside the menu.
 	adminMenuAction = `((a, id) => a.startsWith('role:') ? ` + Act("_admin.op", "/cmd/admin/role", "account: id, role: a.slice(5)") +
 		` : a === 'reactivate' ? ` + Act("_admin.op", "/cmd/admin/active", "account: id, active: true") +
-		` : (a === 'erase' || a === 'deactivate') && ((b) => (b.dataset.account = id, b.click()))(document.getElementById('` + AdminMenuID + `-' + a)))(evt.detail.action, evt.detail.contextId)`
+		` : (a === 'erase' || a === 'deactivate' || a === 'tokens') && ((b) => (b.dataset.account = id, b.click()))(document.getElementById('` + AdminMenuID + `-' + a)))(evt.detail.action, evt.detail.contextId)`
 	adminDeactivate = Ask("Deactivate this account? It is logged out everywhere and cannot log in until a site admin reactivates it.", "Deactivate", Act("_admin.op", "/cmd/admin/active", "account: el.dataset.account, active: false"))
 	adminErase      = Ask("Erase this account? Its email, username, name and sessions are deleted for good, and what it did shows as by \"Deleted person\".", "Erase", Act("_admin.op", "/cmd/admin/erase", "account: el.dataset.account"))
+	adminTokens     = Ask("Revoke every API token of this account? Its scripts and agents are refused from their next call.", "Revoke tokens", Act("_admin.op", "/cmd/admin/tokens", "account: el.dataset.account"))
 	adminReset      = Ask("Reset the demo now? Every visitor's changes are deleted, and every open page shows the fresh demo.", "Reset now", Act("_admin.op", "/cmd/admin/reset", ""))
 	modSignals      = `{_mod: {op: '', ok: false, msg: '', field: '', reason: '', action: '', kind: '', id: '', person: '', label: ''}}`
 	modSettled      = Settle("_mod.op", "$_mod.ok = o.ok, $_mod.msg = o.ok ? 'Done.' : o.msg, $_mod.field = o.ok ? '' : (o.field || ''), $_mod.field === 'reason' || document.getElementById('"+ModAskID+"').close()")

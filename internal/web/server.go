@@ -26,6 +26,7 @@ import (
 
 	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/people"
+	"github.com/zweiundeins/tickit/internal/tokens"
 	"github.com/zweiundeins/tickit/internal/ui"
 )
 
@@ -52,6 +53,9 @@ type Config struct {
 	// before it answers 409 (DefaultStreamWait when zero, negative: no
 	// wait): a page posts some actions as it loads, while its stream opens.
 	StreamWait time.Duration
+	// API turns on what serve -api adds to the pages: personal tokens on
+	// /account and their revocation on /admin (FR-153).
+	API bool
 }
 
 // DefaultStreamWait is Config.StreamWait when it is zero.
@@ -89,6 +93,8 @@ type Server struct {
 	actions []string // the pattern of every action, for the security tests (NFR-01, NFR-03)
 	views   *ViewRegistry
 	demo    *demo.Demo // the reset, caps and blocks (routes_demo.go)
+	api     bool       // Config.API
+	tokens  *tokens.Auth
 }
 
 // New returns the server of cfg's database, writer and hub, with every
@@ -156,6 +162,8 @@ func New(cfg Config) (*Server, error) {
 		lists:    &listsCache{hub: cfg.Hub},
 		mux:      http.NewServeMux(),
 		views:    newViewRegistry(),
+		api:      cfg.API,
+		tokens:   tokens.NewAuth(cfg.DB.R),
 	}
 	if s.demo, err = demo.New(demo.Config{DB: cfg.DB, W: cfg.W, Log: cfg.Log, Changed: cfg.Hub.Changed, MarkAll: cfg.Hub.MarkAll,
 		Projectors: cfg.Projectors, OnReset: s.metrics.reset}); err != nil {
@@ -164,6 +172,10 @@ func New(cfg Config) (*Server, error) {
 	s.register()
 	return s, nil
 }
+
+// Tokens resolves the API's bearer tokens (api.Authenticator) and limits
+// an address's failures; cmd/tickit's sweep stores its last uses.
+func (s *Server) Tokens() *tokens.Auth { return s.tokens }
 
 // Demo is the demo's reset, caps and blocks: cmd/tickit runs its schedule.
 func (s *Server) Demo() *demo.Demo { return s.demo }
@@ -191,6 +203,9 @@ func (s *Server) register() {
 	s.routesModeration()
 	s.routesDemo()
 	s.routesDesign()
+	if s.api {
+		s.routesTokens()
+	}
 }
 
 // get registers a GET route. probes are URLs that reach it, for the test

@@ -51,6 +51,8 @@ type Options struct {
 	// StreamWait is web.Config.StreamWait; none by default, since a
 	// Client opens a tab's stream when an action finds none.
 	StreamWait time.Duration
+	// API is web.Config.API: the tokens of FR-153 on the pages.
+	API bool
 }
 
 // Env is a running server.
@@ -93,7 +95,7 @@ func StartWith(t testing.TB, o Options) *Env {
 	if o.StreamWait == 0 {
 		o.StreamWait = -1
 	}
-	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: o.Store, Log: log, SessionTTL: o.SessionTTL, Secure: o.Secure, StreamWait: o.StreamWait})
+	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: o.Store, Log: log, SessionTTL: o.SessionTTL, Secure: o.Secure, StreamWait: o.StreamWait, API: o.API})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,6 +23,7 @@ import (
 	"github.com/zweiundeins/tickit/internal/dashboards"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tabs"
+	"github.com/zweiundeins/tickit/internal/tokens"
 	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/web"
 	"github.com/zweiundeins/tickit/internal/web/webtest"
@@ -76,7 +77,7 @@ type fixture struct {
 // newFixture starts a server without rate limits and writes the world.
 func newFixture(t testing.TB) *fixture {
 	t.Helper()
-	e := webtest.StartWith(t, webtest.Options{Store: wikiStore(), Configure: web.Unlimited})
+	e := webtest.StartWith(t, webtest.Options{Store: wikiStore(), Configure: web.Unlimited, API: true})
 	f := &fixture{t: t, e: e, p: map[who]people.Person{}, ids: map[string]string{}, c: map[who]*http.Client{}}
 	now := time.Now().Add(-time.Hour)
 	for _, w := range accountsOf {
@@ -187,6 +188,15 @@ func newFixture(t testing.TB) *fixture {
 		f.ids["o.report"] = f.ids["report"]
 		return nil
 	}))
+	for _, w := range []who{wViewer, wOther} { // FR-153: a token each, to revoke
+		_, hash := tokens.New()
+		e.Do(t, writer.Func(func(tx *writer.Tx) error {
+			b, err := tokens.Create{By: f.by(w), Name: "script", Days: 90, Hash: hash}.ApplyResult(tx)
+			f.ids["token:"+string(w)] = string(b)
+			return err
+		}))
+	}
+	f.ids["token"] = f.ids["token:"+string(wViewer)]
 	f.ids["victim"] = f.p[wOther].ID
 	f.ids["o.victim"] = f.p[wOther].ID
 	f.ids["session"] = "0123456789abcdef0123456789abcdef" // no session's

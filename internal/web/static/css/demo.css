@@ -268,4 +268,15 @@
 		display: grid;
 		gap: var(--tk-space-5);
 	}
+
+	/* A new API token, shown once (FR-153.3). */
+	.tk-token {
+		--gap: var(--tk-space-2);
+
+		& code {
+			min-inline-size: 0;
+			overflow-wrap: anywhere;
+			user-select: all;
+		}
+	}
 }

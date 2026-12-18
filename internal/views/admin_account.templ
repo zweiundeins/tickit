@@ -38,6 +38,9 @@ templ Account(a AccountPage) {
 			</section>
 			@AccountSessions(a)
 		</div>
+		if a.Tokens != nil {
+			@AccountTokensSection(*a.Tokens)
+		}
 	</div>
 }
 

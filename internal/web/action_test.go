@@ -313,7 +313,8 @@ func TestSignInLimits(t *testing.T) {
 // NFR-06: no GET route writes, whoever asks: a browser without a cookie,
 // a guest, a guest who acted, an account.
 func TestGetNeverWrites(t *testing.T) {
-	e := webtest.Start(t)
+	e := webtest.StartWith(t, webtest.Options{API: true}) // with the tokens' list (FR-153)
+
 	seedProbes(t, e) // the issues the issue routes' probes name
 	e.Account(t, "ada@example.com", "correct horse battery", people.Admin)
 	acted, staff := webtest.Client(t), webtest.Client(t)

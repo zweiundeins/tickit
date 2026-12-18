@@ -49,6 +49,7 @@ import (
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/recent"
 	"github.com/zweiundeins/tickit/internal/tabs"
+	"github.com/zweiundeins/tickit/internal/tokens"
 	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/web"
 	"github.com/zweiundeins/tickit/internal/wiki"
@@ -234,7 +235,7 @@ func serve(args []string) error {
 		}
 	}
 	var jobs sync.WaitGroup
-	jobs.Go(func() { sweep(ctx, w, log) })
+	jobs.Go(func() { sweep(ctx, w, site.Tokens(), log) })
 	jobs.Go(func() { site.WikiJobs(ctx) })
 	jobs.Go(func() { site.PresenceJobs(ctx) }) // who turned away (MP-02.4)
 	jobs.Go(func() { site.Demo().Run(ctx) })   // the nightly reset (DM-03)
@@ -265,6 +266,9 @@ func serve(args []string) error {
 		metricsSrv.Shutdown(sctx)
 	}
 	jobs.Wait()
+	if err := w.Do(sctx, site.Tokens().Uses()); err != nil { // the API tokens' last uses (FR-151.14)
+		log.Warn("token uses", "err", err)
+	}
 	<-hubDone
 	stopRunner() // 3. the projectors stop, before the writer closes
 	<-runnerDone
@@ -332,8 +336,9 @@ func metricsServer(w *writer.Writer, hub *live.Hub, runner *events.Runner, store
 
 // sweep keeps the tables that grow bounded, every hour: the rows of tabs
 // gone for 3 days, expired login sessions, the old security log, old
-// notifications (FR-117), old views (FR-59.1) and old op ids.
-func sweep(ctx context.Context, w *writer.Writer, log *slog.Logger) {
+// notifications (FR-117), old views (FR-59.1), old op ids and long
+// expired API tokens; it stores the tokens' last uses (FR-151.14).
+func sweep(ctx context.Context, w *writer.Writer, auth *tokens.Auth, log *slog.Logger) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
@@ -343,7 +348,7 @@ func sweep(ctx context.Context, w *writer.Writer, log *slog.Logger) {
 		case <-t.C:
 		}
 		now := time.Now()
-		for _, cmd := range []writer.Command{tabs.Sweep{At: now}, people.Sweep{At: now}, notify.Sweep{At: now}, recent.Sweep{At: now}, demo.SweepBlocks{At: now}, writer.PruneOnce(24 * time.Hour)} {
+		for _, cmd := range []writer.Command{tabs.Sweep{At: now}, people.Sweep{At: now}, notify.Sweep{At: now}, recent.Sweep{At: now}, demo.SweepBlocks{At: now}, tokens.Sweep{At: now}, auth.Uses(), writer.PruneOnce(24 * time.Hour)} {
 			if err := w.Do(ctx, cmd); err != nil && ctx.Err() == nil {
 				log.Warn("sweep", "err", err)
 			}

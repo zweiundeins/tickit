@@ -141,7 +141,7 @@ func filterArg(f people.AccountFilter) string {
 
 func (s *Server) accountsOf(ctx context.Context, q sqlite.Querier, me people.Person, f people.AccountFilter) (views.AdminAccounts, error) {
 	rows, total, err := people.Accounts(ctx, q, f)
-	return views.AdminAccounts{Rows: rows, Total: total, Filter: f, Me: me.ID, Now: time.Now()}, err
+	return views.AdminAccounts{Rows: rows, Total: total, Filter: f, Me: me.ID, Now: time.Now(), API: s.api}, err
 }
 
 func (s *Server) adminAccounts(ctx context.Context, q sqlite.Querier, r *http.Request, me people.Person) (templ.Component, []string, error) {
@@ -523,7 +523,16 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 			return Page{}, err
 		}
 		cur := people.CurrentSession(edge.SessionID(ctx))
-		return Page{Title: "Your account", Views: []string{"account:" + cur}, Body: views.Account(views.AccountPage{Me: me, Sessions: sessions, Now: time.Now()})}, nil
+		p := Page{Title: "Your account", Views: []string{"account:" + cur}}
+		a := views.AccountPage{Me: me, Sessions: sessions, Now: time.Now()}
+		if s.api { // FR-153.1
+			if a.Tokens, err = s.tokensOf(ctx, q, me.ID); err != nil {
+				return Page{}, err
+			}
+			p.Views, p.Components = append(p.Views, "api-tokens:"), []string{"copy-button"}
+		}
+		p.Body = views.Account(a)
+		return p, nil
 	})
 }
 
