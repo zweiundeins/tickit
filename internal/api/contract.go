@@ -38,7 +38,8 @@ const (
 	CodeNotFound            = "not_found"
 	CodeIdempotencyMismatch = "idempotency_mismatch"
 	CodeRateLimited         = "rate_limited"
-	CodeInvalid             = "invalid" // a body or parameter that does not parse, 400
+	CodeInvalid             = "invalid"  // a body or parameter that does not parse, 400
+	CodeInternal            = "internal" // a failure of the server, 500 or 503
 )
 
 // Error is the error of FR-151.8, for the JSON routes and the MCP tools.
@@ -49,6 +50,8 @@ type Error struct {
 	Field   string   `json:"field,omitempty"`
 	Fields  []string `json:"fields,omitempty"`
 	Issue   *Issue   `json:"-"` // a 409's issue as it is now, sent beside "error"
+	// RetryAfter is a 429's wait (FR-151.11), sent as Retry-After.
+	RetryAfter time.Duration `json:"-"`
 }
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }
