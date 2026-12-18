@@ -5,6 +5,7 @@
 //	tickit backup [flags]        copy the database while the server runs, and keep the newest copies
 //	tickit account create [flags] make a staff account; the password comes from TICKIT_PASSWORD or stdin
 //	tickit seed [flags]          write the demo's seed into a new database (-force empties one first)
+//	tickit demo mark|unmark [flags] mark a stopped server's database as a demo's, or as not one
 //	tickit migrations-pending [flags] print how many migrations the database has not had yet
 //	tickit --version             print the version
 //
@@ -77,10 +78,12 @@ func main() {
 		err = account(args)
 	case "seed":
 		err = seedCommand(args)
+	case "demo":
+		err = demoCommand(args)
 	case "migrations-pending":
 		err = migrationsPending(args, os.Stdout)
 	default:
-		err = fmt.Errorf("unknown command %q: serve, backup, account, seed or migrations-pending", cmd)
+		err = fmt.Errorf("unknown command %q: serve, backup, account, seed, demo or migrations-pending", cmd)
 	}
 	if err != nil {
 		slog.Error(cmd, "err", err)

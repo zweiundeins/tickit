@@ -1,6 +1,7 @@
 package demo
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -137,8 +138,13 @@ func (d *Demo) caughtUp(ctx context.Context, wait time.Duration) error {
 
 // Wipe empties every table but Kept, deletes the guests' rows of people,
 // empties the event log, and bumps the epoch, which it returns. It runs in
-// one command: the reset's, and `tickit seed -force`'s.
+// one command: the reset's, and `tickit seed -force`'s. It refuses a
+// database that is not a demo's with ErrNotDemo, and keeps the mark.
 func Wipe(tx *writer.Tx) (int64, error) {
+	// DM-13.3: only a demo's database, as this transaction reads it.
+	if on, err := IsDemo(tx.Context(), tx); err != nil || !on {
+		return 0, cmp.Or(err, ErrNotDemo)
+	}
 	// Tables and virtual tables (a search index), not the shadow tables
 	// that a virtual table keeps for itself.
 	rows, err := tx.QueryUncached(`SELECT name FROM pragma_table_list WHERE schema = 'main' AND type IN ('table', 'virtual')

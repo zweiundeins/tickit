@@ -60,3 +60,28 @@ func TestLoopback(t *testing.T) {
 		}
 	}
 }
+
+// DM-13.3, DM-13.4: `tickit seed` seeds and marks a new database, refuses
+// one that `tickit demo unmark` marked as not a demo's, with -force too,
+// and goes on once `tickit demo mark` marked it again.
+func TestSeedAndMark(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "tickit.db")
+	if err := demoCommand([]string{"mark", "-db", db}); err == nil {
+		t.Error("mark created a database")
+	}
+	if err := seedCommand([]string{"-db", db}); err != nil {
+		t.Fatal(err)
+	}
+	if err := demoCommand([]string{"unmark", "-db", db}); err != nil {
+		t.Fatal(err)
+	}
+	if err := seedCommand([]string{"-db", db, "-force"}); err == nil || !strings.Contains(err.Error(), "not a demo's") {
+		t.Errorf("seed -force of a database that is not a demo's: %v", err)
+	}
+	if err := demoCommand([]string{"mark", "-db", db}); err != nil {
+		t.Fatal(err)
+	}
+	if err := seedCommand([]string{"-db", db, "-force"}); err != nil {
+		t.Errorf("seed -force of a demo's database: %v", err)
+	}
+}
