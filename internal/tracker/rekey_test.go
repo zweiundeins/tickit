@@ -116,6 +116,9 @@ func TestChangeProjectKey(t *testing.T) {
 	if s := e.state(one); s.Key != "WEB-1" || !slices.Equal(s.Keys, []string{"WEB-1", "SHOP-1"}) {
 		t.Errorf("state %+v", s)
 	}
+	if old := e.row(`SELECT old_keys FROM issues WHERE id = ?`, one); old != "SHOP-1" {
+		t.Errorf("FR-07.1: an issue lists its key now as old: %q", old)
+	}
 	if err := e.do(ChangeProjectKey{By: e.by(admin), Project: web, Key: "web"}); err != nil {
 		t.Errorf("the key it has: %v", err)
 	}

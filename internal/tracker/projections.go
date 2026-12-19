@@ -283,7 +283,14 @@ var issuesProjector = events.NewProjector(IssueStream, "tracker_issues", issuesV
 	events.Handle(KeyChangedType, func(tx *writer.Tx, r events.Record[string, KeyChanged]) error {
 		e := r.Data
 		projectKey, _, _ := strings.Cut(e.To, "-")
-		if _, err := tx.Exec(`UPDATE issues SET project_key = ?, key = ?, old_keys = trim(old_keys || ' ' || ?) WHERE id = ?`, projectKey, e.To, e.From, r.ID); err != nil {
+		var old string
+		if err := tx.QueryRow(`SELECT old_keys FROM issues WHERE id = ?`, r.ID).Scan(&old); err != nil {
+			return err
+		}
+		// A key taken back leaves the old keys (FR-07.1).
+		keys := slices.DeleteFunc(strings.Fields(old), func(k string) bool { return k == e.To || k == e.From })
+		keys = append(keys, e.From)
+		if _, err := tx.Exec(`UPDATE issues SET project_key = ?, key = ?, old_keys = ? WHERE id = ?`, projectKey, e.To, strings.Join(keys, " "), r.ID); err != nil {
 			return err
 		}
 		return finish(tx, r.ID, r.Version, millis(r.At), false)
