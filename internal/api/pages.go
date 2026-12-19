@@ -104,15 +104,18 @@ type NewSpace struct {
 
 type NewPage struct {
 	Title  string `json:"title"`
-	Parent string `json:"parent,omitempty"` // a page id; the space's home when empty
+	Parent string `json:"parent,omitempty"` // a page's id or title; the space's home when empty
 	Body   string `json:"body,omitempty"`   // markup
 }
 
 type PageAppend struct {
 	Body string `json:"body"` // markup
-	// Create makes the page, under the space's home, when no page of
-	// PageRef's space has its title.
+	// Create makes the page, under Parent or the space's home, when no
+	// page of PageRef's space has its title.
 	Create bool `json:"create,omitempty"`
+	// Parent is a page of the space by its id or title; only a page
+	// Create makes goes under it.
+	Parent string `json:"parent,omitempty"`
 }
 
 type PageReplace struct {
@@ -360,7 +363,7 @@ func (s *Svc) CreatePage(ctx context.Context, c Caller, space string, in NewPage
 		if err != nil {
 			return nil, err
 		}
-		return createPage(tx, by, sp, in.Title, strings.TrimSpace(in.Parent), doc)
+		return createPage(tx, by, sp, in.Title, in.Parent, doc)
 	})
 	if err != nil {
 		return PageInfo{}, err
@@ -372,13 +375,20 @@ func (s *Svc) CreatePage(ctx context.Context, c Caller, space string, in NewPage
 	return s.infoOf(ctx, m["id"])
 }
 
-// createPage runs wiki.CreatePage in sp, under parent or its home.
+// createPage runs wiki.CreatePage in sp, under the page parent names
+// or its home.
 func createPage(tx *writer.Tx, by tabs.By, sp wiki.Space, title, parent string, doc json.RawMessage) ([]byte, error) {
-	if parent == "" {
+	if parent = strings.TrimSpace(parent); parent == "" {
 		parent = sp.Home
-	}
-	if !wiki.ValidID(parent) {
-		return nil, writeRefused("parent", "The parent page is not in this space.")
+	} else {
+		id, err := pageParent(tx.Context(), tx, sp, parent)
+		if err != nil {
+			return nil, err
+		}
+		if id == "" {
+			return nil, writeRefused("parent", "The parent page is not in this space.")
+		}
+		parent = id
 	}
 	cmd := wiki.CreatePage{By: by, Space: sp.ID, Parent: parent, Title: title, Doc: doc}
 	if err := cmd.Validate(); err != nil {
@@ -387,11 +397,31 @@ func createPage(tx *writer.Tx, by tabs.By, sp wiki.Space, title, parent string, 
 	return cmd.ApplyResult(tx)
 }
 
+// pageParent is the id of the current page of sp that parent names by
+// its id or by its title without case; "" when none does.
+func pageParent(ctx context.Context, q sqlite.Querier, sp wiki.Space, parent string) (string, error) {
+	if wiki.ValidID(parent) {
+		p, err := wiki.PageByID(ctx, q, parent)
+		switch {
+		case err == nil && p.State == wiki.Current && p.Space == sp.ID:
+			return p.ID, nil
+		case err != nil && !errors.Is(err, access.ErrNotFound):
+			return "", err
+		}
+	}
+	id, err := wiki.PageIDByTitle(ctx, q, sp.ID, parent)
+	if errors.Is(err, access.ErrNotFound) {
+		return "", nil
+	}
+	return id, err
+}
+
 // AppendToPage is POST /api/v1/pages/{id}/append and POST
 // /api/v1/spaces/{key}/append: the body's blocks at the end of the page's
 // document, as one commit on its head (wiki.AppendDocument), so appends
 // at once never lose each other. With Create, a page ref names by title
-// that does not exist is made with the body, in the same command.
+// that does not exist is made with the body, in the same command, under
+// in.Parent when it names a page of the space (400 when it names none).
 func (s *Svc) AppendToPage(ctx context.Context, c Caller, ref PageRef, in PageAppend) (Appended, error) {
 	if err := canWrite(c); err != nil {
 		return Appended{}, err
@@ -414,8 +444,17 @@ func (s *Svc) AppendToPage(ctx context.Context, c Caller, ref PageRef, in PageAp
 			if err != nil {
 				return nil, err
 			}
+			parent := strings.TrimSpace(in.Parent)
+			if parent != "" {
+				if parent, err = pageParent(tx.Context(), tx, sp, parent); err != nil {
+					return nil, err
+				}
+				if parent == "" {
+					return nil, writeInvalid("parent", "No page of this space has that title or id.")
+				}
+			}
 			created = true
-			return createPage(tx, by, sp, ref.Title, "", doc)
+			return createPage(tx, by, sp, ref.Title, parent, doc)
 		}
 		if err != nil {
 			return nil, err

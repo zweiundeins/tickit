@@ -65,10 +65,11 @@ func oaPages(paths, schemas oaMap) {
 	schemas["Appended"] = oaObj(infoReq, appended)
 	schemas["NewSpace"] = oaObj([]string{"key", "name"}, oaMap{"key": oaStr("2 to 10 letters A to Z, any case"), "name": oaStr("1 to 100 characters"),
 		"description": oaStr("Plain text, at most 2,000 characters")})
-	schemas["NewPage"] = oaObj([]string{"title"}, oaMap{"title": oaStr("Unique in the space without case"), "parent": oaStr("A page id of the space; its home by default"),
+	schemas["NewPage"] = oaObj([]string{"title"}, oaMap{"title": oaStr("Unique in the space without case"), "parent": oaStr("A page of the space by its id or title, any case; its home by default"),
 		"body": oaStr("Markup")})
 	schemas["AppendByTitle"] = oaObj([]string{"title", "body"}, oaMap{"title": oaStr("The page's title, any case"), "body": oaStr("Markup: the blocks to add"),
-		"create": oaMap{"type": "boolean", "description": "Make the page with the body, under the space's home, if no page has the title"}})
+		"create": oaMap{"type": "boolean", "description": "Make the page with the body, under parent or the space's home, if no page has the title"},
+		"parent": oaStr("A page of the space by its id or title, any case, that a page create makes goes under; ignored when the page exists, 400 when it names none")})
 	schemas["AppendByID"] = oaObj([]string{"body"}, oaMap{"body": oaStr("Markup: the blocks to add")})
 	schemas["PageReplace"] = oaObj([]string{"body"}, oaMap{"body": oaStr("Markup: the whole document"),
 		"replace": oaMap{"type": "boolean", "description": "Replace a page whose body_exact is false"}})

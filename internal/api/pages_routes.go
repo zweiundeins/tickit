@@ -81,6 +81,7 @@ type AppendByTitle struct {
 	Title  string `json:"title"`
 	Body   string `json:"body"`
 	Create bool   `json:"create,omitempty"`
+	Parent string `json:"parent,omitempty"`
 }
 
 func (h *Handler) appendByTitle(ctx context.Context, r *http.Request, c Caller, body []byte) Reply {
@@ -88,7 +89,7 @@ func (h *Handler) appendByTitle(ctx context.Context, r *http.Request, c Caller, 
 	if err := decode(body, &in); err != nil {
 		return ReplyOf(0, nil, err)
 	}
-	a, err := h.svc.AppendToPage(ctx, c, PageRef{Space: r.PathValue("key"), Title: in.Title}, PageAppend{Body: in.Body, Create: in.Create})
+	a, err := h.svc.AppendToPage(ctx, c, PageRef{Space: r.PathValue("key"), Title: in.Title}, PageAppend{Body: in.Body, Create: in.Create, Parent: in.Parent})
 	return appendReply(a, err)
 }
 

@@ -216,6 +216,63 @@ func TestAPIAppend(t *testing.T) {
 	}
 }
 
+// FR-158.6: an append that makes its page puts it under parent, a page
+// of the space by title or id; parent leaves a page that exists where it
+// is, and one that names no page of the space answers 400 and makes
+// nothing. Create page takes a parent's title too.
+func TestAPIAppendUnderParent(t *testing.T) {
+	w := pageWorld(t)
+	plans := w.ids["plans"]
+	var made api.Appended
+	w.want(201, &made, "POST", "/api/v1/spaces/SECS/append", tokOwner, `{"title":"Plans 2026-12","body":"### 19.12.","create":true,"parent":"PLANS"}`)
+	if !made.Created || made.Parent != plans {
+		t.Errorf("under a parent by title: %+v", made)
+	}
+	w.want(201, &made, "POST", "/api/v1/spaces/SECS/append", tokOwner, `{"title":"Plans 2027-01","body":"### 02.01.","create":true,"parent":"`+plans+`"}`)
+	if !made.Created || made.Parent != plans {
+		t.Errorf("under a parent by id: %+v", made)
+	}
+	var next api.Appended
+	w.want(200, &next, "POST", "/api/v1/spaces/SECS/append", tokOwner, `{"title":"Plans","body":"- more","create":true,"parent":"Plans 2027-01"}`)
+	if next.Created || next.ID != plans || next.Parent != w.ids["secsHome"] {
+		t.Errorf("an append moved the page it found: %+v", next)
+	}
+	w.want(200, nil, "POST", "/api/v1/spaces/SECS/append", tokOwner, `{"title":"Plans","body":"- more","parent":"nope"}`)
+
+	var work api.Space
+	w.want(201, &work, "POST", "/api/v1/spaces", tokOwner, `{"key":"WORK","name":"Work"}`)
+	cases := []struct{ token, space, parent string }{
+		{tokOwner, "SECS", "Nope"},
+		{tokOwner, "SECS", work.Home},
+		{tokOwner, "SECS", "0192a000-0000-7000-8000-000000000000"},
+		{tokOther, "WORK", plans},
+		{tokOther, "WORK", "Plans"},
+	}
+	for _, c := range cases {
+		body := `{"title":"Orphan","body":"x","create":true,"parent":"` + c.parent + `"}`
+		res, got := w.call("POST", "/api/v1/spaces/"+c.space+"/append", c.token, body)
+		if e := errorOf(t, got); res.StatusCode != 400 || e.Code != api.CodeInvalid || e.Field != "parent" {
+			t.Errorf("parent %q in %s as %s: %d %s", c.parent, c.space, c.token, res.StatusCode, got)
+		}
+		w.want(404, nil, "GET", "/api/v1/spaces/"+c.space+"/pages/Orphan", tokOwner, "")
+	}
+	for _, c := range []struct {
+		token  string
+		status int
+	}{{tokOther, 404}, {tokMember, 403}, {tokReadOnly, 403}} {
+		res, got := w.call("POST", "/api/v1/spaces/SECS/append", c.token, `{"title":"Theirs","body":"x","create":true,"parent":"Plans"}`)
+		if res.StatusCode != c.status {
+			t.Errorf("FR-158.3: an append under a parent as %s: %d %s", c.token, res.StatusCode, got)
+		}
+	}
+
+	var info api.PageInfo
+	w.want(201, &info, "POST", "/api/v1/spaces/SECS/pages", tokOwner, `{"title":"Child","parent":"plans"}`)
+	if info.Parent != plans {
+		t.Errorf("create page under a parent by title: %+v", info)
+	}
+}
+
 // FR-158.3: PUT replaces a page's body with If-Match on its version: a
 // stale one is 409, one the markup cannot say needs replace.
 func TestAPIReplacePage(t *testing.T) {
