@@ -204,11 +204,12 @@ func fuzzFamily(f *testing.F, prefixes ...string) {
 		tg := targets[int(sel)%len(targets)]
 		fx := tg.fx
 		before := fx.changes(t)
+		prior, _ := fx.outcome(t, tg.w, body)
 		code := send(t, tg.c, tg.url, body)
 		if code >= 500 {
 			t.Errorf("NFR-16: %s with %q: %d", tg.url, body, code)
 		}
-		if fx.refused(t, tg.w, code, body) {
+		if fx.refused(t, tg.w, code, body, prior) {
 			diff := changed(before, fx.changes(t))
 			if tg.logs {
 				diff = slices.DeleteFunc(diff, func(table string) bool { return table == "security_log" })
@@ -297,15 +298,11 @@ func (f *fixture) changes(t *testing.T) map[string]string {
 	return out
 }
 
-// refused reports whether w's action with body was refused: answered 4xx,
-// or with an outcome in the tab's row that is not OK.
-func (f *fixture) refused(t *testing.T, w who, code int, body []byte) bool {
-	if code >= 400 && code < 500 {
-		return true
-	}
+// outcome is what w's tab says of the op of body, both named in it.
+func (f *fixture) outcome(t *testing.T, w who, body []byte) (tabs.Outcome, bool) {
 	var p struct{ Tab, Op, Ref string }
 	if json.Unmarshal(body, &p) != nil || p.Tab == "" {
-		return false
+		return tabs.Outcome{}, false
 	}
 	if p.Op == "" {
 		p.Op = p.Ref
@@ -317,12 +314,22 @@ func (f *fixture) refused(t *testing.T, w who, code int, body []byte) bool {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for _, o := range st.Outcomes {
-		if o.Op == p.Op {
-			return !o.OK
-		}
+	return st.Outcome(p.Op)
+}
+
+// refused reports whether w's action with body was refused: answered 4xx,
+// or with an outcome in the tab's row that is not OK. prior is what the
+// row said of the op before: an earlier action's outcome with the same
+// tab and op ids is not this one's (TICK-12).
+func (f *fixture) refused(t *testing.T, w who, code int, body []byte, prior tabs.Outcome) bool {
+	if code >= 400 && code < 500 {
+		return true
 	}
-	return false
+	o, ok := f.outcome(t, w, body)
+	if !ok || (o.At == prior.At && o.OK == prior.OK && o.Msg == prior.Msg && o.Field == prior.Field) {
+		return false
+	}
+	return !o.OK
 }
 
 func FuzzCoreActions(f *testing.F) {
