@@ -219,6 +219,24 @@ func TestProjectTabs(t *testing.T) {
 				t.Errorf("at %d px %s: eyebrow %q, its tab in sight %t, past the edge %v", w, tab, got.Eyebrow, got.InSight, got.Over)
 			}
 		}
+		// On the Issues tab the tabs sit right under the heading, as on the
+		// board, the list's actions under them; on a phone the table fits.
+		p.Navigate(t, e.URL+"/issues?project=LIB")
+		ready(t, p, `document.querySelector('#list-tabs .tk-tabnav') && document.querySelector('.list-table')`)
+		var lay struct{ Gap, Below, Scroll, Client float64 }
+		p.Eval(t, `(() => { const h = document.querySelector('#list-head').getBoundingClientRect(), n = document.querySelector('#list-tabs .tk-tabnav').getBoundingClientRect(), a = document.querySelector('.list-actions').getBoundingClientRect(), w = document.querySelector('.list-region .tk-table-wrap')
+			return {gap: n.top - h.bottom, below: a.top - n.bottom, scroll: w.scrollWidth, client: w.clientWidth} })()`, &lay)
+		if lay.Gap < 0 || lay.Gap > 40 || lay.Below < 0 {
+			t.Errorf("at %d px the tabs are %.0f px under the heading and the actions %.0f px under the tabs", w, lay.Gap, lay.Below)
+		}
+		if w < 600 && lay.Scroll > lay.Client+1 {
+			t.Errorf("at %d px the issue table scrolls sideways: %.0f in %.0f", w, lay.Scroll, lay.Client)
+		}
+		var over []string
+		p.Eval(t, wider, &over)
+		if len(over) > 0 {
+			t.Errorf("at %d px on the Issues tab these pass the screen's edge: %v", w, over)
+		}
 		// Off the Issues tab: no project in the filter, so no project's head.
 		p.Navigate(t, e.URL+"/issues?project=LIB")
 		ready(t, p, `document.querySelector('#list-tabs .tk-tabnav')`)
@@ -338,5 +356,25 @@ func TestPhoneSwipes(t *testing.T) {
 	p.Navigate(t, d.URL+wiki.PageURL("ENG", page, "Deploy to production"))
 	ready(t, p, `document.querySelector('.wk-comments')`)
 	swipesPage(t, p, "page, at its end", `.wk-comments`, true)
+	noErrors(t, p)
+}
+
+// NFR-56.3: on a phone an activity entry wraps onto a second line rather
+// than cut its issue chip at the box's edge.
+func TestPhoneFeed(t *testing.T) {
+	d := webtest.Start(t)
+	if _, err := demo.Seed(context.Background(), d.W, d.Server.Demo().Content(), time.Now(), 1); err != nil {
+		t.Fatal(err)
+	}
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 390, 844)
+	p.Navigate(t, d.URL+"/")
+	ready(t, p, `document.querySelector('.tk-vfeed__text > .issue-chip')`)
+	var cut []string
+	p.Eval(t, `[...document.querySelectorAll('.tk-vfeed__text > :is(.issue-chip, .tk-lozenge)')].filter((c) => { const r = c.getBoundingClientRect(), t = c.parentElement.getBoundingClientRect()
+		return r.width > 0 && (r.right > t.right + 0.5 || r.bottom > t.bottom + 0.5) }).map((c) => c.textContent.trim().slice(0, 30))`, &cut)
+	if len(cut) > 0 {
+		t.Errorf("cut at the feed's edge: %q", cut)
+	}
 	noErrors(t, p)
 }
