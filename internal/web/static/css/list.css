@@ -199,9 +199,45 @@
 		}
 	}
 
-	/* A project's Issues tab (FR-01.4): its tabs above the filters. */
+	/* The columns after the priority wait for a wider screen; the
+	 * priority's name and head shrink to its glyph and sort arrow, its
+	 * name still there for screen readers. */
+	@container page (width < 36rem) {
+		.list-table :is(th, td) {
+			padding-inline: var(--tk-space-2);
+		}
+
+		.list-table :is(th, td):nth-child(n + 6) {
+			display: none;
+		}
+
+		.list-table th:nth-child(5) .tk-sort {
+			gap: 0;
+			font-size: 0;
+		}
+
+		.list-table .tk-typed--prio .tk-typed__label {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
+
+	/* The head, a project's tabs right under it as on its board
+	 * (FR-01.4), then the list's actions above the filters. */
+	.list-page > .tk-bdhead__title {
+		margin-block-end: var(--tk-space-4);
+	}
+
 	.list-tabs:has(.tk-tabnav) {
 		margin-block-end: var(--tk-space-4);
+	}
+
+	.list-actions {
+		margin-block-end: var(--tk-space-3);
 	}
 
 	.list-table tbody tr[data-href] {
@@ -211,10 +247,10 @@
 	.list-table .tk-grow {
 		min-inline-size: 16rem;
 
-		/* A phone sees the box, type, key and summary first, the summary
-		 * on two lines; the other columns scroll in the table's region. */
+		/* A phone sees the box, type, key, summary and priority: the
+		 * summary on two lines, the priority as its glyph (NFR-56.3). */
 		@container page (width < 36rem) {
-			min-inline-size: 9rem;
+			min-inline-size: 6rem;
 			white-space: normal;
 
 			& a {

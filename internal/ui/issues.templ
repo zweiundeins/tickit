@@ -68,7 +68,7 @@ templ TypeGlyph(t IssueType) {
 }
 
 templ PriorityGlyphLabel(p Priority) {
-	<span class="tk-typed tk-typed--prio" data-prio={ string(p) }><i data-prio={ string(p) }></i> { p.Name() }</span>
+	<span class="tk-typed tk-typed--prio" data-prio={ string(p) }><i data-prio={ string(p) }></i> <span class="tk-typed__label">{ p.Name() }</span></span>
 }
 
 templ StatusGlyph(name string, c StatusCategory) {

@@ -12,15 +12,13 @@ import (
 // saved filters, the filter form and the list.
 templ IssueListBody(p ListPage) {
 	<div class="list-page" data-signals={ listSignals } data-signals:_ladmin={ p.adminSignal() }>
-		<div class="tk-pagehead">
-			@ListHead(p.List)
-			<div class="cluster">
-				@savedMenu(p.Saved)
-				@ui.Button(ui.ButtonProps{Label: "Save filter", Icon: "star", Command: "show-modal", CommandFor: "save-filter"})
-				@ui.Button(ui.ButtonProps{Label: "Export CSV", Icon: "table", Variant: ui.Ghost, Href: csvHref(p.Query)})
-			</div>
-		</div>
+		@ListHead(p.List)
 		@ListTabs(p.List)
+		<div class="cluster list-actions">
+			@savedMenu(p.Saved)
+			@ui.Button(ui.ButtonProps{Label: "Save filter", Icon: "star", Command: "show-modal", CommandFor: "save-filter"})
+			@ui.Button(ui.ButtonProps{Label: "Export CSV", Icon: "table", Variant: ui.Ghost, Href: csvHref(p.Query)})
+		</div>
 		@ui.Toasts(ui.ToastsProps{Placement: "bottom-center", Attrs: templ.Attributes{"data-attr:toasts": "JSON.stringify($_toasts)"}})
 		@ui.Glyphs()
 		@listForm(p)
