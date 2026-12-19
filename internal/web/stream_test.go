@@ -73,11 +73,11 @@ func TestPageAndStream(t *testing.T) {
 // guestID is the person id the document marks as the viewer's.
 var guestID = regexp.MustCompile(`<style>\.tk-presence>li\[data-who="(g-[a-z2-7]{20})"\]`)
 
-// NFR-46: the page lets people zoom.
+// NFR-46: the page lets people zoom; FR-160.2: it draws under a notch.
 func TestZoom(t *testing.T) {
 	e := webtest.Start(t)
 	_, page := webtest.Get(t, webtest.Client(t), e.URL+"/")
-	if !strings.Contains(page, `<meta name="viewport" content="width=device-width, initial-scale=1">`) || strings.Contains(page, "maximum-scale") || strings.Contains(page, "user-scalable") {
+	if !strings.Contains(page, `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`) || strings.Contains(page, "maximum-scale") || strings.Contains(page, "user-scalable") {
 		t.Errorf("the viewport: %s", page[:400])
 	}
 }

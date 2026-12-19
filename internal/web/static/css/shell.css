@@ -11,7 +11,8 @@
 		align-items: center;
 		gap: var(--tk-space-2);
 		block-size: var(--tk-header-height);
-		padding-inline: var(--tk-space-3) var(--tk-space-3);
+		padding-block-start: var(--tk-safe-top);
+		padding-inline: max(var(--tk-space-3), var(--tk-safe-left)) max(var(--tk-space-3), var(--tk-safe-right));
 		border-block-end: 1px solid var(--tk-border-subtle);
 		background: var(--tk-header-bg);
 		backdrop-filter: blur(12px) saturate(1.2);
@@ -401,8 +402,8 @@
 
 		.tk-search[data-open] {
 			position: absolute;
-			inset-block: 0;
-			inset-inline: var(--tk-space-2);
+			inset-block: var(--tk-safe-top) 0;
+			inset-inline: max(var(--tk-space-2), var(--tk-safe-left)) max(var(--tk-space-2), var(--tk-safe-right));
 			z-index: var(--tk-z-raised);
 			display: flex;
 			align-items: center;
@@ -695,7 +696,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--tk-space-2) var(--tk-space-6);
-		padding: var(--tk-space-4) var(--tk-space-5);
+		padding: var(--tk-space-4) max(var(--tk-space-5), var(--tk-safe-right)) calc(var(--tk-space-4) + var(--tk-safe-bottom)) max(var(--tk-space-5), var(--tk-safe-left));
 		border-block-start: 1px solid var(--tk-border-subtle);
 		color: var(--tk-text-muted);
 		font-size: var(--tk-text-xs);

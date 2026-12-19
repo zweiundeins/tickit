@@ -233,6 +233,7 @@ What each kind of person does in tickit, one line per story, with the requiremen
 - **US-157** As a keyboard user, I do every action without a mouse, with focus kept in dialogs and panels, so that tickit works for me. (NFR-47)
 - **US-158** As a phone user, I use every page at 390 pixels, so that tickit works on my phone. (NFR-46, NFR-56)
 - **US-159** As a screen reader user, I hear refusals and the unread count, and controls named for what they show, so that I can work alone. (NFR-48, NFR-45, NFR-50)
+- **US-176** As an account holder, I install tickit on my phone and my desktop and open it like an app, full screen and clear of the notch, and see a plain offline page when it cannot reach the server, so that it feels like one. (FR-160)
 
 ## Instances and the API
 

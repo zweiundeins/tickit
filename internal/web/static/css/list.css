@@ -136,6 +136,7 @@
 			max-inline-size: none;
 			max-block-size: 85dvh;
 			margin: 0;
+			padding-block-end: var(--tk-safe-bottom);
 		}
 	}
 

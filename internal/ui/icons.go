@@ -154,7 +154,7 @@ func brandSVG(class string) string {
 // MarkSVG is the mark as a standalone SVG file, for the favicon: its
 // colours are fixed, since a file does not see the page's tokens.
 func MarkSVG() string {
-	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#3fb7c9" d="` + brandGlyph.main + `"/><path fill="#1f7f92" d="` + brandGlyph.second + `"/></svg>`
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="` + markBody + `" d="` + brandGlyph.main + `"/><path fill="` + markStub + `" d="` + brandGlyph.second + `"/></svg>`
 }
 
 // IssueType is one of the five types of FR-19.

@@ -991,7 +991,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--tk-space-2);
-		padding: var(--tk-space-2) var(--tk-space-3);
+		padding: var(--tk-space-2) var(--tk-space-3) calc(var(--tk-space-2) + var(--tk-safe-bottom));
 		border-block-start: 1px solid var(--tk-border-strong);
 		background: var(--tk-surface-overlay);
 		box-shadow: var(--tk-shadow-overlay);
@@ -1391,6 +1391,8 @@
 		block-size: 100dvh;
 		max-block-size: 100dvh;
 		margin: 0;
+		padding-block: var(--tk-safe-top) var(--tk-safe-bottom);
+		padding-inline-end: var(--tk-safe-right);
 		box-shadow: calc(-1 * var(--_s)) 0 0 0 var(--tk-border-strong), var(--tk-shadow-overlay);
 		translate: 100% 0;
 		transition: translate var(--tk-dur-3) var(--tk-ease-glide), display var(--tk-dur-3) allow-discrete, overlay var(--tk-dur-3) allow-discrete;
@@ -1412,6 +1414,7 @@
 	}
 
 	.tk-panel--start {
+		padding-inline: var(--tk-safe-left) 0;
 		inset-inline: 0 auto;
 		inline-size: min(20rem, 88vw);
 		box-shadow: var(--_s) 0 0 0 var(--tk-border-strong), var(--tk-shadow-overlay);

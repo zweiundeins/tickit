@@ -5,8 +5,8 @@
 	/* The first-visit hint (DM-11): a card at the end of the window. */
 	.tk-hint {
 		position: fixed;
-		inset-block-end: var(--tk-space-4);
-		inset-inline-end: var(--tk-space-4);
+		inset-block-end: calc(var(--tk-space-4) + var(--tk-safe-bottom));
+		inset-inline-end: calc(var(--tk-space-4) + var(--tk-safe-right));
 		z-index: var(--tk-z-sticky);
 		max-inline-size: min(22rem, calc(100vw - 2 * var(--tk-space-4)));
 		box-shadow: var(--tk-shadow-overlay);
@@ -108,6 +108,18 @@
 	}
 
 	/* ── 404 and 410 ───────────────────────────────────────────────── */
+	/* The offline page (FR-160.5): the error page's card alone, centred. */
+	.tk-offline {
+		display: grid;
+		place-items: center;
+		min-block-size: 100dvh;
+		padding: max(var(--tk-space-4), var(--tk-safe-top)) max(var(--tk-space-4), var(--tk-safe-right)) max(var(--tk-space-4), var(--tk-safe-bottom)) max(var(--tk-space-4), var(--tk-safe-left));
+
+		& .tk-error {
+			margin-block-start: 0;
+		}
+	}
+
 	.tk-error {
 		max-inline-size: 40rem;
 		margin-block-start: var(--tk-space-8);
@@ -170,8 +182,8 @@
 	/* ── Floating notices ──────────────────────────────────────────── */
 	.tk-float {
 		position: fixed;
-		inset-block-end: var(--tk-space-4);
-		inset-inline: var(--tk-space-4);
+		inset-block-end: calc(var(--tk-space-4) + var(--tk-safe-bottom));
+		inset-inline: calc(var(--tk-space-4) + var(--tk-safe-left)) calc(var(--tk-space-4) + var(--tk-safe-right));
 		z-index: var(--tk-z-toast);
 		display: grid;
 		justify-items: center;

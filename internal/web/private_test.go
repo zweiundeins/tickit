@@ -17,6 +17,7 @@ import (
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tabs"
 	"github.com/zweiundeins/tickit/internal/tracker"
+	"github.com/zweiundeins/tickit/internal/web"
 	"github.com/zweiundeins/tickit/internal/web/webtest"
 )
 
@@ -100,13 +101,14 @@ var patternArg = regexp.MustCompile(`\{[^}]*\}`)
 // DM-14.1, DM-14.2: without the demo, a visitor without a login gets 303
 // to the login page for every document, a frame that loads the page
 // again for every stream of every view kind, and 401 for every action;
-// only the login and privacy pages, robots.txt and the static files
-// answer. Nothing is written, no guest's row the least.
+// only the login and privacy pages, robots.txt, the static files and the
+// installed app's files (FR-160.6) answer. Nothing is written, no guest's row the least.
 func TestPrivateVisitor(t *testing.T) {
 	e := startPrivate(t)
 	c := webtest.Client(t)
 	before := e.Fingerprint(t)
-	public := map[string]bool{"/login": true, "/login?next=/projects": true, "/privacy": true, "/robots.txt": true}
+	public := map[string]bool{"/login": true, "/login?next=/projects": true, "/privacy": true, "/robots.txt": true,
+		web.ManifestPath: true, web.WorkerPath: true, web.OfflinePath: true}
 	for _, u := range e.Server.Probes() {
 		res, err := c.Get(e.URL + u)
 		if err != nil {
