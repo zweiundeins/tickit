@@ -288,7 +288,7 @@ func TestIssueURLs(t *testing.T) {
 		t.Errorf("/WEB-1: %d", s)
 	}
 	for path, want := range map[string]string{"/web-1": "/WEB-1", "/WEB-3": "/APP-1", "/ticket/" + web.ProbeIssue: "/WEB-1", "/dashboard/" + web.ProbeIssue: "/WEB-1"} {
-		if s, loc, _ := get(path); s != http.StatusMovedPermanently || loc != want {
+		if s, loc, _ := get(path); s != http.StatusFound || loc != want {
 			t.Errorf("%s: %d %s, want %s", path, s, loc, want)
 		}
 	}
@@ -383,7 +383,7 @@ func TestMoveIssue(t *testing.T) {
 		t.Fatal(err)
 	}
 	res.Body.Close()
-	if res.StatusCode != http.StatusMovedPermanently || res.Header.Get("Location") != "/QA-1" {
+	if res.StatusCode != http.StatusFound || res.Header.Get("Location") != "/QA-1" {
 		t.Errorf("the old key answers %d to %q", res.StatusCode, res.Header.Get("Location"))
 	}
 }

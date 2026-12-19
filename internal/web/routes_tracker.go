@@ -265,7 +265,7 @@ func (s *Server) issuePage(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	case f.k.Key != key:
-		http.Redirect(w, r, "/"+f.k.Key, http.StatusMovedPermanently)
+		http.Redirect(w, r, "/"+f.k.Key, http.StatusFound)
 		return
 	}
 	s.render(w, r, http.StatusOK, func(ctx context.Context, q sqlite.Querier) (Page, error) {
@@ -335,7 +335,7 @@ func (s *Server) oldIssueURL(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.fail(w, r, err)
 	default:
-		http.Redirect(w, r, "/"+d.Key, http.StatusMovedPermanently)
+		http.Redirect(w, r, "/"+d.Key, http.StatusFound)
 	}
 }
 

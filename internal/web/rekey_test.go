@@ -15,7 +15,7 @@ import (
 // settings: a malformed key is refused beside the field, a good one
 // sends the page to the settings under the new key, and the open
 // settings and board show it in the next frame. FR-07.2: the old key's
-// addresses answer 301 to the key now; others get 403.
+// addresses answer 302 to the key now; others get 403.
 func TestChangeKey(t *testing.T) {
 	e, pr := boardEnv(t, 2)
 	guest := webtest.Client(t)
@@ -65,7 +65,7 @@ func TestChangeKey(t *testing.T) {
 		switch {
 		case want == "" && code != http.StatusOK:
 			t.Errorf("%s: %d", path, code)
-		case want != "" && (res.StatusCode != http.StatusMovedPermanently || res.Header.Get("Location") != want):
+		case want != "" && (res.StatusCode != http.StatusFound || res.Header.Get("Location") != want):
 			t.Errorf("FR-07.2: %s: %d to %q, want %s", path, res.StatusCode, res.Header.Get("Location"), want)
 		}
 	}

@@ -288,7 +288,7 @@ func (s *Server) projectKeyNow(h http.HandlerFunc) http.Handler {
 		if r.URL.RawQuery != "" {
 			to += "?" + r.URL.RawQuery
 		}
-		http.Redirect(w, r, to, http.StatusMovedPermanently)
+		http.Redirect(w, r, to, http.StatusFound)
 	})
 }
 
