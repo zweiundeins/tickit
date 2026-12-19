@@ -524,6 +524,9 @@ func TestInstructions(t *testing.T) {
 	if n := len(Instructions("")); n > instructionsBudget {
 		t.Errorf("the instructions are %d bytes, over their budget of %d", n, instructionsBudget)
 	}
+	if !strings.Contains(Instructions(""), "An issue's session names the agent session that owns it") { // FR-157.9
+		t.Error("the instructions do not say what a session is")
+	}
 	f := start(t, Options{Instructions: "  Use the project of your repository.\n"})
 	got := f.client(t, "tk_read").InitializeResult().Instructions
 	if !strings.HasPrefix(got, Instructions("")) || !strings.HasSuffix(got, "\n\n## This instance\n\nUse the project of your repository.") {

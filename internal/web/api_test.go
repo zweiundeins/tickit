@@ -762,6 +762,53 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 		sameJSONText(t, r.name, string(got), want)
 	}
 
+	// FR-157.7 to FR-157.9: sessions through every tool that takes or shows
+	// one, with a token of its own.
+	sesTok := a.token("sessions", true)
+	ss := mcpSession(t, a.e.URL+"/mcp", sesTok)
+	sesCall := func(name string, args map[string]any) string {
+		t.Helper()
+		res, err := ss.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ok(name, res)
+		b, _ := json.Marshal(res.StructuredContent)
+		return string(b)
+	}
+	sesCall("create_project", map[string]any{"key": "SES", "name": "Sessions", "default_session": "tickit"})
+	got = sesCall("create_issue", map[string]any{"project": "SES", "type": "task", "summary": "Defaulted"})
+	json.Unmarshal([]byte(got), &short)
+	if read := route(200, "GET", "/api/v1/issues/"+short.Key, ""); !strings.Contains(read, `"session":"tickit"`) {
+		t.Errorf("FR-157.8: create_issue without a session: %s", read)
+	}
+	sesCall("create_issue", map[string]any{"project": "SES", "type": "task", "summary": "Own", "session": "libretto"})
+	sesCall("update_issue", map[string]any{"key": short.Key, "session": "tower"})
+	sesCall("upsert_issue", map[string]any{"project": "SES", "ref": "ops-check:x", "type": "task", "summary": "Kept", "session": "sessel"})
+	for _, r := range []struct {
+		name string
+		args map[string]any
+		path string
+	}{
+		{"search_issues", map[string]any{"session": []string{"tower", "sessel"}, "sort": "key", "dir": "asc"}, "/api/v1/issues?session=tower,sessel&sort=key&dir=asc"},
+		{"search_issues", map[string]any{"project": []string{"SES"}, "session": []string{"none"}}, "/api/v1/issues?project=SES&session=none"},
+		{"get_issue", map[string]any{"key": short.Key}, "/api/v1/issues/" + short.Key},
+		{"list_projects", map[string]any{"repo": ""}, "/api/v1/projects"},
+	} {
+		got := sesCall(r.name, r.args)
+		answer, want := a.call("GET", r.path, sesTok, "")
+		if answer.StatusCode != 200 {
+			t.Fatalf("GET %s: %d %s", r.path, answer.StatusCode, want)
+		}
+		sameJSONText(t, r.name, got, markupOnly(t, want))
+	}
+	if got := sesCall("search_issues", map[string]any{"session": []string{"tower", "sessel"}, "sort": "key", "dir": "asc"}); !strings.Contains(got, `"session":"tower"`) || !strings.Contains(got, `"session":"sessel"`) || strings.Contains(got, "libretto") {
+		t.Errorf("FR-157.9: search_issues by session: %s", got)
+	}
+	if got := sesCall("list_projects", map[string]any{}); !strings.Contains(got, `"default_session":"tickit"`) {
+		t.Errorf("FR-157.8: list_projects: %s", got)
+	}
+
 	// Another token's session: this one's reads are spent.
 	list, err := mcpSession(t, a.e.URL+"/mcp", a.token("lister", true)).ListTools(context.Background(), nil)
 	if err != nil {

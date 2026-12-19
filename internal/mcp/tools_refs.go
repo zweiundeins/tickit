@@ -23,6 +23,7 @@ type upsertSchema struct {
 	Priority    string   `json:"priority,omitempty"`
 	Labels      []string `json:"labels,omitempty"`
 	Due         *string  `json:"due,omitempty"`
+	Session     *string  `json:"session,omitempty"`
 	Reopen      bool     `json:"reopen,omitempty"`
 	idem
 }

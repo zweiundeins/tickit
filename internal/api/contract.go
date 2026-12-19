@@ -139,6 +139,8 @@ type Project struct {
 	OpenIssues int      `json:"open_issues"`
 	Repo       string   `json:"repo,omitempty"`     // FR-157.2
 	Category   string   `json:"category,omitempty"` // FR-159.4: its name
+	// DefaultSession is the session of new issues (FR-157.8).
+	DefaultSession string `json:"default_session,omitempty"`
 }
 
 // ProjectQuery filters the projects: Repo, when set, exactly; Category,
@@ -181,8 +183,9 @@ type IssueSummary struct {
 	Priority string    `json:"priority"`
 	Assignee *Person   `json:"assignee,omitempty"`
 	Labels   []string  `json:"labels"`
-	Due      string    `json:"due,omitempty"` // YYYY-MM-DD
-	Ref      string    `json:"ref,omitempty"` // FR-157.3
+	Due      string    `json:"due,omitempty"`     // YYYY-MM-DD
+	Ref      string    `json:"ref,omitempty"`     // FR-157.3
+	Session  string    `json:"session,omitempty"` // FR-157.7
 	Updated  time.Time `json:"updated"`
 }
 
@@ -264,6 +267,8 @@ type NewProject struct {
 	Lead        string `json:"lead,omitempty"`        // a person id or me; the caller when empty
 	Repo        string `json:"repo,omitempty"`        // FR-157.2
 	Category    string `json:"category,omitempty"`    // FR-159.4: an id or a name
+	// DefaultSession is the session of new issues (FR-157.8).
+	DefaultSession string `json:"default_session,omitempty"`
 	// Statuses and Start are the workflow (FR-157.1); none: the default.
 	Statuses []NewStatus `json:"statuses,omitempty"`
 	Start    string      `json:"start,omitempty"` // a status's id or name
@@ -293,6 +298,7 @@ type NewIssue struct {
 	Due         string   `json:"due,omitempty"`      // YYYY-MM-DD
 	Estimate    *float64 `json:"estimate,omitempty"` // hours
 	Ref         string   `json:"ref,omitempty"`      // FR-157.3
+	Session     string   `json:"session,omitempty"`  // FR-157.7; the project's default when empty
 }
 
 // IssueUpsert is the body of PUT .../issues/by-ref/{ref} (FR-157.4): the
