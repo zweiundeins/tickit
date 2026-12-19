@@ -40,6 +40,9 @@ func TestChangeProjectKey(t *testing.T) {
 		t.Errorf("FR-07.1: a member changes the key: %v", err)
 	}
 
+	if n, err := IssueCount(ctx, e.DB.R, web); err != nil || n != 2 { // FR-07.1: the deleted and the moved one are not named
+		t.Errorf("the confirmation's count: %d %v", n, err)
+	}
 	res := e.result(ChangeProjectKey{By: e.by(admin), Project: web, Key: " shop "})
 	if res["key"] != "SHOP" {
 		t.Fatalf("result %v", res)

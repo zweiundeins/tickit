@@ -546,7 +546,7 @@ templ AdminCategoriesTable(c AdminCategories) {
 								<a href={ templ.SafeURL("/projects?category=" + r.ID) } aria-label={ projectsIn(r) }>{ strconv.Itoa(r.Projects) }</a>
 							</td>
 							<td class="tk-admin__actions">
-								@ui.Button(ui.ButtonProps{Label: "Rename " + r.Name, Icon: "edit", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
+								@ui.Button(ui.ButtonProps{Label: "Edit " + r.Name, Icon: "edit", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
 									Attrs: templ.Attributes{"data-category": r.ID, "data-name": r.Name, "data-description": r.Description, "data-on:click": catOpen}})
 								@ui.Button(ui.ButtonProps{Label: "Delete " + r.Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
 									Attrs: templ.Attributes{"data-category": r.ID, "data-on:click": catDelete, "data-attr:aria-busy": adminBusy, "data-on:datastar-fetch": adminFailed}})
@@ -580,7 +580,7 @@ templ categoryCreateForm() {
 }
 
 templ categoryEditDialog() {
-	@ui.Dialog(ui.DialogProps{ID: CategoryEditID, Title: "Rename a category", Size: ui.SizeSM, Footer: categoryEditFooter()}) {
+	@ui.Dialog(ui.DialogProps{ID: CategoryEditID, Title: "Edit category", Size: ui.SizeSM, Footer: categoryEditFooter()}) {
 		<form id="category-edit-form" class="stack" novalidate data-on:submit__prevent={ catEdit } data-on:datastar-fetch={ Failed("_cated.op") }>
 			{{ name := ui.FieldProps{ID: "cated-name", Label: "Name", Required: true, ErrorAttrs: FieldError("_cated", "name")} }}
 			@ui.Field(name) {

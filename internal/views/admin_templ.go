@@ -1949,7 +1949,7 @@ func AdminCategoriesTable(c AdminCategories) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = ui.Button(ui.ButtonProps{Label: "Rename " + r.Name, Icon: "edit", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
+					templ_7745c5c3_Err = ui.Button(ui.ButtonProps{Label: "Edit " + r.Name, Icon: "edit", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
 						Attrs: templ.Attributes{"data-category": r.ID, "data-name": r.Name, "data-description": r.Description, "data-on:click": catOpen}}).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
@@ -2212,7 +2212,7 @@ func categoryEditDialog() templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = ui.Dialog(ui.DialogProps{ID: CategoryEditID, Title: "Rename a category", Size: ui.SizeSM, Footer: categoryEditFooter()}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var89), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = ui.Dialog(ui.DialogProps{ID: CategoryEditID, Title: "Edit category", Size: ui.SizeSM, Footer: categoryEditFooter()}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var89), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

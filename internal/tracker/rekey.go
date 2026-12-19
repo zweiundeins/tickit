@@ -153,8 +153,9 @@ func ProjectKeys(ctx context.Context, q sqlite.Querier, p Project) ([]string, er
 	return append([]string{p.Key}, old...), err
 }
 
-// IssueCount is how many issues of a project are not deleted: those a key
-// change gives new keys, as its confirmation says.
+// IssueCount is how many issues of a project are not deleted, as a key
+// change's confirmation names them; deleted ones, which nobody sees, take
+// the new key too.
 func IssueCount(ctx context.Context, q sqlite.Querier, project string) (int, error) {
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM issues WHERE project_id = ? AND deleted_at IS NULL`, project).Scan(&n)

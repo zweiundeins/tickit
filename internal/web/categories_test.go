@@ -40,7 +40,9 @@ func TestAdminCategories(t *testing.T) {
 		}
 	}
 	post("/cmd/admin/categories/create", `{"tab":"tab1","op":"op1","name":"moxi","description":"The agency"}`)
-	webtest.Next(t, events, `>moxi</td>`)
+	if f := webtest.Next(t, events, `>moxi</td>`); !strings.Contains(f, `aria-label="Edit moxi"`) { // FR-159.1: the name and the description
+		t.Errorf("the edit button is not named Edit:\n%s", f)
+	}
 	post("/cmd/admin/categories/create", `{"tab":"tab1","op":"op2","name":"MOXI"}`)
 	webtest.Next(t, events, `"op2":{"ok":false,"msg":"A category named \"moxi\" exists.","field":"name"}`)
 	var id string
