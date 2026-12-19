@@ -23,7 +23,7 @@ func openIssue(t *testing.T, e *webtest.Env, width, height int) *browsertest.Pag
 	t.Helper()
 	p := browsertest.Start(t).NewPage(t, width, height)
 	p.Navigate(t, e.URL+"/WEB-2")
-	p.Wait(t, `document.querySelectorAll('#issue-presence-slot li[data-who]').length > 0`, 5*time.Second)
+	ready(t, p, `document.querySelectorAll('#issue-presence-slot li[data-who]').length > 0`)
 	return p
 }
 

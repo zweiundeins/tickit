@@ -17,6 +17,21 @@ func patchSignals(json string) string {
 // reopen opens the tab's stream again, as sse.Reconnect has the page do.
 const reopen = `(s => s.replaceWith(s.cloneNode(true)))(document.getElementById('stream'))`
 
+// synced is true once the tab's stream connected and brought the tab's
+// view: an action sent before answers 409 and never says "Saved.".
+// #reconnecting alone says nothing of it, as the page starts with it
+// hidden.
+const synced = `window.tkOps?.syncs > 0 && document.getElementById('reconnecting')?.hidden`
+
+// ready waits for the page's tab to be synced and for cond, if any.
+func ready(t testing.TB, p *browsertest.Page, cond string) {
+	t.Helper()
+	if cond != "" {
+		cond = " && (" + cond + ")"
+	}
+	p.Until(t, synced+cond)
+}
+
 // DM-04.2, MP-09.3: an op ends on the stream, never on a timer. A rate
 // limit's notice ends it with the server's words and the input stays; an
 // op whose outcome the stream does not bring when it connects again ends

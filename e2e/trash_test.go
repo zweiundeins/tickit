@@ -2,7 +2,6 @@ package e2e
 
 import (
 	"testing"
-	"time"
 
 	"github.com/zweiundeins/tickit/internal/browsertest"
 )
@@ -21,11 +20,13 @@ func TestTrashPageOutcome(t *testing.T) {
 	p := staffPage(t, e, b, "ada@example.com", 1280)
 	p.Navigate(t, e.URL+"/pages/"+page)
 	p.Eval(t, `(window.trashButton = () => [...document.querySelectorAll('.wk-actions button')].find((b) => b.textContent.trim() === 'Move to trash'), true)`, nil)
-	p.Wait(t, `document.getElementById('reconnecting').hidden && trashButton()`, 5*time.Second)
+	ready(t, p, `trashButton()`)
 	p.Eval(t, `(trashButton().click(), true)`, nil)
-	p.Wait(t, `document.getElementById('tk-confirm').open`, 2*time.Second)
+	p.Until(t, `document.getElementById('tk-confirm').open`)
 	p.Eval(t, `(document.querySelector('#tk-confirm [data-confirm]').click(), true)`, nil)
-	p.Wait(t, `location.pathname.includes('/pages/`+parent+`') && document.querySelector('.wk-trashed')?.textContent.includes(`+jsQuote(title)+`)`, 5*time.Second)
+	// The notice's data-init takes ?trashed= out of the address once
+	// Datastar runs, which can be after the notice shows.
+	p.Until(t, `location.pathname.includes('/pages/`+parent+`') && document.querySelector('.wk-trashed')?.textContent.includes(`+jsQuote(title)+`) && location.search === ''`)
 	var got struct {
 		Focused bool
 		Trash   string
@@ -40,6 +41,6 @@ func TestTrashPageOutcome(t *testing.T) {
 		t.Errorf("the notice leads to %q, not to the trash", got.Trash)
 	}
 	p.Navigate(t, e.URL+"/pages/"+parent)
-	p.Wait(t, `document.getElementById('reconnecting').hidden && !document.querySelector('.wk-trashed')`, 5*time.Second)
+	ready(t, p, `!document.querySelector('.wk-trashed')`)
 	noErrors(t, p)
 }

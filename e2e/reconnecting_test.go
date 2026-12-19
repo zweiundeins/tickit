@@ -19,7 +19,7 @@ func TestReconnectingNotice(t *testing.T) {
 	p.Navigate(t, e.URL+"/")
 	notice := `document.getElementById('reconnecting')`
 	text := notice + `.querySelector('p').textContent`
-	p.Wait(t, notice+`.hidden && typeof tkOps === 'object'`, 5*time.Second)
+	ready(t, p, "")
 
 	// Every request for the stream fails while blocked.
 	paused := make(chan string, 64)
@@ -41,14 +41,14 @@ func TestReconnectingNotice(t *testing.T) {
 		}
 	}()
 	p.Eval(t, reopen+`, true`, nil)
-	p.Wait(t, `!`+notice+`.hidden && `+text+` === 'Reconnecting…'`, 3*time.Second)
+	p.Until(t, `!`+notice+`.hidden && `+text+` === 'Reconnecting…'`)
 	time.Sleep(time.Second) // a heartbeat or a retry must not hide it while the stream is down
 	p.Wait(t, `!`+notice+`.hidden`, time.Second)
 
 	close(done)
 	p.Call(t, "Fetch.disable", nil)
-	p.Wait(t, notice+`.hidden`, 15*time.Second) // Datastar's retry backs off to at most 10 s
+	p.Until(t, notice+`.hidden`) // Datastar's retry backs off to at most 10 s
 
 	e.StopStreams()
-	p.Wait(t, `!`+notice+`.hidden && `+text+` === 'Updating, back in a moment.'`, 5*time.Second)
+	p.Until(t, `!`+notice+`.hidden && `+text+` === 'Updating, back in a moment.'`)
 }

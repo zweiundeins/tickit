@@ -493,16 +493,40 @@ func (p *Page) eval(expr string, out any) error {
 // Wait polls a JavaScript expression until it is true, for up to timeout.
 func (p *Page) Wait(t testing.TB, expr string, timeout time.Duration) {
 	t.Helper()
+	if err := p.poll(expr, timeout); err != nil {
+		t.Fatalf("%v; page errors: %v", err, p.Errors())
+	}
+}
+
+// Patience is how long Until waits for a state. A wait for a state ends
+// as soon as it holds, so it can afford to outlast a machine busy with
+// other suites; a bound the test proves (a lag, a timer) is no state.
+const Patience = 30 * time.Second
+
+// Until waits for a JavaScript expression to be true, for up to Patience.
+func (p *Page) Until(t testing.TB, expr string) {
+	t.Helper()
+	p.Wait(t, expr, Patience)
+}
+
+// Holds reports whether a JavaScript expression turns true within
+// Patience, for a test that says more than the expression when it does
+// not.
+func (p *Page) Holds(expr string) bool {
+	return p.poll(expr, Patience) == nil
+}
+
+func (p *Page) poll(expr string, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	var last error
 	for time.Now().Before(deadline) {
 		var ok bool
 		if last = p.eval("Boolean("+expr+")", &ok); last == nil && ok {
-			return
+			return nil
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	t.Fatalf("waited %v for %s (last error: %v); page errors: %v", timeout, expr, last, p.Errors())
+	return fmt.Errorf("waited %v for %s (last error: %v)", timeout, expr, last)
 }
 
 // Screenshot writes a PNG of the viewport, or of the whole page.
