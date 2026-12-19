@@ -32,7 +32,8 @@ const MaxFilterText = 200
 // the values of one filter with OR, an empty one filters nothing. Its URL
 // form (Values, ParseFilter) uses the parameters project (keys), type,
 // status (ids), category, priority, assignee, reporter, label, component,
-// sprint, parent (issue keys), due_from, due_to, created_from,
+// sprint, parent (issue keys), ref, session (names, NoSession; commas
+// separate names too), due_from, due_to, created_from,
 // created_to, resolved_from, resolved_to (YYYY-MM-DD, inclusive) and q
 // (the text).
 type Filter struct {
@@ -48,6 +49,7 @@ type Filter struct {
 	Sprints     []string // sprint ids, NoSprint
 	Parents     []string // the parents' issue keys, an old key too
 	Refs        []string // external references, exactly (FR-157.3)
+	Sessions    []string // owning sessions, exactly, NoSession (FR-157.9)
 	DueFrom     string
 	DueTo       string
 	CreatedFrom string
@@ -102,6 +104,12 @@ func (f Filter) Normalize(me string) Filter {
 		return IssueKey(k, num), ok
 	})
 	n.Refs = keep(f.Refs, NormalizeRef)
+	n.Sessions = keep(f.Sessions, func(v string) (string, bool) {
+		if v = strings.TrimSpace(v); v == NoSession {
+			return v, true
+		}
+		return NormalizeSession(v)
+	})
 	date := func(d string) string {
 		d = strings.TrimSpace(d)
 		if !validDate(d) {
@@ -158,6 +166,7 @@ func (f Filter) Values() url.Values {
 	add("sprint", f.Sprints)
 	add("parent", f.Parents)
 	add("ref", f.Refs)
+	add("session", f.Sessions)
 	for key, x := range map[string]string{"due_from": f.DueFrom, "due_to": f.DueTo, "created_from": f.CreatedFrom, "created_to": f.CreatedTo,
 		"resolved_from": f.ResolvedFrom, "resolved_to": f.ResolvedTo, "q": f.Text} {
 		if x != "" {
@@ -199,6 +208,7 @@ func ParseFilter(v url.Values) Filter {
 		Sprints:      v["sprint"],
 		Parents:      v["parent"],
 		Refs:         v["ref"],
+		Sessions:     SplitSessions(v["session"]),
 		DueFrom:      v.Get("due_from"),
 		DueTo:        v.Get("due_to"),
 		CreatedFrom:  v.Get("created_from"),
@@ -207,6 +217,15 @@ func ParseFilter(v url.Values) Filter {
 		ResolvedTo:   v.Get("resolved_to"),
 		Text:         v.Get("q"),
 	}.Normalize("")
+}
+
+// SplitSessions splits each value at its commas (FR-157.9).
+func SplitSessions(vals []string) []string {
+	var out []string
+	for _, v := range vals {
+		out = append(out, strings.Split(v, ",")...)
+	}
+	return out
 }
 
 // Key is a stable hash of the filter, for the keys of views (MP-11):
@@ -390,7 +409,8 @@ const filterWhere = ` WHERE i.deleted_at IS NULL
 	AND (?18 = 0 OR i.resolved_at >= ?18)
 	AND (?19 = 0 OR i.resolved_at < ?19)
 	AND (?20 = '[]' OR i.parent_id IN (SELECT k.issue_id FROM issue_keys k WHERE k.key IN (SELECT value FROM json_each(?20))))
-	AND (?21 = '[]' OR i.ref IN (SELECT value FROM json_each(?21)))`
+	AND (?21 = '[]' OR i.ref IN (SELECT value FROM json_each(?21)))
+	AND (?22 = '[]' OR i.session IN (SELECT CASE value WHEN 'none' THEN '' ELSE value END FROM json_each(?22)))`
 
 // byAssignee repeats filterWhere's assignee term on its own, and
 // issueFromByAssignee reads issues by issues_assignee: "assigned to me",
@@ -412,8 +432,8 @@ func jsonList(v []string) string {
 }
 
 // filterArgs are the parameters of filterWhere and orderBy (?17, the
-// exact key) for a normalized filter: ?1 to ?21. A statement's own
-// parameters come after them, from ?22 (filterNext).
+// exact key) for a normalized filter: ?1 to ?22. A statement's own
+// parameters come after them, from ?23 (filterNext).
 func filterArgs(readable []string, f Filter) []any {
 	day := func(d string, next bool) int64 {
 		if d == "" {
@@ -445,12 +465,12 @@ func filterArgs(readable []string, f Filter) []any {
 		jsonList(strs(f.Categories)), jsonList(strs(f.Priorities)), jsonList(assignees), jsonList(f.Reporters),
 		jsonList(f.Labels), jsonList(f.Components), jsonList(sprints), f.DueFrom, f.DueTo,
 		day(f.CreatedFrom, false), day(f.CreatedTo, true), strings.ToLower(f.Text), exact,
-		day(f.ResolvedFrom, false), day(f.ResolvedTo, true), jsonList(f.Parents), jsonList(f.Refs)}
+		day(f.ResolvedFrom, false), day(f.ResolvedTo, true), jsonList(f.Parents), jsonList(f.Refs), jsonList(f.Sessions)}
 }
 
 // filterNext is the number of a statement's first parameter after
 // filterArgs'.
-const filterNext = 22
+const filterNext = 23
 
 // issueFrom are the tables of an issue's row.
 const issueFrom = ` FROM issues i JOIN projects p ON p.id = i.project_id
@@ -498,7 +518,7 @@ func Search(ctx context.Context, q sqlite.Querier, query Query) (Results, error)
 	if query.Sort.By == SortAssignee || query.Sort.By == SortReporter {
 		joins = ` LEFT JOIN people pa ON pa.id = i.assignee LEFT JOIN people pr ON pr.id = i.reporter`
 	}
-	rows, err := q.QueryContext(ctx, `SELECT `+issueColumns+from+joins+where+query.Sort.orderBy()+` LIMIT 25 OFFSET ?22`,
+	rows, err := q.QueryContext(ctx, `SELECT `+issueColumns+from+joins+where+query.Sort.orderBy()+` LIMIT 25 OFFSET ?23`,
 		append(args, (res.Page-1)*PageSize)...)
 	if err != nil {
 		return res, err

@@ -69,6 +69,12 @@ func TestRebuild(t *testing.T) {
 	e.must(&FoldDescriptions{At: e.now.Add(collab.FoldAfter + time.Hour)})
 	e.commitDesc(sunny, web2, e.descState(web2).Version, "after-fold", steps(insert(1, "y")))
 	e.must(SetDue{By: e.by(sunny), Issue: web1, Seen: 1 << 40, Due: "2026-12-24"})
+	// FR-157.7, FR-157.8: a session set and changed, a project's default given to a new issue.
+	e.must(SetSession{By: e.by(sunny), Issue: web1, Seen: 1 << 40, Session: "tickit"})
+	e.must(SetSession{By: e.by(sunny), Issue: web1, Seen: 1 << 40, Session: "sessel"})
+	dflt := "libretto"
+	e.must(EditProject{By: e.by(admin), Project: e.app, DefaultSession: &dflt})
+	e.issue(sunny, CreateIssue{Project: e.app, Summary: "With the default"})
 	e.must(SetPoints{By: e.by(sunny), Issue: web1, Seen: 1 << 40, Points: ptr(8)})
 	e.must(SetEstimate{By: e.by(sunny), Issue: web1, Seen: 1 << 40, Estimate: ptr(60)})
 	e.must(SetRemaining{By: e.by(sunny), Issue: web1, Seen: 1 << 40, Remaining: ptr(30)})

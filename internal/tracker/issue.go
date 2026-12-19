@@ -38,7 +38,8 @@ type IssueCreated struct {
 	Sprint      string          `json:"sprint,omitempty"`
 	Watchers    []string        `json:"watchers,omitempty"`
 	Mentions    []string        `json:"mentions,omitempty"`
-	Ref         string          `json:"ref,omitempty"` // FR-157.3
+	Ref         string          `json:"ref,omitempty"`     // FR-157.3
+	Session     string          `json:"session,omitempty"` // FR-157.7
 }
 
 // The changes of one field each, with the value before and after.
@@ -102,6 +103,11 @@ type (
 	}
 	// RefChanged is a change of the external reference (FR-157.3).
 	RefChanged struct {
+		From string `json:"from,omitempty"`
+		To   string `json:"to,omitempty"`
+	}
+	// SessionChanged is a change of the owning session (FR-157.7).
+	SessionChanged struct {
 		From string `json:"from,omitempty"`
 		To   string `json:"to,omitempty"`
 	}
@@ -178,6 +184,7 @@ func (AssigneeChanged) issueEvent()    {}
 func (ParentChanged) issueEvent()      {}
 func (DueChanged) issueEvent()         {}
 func (RefChanged) issueEvent()         {}
+func (SessionChanged) issueEvent()     {}
 func (PointsChanged) issueEvent()      {}
 func (EstimateChanged) issueEvent()    {}
 func (RemainingChanged) issueEvent()   {}
@@ -212,6 +219,7 @@ var (
 	ParentChangedType      = defineIssue[ParentChanged]("issue.parent_changed")
 	DueChangedType         = defineIssue[DueChanged]("issue.due_changed")
 	RefChangedType         = defineIssue[RefChanged]("issue.ref_changed")
+	SessionChangedType     = defineIssue[SessionChanged]("issue.session_changed")
 	PointsChangedType      = defineIssue[PointsChanged]("issue.points_changed")
 	EstimateChangedType    = defineIssue[EstimateChanged]("issue.estimate_changed")
 	RemainingChangedType   = defineIssue[RemainingChanged]("issue.remaining_changed")
@@ -237,19 +245,22 @@ const (
 	FieldAssignee    = "assignee"
 	FieldParent      = "parent"
 	FieldDue         = "due"
-	FieldRef         = "ref" // an external reference (FR-157.3)
-	FieldPoints      = "points"
-	FieldEstimate    = "estimate"
-	FieldRemaining   = "remaining"
-	FieldSprint      = "sprint"
-	FieldRank        = "rank"
-	FieldProject     = "project"
-	FieldLabels      = "labels"
-	FieldComponents  = "components"
-	FieldWatchers    = "watchers"
-	FieldLinks       = "links"
-	FieldMove        = "move"     // a board move's refusals and conflicts
-	FieldCategory    = "category" // a history entry of issue.category_changed
+	FieldRef         = "ref"     // an external reference (FR-157.3)
+	FieldSession     = "session" // the owning session (FR-157.7)
+	// FieldDefaultSession is a project's default session (FR-157.8).
+	FieldDefaultSession = "default_session"
+	FieldPoints         = "points"
+	FieldEstimate       = "estimate"
+	FieldRemaining      = "remaining"
+	FieldSprint         = "sprint"
+	FieldRank           = "rank"
+	FieldProject        = "project"
+	FieldLabels         = "labels"
+	FieldComponents     = "components"
+	FieldWatchers       = "watchers"
+	FieldLinks          = "links"
+	FieldMove           = "move"     // a board move's refusals and conflicts
+	FieldCategory       = "category" // a history entry of issue.category_changed
 )
 
 // Link is a link as one of its issues holds it.
@@ -285,6 +296,7 @@ type IssueState struct {
 	Components  []string         `json:"components,omitempty"`
 	Due         string           `json:"due,omitempty"`
 	Ref         string           `json:"ref,omitempty"`
+	Session     string           `json:"session,omitempty"`
 	Points      *int             `json:"points,omitempty"`
 	Estimate    *int             `json:"estimate,omitempty"`
 	Remaining   *int             `json:"remaining,omitempty"`
@@ -317,7 +329,7 @@ func evolveIssue(s IssueState, e IssueEvent) IssueState {
 			Status: e.Status, Category: e.Category, Priority: e.Priority, Assignee: e.Assignee, Reporter: e.Reporter,
 			Parent: e.Parent, Labels: e.Labels, Components: e.Components, Due: e.Due, Points: e.Points,
 			Estimate: e.Estimate, Remaining: e.Remaining, Rank: e.Rank, Sprint: e.Sprint, Watchers: e.Watchers,
-			Ref: e.Ref, DescUpto: 1, Version: s.Version}
+			Ref: e.Ref, Session: e.Session, DescUpto: 1, Version: s.Version}
 	case SummaryChanged:
 		s.Summary = e.To
 		s.changed(FieldSummary)
@@ -361,6 +373,9 @@ func evolveIssue(s IssueState, e IssueEvent) IssueState {
 	case RefChanged:
 		s.Ref = e.To
 		s.changed(FieldRef)
+	case SessionChanged:
+		s.Session = e.To
+		s.changed(FieldSession)
 	case PointsChanged:
 		s.Points = e.To
 		s.changed(FieldPoints)

@@ -68,6 +68,7 @@ type CreateIssue struct {
 	Remaining   *int // minutes; the estimate when empty
 	Sprint      string
 	Ref         string // an external reference, unique in the project (FR-157.3)
+	Session     string // the owning session; the project's default when empty (FR-157.7, FR-157.8)
 }
 
 func (c CreateIssue) Validate() error {
@@ -180,6 +181,12 @@ func decideCreate(c newIssue, s IssueState) ([]IssueEvent, error) {
 		if e.Ref, err = refRule(c.Ref, c.holder); err != nil {
 			return nil, err
 		}
+	}
+	if e.Session, err = sessionText(FieldSession, c.Session); err != nil {
+		return nil, err
+	}
+	if e.Session == "" {
+		e.Session = p.DefaultSession
 	}
 	e.Watchers = watchersOf(nil, c.By.Actor.ID, c.Assignee)
 	e.Watchers = watchersOf(e.Watchers, e.Mentions...)
@@ -394,7 +401,7 @@ type edit struct {
 	Field string
 	Seen  int64
 	Actor string
-	Text  string // summary, type, status, priority, assignee, parent, due, sprint, ref
+	Text  string // summary, type, status, priority, assignee, parent, due, sprint, ref, session
 	Num   *int   // points, estimate, remaining
 
 	wf       Workflow
@@ -510,6 +517,16 @@ func decideEdit(c edit, s IssueState) ([]IssueEvent, error) {
 		}
 		yours = v
 		evs = []IssueEvent{RefChanged{From: s.Ref, To: v}}
+	case FieldSession:
+		v, err := sessionText(FieldSession, c.Text)
+		if err != nil {
+			return nil, err
+		}
+		if v == s.Session {
+			return nil, nil
+		}
+		yours = v
+		evs = []IssueEvent{SessionChanged{From: s.Session, To: v}}
 	case FieldPoints, FieldEstimate, FieldRemaining:
 		var err error
 		old := s.Points
@@ -691,6 +708,8 @@ func rawValue(s IssueState, field string) string {
 		return s.Due
 	case FieldRef:
 		return s.Ref
+	case FieldSession:
+		return s.Session
 	case FieldPoints:
 		return intString(s.Points)
 	case FieldEstimate:
@@ -922,6 +941,14 @@ type (
 		Seen   int64
 		Sprint string
 	}
+	// SetSession sets the session that owns an issue, or clears it when
+	// Session is empty (FR-157.7).
+	SetSession struct {
+		By      tabs.By
+		Issue   string
+		Seen    int64
+		Session string
+	}
 )
 
 func (c SetSummary) Validate() error   { return checkBy(c.By) }
@@ -933,6 +960,7 @@ func (c SetPoints) Validate() error    { return checkBy(c.By) }
 func (c SetEstimate) Validate() error  { return checkBy(c.By) }
 func (c SetRemaining) Validate() error { return checkBy(c.By) }
 func (c SetSprint) Validate() error    { return checkBy(c.By) }
+func (c SetSession) Validate() error   { return checkBy(c.By) }
 
 func (c Assign) Validate() error {
 	if !validPerson(c.Assignee) {
@@ -990,6 +1018,10 @@ func (c SetRemaining) Apply(tx *writer.Tx) error {
 
 func (c SetSprint) Apply(tx *writer.Tx) error {
 	return executeEdit(tx, c.By, c.Issue, edit{Field: FieldSprint, Seen: c.Seen, Text: c.Sprint})
+}
+
+func (c SetSession) Apply(tx *writer.Tx) error {
+	return executeEdit(tx, c.By, c.Issue, edit{Field: FieldSession, Seen: c.Seen, Text: strings.TrimSpace(c.Session)})
 }
 
 // SetLabels adds and removes labels (FR-23); a new word becomes a label

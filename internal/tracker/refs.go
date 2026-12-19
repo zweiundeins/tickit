@@ -4,12 +4,26 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/zweiundeins/lith/sqlite"
 	"github.com/zweiundeins/lith/writer"
 
 	"github.com/zweiundeins/tickit/internal/tabs"
 )
+
+// sessionText checks an optional session (FR-157.7) for field: "" stays
+// empty.
+func sessionText(field, session string) (string, error) {
+	if strings.TrimSpace(session) == "" {
+		return "", nil
+	}
+	v, ok := NormalizeSession(session)
+	if !ok {
+		return "", tabs.Refuse(field, SessionRefusal)
+	}
+	return v, nil
+}
 
 // External references (FR-157.3): a name a client gives an issue, such as
 // "ops-check:nats-server", unique in its project among the issues not

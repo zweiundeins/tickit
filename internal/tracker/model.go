@@ -230,6 +230,7 @@ const (
 	MaxColumns       = 12  // per board
 	MaxRepo          = 200 // a project's repository, a path or URL (FR-157.2)
 	MaxRef           = 100 // an issue's external reference (FR-157.3)
+	MaxSession       = 64  // an issue's or a project's default session (FR-157.7)
 	PageSize         = 25  // issues per page of a list (FR-54.1)
 	AssignableRecent = 24  // hours a guest stays assignable after acting in a project (FR-17.1)
 )
@@ -247,6 +248,27 @@ func NormalizeKey(key string) (string, bool) {
 		}
 	}
 	return k, true
+}
+
+// SessionRefusal is the refusal of a malformed session (FR-157.7).
+const SessionRefusal = "A session has 1 to 64 letters, digits and the characters . _ : -, and is not none."
+
+// NoSession is the filter value of the issues without a session.
+const NoSession = "none"
+
+// NormalizeSession checks a session (FR-157.7): 1 to 64 ASCII letters,
+// digits and "._:-", trimmed, not NoSession.
+func NormalizeSession(session string) (string, bool) {
+	v := strings.TrimSpace(session)
+	if v == "" || len(v) > MaxSession || v == NoSession {
+		return v, false
+	}
+	for _, c := range v {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("._:-", c)) {
+			return v, false
+		}
+	}
+	return v, true
 }
 
 // RefRefusal is the refusal of a malformed ref.
