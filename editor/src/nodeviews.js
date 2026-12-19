@@ -3,9 +3,10 @@
 // issue lists with their filter form and rows (FR-104) and tables of
 // contents of the document as it is.
 // Chips, mentions and page links read the editor's chips attribute:
-//   {"WEB-12": {summary, status, category, type} | {state: "deleted"|"unknown"},
+//   {"WEB-12": {summary, status, category, type, key?} | {state: "deleted", key?} | {state: "unknown"|"restricted"},
 //    "people": {"<id>": {name}}, "pages": {"<id>": {title} | {state: "gone"}}}
-// so a changed issue shows in every open editor with the next frame.
+// so a changed issue shows in every open editor with the next frame. key is
+// the issue's key now, when the chip was written with an old one (FR-07.2).
 import { DOMSerializer } from 'prosemirror-model'
 import { TextSelection } from 'prosemirror-state'
 import { imageSrc, limits, listAttrs, listDescription, outline, tocList, summaryText } from './schema.js'
@@ -87,15 +88,16 @@ export class IssueChipView extends AtomView {
 	render() {
 		const { key } = this.node.attrs
 		const info = this.ctx.chips()[key]
+		const now = (info?.state !== 'restricted' && info?.key) || key
 		const d = this.dom
 		d.dataset.key = key
-		d.href = '/' + key
-		d.title = 'Ctrl+click to open ' + key
+		d.href = '/' + now
+		d.title = 'Ctrl+click to open ' + now
 		if (info?.state) d.dataset.state = info.state
 		else delete d.dataset.state
 		const kids = []
 		if (info?.type && GLYPHS[info.type]) kids.push(typeIcon(info.type))
-		kids.push(el('span', { class: 'issue-chip__key' }, key))
+		kids.push(el('span', { class: 'issue-chip__key' }, now))
 		if (info?.state === 'deleted') kids.push(el('span', { class: 'issue-chip__summary' }, 'deleted issue'))
 		else if (info?.state === 'unknown') kids.push(el('span', { class: 'issue-chip__summary' }, 'unknown issue'))
 		else if (info?.state === 'restricted') kids.push(el('span', { class: 'issue-chip__summary' }, 'restricted'))

@@ -148,7 +148,9 @@ var imagesJSON = sync.OnceValue(func() string {
 })
 
 // chipsJSON is the editor's chips attribute: what the document's issue
-// chips, mentions and page links show now (editor/README.md).
+// chips, mentions and page links show now (editor/README.md). A chip of
+// a readable issue under an old key carries the key now, as rendered
+// HTML shows it (FR-07.2); a restricted one never does (NFR-01.2).
 func chipsJSON(ctx context.Context, q sqlite.Querier, d prosemirror.Doc, can func(string) bool) (string, error) {
 	refs := docnodes.References(d)
 	res, err := wiki.Resolve(ctx, q, refs, can)
@@ -164,9 +166,9 @@ func chipsJSON(ctx context.Context, q sqlite.Querier, d prosemirror.Doc, can fun
 		case c.Restricted:
 			out[k] = map[string]string{"state": "restricted"}
 		case c.Deleted:
-			out[k] = map[string]string{"state": "deleted"}
+			out[k] = withKey(map[string]string{"state": "deleted"}, c.Key)
 		default:
-			out[k] = map[string]string{"summary": c.Summary, "status": c.Status, "category": c.Category, "type": c.Type}
+			out[k] = withKey(map[string]string{"summary": c.Summary, "status": c.Status, "category": c.Category, "type": c.Type}, c.Key)
 		}
 	}
 	ppl := map[string]any{}
@@ -184,6 +186,15 @@ func chipsJSON(ctx context.Context, q sqlite.Querier, d prosemirror.Doc, can fun
 	out["people"], out["pages"] = ppl, pages
 	b, err := json.Marshal(out)
 	return string(b), err
+}
+
+// withKey adds a chip's key now, when it has one other than the key it
+// was written with.
+func withKey(m map[string]string, now string) map[string]string {
+	if now != "" {
+		m["key"] = now
+	}
+	return m
 }
 
 type openRequest struct {
