@@ -323,3 +323,37 @@ func TestIssuePageRef(t *testing.T) {
 		t.Errorf("the issue page shows no ref: %.1500s", page[max(i, 0):])
 	}
 }
+
+// FR-157.7: the issue page shows the session once its project uses
+// sessions, and no empty field before; FR-157.9: the list offers a Session
+// filter then, and filters by session=.
+func TestIssuePageSession(t *testing.T) {
+	e := newList(t)
+	c := webtest.Client(t)
+	_, page := webtest.Get(t, c, e.URL+"/WEB-2")
+	if strings.Contains(page, `<dt>Session</dt>`) {
+		t.Error("FR-157.7: a project without sessions shows the field")
+	}
+	if _, list := webtest.Get(t, c, e.URL+"/issues"); strings.Contains(list, `data-sec="session"`) {
+		t.Error("FR-157.9: the list offers a Session filter without sessions")
+	}
+	e.Do(t, tracker.SetSession{By: e.by(e.ada), Issue: e.ids["WEB-1"], Seen: tracker.AnyVersion, Session: "tickit"})
+	_, page = webtest.Get(t, c, e.URL+"/WEB-1")
+	if !strings.Contains(page, `<dt>Session</dt>`) || !strings.Contains(page, `<span hidden id="issue-src-session">tickit</span>`) || !strings.Contains(page, `id="issue-edit-session"`) {
+		i := strings.Index(page, `id="issue-side"`)
+		t.Errorf("FR-157.7: the issue page shows no session: %.2000s", page[max(i, 0):])
+	}
+	if _, page := webtest.Get(t, c, e.URL+"/WEB-2"); !strings.Contains(page, `<dt>Session</dt>`) {
+		t.Error("FR-157.7: another issue of the project shows no session field")
+	}
+	if _, page := webtest.Get(t, c, e.URL+"/APP-1"); strings.Contains(page, `<dt>Session</dt>`) {
+		t.Error("FR-157.7: a project without sessions shows the field")
+	}
+	_, list := webtest.Get(t, c, e.URL+"/issues?session=tickit")
+	if !strings.Contains(list, `data-sec="session"`) || !strings.Contains(list, `value="tickit"`) || !strings.Contains(list, "Fix the login") || strings.Contains(list, "Crash on start") {
+		t.Error("FR-157.9: the list by session")
+	}
+	if _, list := webtest.Get(t, c, e.URL+"/issues?session=none"); strings.Contains(list, "Fix the login") || !strings.Contains(list, "Crash on start") {
+		t.Error("FR-157.9: the list without a session")
+	}
+}

@@ -510,6 +510,11 @@ templ issueSide(m Issue) {
 				@assigneeMenu(m)
 				@issueNote("assignee")
 			}
+			if m.Sessions {
+				@prop("Session") {
+					@editable(m, "session", "text", m.Session, textDisplay(m.Session))
+				}
+			}
 			@prop("Reporter") {
 				@personLine(m.person(m.Reporter))
 			}
@@ -665,8 +670,8 @@ templ textDisplay(s string) {
 	}
 }
 
-// editable is a small field that opens an editor in place: due date,
-// story points, estimates (FR-25, FR-26).
+// editable is a small field that opens an editor in place: story
+// points, estimates (FR-25, FR-26), the session (FR-157.7).
 templ editable(m Issue, f, typ, value string, display templ.Component) {
 	<span hidden id={ "issue-src-" + f }>{ value }</span>
 	<button type="button" class="tk-issue__value" data-act="edit" data-field={ f } data-src={ "issue-src-" + f } { merge(locked, pending(f), showIf(fieldExpr(editHidden, f)))... }>
@@ -684,7 +689,11 @@ templ editable(m Issue, f, typ, value string, display templ.Component) {
 				min="0"
 				max="100"
 			}
-			if typ == "text" {
+			if f == "session" {
+				maxlength="64"
+				spellcheck="false"
+				autocomplete="off"
+			} else if typ == "text" {
 				placeholder="2h 30m"
 			}
 			data-field={ f }

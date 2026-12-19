@@ -235,15 +235,16 @@ func (s *Server) editProject(w http.ResponseWriter, r *http.Request) {
 		Name        string  `json:"name"`
 		Description string  `json:"description"`
 		Lead        string  `json:"lead"`
-		Repo        *string `json:"repo"`     // FR-157.2; absent stays
-		Category    *string `json:"category"` // FR-159.2; absent stays
+		Repo        *string `json:"repo"`            // FR-157.2; absent stays
+		Category    *string `json:"category"`        // FR-159.2; absent stays
+		Session     *string `json:"default_session"` // FR-157.8; absent stays
 	}
 	a, ok := s.decode(w, r, classField, &req)
 	if !ok {
 		return
 	}
 	if id, ok := s.projectID(w, r, req.Project); ok {
-		s.act(w, r, a, tracker.EditProject{By: a.By, Project: id, Name: &req.Name, Description: &req.Description, Lead: &req.Lead, Repo: req.Repo, Category: req.Category})
+		s.act(w, r, a, tracker.EditProject{By: a.By, Project: id, Name: &req.Name, Description: &req.Description, Lead: &req.Lead, Repo: req.Repo, Category: req.Category, DefaultSession: req.Session})
 	}
 }
 

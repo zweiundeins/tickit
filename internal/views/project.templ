@@ -177,7 +177,7 @@ templ SettingsPage(s Settings) {
 	<div
 		class="tk-settings stack"
 		data-project={ s.Project.Key }
-		data-signals={ `{_pd: {op: '', msg: '', field: '', name: ` + jsString(s.Project.Name) + `, description: ` + jsString(s.Project.Description) + `, lead: ` + jsString(s.Project.Lead) + `, repo: ` + jsString(s.Project.Repo) + `, category: ` + jsString(s.Project.Category) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member', pres: []}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: '', name: '', description: ''}, _cx: {op: '', msg: ''}, _pk: {op: '', msg: '', key: ''}, _stab: 0}` }
+		data-signals={ `{_pd: {op: '', msg: '', field: '', name: ` + jsString(s.Project.Name) + `, description: ` + jsString(s.Project.Description) + `, lead: ` + jsString(s.Project.Lead) + `, repo: ` + jsString(s.Project.Repo) + `, session: ` + jsString(s.Project.DefaultSession) + `, category: ` + jsString(s.Project.Category) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member', pres: []}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: '', name: '', description: ''}, _cx: {op: '', msg: ''}, _pk: {op: '', msg: '', key: ''}, _stab: 0}` }
 	>
 		@ProjectHead(s.Project, "settings", true)
 		<span hidden data-effect={ detailsSettled }></span>
@@ -241,6 +241,12 @@ templ detailsPart(s Settings) {
 			@ui.Field(repo) {
 				@ui.Input(ui.InputProps{ID: repo.ID, MaxLength: tracker.MaxRepo, Disabled: s.Project.Archived, DescribedBy: repo.DescribedBy(), Attrs: map[string]any{"data-bind": "_pd.repo", "data-attr:readonly": Pending("_pd.op"), "spellcheck": "false"}})
 			}
+			if !DemoOn(ctx) || s.Project.DefaultSession != "" {
+				{{ session := ui.FieldProps{ID: "pd-session", Label: "Default session", Optional: true, Hint: "The agent session that owns new issues that name none, such as tickit.", ErrorAttrs: map[string]any{"data-text": "$_pd.field === 'default_session' ? $_pd.msg : ''"}} }}
+				@ui.Field(session) {
+					@ui.Input(ui.InputProps{ID: session.ID, MaxLength: tracker.MaxSession, Disabled: s.Project.Archived, DescribedBy: session.DescribedBy(), Attrs: map[string]any{"data-bind": "_pd.session", "data-attr:readonly": Pending("_pd.op"), "spellcheck": "false", "autocomplete": "off"}})
+				}
+			}
 			if len(s.Categories) > 0 {
 				{{ cat := ui.FieldProps{ID: "pd-category", Label: "Category", Optional: true, Hint: "The projects page groups projects by category. Site admins manage them.", ErrorAttrs: map[string]any{"data-text": "$_pd.field === 'category' ? $_pd.msg : ''"}} }}
 				@ui.Field(cat) {
@@ -253,7 +259,7 @@ templ detailsPart(s Settings) {
 			</div>
 			<div class="cluster">
 				@ui.Button(ui.ButtonProps{Label: "Save", Variant: ui.Primary, Type: "submit", Disabled: s.Project.Archived, Attrs: map[string]any{"data-attr:aria-busy": Busy("_pd.op")}})
-				<p class="tk-outcome" role="status" data-text="$_pd.field === 'lead' || $_pd.field === 'repo' || $_pd.field === 'category' ? '' : $_pd.msg"></p>
+				<p class="tk-outcome" role="status" data-text="$_pd.field === 'lead' || $_pd.field === 'repo' || $_pd.field === 'default_session' || $_pd.field === 'category' ? '' : $_pd.msg"></p>
 			</div>
 			if s.Project.Archived {
 				<p class="muted">An archived project's settings are read-only but for its members: unarchive it to change the rest.</p>

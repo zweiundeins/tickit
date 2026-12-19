@@ -73,6 +73,7 @@ type FilterOptions struct {
 	Components []string
 	Sprints    []SprintOption
 	People     []string // ids of the assignees and reporters of the issues
+	Sessions   []string // the issues' sessions (FR-157.9)
 }
 
 // ListOptions reads the values of a list's filters.
@@ -130,6 +131,16 @@ func ListOptions(ctx context.Context, q sqlite.Querier, readable []string) (Filt
 		var s SprintOption
 		err := r.Scan(&s.ID, &s.Name, &s.ProjectKey, &s.State)
 		o.Sprints = append(o.Sprints, s)
+		return err
+	})
+	if err != nil {
+		return o, err
+	}
+	err = strs(`SELECT DISTINCT session FROM issues WHERE project_id IN (SELECT value FROM json_each(?)) AND session != '' AND deleted_at IS NULL
+		ORDER BY session`, func(r *sql.Rows) error {
+		var s string
+		err := r.Scan(&s)
+		o.Sessions = append(o.Sessions, s)
 		return err
 	})
 	if err != nil {

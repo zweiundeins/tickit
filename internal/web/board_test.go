@@ -401,6 +401,18 @@ func TestProjectSettings(t *testing.T) {
 		i := strings.Index(page, `_pd`)
 		t.Errorf("the details do not hold the repository: %.300s", page[max(i, 0):])
 	}
+	// FR-157.8: the demo shows no default session until one is set; a
+	// malformed one is refused beside its field.
+	if _, page := webtest.Get(t, c, e.URL+"/projects/WEB/settings"); strings.Contains(page, `id="pd-session"`) {
+		t.Error("FR-157.8: the demo's settings show the default session")
+	}
+	post("/cmd/projects/edit", `{"tab":"tab1","op":"op1c","project":"WEB","name":"Web shop","description":"All of it.","lead":"","default_session":"with space"}`)
+	webtest.Next(t, events, `"op1c":{"ok":false,"msg":"`+tracker.SessionRefusal+`","field":"default_session"}`)
+	post("/cmd/projects/edit", `{"tab":"tab1","op":"op1d","project":"WEB","name":"Web shop","description":"All of it.","lead":"","default_session":"tickit"}`)
+	webtest.Next(t, events, `"op1d":{"ok":true`)
+	if _, page := webtest.Get(t, c, e.URL+"/projects/WEB/settings"); !strings.Contains(page, `id="pd-session"`) || !strings.Contains(page, `session: &#34;tickit&#34;`) {
+		t.Error("FR-157.8: the settings do not show the default session")
+	}
 	post("/cmd/projects/wip", `{"tab":"tab1","op":"op2","project":"WEB","status":"todo","limit":1}`)
 	webtest.Next(t, events, `"op2":{"ok":true`)
 	if _, board := webtest.Get(t, c, e.URL+"/projects/WEB/board"); !strings.Contains(board, "Over limit of 1") {

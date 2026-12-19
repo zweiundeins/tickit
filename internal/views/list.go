@@ -352,6 +352,14 @@ func (p ListPage) groups() []filterGroup {
 		o = append(o, filterOption{Value: s.ID, Label: label})
 	}
 	add("sprint", "Sprint", "sprint", f.Sprints, o...)
+	// FR-157.9: only once an issue the list can show has a session.
+	if len(p.Options.Sessions) > 0 || len(f.Sessions) > 0 {
+		o = []filterOption{{Value: tracker.NoSession, Label: "No session"}}
+		for _, s := range p.Options.Sessions {
+			o = append(o, filterOption{Value: s, Label: s})
+		}
+		add("session", "Session", "session", f.Sessions, o...)
+	}
 	return g
 }
 
