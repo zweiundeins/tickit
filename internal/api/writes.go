@@ -78,7 +78,7 @@ func (s *Svc) CreateProject(ctx context.Context, c Caller, in NewProject) (Proje
 			}
 		}
 		cmd := tracker.CreateProject{By: callerBy(c), Key: in.Key, Name: in.Name, Description: in.Description, Lead: lead, Open: true,
-			Repo: in.Repo, Category: cat, Workflow: wf}
+			Repo: in.Repo, Category: cat, Workflow: wf, DefaultSession: in.DefaultSession}
 		if err := cmd.Validate(); err != nil {
 			return nil, err
 		}
@@ -200,7 +200,7 @@ func (s *Writes) prepareCreate(ctx context.Context, c Caller, in NewIssue) (issu
 	}
 	return issueCreate{parent: in.Parent, cmd: tracker.CreateIssue{By: callerBy(c), Type: tracker.IssueType(strings.ToLower(in.Type)), Summary: in.Summary,
 		Description: desc, Priority: tracker.Priority(strings.ToLower(in.Priority)), Assignee: assignee, Labels: in.Labels,
-		Due: strings.TrimSpace(in.Due), Estimate: estimate, Ref: in.Ref}}, nil
+		Due: strings.TrimSpace(in.Due), Estimate: estimate, Ref: in.Ref, Session: in.Session}}, nil
 }
 
 func (p issueCreate) apply(tx *writer.Tx, project string) ([]byte, error) {
@@ -272,7 +272,7 @@ func (s *Writes) preparePatch(ctx context.Context, c Caller, in IssuePatch) (iss
 				v = strings.ToLower(v)
 			}
 			cmd.Edits = append(cmd.Edits, tracker.FieldEdit{Field: name, Text: v})
-		case "assignee", "due", "ref":
+		case "assignee", "due", "ref", "session":
 			v, err := jsonOptString(name, raw, null)
 			if err != nil {
 				return issuePatch{}, err
@@ -619,7 +619,7 @@ func parseIfMatch(h string) (issue, desc int64, err error) {
 
 // PatchFields are the fields a PATCH changes (FR-151.6), in the order
 // they are decided and named.
-var PatchFields = []string{"summary", "type", "priority", "assignee", "parent", "due", "estimate", "labels", "description", "ref"}
+var PatchFields = []string{"summary", "type", "priority", "assignee", "parent", "due", "estimate", "labels", "description", "ref", "session"}
 
 // patchFields are a PATCH's fields in PatchFields' order, the others
 // after them (refused as unknown).

@@ -37,7 +37,7 @@ type UpdateIssue struct {
 	Strict bool
 	// Edits are the fields to change, one each: summary, type, status,
 	// priority, assignee, parent, due, points, estimate, remaining,
-	// sprint, ref. An empty Text, or a nil Num, clears an optional field.
+	// sprint, ref, session. An empty Text, or a nil Num, clears an optional field.
 	Edits []FieldEdit
 	// Labels, when not nil, replace the issue's labels. Labels merge and
 	// have no version, so they never conflict.
@@ -65,7 +65,7 @@ type DescriptionEdit struct {
 }
 
 var updateFields = []string{FieldSummary, FieldType, FieldStatus, FieldPriority, FieldAssignee, FieldParent,
-	FieldDue, FieldPoints, FieldEstimate, FieldRemaining, FieldSprint, FieldRef}
+	FieldDue, FieldPoints, FieldEstimate, FieldRemaining, FieldSprint, FieldRef, FieldSession}
 
 func (c UpdateIssue) Validate() error {
 	if err := checkBy(c.By); err != nil {
@@ -185,7 +185,7 @@ func (c UpdateIssue) Apply(tx *writer.Tx) error {
 	})
 	for _, f := range edits {
 		e := edit{Field: f.Field, Seen: c.Seen, Text: f.Text, Num: f.Num}
-		if f.Field == FieldDue || f.Field == FieldRef {
+		if f.Field == FieldDue || f.Field == FieldRef || f.Field == FieldSession {
 			e.Text = strings.TrimSpace(f.Text)
 		}
 		if err := prepareEdit(tx, c.By, c.Issue, s, p, &e); err != nil {

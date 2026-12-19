@@ -242,6 +242,7 @@ func spec() oaMap {
 	specRefs(paths, schemas)
 	oaPages(paths, schemas)      // openapi_pages.go
 	oaCategories(paths, schemas) // openapi_categories.go
+	oaSessions(paths, schemas)   // openapi_sessions.go
 	return oaMap{
 		"openapi": "3.1.0",
 		"info": oaMap{"title": "tickit", "version": "1",

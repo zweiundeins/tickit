@@ -63,6 +63,7 @@ func (d SavedFilters) describe(f tracker.SavedFilter) string {
 	add("Reporter", who(x.Reporters))
 	add("Label", x.Labels)
 	add("Component", x.Components)
+	add("Session", x.Sessions)
 	if len(x.Sprints) > 0 {
 		parts = append(parts, "Sprint: "+itoaCount(len(x.Sprints)))
 	}

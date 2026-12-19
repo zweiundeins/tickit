@@ -34,6 +34,8 @@ type ProjectCreated struct {
 	Workflow    Workflow `json:"workflow"`
 	Repo        string   `json:"repo,omitempty"`     // FR-157.2
 	Category    string   `json:"category,omitempty"` // FR-159.2: a category's id
+	// DefaultSession is the session of new issues that name none (FR-157.8).
+	DefaultSession string `json:"default_session,omitempty"`
 }
 
 // ProjectEdited changes the settings it names (FR-03); the others stay.
@@ -43,6 +45,8 @@ type ProjectEdited struct {
 	Lead        *string `json:"lead,omitempty"`
 	Repo        *string `json:"repo,omitempty"`
 	Category    *string `json:"category,omitempty"` // "" uncategorised
+	// DefaultSession, "" for none (FR-157.8).
+	DefaultSession *string `json:"default_session,omitempty"`
 }
 
 // ProjectArchived and ProjectUnarchived (FR-04).
@@ -154,22 +158,24 @@ type Sprint struct {
 // ProjectState is what a project's commands decide on, folded from its
 // stream.
 type ProjectState struct {
-	Exists      bool          `json:"exists"`
-	Key         string        `json:"key"`
-	Name        string        `json:"name"`
-	Description string        `json:"description,omitempty"`
-	Lead        string        `json:"lead,omitempty"`
-	Repo        string        `json:"repo,omitempty"`
-	Category    string        `json:"category,omitempty"`
-	Open        bool          `json:"open"`
-	Archived    bool          `json:"archived,omitempty"`
-	Workflow    Workflow      `json:"workflow"`
-	Board       []BoardColumn `json:"board,omitempty"`
-	Retired     []string      `json:"retired,omitempty"` // the ids of removed statuses, never given again
-	Last        int64         `json:"last"`              // the highest number given
-	Components  []Component   `json:"components,omitempty"`
-	Sprints     []Sprint      `json:"sprints,omitempty"`
-	Version     int64         `json:"version"`
+	Exists      bool   `json:"exists"`
+	Key         string `json:"key"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Lead        string `json:"lead,omitempty"`
+	Repo        string `json:"repo,omitempty"`
+	Category    string `json:"category,omitempty"`
+	// DefaultSession is the session new issues get (FR-157.8).
+	DefaultSession string        `json:"default_session,omitempty"`
+	Open           bool          `json:"open"`
+	Archived       bool          `json:"archived,omitempty"`
+	Workflow       Workflow      `json:"workflow"`
+	Board          []BoardColumn `json:"board,omitempty"`
+	Retired        []string      `json:"retired,omitempty"` // the ids of removed statuses, never given again
+	Last           int64         `json:"last"`              // the highest number given
+	Components     []Component   `json:"components,omitempty"`
+	Sprints        []Sprint      `json:"sprints,omitempty"`
+	Version        int64         `json:"version"`
 }
 
 // Component returns the component with the name, if the project has it.
@@ -207,7 +213,7 @@ func evolveProject(s ProjectState, e ProjectEvent) ProjectState {
 	switch e := e.(type) {
 	case ProjectCreated:
 		s.Exists, s.Key, s.Name, s.Description, s.Lead, s.Open, s.Workflow = true, e.Key, e.Name, e.Description, e.Lead, e.Open, e.Workflow
-		s.Repo, s.Category = e.Repo, e.Category
+		s.Repo, s.Category, s.DefaultSession = e.Repo, e.Category, e.DefaultSession
 		s.Board = DefaultBoard(e.Workflow)
 	case ProjectEdited:
 		if e.Name != nil {
@@ -224,6 +230,9 @@ func evolveProject(s ProjectState, e ProjectEvent) ProjectState {
 		}
 		if e.Category != nil {
 			s.Category = *e.Category
+		}
+		if e.DefaultSession != nil {
+			s.DefaultSession = *e.DefaultSession
 		}
 	case ProjectKeyChanged:
 		s.Key = e.To
@@ -341,6 +350,8 @@ type CreateProject struct {
 	Repo        string    // a path or URL, or empty (FR-157.2)
 	Category    string    // a category's id, or empty (FR-159.2)
 	Workflow    *Workflow // nil for the default; checked by NewWorkflow
+	// DefaultSession is the session of its new issues, or empty (FR-157.8).
+	DefaultSession string
 }
 
 func (c CreateProject) Validate() error {
@@ -396,6 +407,10 @@ func (c CreateProject) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	if err := projectCategory(tx, c.Category); err != nil {
 		return nil, err
 	}
+	session, err := sessionText(FieldDefaultSession, c.DefaultSession)
+	if err != nil {
+		return nil, err
+	}
 	wf := DefaultWorkflow()
 	if c.Workflow != nil {
 		if wf, err = NewWorkflow(*c.Workflow); err != nil {
@@ -410,7 +425,8 @@ func (c CreateProject) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	if err := access.AddScope(tx, access.Project, id, key, c.Open, c.By.Actor.ID, when); err != nil {
 		return nil, err
 	}
-	e := ProjectCreated{Key: key, Name: name, Description: desc, Lead: c.Lead, Open: c.Open, Workflow: wf, Repo: repo, Category: c.Category}
+	e := ProjectCreated{Key: key, Name: name, Description: desc, Lead: c.Lead, Open: c.Open, Workflow: wf, Repo: repo, Category: c.Category,
+		DefaultSession: session}
 	if err := events.Execute(Store(), tx, createProject, ProjectStream.ID(id), events.NoStream, e, meta(c.By)); err != nil {
 		return nil, err
 	}
@@ -420,9 +436,9 @@ func (c CreateProject) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	return json.Marshal(map[string]string{"id": id, "key": key})
 }
 
-// EditProject changes a project's name, description, lead, repository or
-// category, those that are set (FR-03, FR-157.2, FR-159.2). The key
-// stays (FR-07).
+// EditProject changes a project's name, description, lead, repository,
+// category or default session, those that are set (FR-03, FR-157.2,
+// FR-157.8, FR-159.2). The key stays (FR-07).
 type EditProject struct {
 	By          tabs.By
 	Project     string
@@ -430,9 +446,11 @@ type EditProject struct {
 	Description *string
 	Lead        *string
 	Repo        *string
-	Category    *string      // a category's id, "" for none
-	lead        *assignCheck // set by Apply for a new lead
-	category    error        // set by Apply: why the category is refused
+	Category    *string // a category's id, "" for none
+	// DefaultSession is the session of new issues, "" for none (FR-157.8).
+	DefaultSession *string
+	lead           *assignCheck // set by Apply for a new lead
+	category       error        // set by Apply: why the category is refused
 }
 
 func (c EditProject) Validate() error {
@@ -491,6 +509,15 @@ var editProject = projectDecider(func(c EditProject, s ProjectState) ([]ProjectE
 			return nil, c.category
 		}
 		e.Category = c.Category
+	}
+	if c.DefaultSession != nil {
+		v, err := sessionText(FieldDefaultSession, *c.DefaultSession)
+		if err != nil {
+			return nil, err
+		}
+		if v != s.DefaultSession {
+			e.DefaultSession = &v
+		}
 	}
 	if e == (ProjectEdited{}) {
 		return nil, nil

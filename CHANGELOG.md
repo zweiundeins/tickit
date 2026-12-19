@@ -15,6 +15,7 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 - The API and MCP read and write wiki pages: spaces, pages by id or title, new pages, and appends that need no version, for a work log per project (`list_spaces`, `get_page`, `create_page`, `append_to_page`; FR-158).
 - A project's key changes in its settings or through `PATCH /api/v1/projects/{key}`; its issues take the new key and old keys keep resolving. Redirects to an issue or a project under its key now answer 302, not 301, so a key taken back cannot loop in a browser (FR-07, migration 100). A linked issue the reader may not read shows without its key on the issue, in its history and through the API and MCP, so a key change does not reveal where it went (NFR-01.2). An open editor shows a chip under its key now too.
 - tickit installs as an app: a manifest with icons, a service worker that keeps the static files and shows an offline page, and safe-area insets for standalone mode (FR-160).
+- Issues name the agent session that owns them, a project's default session fills it in, and the API, MCP and the issue list filter by it (FR-157.7 to FR-157.9, migration 101).
 
 ## v0.7.0 (2026-12-18)
 

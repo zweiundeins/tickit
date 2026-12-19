@@ -96,7 +96,7 @@ var issueSearchProjector = events.NewProjector(IssueStream, search.IssuesProject
 	events.Ignore(CategoryChangedType),
 	events.Ignore(PriorityChangedType),
 	events.Ignore(ParentChangedType),
-	events.Ignore(DueChangedType), events.Ignore(RefChangedType),
+	events.Ignore(DueChangedType), events.Ignore(RefChangedType), events.Ignore(SessionChangedType),
 	events.Ignore(PointsChangedType),
 	events.Ignore(EstimateChangedType),
 	events.Ignore(RemainingChangedType),

@@ -105,6 +105,8 @@ func historyEntry(h historyHead, actor string, data IssueEvent) (p pending, ok b
 		set(FieldDue, e.From, e.To)
 	case RefChanged:
 		set(FieldRef, e.From, e.To)
+	case SessionChanged:
+		set(FieldSession, e.From, e.To)
 	case PointsChanged:
 		set(FieldPoints, intString(e.From), intString(e.To))
 	case EstimateChanged:
@@ -321,7 +323,7 @@ var historyProjector = events.NewProjector(IssueStream, "tracker_history", histo
 	historyHandler(IssueCreatedType), historyHandler(SummaryChangedType), historyHandler(DescriptionChangedType),
 	historyHandler(TypeChangedType), historyHandler(StatusChangedType), historyHandler(MovedType),
 	historyHandler(CategoryChangedType), historyHandler(PriorityChangedType), historyHandler(AssigneeChangedType),
-	historyHandler(ParentChangedType), historyHandler(DueChangedType), historyHandler(RefChangedType), historyHandler(PointsChangedType),
+	historyHandler(ParentChangedType), historyHandler(DueChangedType), historyHandler(RefChangedType), historyHandler(SessionChangedType), historyHandler(PointsChangedType),
 	historyHandler(EstimateChangedType), historyHandler(RemainingChangedType), historyHandler(SprintChangedType),
 	historyHandler(LabelsChangedType), historyHandler(ComponentsChangedType), historyHandler(WatchersAddedType),
 	historyHandler(WatcherRemovedType), historyHandler(LinkAddedType), historyHandler(LinkRemovedType),

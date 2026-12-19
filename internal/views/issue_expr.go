@@ -23,7 +23,7 @@ import (
 var IssueFields = []string{
 	"summary", "type", "status", "priority", "assignee", "parent", "due", "points",
 	"estimate", "remaining", "sprint", "labels", "components", "watch", "link", "unlink", "subtask",
-	"comment", "cedit", "cdelete", "chide", "delete", "pagelink", "pageunlink", "project",
+	"comment", "cedit", "cdelete", "chide", "delete", "pagelink", "pageunlink", "project", "session",
 }
 
 // issueSignals are the page's state of the issue it shows. The issue's id,

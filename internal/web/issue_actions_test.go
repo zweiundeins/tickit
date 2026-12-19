@@ -74,6 +74,7 @@ func TestIssueActionsAccepted(t *testing.T) {
 		{"status", `,"seen":%d,"value":"inreview"`, ""},
 		{"assignee", `,"seen":%d,"value":"me"`, ""},
 		{"due", `,"seen":%d,"value":"2026-12-24"`, ""},
+		{"session", `,"seen":%d,"value":"tickit"`, ""}, // FR-157.7
 		{"points", `,"seen":%d,"value":"5"`, ""},
 		{"estimate", `,"seen":%d,"value":"2h 30m"`, ""},
 		{"labels", `,"value":"safari","ref":"add"`, ""},
@@ -98,7 +99,7 @@ func TestIssueActionsAccepted(t *testing.T) {
 		v = e.detail(t).Version
 	}
 	d := e.detail(t)
-	if d.Summary != "A new summary" || d.Priority != tracker.Critical || d.Status != "inreview" || d.Due != "2026-12-24" ||
+	if d.Summary != "A new summary" || d.Priority != tracker.Critical || d.Status != "inreview" || d.Due != "2026-12-24" || d.Session != "tickit" ||
 		d.Points == nil || *d.Points != 5 || d.Estimate == nil || *d.Estimate != 150 || len(d.Labels) != 1 || len(d.Children) != 1 || len(d.Links) != 1 {
 		t.Errorf("the issue is %+v", d)
 	}
@@ -128,6 +129,7 @@ func TestIssueActionsRefused(t *testing.T) {
 	before := e.detail(t)
 	cases := []struct{ field, body, msg string }{
 		{"summary", `,"seen":%d,"value":"  "`, "A summary has 1 to 255 characters."},
+		{"session", `,"seen":%d,"value":"with space"`, tracker.SessionRefusal}, // FR-157.7
 		{"points", `,"seen":%d,"value":"lots"`, "Story points are a number from 0 to 100."},
 		{"estimate", `,"seen":%d,"value":"soon"`, "Write an estimate as"},
 		{"link", `,"value":"NOPE-9","ref":"blocks"`, "No issue has the key NOPE-9."},
@@ -211,7 +213,7 @@ func TestIssueActionsMalformed(t *testing.T) {
 			t.Errorf("%s %s: %d %s, want %d", c.path, c.body, status, body, c.want)
 		}
 	}
-	for _, f := range []string{"summary", "description", "type", "status", "priority", "assignee", "parent", "due", "points", "estimate", "remaining", "sprint", "labels", "components", "watch", "link", "unlink", "subtask", "comment", "cedit", "cdelete", "chide", "delete", "typing"} {
+	for _, f := range []string{"summary", "description", "type", "status", "priority", "assignee", "parent", "due", "session", "points", "estimate", "remaining", "sprint", "labels", "components", "watch", "link", "unlink", "subtask", "comment", "cedit", "cdelete", "chide", "delete", "typing"} {
 		for _, body := range []string{`{}`, `{"tab":"t","op":"z` + f + `"}`, `{"tab":"t","op":"y` + f + `","value":"` + strings.Repeat("x", 300) + `","ref":"` + strings.Repeat("y", 70) + `","seen":-1}`} {
 			if status, b := webtest.Post(t, e.c, url+web.ProbeIssue+"/"+f, body); status >= 500 {
 				t.Errorf("%s %s: %d %s", f, body, status, b)

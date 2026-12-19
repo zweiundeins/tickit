@@ -36,18 +36,20 @@ type Project struct {
 	Repo         string // a path or URL, or empty (FR-157.2)
 	Category     string // a category's id, or empty (FR-159.2)
 	CategoryName string // its name
+	// DefaultSession is the session of new issues, or empty (FR-157.8).
+	DefaultSession string
 }
 
 const projectColumns = `p.id, p.key, p.name, p.description, p.lead, p.open, p.archived, p.created_by, p.created_at,
 	(SELECT count(*) FROM issues i WHERE i.project_id = p.id AND i.deleted_at IS NULL AND i.status_category != 'done'), p.repo,
-	p.category, coalesce((SELECT c.name FROM project_categories c WHERE c.id = p.category), '')`
+	p.category, coalesce((SELECT c.name FROM project_categories c WHERE c.id = p.category), ''), p.default_session`
 
 type scanner interface{ Scan(...any) error }
 
 func scanProject(r scanner) (Project, error) {
 	var p Project
 	var created int64
-	err := r.Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.Lead, &p.Open, &p.Archived, &p.CreatedBy, &created, &p.OpenIssues, &p.Repo, &p.Category, &p.CategoryName)
+	err := r.Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.Lead, &p.Open, &p.Archived, &p.CreatedBy, &created, &p.OpenIssues, &p.Repo, &p.Category, &p.CategoryName, &p.DefaultSession)
 	p.CreatedAt = fromMillis(created)
 	return p, err
 }
@@ -301,6 +303,7 @@ type Issue struct {
 	Components  []string
 	Due         string // YYYY-MM-DD, or empty
 	Ref         string // an external reference, or empty (FR-157.3)
+	Session     string // the owning session, or empty (FR-157.7)
 	Points      *int
 	Estimate    *int // minutes
 	Remaining   *int // minutes
@@ -327,7 +330,7 @@ func (i Issue) Overdue(now time.Time) bool {
 const issueColumns = `i.id, i.project_id, i.project_key, p.name, i.key, i.number, i.type, i.summary, i.status, coalesce(s.name, i.status),
 	coalesce(s.position, 0), i.status_category, i.priority, i.assignee, i.reporter, i.parent_id, i.epic_id, i.labels, i.components,
 	i.due, i.points, i.estimate, i.remaining, i.rank, i.sprint, i.created_at, i.updated_at, i.resolved_at, i.deleted_at,
-	i.deleted_by, i.hidden_at IS NOT NULL, i.hidden_reason, i.version, coalesce(s.attention, 0), coalesce(i.ref, '')`
+	i.deleted_by, i.hidden_at IS NOT NULL, i.hidden_reason, i.version, coalesce(s.attention, 0), coalesce(i.ref, ''), i.session`
 
 func scanIssue(r scanner) (Issue, error) {
 	var i Issue
@@ -337,7 +340,7 @@ func scanIssue(r scanner) (Issue, error) {
 	err := r.Scan(&i.ID, &i.ProjectID, &i.ProjectKey, &i.ProjectName, &i.Key, &i.Number, &i.Type, &i.Summary, &i.Status, &i.StatusName,
 		&i.StatusOrder, &i.Category, &i.Priority, &i.Assignee, &i.Reporter, &i.ParentID, &i.EpicID, &labels, &comps,
 		&i.Due, &points, &estimate, &remaining, &i.Rank, &i.Sprint, &created, &updated, &resolved, &deleted,
-		&i.DeletedBy, &i.Hidden, &i.HiddenReason, &i.Version, &i.Attention, &i.Ref)
+		&i.DeletedBy, &i.Hidden, &i.HiddenReason, &i.Version, &i.Attention, &i.Ref, &i.Session)
 	if err != nil {
 		return i, err
 	}
@@ -485,6 +488,9 @@ type Detail struct {
 	Links       []LinkRef  // by wording, then key
 	Watchers    []string   // person ids, in the order they started watching
 	Keys        []string   // every key it had, the current last
+	// Sessions is whether the page shows the session (FR-157.7): the
+	// issue or another of its project has one, or the project a default.
+	Sessions bool
 }
 
 // IssueDetail reads an issue's detail; an unknown id answers access.ErrNotFound.
@@ -508,6 +514,11 @@ func IssueDetail(ctx context.Context, q sqlite.Querier, id string) (Detail, erro
 	d.Keys = append(strings.Fields(oldKeys), i.Key)
 	if d.Project, err = ProjectByID(ctx, q, i.ProjectID); err != nil {
 		return d, err
+	}
+	if d.Sessions = i.Session != "" || d.Project.DefaultSession != ""; !d.Sessions {
+		if d.Sessions, err = UsesSessions(ctx, q, i.ProjectID); err != nil {
+			return d, err
+		}
 	}
 	if d.Parent, err = ref(ctx, q, i.ParentID); err != nil {
 		return d, err
@@ -947,4 +958,12 @@ func Assignable(ctx context.Context, q sqlite.Querier, project, query string, no
 		return strings.Compare(a.ID, b.ID)
 	})
 	return out, nil
+}
+
+// UsesSessions reports whether an issue of a project, not deleted, has a
+// session (FR-157.7).
+func UsesSessions(ctx context.Context, q sqlite.Querier, project string) (bool, error) {
+	var n bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM issues WHERE session != '' AND deleted_at IS NULL AND project_id = ?)`, project).Scan(&n)
+	return n, err
 }

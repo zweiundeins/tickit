@@ -45,7 +45,7 @@ type ProjectPatch struct {
 }
 
 // ProjectPatchFields are the fields a project's PATCH changes.
-var ProjectPatchFields = []string{"key", "name", "description", "repo", "category"}
+var ProjectPatchFields = []string{"key", "name", "description", "repo", "category", "default_session"}
 
 var _ CategoryService = (*Svc)(nil)
 
@@ -120,7 +120,7 @@ func (s *Svc) UpdateProject(ctx context.Context, c Caller, key string, in Projec
 	if err := canWrite(c); err != nil {
 		return Project{}, err
 	}
-	var newKey, name, desc, repo, cat *string
+	var newKey, name, desc, repo, cat, session *string
 	for k, raw := range in.Fields {
 		null := string(raw) == "null"
 		var v string
@@ -140,10 +140,12 @@ func (s *Svc) UpdateProject(ctx context.Context, c Caller, key string, in Projec
 			repo = &v
 		case "category":
 			cat = &v
+		case "default_session": // FR-157.8
+			session = &v
 		default:
 			return Project{}, writeInvalid(k, "There is no field "+k+" to change.")
 		}
-		if null && k != "category" && k != "repo" {
+		if null && k != "category" && k != "repo" && k != "default_session" {
 			return Project{}, writeInvalid(k, "The "+k+" cannot be null.")
 		}
 	}
@@ -163,7 +165,7 @@ func (s *Svc) UpdateProject(ctx context.Context, c Caller, key string, in Projec
 				return nil, err
 			}
 		}
-		cmd := tracker.EditProject{By: callerBy(c), Project: p.ID, Name: name, Description: desc, Repo: repo}
+		cmd := tracker.EditProject{By: callerBy(c), Project: p.ID, Name: name, Description: desc, Repo: repo, DefaultSession: session}
 		if cat != nil {
 			catID, err := categoryID(tx, *cat)
 			if err != nil {

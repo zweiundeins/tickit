@@ -895,6 +895,8 @@ func (s *Server) issueCommand(ctx context.Context, a action, id, field string, r
 		return tracker.SetParent{By: by, Issue: id, Seen: req.Seen, Parent: v}, nil
 	case "due":
 		return tracker.SetDue{By: by, Issue: id, Seen: req.Seen, Due: strings.TrimSpace(v)}, nil
+	case "session": // FR-157.7
+		return tracker.SetSession{By: by, Issue: id, Seen: req.Seen, Session: v}, nil
 	case "points":
 		n, ok := optInt(v)
 		if !ok {

@@ -247,6 +247,8 @@ What each kind of person does in tickit, one line per story, with the requiremen
 - **US-167** As an API client, I read what changed in a project since a time, so that I catch up without reading every issue. (FR-151)
 - **US-168** As an API client, I get a conflict with the current values when a field I change changed since the version I read, by anyone, me included, so that I do not overwrite a change I have not seen. (FR-151.7)
 - **US-169** As a person in the browser, I see an API client's changes live, under the name of the person whose token made them. (FR-151.10, FR-155)
+- **US-178** As an API client, one of several agent sessions that share a token, I give the tickets I open my session's name, or let the project's default give it, and list the tickets of my session, so that each ticket has one session that comes back to it. (FR-157.7 to FR-157.9)
+- **US-179** As an account holder, I see and change the session that owns a ticket on its page and filter the issue list by session, so that I know which session will answer it. (FR-157.7, FR-157.9)
 
 ## Gaps
 

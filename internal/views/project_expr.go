@@ -23,7 +23,7 @@ var (
 	categoryShown  = `$_pcat === '' || $_pcat === el.dataset.category`
 	categoryFilter = `history.replaceState(null, '', $_pcat ? '?category=' + encodeURIComponent($_pcat) : location.pathname)`
 
-	saveDetails    = Act("_pd.op", "/cmd/projects/edit", "project: "+settingsProject+", name: $_pd.name, description: $_pd.description, lead: $_pd.lead, repo: $_pd.repo, category: $_pd.category")
+	saveDetails    = Act("_pd.op", "/cmd/projects/edit", "project: "+settingsProject+", name: $_pd.name, description: $_pd.description, lead: $_pd.lead, repo: $_pd.repo, category: $_pd.category, default_session: $_pd.session")
 	detailsSettled = Settle("_pd.op", "$_pd.msg = o.ok ? 'Saved.' : o.msg, $_pd.field = o.ok ? '' : (o.field || '')")
 
 	// A key change (FR-07.1) asks first, with the key now and the count

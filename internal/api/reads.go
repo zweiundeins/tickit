@@ -96,7 +96,8 @@ func projectsOf(ctx context.Context, q sqlite.Querier, ids []string) ([]Project,
 		if err != nil {
 			return nil, err
 		}
-		pr := Project{Key: p.Key, Name: p.Name, Lead: personPtr(names, p.Lead), Statuses: []Status{}, OpenIssues: p.OpenIssues, Repo: p.Repo, Category: p.CategoryName}
+		pr := Project{Key: p.Key, Name: p.Name, Lead: personPtr(names, p.Lead), Statuses: []Status{}, OpenIssues: p.OpenIssues, Repo: p.Repo, Category: p.CategoryName,
+			DefaultSession: p.DefaultSession}
 		for _, st := range sts {
 			pr.Statuses = append(pr.Statuses, Status{ID: st.ID, Name: st.Name, Category: string(st.Category), Attention: st.Attention})
 		}
@@ -146,11 +147,11 @@ func (s *Svc) People(ctx context.Context, c Caller, project string) ([]Person, e
 
 // issueParams are the issue list's query parameters (tracker.Filter's
 // and tracker.Sort's Values) and the API's own.
-var issueParams = []string{"project", "type", "status", "category", "priority", "assignee", "reporter", "label", "component", "sprint", "parent", "ref",
+var issueParams = []string{"project", "type", "status", "category", "priority", "assignee", "reporter", "label", "component", "sprint", "parent", "ref", "session",
 	"due_from", "due_to", "created_from", "created_to", "resolved_from", "resolved_to", "q", "sort", "dir"}
 
 // listParams take a list of values; the others one.
-var listParams = []string{"project", "type", "status", "category", "priority", "assignee", "reporter", "label", "component", "sprint", "parent", "ref"}
+var listParams = []string{"project", "type", "status", "category", "priority", "assignee", "reporter", "label", "component", "sprint", "parent", "ref", "session"}
 
 func (s *Svc) Issues(ctx context.Context, c Caller, in IssueQuery) (IssuePage, error) {
 	for name := range in.Params {
@@ -253,6 +254,13 @@ func (r *reader) issueParams(in url.Values) (url.Values, error) {
 			if vals[0] != "asc" && vals[0] != "desc" {
 				return nil, bad(vals[0])
 			}
+		case "session": // FR-157.9: names separated by commas, each one checked
+			vals = tracker.SplitSessions(vals)
+			for _, v := range vals {
+				if tracker.ParseFilter(url.Values{name: {v}}).IsZero() {
+					return nil, bad(v)
+				}
+			}
 		default:
 			for _, v := range vals {
 				if tracker.ParseFilter(url.Values{name: {v}}).IsZero() {
@@ -312,7 +320,7 @@ func summary(i tracker.Issue, names map[string]people.Person) IssueSummary {
 	return IssueSummary{
 		Key: i.Key, Summary: i.Summary, Type: string(i.Type),
 		Status:   Status{ID: i.Status, Name: i.StatusName, Category: string(i.Category), Attention: i.Attention},
-		Priority: string(i.Priority), Assignee: personPtr(names, i.Assignee), Labels: labels, Due: i.Due, Ref: i.Ref, Updated: i.Updated.UTC(),
+		Priority: string(i.Priority), Assignee: personPtr(names, i.Assignee), Labels: labels, Due: i.Due, Ref: i.Ref, Session: i.Session, Updated: i.Updated.UTC(),
 	}
 }
 

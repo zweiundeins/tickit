@@ -225,6 +225,7 @@ var secCases = []secCase{
 	issueCase("assignee", edit, wMember, "value", "me"),
 	issueCase("parent", edit, wMember, "value", "@epic"),
 	issueCase("due", edit, wMember, "value", "2030-01-31"),
+	issueCase("session", edit, wMember, "value", "tickit"), // FR-157.7
 	issueCase("points", edit, wMember, "value", "3"),
 	issueCase("estimate", edit, wMember, "value", "2h"),
 	issueCase("remaining", edit, wMember, "value", "1h 30m"),
@@ -355,7 +356,7 @@ func epochOf(f *fixture, page string) string {
 // issueFields are the fields of POST /cmd/issues/{id}/{field}
 // (issueCommand and issueTyping): each needs a case.
 var issueFields = []string{"summary", "type", "status", "priority", "assignee", "parent", "due", "points", "estimate",
-	"remaining", "sprint", "labels", "components", "watch", "link", "unlink", "subtask", "comment", "cedit", "cdelete", "chide", "delete", "typing", "pagelink", "pageunlink", "project"}
+	"remaining", "sprint", "labels", "components", "watch", "link", "unlink", "subtask", "comment", "cedit", "cdelete", "chide", "delete", "typing", "pagelink", "pageunlink", "project", "session"}
 
 // lacking is who lacks c's right, and whether they act in the open scope.
 func (c secCase) lacking() []struct {

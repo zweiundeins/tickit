@@ -64,7 +64,7 @@ var issueReactions = events.NewProjector(tracker.IssueStream, "notify_issues", 1
 	events.Ignore(tracker.TypeChangedType),
 	events.Ignore(tracker.PriorityChangedType),
 	events.Ignore(tracker.ParentChangedType),
-	events.Ignore(tracker.DueChangedType), events.Ignore(tracker.RefChangedType),
+	events.Ignore(tracker.DueChangedType), events.Ignore(tracker.RefChangedType), events.Ignore(tracker.SessionChangedType),
 	events.Ignore(tracker.PointsChangedType),
 	events.Ignore(tracker.EstimateChangedType),
 	events.Ignore(tracker.RemainingChangedType),
