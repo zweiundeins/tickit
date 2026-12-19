@@ -185,6 +185,48 @@ func TestMCPInstructionsFlag(t *testing.T) {
 	}
 }
 
+// FR-151.15: -base-url (TICKIT_BASE_URL) is checked at start and kept
+// without a trailing slash; serve refuses a bad one before it opens the
+// database.
+func TestBaseURLFlag(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		env  string
+		want string
+		err  bool
+	}{
+		{nil, "", "", false},
+		{[]string{"-base-url", "http://tower:7106/"}, "", "http://tower:7106", false},
+		{[]string{"-base-url", "https://tickit.example/tracker"}, "", "https://tickit.example/tracker", false},
+		{nil, "https://tickit.example/", "https://tickit.example", false},
+		{[]string{"-base-url", "tower:7106"}, "", "", true},
+		{[]string{"-base-url", "ftp://tickit.example"}, "", "", true},
+		{[]string{"-base-url", "https://tickit.example/?a=1"}, "", "", true},
+		{nil, "/tracker", "", true},
+	} {
+		t.Setenv("TICKIT_BASE_URL", c.env)
+		if c.env == "" {
+			os.Unsetenv("TICKIT_BASE_URL")
+		}
+		f := flags("serve")
+		o := serveFlags(f)
+		if err := parse(f, append(c.args, "-api", "-operator", "Example AG, it@example.com")); err != nil {
+			t.Fatal(err)
+		}
+		err := o.check()
+		if (err != nil) != c.err || (!c.err && o.BaseURL != c.want) {
+			t.Errorf("%q %q: %q %v, want %q", c.args, c.env, o.BaseURL, err, c.want)
+		}
+	}
+	db := filepath.Join(t.TempDir(), "tickit.db")
+	if err := serve([]string{"-db", db, "-operator", "Example AG", "-base-url", "ftp://tickit.example"}); err == nil || !strings.Contains(err.Error(), "-base-url") {
+		t.Errorf("serve with a bad -base-url: %v", err)
+	}
+	if _, err := os.Stat(db); !os.IsNotExist(err) {
+		t.Errorf("serve opened the database before it checked -base-url: %v", err)
+	}
+}
+
 // DM-13.2: serve -demo takes an empty database or a demo's, and refuses
 // one with content that is not a demo's; without -demo it takes any.
 func TestDemoDatabase(t *testing.T) {

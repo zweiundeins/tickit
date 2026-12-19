@@ -122,6 +122,9 @@ type serveOptions struct {
 	// check reads.
 	MCPInstructions string
 	Instructions    string
+	// BaseURL is the site's public URL, which the API's and MCP's
+	// absolute URLs start with (FR-151.15); check normalises it.
+	BaseURL string
 }
 
 // serveFlags adds the flags of serveOptions to f; check them with check
@@ -132,6 +135,7 @@ func serveFlags(f *flag.FlagSet) *serveOptions {
 	f.BoolVar(&o.API, "api", false, "serve the JSON API under /api/v1/ and /mcp, and personal tokens on /account (FR-151, FR-153, FR-154); not with -demo")
 	f.StringVar(&o.Operator, "operator", "", "who runs this tickit and how to reach them, as the login and privacy pages show it (required without -demo)")
 	f.StringVar(&o.MCPInstructions, "mcp-instructions", "", "a Markdown file of at most 8 KB that the MCP server's instructions end with, under \"This instance\" (FR-157.6); needs -api")
+	f.StringVar(&o.BaseURL, "base-url", "", "the site's public URL, such as https://tickit.example.com or http://tower:7106/tickit, which the API's and MCP's links start with (FR-151.15); the request's host when empty")
 	return o
 }
 
@@ -146,6 +150,13 @@ func (o *serveOptions) check() error {
 	}
 	if !o.Demo && o.Operator == "" {
 		return errors.New("without -demo, set -operator (TICKIT_OPERATOR): who runs this tickit and how to reach them, as the login and privacy pages show it")
+	}
+	if o.BaseURL != "" {
+		u, err := api.ParseBaseURL(o.BaseURL)
+		if err != nil {
+			return err
+		}
+		o.BaseURL = u
 	}
 	if o.MCPInstructions != "" {
 		if !o.API {
@@ -239,7 +250,7 @@ func serve(args []string) error {
 	runner := events.NewRunner(store, db, w, events.Options{Log: log})
 	var ln, metricsLn net.Listener
 	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: store, Log: log, Dev: *dev, Secure: *secure, SessionTTL: *sessionTTL, Projectors: runner.Stats,
-		Demo: opts.Demo, Operator: opts.Operator, API: opts.API, MCPInstructions: opts.Instructions, Version: buildVersion()})
+		Demo: opts.Demo, Operator: opts.Operator, API: opts.API, MCPInstructions: opts.Instructions, BaseURL: opts.BaseURL, Version: buildVersion()})
 	if err == nil {
 		ln, err = listen(*addr)
 	}
