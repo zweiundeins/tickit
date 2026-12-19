@@ -11,6 +11,7 @@ window.tkOps = (() => {
 	const inflight = new Map() // op id to its requests in flight
 	const recheck = new Set() // ops a connect found in flight
 	let outcomes = {} // $_outcomes, as the last frame handed it
+	let syncs = 0 // the tab view's first frames since the page loaded
 	// end ends op as a notice would, so its control settles as it does on one.
 	const end = (op) => document.dispatchEvent(new CustomEvent('datastar-fetch', {
 		detail: {
@@ -33,6 +34,9 @@ window.tkOps = (() => {
 		return res
 	}
 	return {
+		// syncs counts the connects whose tab view came: from the first, an
+		// action finds the tab's stream open (browser tests wait for it).
+		get syncs() { return syncs },
 		// send follows op, whose request is the promise of an @post.
 		send(op, request) {
 			waiting.add(op)
@@ -59,6 +63,7 @@ window.tkOps = (() => {
 		// synced runs when the stream connected and its tab view's first
 		// frame came, with $_outcomes.
 		synced(o) {
+			syncs++
 			outcomes = o
 			for (const op of waiting) {
 				if (o[op]) {
