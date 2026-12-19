@@ -56,6 +56,34 @@ func TestAPICategories(t *testing.T) {
 	if list.Categories[0].Projects != 2 {
 		t.Errorf("the owner's count: %+v", list.Categories)
 	}
+
+	// FR-159.3, FR-159.4: a category without a readable project is
+	// hidden, and unknown to ?category=, but to site admins.
+	var secret api.Category
+	_, b = w.call("POST", "/api/v1/categories", tokSiteAdmin, `{"name":"secret"}`)
+	json.Unmarshal([]byte(b), &secret)
+	w.call("POST", "/api/v1/categories", tokSiteAdmin, `{"name":"empty"}`)
+	w.e.Do(t, tracker.EditProject{By: w.by("owner"), Project: w.ids["sec"], Category: &secret.ID})
+	for tok, want := range map[string]int{tokOther: 1, tokOwner: 2, tokSiteAdmin: 3} {
+		w.get("/api/v1/categories", tok, 200, &list)
+		if len(list.Categories) != want {
+			t.Errorf("%s lists %+v", tok, list.Categories)
+		}
+	}
+	for _, q := range []string{"secret", secret.ID, "nowhere"} {
+		if res, b := w.call("GET", "/api/v1/projects?category="+q, tokOther, ""); res.StatusCode != 400 || errorOf(t, b).Message != "There is no category "+q+"." {
+			t.Errorf("?category=%s of a hidden category: %d %s", q, res.StatusCode, b)
+		}
+	}
+	var projects struct{ Projects []api.Project }
+	w.get("/api/v1/projects?category=secret", tokOwner, 200, &projects)
+	if len(projects.Projects) != 1 || projects.Projects[0].Key != "SEC" {
+		t.Errorf("the owner's ?category=secret: %+v", projects.Projects)
+	}
+	w.get("/api/v1/projects?category=empty", tokSiteAdmin, 200, &projects)
+	if len(projects.Projects) != 0 {
+		t.Errorf("a site admin's empty category: %+v", projects.Projects)
+	}
 }
 
 // FR-159.4: a project takes its category at creation, by id or name; the

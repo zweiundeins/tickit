@@ -52,22 +52,25 @@ func (s *Svc) Projects(ctx context.Context, c Caller, q ProjectQuery) ([]Project
 		}
 		if ref := strings.TrimSpace(q.Category); ref != "" { // FR-159.4
 			cat, err := tracker.ProjectCategoryByRef(ctx, tx, ref)
-			if errors.Is(err, access.ErrNotFound) {
-				return nil, invalid("category", "There is no category "+ref+".")
-			}
-			if err != nil {
+			if err != nil && !errors.Is(err, access.ErrNotFound) {
 				return nil, err
 			}
-			list, err := tracker.Projects(ctx, tx, ids)
-			if err != nil {
-				return nil, err
+			list, lerr := tracker.Projects(ctx, tx, r.readable)
+			if lerr != nil {
+				return nil, lerr
 			}
-			ids = nil
+			// A category without a readable project is unknown, but to a site admin.
+			seen := err == nil && access.SiteCan(c.Token.Person, access.Administer)
+			keep := map[string]bool{}
 			for _, p := range list {
-				if p.Category == cat.ID {
-					ids = append(ids, p.ID)
+				if err == nil && p.Category == cat.ID {
+					seen, keep[p.ID] = true, true
 				}
 			}
+			if !seen {
+				return nil, invalid("category", "There is no category "+ref+".")
+			}
+			ids = slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !keep[id] })
 		}
 		return projectsOf(ctx, tx, ids)
 	})

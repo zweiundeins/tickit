@@ -55,11 +55,13 @@ func (s *Svc) Categories(ctx context.Context, c Caller) ([]Category, error) {
 		if err != nil {
 			return nil, err
 		}
-		return categoriesOf(ctx, tx, r.readable)
+		return categoriesOf(ctx, tx, r.readable, access.SiteCan(c.Token.Person, access.Administer))
 	})
 }
 
-func categoriesOf(ctx context.Context, tx *sql.Tx, readable []string) ([]Category, error) {
+// categoriesOf are the categories that hold a readable project, as the
+// projects page shows them (FR-159.3), or all of them for a site admin.
+func categoriesOf(ctx context.Context, tx *sql.Tx, readable []string, all bool) ([]Category, error) {
 	list, err := tracker.ProjectCategories(ctx, tx)
 	if err != nil {
 		return nil, err
@@ -74,7 +76,9 @@ func categoriesOf(ctx context.Context, tx *sql.Tx, readable []string) ([]Categor
 	}
 	out := []Category{}
 	for _, c := range list {
-		out = append(out, Category{ID: c.ID, Name: c.Name, Description: c.Description, Projects: n[c.ID]})
+		if n[c.ID] > 0 || all {
+			out = append(out, Category{ID: c.ID, Name: c.Name, Description: c.Description, Projects: n[c.ID]})
+		}
 	}
 	return out, nil
 }
