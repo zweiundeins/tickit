@@ -10,6 +10,7 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 - Issues have a ref, unique per project, filtered by `?ref=` (FR-157.3, migration 098).
 - `PUT /api/v1/projects/{key}/issues/by-ref/{ref}` and `upsert_issue` create or update the issue with a ref (FR-157.4).
 - `serve -mcp-instructions` appends an instance's own instructions to the MCP server's (FR-157.6).
+- Project categories: site admins manage them, the projects page groups and filters by them, and the API and MCP read and set them (FR-159, migration 099).
 - The API and MCP read and write wiki pages: spaces, pages by id or title, new pages, and appends that need no version, for a work log per project (`list_spaces`, `get_page`, `create_page`, `append_to_page`; FR-158).
 
 ## v0.7.0 (2026-12-18)

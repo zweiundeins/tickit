@@ -6,7 +6,7 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 
 | Area | Must done | Must partly | Must not done | Should done | Should partly | Should not done |
 | --- | --- | --- | --- | --- | --- | --- |
-| Projects | 1 | 0 | 0 | 1 | 0 | 1 |
+| Projects | 1 | 0 | 0 | 2 | 0 | 0 |
 | Issues | 9 | 0 | 0 | 8 | 0 | 0 |
 | Workflows and statuses | 1 | 0 | 0 | 1 | 0 | 0 |
 | Boards, backlog and sprints | 2 | 0 | 0 | 2 | 0 | 0 |
@@ -29,7 +29,7 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 | Non-functional: Deployment on the shared host | 8 | 0 | 0 | 0 | 0 | 0 |
 | Non-functional: Backups | 2 | 0 | 0 | 1 | 0 | 0 |
 | Non-functional: Observability | 3 | 0 | 0 | 1 | 0 | 0 |
-| **All** | **102** | **7** | **0** | **58** | **2** | **1** |
+| **All** | **102** | **7** | **0** | **59** | **2** | **0** |
 
 ## Projects
 
@@ -37,7 +37,7 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 | --- | --- | --- | --- | --- | --- |
 | FR-01 | Project list and keys | Must | done | internal/tracker/commands_test.go: TestProjects; internal/web/board_test.go: TestCreateProject; internal/tracker/commands_test.go: TestKeys | The project page has Board, Backlog, Issues and Activity tabs; FR-01.2 has no test of its own. |
 | FR-02 | Create a project | Should | done | internal/tracker/commands_test.go: TestProjects; internal/web/board_test.go: TestCreateProject; internal/access/access_test.go: TestScopes; internal/tracker/decide_test.go: TestProjectDeciders |  |
-| FR-159 | Project categories | Should | not done |  | Specified on 19 December 2026. |
+| FR-159 | Project categories | Should | done | internal/tracker/category_test.go: TestProjectCategories, TestProjectCategory; internal/tracker/rebuild_test.go: TestRebuild; internal/web/categories_test.go: TestAdminCategories, TestProjectsByCategory; e2e/categories_test.go: TestProjectCategoriesInBrowser (Chromium); internal/api/categories_test.go: TestAPICategories, TestAPIProjectCategory; internal/mcp/mcp_test.go: TestTools; internal/web/api_test.go: TestMCPToolsMatchRoutes | The create-project dialog takes no category; it is set in the settings afterwards. MCP has no tool to change an existing project's category (the tools/list budget), so that goes through the settings page or `PATCH /api/v1/projects/{key}`. |
 
 ## Issues
 
