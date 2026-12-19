@@ -78,6 +78,9 @@ func TestPageTools(t *testing.T) {
 		{"append_to_page", map[string]any{"space": "LOG", "title": "Website", "body": "## Today", "create": true, "idempotency_key": "k3"}, "AppendToPage",
 			[]any{api.PageRef{Space: "LOG", Title: "Website"}, api.PageAppend{Body: "## Today", Create: true}}, api.ClassWrite, made,
 			"POST /api/v1/spaces/LOG/append", `{"title":"Website","body":"## Today","create":true}`},
+		{"append_to_page", map[string]any{"space": "LOG", "title": "Website 2026-12", "body": "### 19.12.", "create": true, "parent": "Website", "idempotency_key": "k4"}, "AppendToPage",
+			[]any{api.PageRef{Space: "LOG", Title: "Website 2026-12"}, api.PageAppend{Body: "### 19.12.", Create: true, Parent: "Website"}}, api.ClassWrite, made,
+			"POST /api/v1/spaces/LOG/append", `{"title":"Website 2026-12","body":"### 19.12.","create":true,"parent":"Website"}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.tool, func(t *testing.T) {

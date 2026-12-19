@@ -31,7 +31,7 @@ func (in pageRefIn) ref() api.PageRef {
 type newPageIn struct {
 	Space  string `json:"space"`
 	Title  string `json:"title"`
-	Parent string `json:"parent,omitempty" jsonschema:"A page id; home by default."`
+	Parent string `json:"parent,omitempty" jsonschema:"A page id or title; home by default."`
 	Body   string `json:"body,omitempty" jsonschema:"Markup."`
 	idem
 }
@@ -40,6 +40,7 @@ type appendIn struct {
 	pageRefIn
 	Body   string `json:"body" jsonschema:"Markup."`
 	Create bool   `json:"create,omitempty" jsonschema:"Make the page if missing."`
+	Parent string `json:"parent,omitempty" jsonschema:"Title or id of the parent page, for a page create makes."`
 	idem
 }
 
@@ -111,13 +112,13 @@ func (h *handler) pageWriteTools(s *sdk.Server) {
 		Name:        "append_to_page",
 		Description: "Adds markup at the end of a page as one change that needs no version: for logs." + pageNote,
 	}, api.ClassWrite, func(in appendIn) (string, write) {
-		a := api.PageAppend{Body: in.Body, Create: in.Create}
+		a := api.PageAppend{Body: in.Body, Create: in.Create, Parent: in.Parent}
 		w := write{out: shortPage,
 			do: func(ctx context.Context, c api.Caller) (any, error) { return h.svc.AppendToPage(ctx, c, in.ref(), a) }}
 		if in.ID != "" {
 			w.route, w.body = "POST /api/v1/pages/"+url.PathEscape(in.ID)+"/append", api.AppendByID{Body: in.Body}
 		} else {
-			w.route, w.body = "POST /api/v1/spaces/"+url.PathEscape(in.Space)+"/append", api.AppendByTitle{Title: in.Title, Body: in.Body, Create: in.Create}
+			w.route, w.body = "POST /api/v1/spaces/"+url.PathEscape(in.Space)+"/append", api.AppendByTitle{Title: in.Title, Body: in.Body, Create: in.Create, Parent: in.Parent}
 		}
 		return in.IdempotencyKey, w
 	})

@@ -72,6 +72,16 @@ func matchPageTools(t *testing.T, a *apiEnv, called map[string]bool) {
 	sameJSONText(t, "append_to_page that made the page", got, short(route(200, "GET", "/api/v1/pages/"+ops.ID, ""), true))
 	replay = route(201, "POST", "/api/v1/spaces/log/append", `{"title":"Ops","body":"## Monday","create":true}`, "Idempotency-Key", "mcp-log")
 	sameJSONText(t, "append_to_page and the route's replay", got, short(replay, true))
+	_, got = tool("append_to_page", map[string]any{"space": "LOG", "title": "Ops 2026-12", "body": "### 19.12.", "create": true, "parent": "ops", "idempotency_key": "mcp-month"})
+	var month api.PageInfo
+	read = route(200, "GET", "/api/v1/spaces/LOG/pages/Ops%202026-12", "")
+	json.Unmarshal([]byte(read), &month)
+	if month.Parent != ops.ID {
+		t.Errorf("FR-158.6: append_to_page under a parent: %+v", month)
+	}
+	sameJSONText(t, "append_to_page under a parent", got, short(read, true))
+	replay = route(201, "POST", "/api/v1/spaces/LOG/append", `{"title":"Ops 2026-12","body":"### 19.12.","create":true,"parent":"ops"}`, "Idempotency-Key", "mcp-month")
+	sameJSONText(t, "append_to_page under a parent and the route's replay", got, short(replay, true))
 
 	reads := []struct {
 		name string
