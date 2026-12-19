@@ -16,7 +16,7 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 - A project's key changes in its settings or through `PATCH /api/v1/projects/{key}`; its issues take the new key and old keys keep resolving. Redirects to an issue or a project under its key now answer 302, not 301, so a key taken back cannot loop in a browser (FR-07, migration 100). A linked issue the reader may not read shows without its key on the issue, in its history and through the API and MCP, so a key change does not reveal where it went (NFR-01.2). An open editor shows a chip under its key now too.
 - tickit installs as an app: a manifest with icons, a service worker that keeps the static files and shows an offline page, and safe-area insets for standalone mode (FR-160).
 - Issues name the agent session that owns them, a project's default session fills it in, and the API, MCP and the issue list filter by it (FR-157.7 to FR-157.9, migration 101).
-- Phones: board columns nearly the screen's width that snap, narrow empty columns, long columns that scroll under their head, cards that never outgrow their column; tables and tab rows that fit; the Issues tab keeps the project's head and tabs; the home page's lists line up in columns (NFR-56.2 to 56.4, FR-01.4).
+- Phones: board columns nearly the screen's width that snap, narrow empty columns, long columns that scroll under their head, cards that never outgrow their column; tables and tab rows that fit; the Issues tab keeps the project's head and tabs; the home page's lists line up in columns; no more places on a phone where a swipe scrolls nothing, as at the end of a space's activity feed (NFR-56.2 to 56.5, FR-01.4).
 
 ## v0.7.0 (2026-12-18)
 

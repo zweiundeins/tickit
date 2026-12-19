@@ -10,6 +10,7 @@
 		margin-inline: calc(-1 * var(--_gutter, 0px));
 		padding: var(--tk-space-1) var(--_gutter, 0px) var(--tk-space-4);
 		overflow-x: auto;
+		overflow-y: hidden;
 		overscroll-behavior-x: contain;
 		scroll-snap-type: x proximity;
 		scroll-padding-inline: var(--_gutter, 0px);

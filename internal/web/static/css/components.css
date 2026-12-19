@@ -757,6 +757,7 @@
 			& .tk-radios__options {
 				flex-wrap: nowrap;
 				overflow-x: auto;
+				overflow-y: hidden;
 				scrollbar-width: thin;
 				mask-image: linear-gradient(to right, transparent, #000 var(--tk-fade-start), #000 calc(100% - var(--tk-fade-end)), transparent);
 				animation: tk-scroll-fade linear both;
@@ -1552,6 +1553,7 @@
 		display: flex;
 		gap: var(--tk-space-1);
 		overflow-x: auto;
+		overflow-y: hidden;
 		border-block-end: 1px solid var(--tk-border-subtle);
 		scrollbar-width: none;
 
@@ -1786,11 +1788,15 @@
 	}
 
 	/* ── Tables: plain tables, 2rem rows. ──────────────────────────── */
+	/* A region that scrolls sideways never scrolls up and down: a pixel
+	 * of overflow there would take a vertical swipe from the page
+	 * (NFR-56.5). The same goes for the tab row, the board and code. */
 	/* Positioned, so the visually hidden text in its cells, which is
 	 * absolute, stays inside the region's clip. */
 	.tk-table-wrap {
 		position: relative;
 		overflow-x: auto;
+		overflow-y: hidden;
 		border: 1px solid var(--tk-border-subtle);
 		border-radius: calc(var(--tk-radius-md) * (1 - var(--tk-notch)));
 		background: var(--tk-surface-1);

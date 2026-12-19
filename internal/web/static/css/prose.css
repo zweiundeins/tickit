@@ -310,6 +310,7 @@
 		& pre {
 			position: relative;
 			overflow-x: auto;
+			overflow-y: hidden;
 			padding: 1em 1.1em;
 			border: 1px solid var(--tk-border-subtle);
 			border-radius: calc(var(--tk-radius-md) * (1 - var(--tk-notch)));
@@ -349,6 +350,7 @@
 			inline-size: max-content;
 			max-inline-size: 100%;
 			overflow-x: auto;
+			overflow-y: hidden;
 			border: 1px solid var(--tk-border-subtle);
 			border-radius: calc(var(--tk-radius-md) * (1 - var(--tk-notch)));
 			font-size: var(--tk-text-md);
@@ -413,6 +415,7 @@
 		 * in the editor with the form that sets the filter. */
 		& .issue-list {
 			overflow-x: auto;
+			overflow-y: hidden;
 			padding: var(--tk-space-3);
 			border: 1px solid var(--tk-border-subtle);
 			border-radius: calc(var(--tk-radius-md) * (1 - var(--tk-notch)));

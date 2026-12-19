@@ -11,11 +11,13 @@ import (
 	"github.com/zweiundeins/lith/writer"
 
 	"github.com/zweiundeins/tickit/internal/browsertest"
+	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tabs"
 	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/tracker/trackertest"
 	"github.com/zweiundeins/tickit/internal/web/webtest"
+	"github.com/zweiundeins/tickit/internal/wiki"
 )
 
 // longSummaries are like a real board's: long, with section marks, paths
@@ -232,4 +234,109 @@ func TestProjectTabs(t *testing.T) {
 		noErrors(t, p)
 		p.Close(t)
 	}
+}
+
+// swipe drags a finger from x, y by dx, dy in twelve steps.
+func swipe(t *testing.T, p *browsertest.Page, x, y, dx, dy float64) {
+	t.Helper()
+	touch(t, p, "touchStart", x, y)
+	for i := 1; i <= 12; i++ {
+		f := float64(i) / 12
+		touch(t, p, "touchMove", x+dx*f, y+dy*f)
+		time.Sleep(16 * time.Millisecond)
+	}
+	touch(t, p, "touchEnd", 0, 0)
+	time.Sleep(600 * time.Millisecond)
+}
+
+// swipesPage swipes vertically over what sel finds and fails unless the
+// page scrolled: back up when it has room above, else down. bottom first
+// scrolls the page to its end, else to the end of what sel finds.
+func swipesPage(t *testing.T, p *browsertest.Page, name, sel string, bottom bool) {
+	swipesPageAt(t, p, name, sel, map[bool]string{true: `scrollTo(0, 1e7)`, false: `el.scrollIntoView({block: 'end', behavior: 'instant'})`}[bottom])
+}
+
+// swipesPageAt is swipesPage after pre, a statement with el, places the
+// page.
+func swipesPageAt(t *testing.T, p *browsertest.Page, name, sel, pre string) {
+	t.Helper()
+	var at struct{ X, Y, ScrollY, H float64 }
+	p.Eval(t, `(() => { const el = document.querySelector('`+sel+`')
+		`+pre+`
+		const r = el.getBoundingClientRect(), top = Math.max(r.top, 60), end = Math.min(r.bottom, innerHeight)
+		return {x: r.left + Math.min(r.width / 2, 120), y: (top + end) / 2, scrollY: scrollY, h: innerHeight} })()`, &at)
+	time.Sleep(200 * time.Millisecond)
+	p.Eval(t, `scrollY`, &at.ScrollY)
+	dy := 250.0
+	if at.ScrollY < 100 {
+		dy = -250
+	}
+	dy = max(min(dy, at.H-10-at.Y), 10-at.Y)
+	// Not while a view transition runs, when the browser hit-tests around
+	// the lanes.
+	p.Wait(t, `document.elementFromPoint(`+jsNum(at.X)+`, `+jsNum(at.Y)+`)?.closest('`+sel+`')`, 3*time.Second)
+	swipe(t, p, at.X, at.Y, 0, dy)
+	var after float64
+	p.Eval(t, `scrollY`, &after)
+	if dy > 0 && after >= at.ScrollY || dy < 0 && after <= at.ScrollY {
+		t.Errorf("%s: a swipe by %.0f px over %s left the page at %.0f (from %.0f)", name, dy, sel, after, at.ScrollY)
+	}
+}
+
+// NFR-56.5: on a phone a vertical swipe scrolls the page wherever the
+// finger lands: a card, a column's head, an empty column, the tab row, a
+// table, a feed at the page's end and a wiki page's comments at its end; a
+// sideways swipe over the board scrolls the board.
+func TestPhoneSwipes(t *testing.T) {
+	noTouchInFirefox(t)
+	e := webtest.Start(t)
+	libBoard(t, e, "LIB", 30)
+	for _, k := range []string{"WEB", "APP", "OPS", "DOC", "API", "CMS", "SHOP", "MAIL"} {
+		trackertest.Board(t, e.W, k, 2)
+	}
+	d := webtest.Start(t)
+	if _, err := demo.Seed(context.Background(), d.W, d.Server.Demo().Content(), time.Now(), 1); err != nil {
+		t.Fatal(err)
+	}
+	var page string
+	if err := d.DB.R.QueryRow(`SELECT id FROM pages WHERE title = 'Deploy to production'`).Scan(&page); err != nil {
+		t.Fatal(err)
+	}
+	b := browsertest.Start(t)
+	p := touchPage(t, b, 390, 844)
+
+	p.Navigate(t, e.URL+"/projects/LIB/board")
+	ready(t, p, `document.getElementById('board-lanes').dataset.rev !== ''`)
+	// Over a card the lane at its top hands the swipe to the page.
+	swipesPageAt(t, p, "board", `.tk-lane[data-lane="todo"] .tk-card__title`, `el.closest('.tk-lane__cards').scrollTop = 0; scrollTo(0, el.closest('.tk-lane').getBoundingClientRect().top + scrollY - 120)`)
+	swipesPage(t, p, "board", `.tk-lane[data-lane="todo"] .tk-lane__head`, false)
+	swipesPage(t, p, "board", `.tk-lane[data-lane="selected"]`, false)
+	swipesPage(t, p, "board", `.tk-tabnav`, false)
+	var r struct{ X, Y, Left float64 }
+	p.Eval(t, `(() => { const c = document.querySelector('.tk-lane[data-lane="todo"] .tk-card__title'); c.scrollIntoView({block: 'center', behavior: 'instant'}); const b = c.getBoundingClientRect()
+		return {x: Math.min(b.left + b.width / 2, 330), y: b.top + b.height / 2, left: document.querySelector('.tk-board').scrollLeft} })()`, &r)
+	swipe(t, p, r.X, r.Y, -200, 0)
+	var left float64
+	p.Eval(t, `document.querySelector('.tk-board').scrollLeft`, &left)
+	if left == r.Left {
+		t.Errorf("a sideways swipe left the board at %.0f", left)
+	}
+
+	// A short screen, so that the projects' table is longer than it.
+	s := touchPage(t, b, 390, 480)
+	s.Navigate(t, e.URL+"/projects")
+	ready(t, s, `document.querySelector('.tk-projects__row')`)
+	swipesPage(t, s, "projects", `.tk-table-wrap`, false)
+	noErrors(t, s)
+	s.Close(t)
+
+	p.Navigate(t, d.URL+"/spaces/ENG")
+	ready(t, p, `document.querySelector('.tk-vfeed__list')`)
+	time.Sleep(500 * time.Millisecond)
+	swipesPage(t, p, "space, at its end", `.tk-vfeed__list`, true)
+
+	p.Navigate(t, d.URL+wiki.PageURL("ENG", page, "Deploy to production"))
+	ready(t, p, `document.querySelector('.wk-comments')`)
+	swipesPage(t, p, "page, at its end", `.wk-comments`, true)
+	noErrors(t, p)
 }

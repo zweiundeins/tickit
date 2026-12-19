@@ -103,6 +103,13 @@
 		border-block: 1px solid var(--tk-border-subtle);
 	}
 
+	/* At its ends a swipe goes on to the page (NFR-56.5): Starbase keeps a
+	 * feed's scroll to itself, which on a phone, where the feed fills the
+	 * screen, left nothing to swipe the page back up with. */
+	.tk-vfeed__list::part(scroller) {
+		overscroll-behavior: auto;
+	}
+
 	.tk-vfeed__item {
 		box-sizing: border-box;
 		display: grid;
