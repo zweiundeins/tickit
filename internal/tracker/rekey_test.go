@@ -128,3 +128,20 @@ func TestChangeProjectKey(t *testing.T) {
 		t.Errorf("FR-07.1: archived: %q", got)
 	}
 }
+
+// FR-07.1: a project keeps at most 10 old keys; taking one back adds none.
+func TestOldKeysCap(t *testing.T) {
+	e := newEnv(t)
+	web := e.project("WEB", false)
+	for _, k := range []string{"KA", "KB", "KC", "KD", "KE", "KF", "KG", "KH", "KI", "KJ"} {
+		e.must(ChangeProjectKey{By: e.by(admin), Project: web, Key: k})
+	}
+	if got := refusal(t, e.do(ChangeProjectKey{By: e.by(admin), Project: web, Key: "KK"})); got != "This project has had 10 keys before; take one of them back." {
+		t.Errorf("an 11th old key: %q", got)
+	}
+	e.must(ChangeProjectKey{By: e.by(admin), Project: web, Key: "WEB"})
+	e.must(ChangeProjectKey{By: e.by(admin), Project: web, Key: "KA"})
+	if keys, _ := ProjectKeys(ctx, e.DB.R, Project{ID: web, Key: "KA"}); len(keys) != 11 {
+		t.Errorf("keys after taking back %v", keys)
+	}
+}

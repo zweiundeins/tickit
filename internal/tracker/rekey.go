@@ -3,6 +3,8 @@ package tracker
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 
 	"github.com/zweiundeins/lith/events"
 	"github.com/zweiundeins/lith/sqlite"
@@ -34,6 +36,10 @@ var (
 	ProjectKeyChangedType = defineProject[ProjectKeyChanged]("project.key_changed")
 	KeyChangedType        = defineIssue[KeyChanged]("issue.key_changed")
 )
+
+// MaxOldKeys is how many keys a project may have had before its key now
+// (FR-07.1); taking one back adds none.
+const MaxOldKeys = 10
 
 // FieldKey is an issue's key, as its history names a key change.
 const FieldKey = "key"
@@ -98,6 +104,13 @@ func (c ChangeProjectKey) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	result, _ := json.Marshal(map[string]string{"key": key})
 	if key == p.Key {
 		return result, nil
+	}
+	old, err := access.OldKeys(tx.Context(), tx, access.ProjectScope(c.Project))
+	if err != nil {
+		return nil, err
+	}
+	if len(old) >= MaxOldKeys && !slices.Contains(old, key) {
+		return nil, tabs.Refuse("key", fmt.Sprintf("This project has had %d keys before; take one of them back.", MaxOldKeys))
 	}
 	if _, err := access.RekeyScope(tx, access.ProjectScope(c.Project), key); err != nil {
 		return nil, err
