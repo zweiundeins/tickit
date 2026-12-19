@@ -19,12 +19,12 @@ templ Projects(p ProjectsPage) {
 			}
 		</div>
 		if opts := p.filter(); len(opts) > 0 {
-			<form class="tk-projects__filter cluster" role="search" data-on:submit__prevent="">
+			<div class="tk-projects__filter cluster">
 				{{ f := ui.FieldProps{ID: "projects-category", Label: "Category", HideLabel: true} }}
 				@ui.Field(f) {
 					@ui.Select(ui.SelectProps{ID: f.ID, Size: ui.SizeSM, Options: opts, Attrs: templ.Attributes{"data-bind": "_pcat", "data-on:change": categoryFilter}})
 				}
-			</form>
+			</div>
 		}
 		@ProjectsList(p.List)
 		if p.CanCreate {
