@@ -1,7 +1,7 @@
 // Package activity reads feeds of recent changes from the event log
 // (FR-69): issues created, moved to another status and commented on,
-// pages created, edited and commented on, each with its actor, subject
-// and time, newest first. Nothing is stored a second time: a feed reads
+// pages created, edited and commented on, projects' keys changed, each
+// with its actor, subject and time, newest first. Nothing is stored a second time: a feed reads
 // the end of lith_events with events.SinceUntil, a window at a time
 // going back, decodes the events of the types it shows with the domain's
 // streams (events.Decode) and keeps those whose subject the person may
@@ -47,11 +47,12 @@ const (
 	PageCreated    Action = "page_created"
 	PageEdited     Action = "page_edited"
 	PageCommented  Action = "page_commented"
+	ProjectRekeyed Action = "project_rekeyed" // a project's key changed (FR-07.3)
 )
 
 // Subject is what an entry is about.
 type Subject struct {
-	Kind    string // "issue" or "page"
+	Kind    string // "issue", "page" or "project"
 	ID      string
 	Label   string // the issue key or the page title, as it is now
 	Summary string // an issue's summary
@@ -72,6 +73,8 @@ type Entry struct {
 	// Attention: the status needs attention (the warning lozenge).
 	Attention bool
 	Text      string // a comment's start
+	// From and To are a key change's old and new key.
+	From, To string
 	// Edits counts the edits of a page one person made within EditWindow
 	// of each other, shown as one entry (FR-69.3); Since is the oldest.
 	Edits int

@@ -249,3 +249,36 @@ func TestExcerptKeepsSpaces(t *testing.T) {
 		t.Errorf("excerpt = %q, want %q", got, want)
 	}
 }
+
+// FR-07.3: a key change is one entry of the project's feed, naming the
+// project as it is now, and none of its issues; it is not the person's
+// work on them.
+func TestKeyChangeEntry(t *testing.T) {
+	e := newEnv(t)
+	g := sunny.ID[:4]
+	web := e.id(tracker.CreateProject{By: e.by(sunny), Key: "WEB", Name: "Website", Open: true})
+	e.id(tracker.CreateIssue{By: e.by(rainy), Project: web, Type: tracker.Task, Summary: "Login"})
+	e.must(tracker.ChangeProjectKey{By: e.by(sunny), Project: web, Key: "SITE"})
+	got, _ := e.feed(func(ctx context.Context, q sqlite.Querier) ([]Entry, bool, error) {
+		return Project(ctx, q, web, PageSize)
+	})
+	check(t, got, g+" project_rekeyed Website", rainy.ID[:4]+" issue_created SITE-1")
+	var list []Entry
+	e.View(t, func(tx *sql.Tx) error {
+		var err error
+		list, _, err = Project(context.Background(), tx, web, 1)
+		return err
+	})
+	if e0 := list[0]; e0.From != "WEB" || e0.To != "SITE" || e0.Subject.Href != "/projects/SITE" || e0.Subject.Kind != "project" {
+		t.Errorf("entry %+v", e0)
+	}
+	var mine []Entry
+	e.View(t, func(tx *sql.Tx) error {
+		var err error
+		mine, err = Mine(context.Background(), tx, sunny.ID, func(access.Scope) bool { return true }, 10)
+		return err
+	})
+	if len(mine) != 0 {
+		t.Errorf("mine %+v", mine)
+	}
+}

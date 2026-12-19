@@ -14,13 +14,18 @@ import (
 )
 
 // The tracker's part of the feeds: issues created, moved, commented on,
-// and their descriptions edited (each version, FR-15).
+// and their descriptions edited (each version, FR-15); projects' key
+// changes (FR-07.3).
 
 func init() {
 	addSource(tracker.IssueStream.Kind(), []string{tracker.IssueCreatedType.Name(), tracker.StatusChangedType.Name(), tracker.MovedType.Name(), tracker.DescriptionChangedType.Name()}, issueEntries)
 	addSource(tracker.CommentStream.Kind(), []string{tracker.CommentAddedType.Name()}, commentEntries)
 	commentSubjects[tracker.SubjectIssue] = issueSubjects
+	addSource(tracker.ProjectStream.Kind(), []string{tracker.ProjectKeyChangedType.Name()}, projectEntries)
 	subjectOfs[tracker.IssueStream.Kind()] = func(ev events.Raw) (string, string) {
+		if ev.Type == tracker.KeyChangedType.Name() {
+			return "", "" // the project's key change, not the person's work on the issue
+		}
 		id, _ := ev.ID.(string)
 		return id, tracker.SubjectIssue
 	}
@@ -238,4 +243,28 @@ func writeText(b *strings.Builder, doc json.RawMessage) {
 			b.WriteByte(' ') // between blocks
 		}
 	}
+}
+
+// projectEntries are projects' key changes (FR-07.3), each naming the
+// project as it is now.
+func projectEntries(ctx context.Context, q sqlite.Querier, evs []events.Raw) ([]Entry, error) {
+	var out []Entry
+	for _, ev := range evs {
+		e, err := events.Decode(tracker.Store(), tracker.ProjectStream, ev.Type, ev.Data)
+		if err != nil {
+			return nil, err
+		}
+		k, ok := e.(tracker.ProjectKeyChanged)
+		if !ok {
+			continue
+		}
+		id, _ := ev.ID.(string)
+		p, err := tracker.ProjectByID(ctx, q, id)
+		if err != nil {
+			continue // the zero Subject: dropped
+		}
+		out = append(out, Entry{Position: ev.Position, At: ev.Meta.At, Actor: ev.Meta.Actor, Action: ProjectRekeyed, From: k.From, To: k.To,
+			Subject: Subject{Kind: "project", ID: id, Label: p.Name, Href: "/projects/" + p.Key, Scope: access.ProjectScope(id)}})
+	}
+	return out, nil
 }
