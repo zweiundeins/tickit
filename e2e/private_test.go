@@ -2,7 +2,6 @@ package e2e
 
 import (
 	"testing"
-	"time"
 
 	"github.com/zweiundeins/lith/writer"
 
@@ -22,7 +21,10 @@ func TestPrivateLogin(t *testing.T) {
 	p := b.NewPage(t, 1024, 768)
 	login := func() {
 		t.Helper()
-		p.Wait(t, `location.pathname === '/login' && new URLSearchParams(location.search).get('next') === '/projects' && document.getElementById('reconnecting')?.hidden`, 5*time.Second)
+		// The stream checks the login every 2 s (web.LoginCheck); the page
+		// it ends loads the login page, whose tab must be synced to log in.
+		p.Until(t, `location.pathname === '/login' && new URLSearchParams(location.search).get('next') === '/projects'`)
+		ready(t, p, "")
 		p.Eval(t, `(() => {
 			for (const [id, v] of [['login-email', 'ada@example.com'], ['login-password', 'correct horse battery']]) {
 				const input = document.getElementById(id)
@@ -32,11 +34,11 @@ func TestPrivateLogin(t *testing.T) {
 			document.querySelector('.tk-login button[type=submit]').click()
 			return true
 		})()`, nil)
-		p.Wait(t, `location.pathname === '/projects' && document.getElementById('logout') !== null && !document.getElementById('demo-notice')`, 5*time.Second)
+		p.Until(t, `location.pathname === '/projects' && document.getElementById('logout') !== null && !document.getElementById('demo-notice')`)
 	}
 	p.Navigate(t, e.URL+"/projects")
 	login()
-	p.Wait(t, `document.getElementById('reconnecting')?.hidden`, 5*time.Second)
+	ready(t, p, "")
 	e.Do(t, writer.Func(func(tx *writer.Tx) error {
 		_, err := tx.Exec(`UPDATE login_sessions SET expires_at = 1`)
 		return err

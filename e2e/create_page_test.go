@@ -2,7 +2,6 @@ package e2e
 
 import (
 	"testing"
-	"time"
 
 	"github.com/zweiundeins/tickit/internal/browsertest"
 )
@@ -20,12 +19,12 @@ func TestCreatePageFromSidebar(t *testing.T) {
 	create := func(path, under, newTitle string) {
 		t.Helper()
 		p.Navigate(t, e.URL+path)
-		p.Wait(t, `document.getElementById('reconnecting').hidden && document.querySelector('.wk-tree__create button')`, 5*time.Second)
+		ready(t, p, `document.querySelector('.wk-tree__create button')`)
 		p.Eval(t, `(document.querySelector('.wk-tree__create button').click(), true)`, nil)
-		p.Wait(t, `document.getElementById('create-page').open && document.getElementById('create-page-desc').textContent === `+jsQuote(under), 5*time.Second)
+		p.Until(t, `document.getElementById('create-page').open && document.getElementById('create-page-desc').textContent === `+jsQuote(under)+` && document.activeElement?.id === 'page-new-title'`)
 		typeKeys(t, p, newTitle)
 		p.Eval(t, `(document.getElementById('create-page-form').requestSubmit(), true)`, nil)
-		p.Wait(t, `location.pathname.endsWith('/edit')`, 5*time.Second)
+		p.Until(t, `location.pathname.endsWith('/edit')`)
 	}
 	create("/spaces/ENG", "It goes at the top level of Engineering handbook.", "Top of the space")
 	create("/spaces/ENG/trash", "It goes at the top level of Engineering handbook.", "Top from the trash")
@@ -41,11 +40,11 @@ func TestCreatePageFromSidebar(t *testing.T) {
 	// A phone: the sidebar is in the menu, the dialog in main.
 	m := staffPage(t, e, b, "ada@example.com", 390)
 	m.Navigate(t, e.URL+"/spaces/ENG")
-	m.Wait(t, `document.getElementById('reconnecting').hidden`, 5*time.Second)
+	ready(t, m, "")
 	m.Eval(t, `(document.querySelector('.tk-header__menu').click(), true)`, nil)
-	m.Wait(t, `document.getElementById('tk-nav').open && document.querySelector('#tk-nav .wk-tree__create button')?.checkVisibility()`, 2*time.Second)
+	m.Until(t, `document.getElementById('tk-nav').open && document.querySelector('#tk-nav .wk-tree__create button')?.checkVisibility()`)
 	m.Eval(t, `(document.querySelector('#tk-nav .wk-tree__create button').click(), true)`, nil)
-	m.Wait(t, `document.getElementById('create-page').open && document.getElementById('create-page').checkVisibility() && document.activeElement?.id === 'page-new-title'`, 2*time.Second)
+	m.Until(t, `document.getElementById('create-page').open && document.getElementById('create-page').checkVisibility() && document.activeElement?.id === 'page-new-title'`)
 	staffAxe(t, m)
 	noErrors(t, m)
 }

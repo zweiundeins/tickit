@@ -24,12 +24,14 @@ func TestSpaceSettingsArchive(t *testing.T) {
 	}))
 	p := staffPage(t, e, browsertest.Start(t), "bea@example.com", 1280)
 	p.Navigate(t, e.URL+"/spaces/ENG")
-	p.Wait(t, `document.getElementById('reconnecting')?.hidden && document.querySelector('a[href="/spaces/ENG/settings"]') !== null`, 10*time.Second)
+	ready(t, p, `document.querySelector('a[href="/spaces/ENG/settings"]') !== null`)
 	p.Eval(t, `(document.querySelector('a[href="/spaces/ENG/settings"]').click(), true)`, nil)
-	p.Wait(t, `location.pathname === '/spaces/ENG/settings' && document.getElementById('reconnecting')?.hidden && document.getElementById('space-settings') !== null`, 10*time.Second)
+	// A new page, with a tab and a stream of its own.
+	p.Until(t, `location.pathname === '/spaces/ENG/settings'`)
+	ready(t, p, `document.getElementById('space-settings') !== null`)
 
 	p.Eval(t, `(() => { const i = document.getElementById('sd-name'); i.value = 'Engineering handbook'; i.dispatchEvent(new Event('input', {bubbles: true})); i.form.requestSubmit(); return true })()`, nil)
-	p.Wait(t, `[...document.querySelectorAll('.tk-settings .tk-outcome')].some(n => n.textContent === 'Saved.')`, 5*time.Second)
+	p.Until(t, `[...document.querySelectorAll('.tk-settings .tk-outcome')].some(n => n.textContent === 'Saved.')`)
 	var name string
 	e.DB.R.QueryRow(`SELECT name FROM spaces WHERE id = ?`, space).Scan(&name)
 	if name != "Engineering handbook" {
@@ -37,14 +39,14 @@ func TestSpaceSettingsArchive(t *testing.T) {
 	}
 
 	p.Eval(t, `(document.querySelector('[data-archived=true]').click(), true)`, nil)
-	p.Wait(t, `document.querySelector('[data-archived=false]') !== null && document.getElementById('reconnecting')?.hidden`, 10*time.Second)
+	p.Until(t, `document.querySelector('[data-archived=false]') !== null && document.getElementById('reconnecting')?.hidden`)
 	p.Navigate(t, e.URL+"/spaces/ENG")
-	p.Wait(t, `document.querySelector('.wk-page .tk-notice')?.textContent.includes('This space is archived') && !document.querySelector('.wk-actions a[href$="/edit"]') && document.querySelector('a[href="/spaces/ENG/settings"]') !== null`, 10*time.Second)
+	p.Until(t, `document.querySelector('.wk-page .tk-notice')?.textContent.includes('This space is archived') && !document.querySelector('.wk-actions a[href$="/edit"]') && document.querySelector('a[href="/spaces/ENG/settings"]') !== null`)
 
 	p.Navigate(t, e.URL+"/spaces/ENG/settings")
-	p.Wait(t, `document.getElementById('reconnecting')?.hidden && document.querySelector('[data-archived=false]') !== null`, 10*time.Second)
+	ready(t, p, `document.querySelector('[data-archived=false]') !== null`)
 	p.Eval(t, `(document.querySelector('[data-archived=false]').click(), true)`, nil)
-	p.Wait(t, `document.querySelector('[data-archived=true]') !== null`, 10*time.Second)
+	p.Until(t, `document.querySelector('[data-archived=true]') !== null`)
 	var archived bool
 	e.DB.R.QueryRow(`SELECT archived FROM scopes WHERE id = ?`, space).Scan(&archived)
 	if archived {
