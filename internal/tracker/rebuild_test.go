@@ -128,6 +128,10 @@ func TestRebuild(t *testing.T) {
 	e.must(RemoveColumn{By: e.by(admin), Project: e.web, Column: StatusSelected})
 	e.must(RemoveStatus{By: e.by(admin), Project: e.web, Status: StatusBlocked, MoveTo: StatusInProgress})
 	e.must(RemoveStatus{By: e.by(admin), Project: e.web, Status: "in-qa", MoveTo: StatusInProgress})
+	// FR-07: a key change, of the project an issue moved into too, and one taken back.
+	e.must(ChangeProjectKey{By: e.by(siteAdmin), Project: e.app, Key: "MOB"})
+	e.must(ChangeProjectKey{By: e.by(siteAdmin), Project: e.web, Key: "SHOP"})
+	e.must(ChangeProjectKey{By: e.by(siteAdmin), Project: e.web, Key: "WEB"})
 
 	before := map[string]string{}
 	for _, tb := range projectionTables {

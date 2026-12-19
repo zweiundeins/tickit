@@ -398,6 +398,11 @@ func evolveIssue(s IssueState, e IssueEvent) IssueState {
 		s.Hidden = true
 	case IssueUnhidden:
 		s.Hidden = false
+	case KeyChanged:
+		s.Key = e.To
+		if !slices.Contains(s.Keys, e.To) {
+			s.Keys = append(slices.Clone(s.Keys), e.To)
+		}
 	case ProjectChanged:
 		s.Project, s.Key, s.Number = e.Project, e.Key, e.Number
 		s.Keys = append(slices.Clone(s.Keys), e.Key)

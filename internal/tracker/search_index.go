@@ -73,6 +73,14 @@ var issueSearchProjector = events.NewProjector(IssueStream, search.IssuesProject
 			}
 		})
 	}),
+	events.Handle(KeyChangedType, func(tx *writer.Tx, r events.Record[string, KeyChanged]) error {
+		return search.Patch(tx, search.Issue, r.ID, func(d *search.Doc) {
+			d.Key, d.Href = r.Data.To, issueHref(r.Data.To)
+			if !slices.Contains(d.OldKeys, strings.ToUpper(r.Data.From)) {
+				d.OldKeys = append(d.OldKeys, r.Data.From)
+			}
+		})
+	}),
 	events.Handle(IssueDeletedType, func(tx *writer.Tx, r events.Record[string, IssueDeleted]) error {
 		return search.Remove(tx, search.Issue, r.ID)
 	}),

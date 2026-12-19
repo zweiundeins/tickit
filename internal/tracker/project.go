@@ -225,6 +225,8 @@ func evolveProject(s ProjectState, e ProjectEvent) ProjectState {
 		if e.Category != nil {
 			s.Category = *e.Category
 		}
+	case ProjectKeyChanged:
+		s.Key = e.To
 	case ProjectArchived:
 		s.Archived = true
 	case ProjectUnarchived:
@@ -915,5 +917,5 @@ func assignNumber(tx *writer.Tx, p ProjectState, project, issue string, m events
 	if _, err := tx.Exec(`INSERT INTO issue_keys (key, project_id, number, issue_id) VALUES (?, ?, ?, ?)`, key, project, number, issue); err != nil {
 		return 0, "", fmt.Errorf("tracker: the key %s: %w", key, err)
 	}
-	return number, key, nil
+	return number, key, oldKeyRows(tx, project, number, issue)
 }

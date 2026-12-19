@@ -56,6 +56,12 @@ var projectsProjector = events.NewProjector(ProjectStream, "tracker_projects", p
 		tx.Touch(IssuesTopic)
 		return err
 	}),
+	events.Handle(ProjectKeyChangedType, func(tx *writer.Tx, r events.Record[string, ProjectKeyChanged]) error {
+		_, err := tx.Exec(`UPDATE projects SET key = ? WHERE id = ?`, r.Data.To, r.ID)
+		touchProject(tx, r.ID)
+		tx.Touch(IssuesTopic)
+		return err
+	}),
 	events.Handle(ProjectArchivedType, func(tx *writer.Tx, r events.Record[string, ProjectArchived]) error {
 		_, err := tx.Exec(`UPDATE projects SET archived = 1 WHERE id = ?`, r.ID)
 		touchProject(tx, r.ID)
@@ -274,6 +280,14 @@ var issuesProjector = events.NewProjector(IssueStream, "tracker_issues", issuesV
 	events.Handle(IssueUnhiddenType, projectUnhidden),
 	events.Handle(PageLinkedType, projectPageLinked),
 	events.Handle(PageUnlinkedType, projectPageUnlinked),
+	events.Handle(KeyChangedType, func(tx *writer.Tx, r events.Record[string, KeyChanged]) error {
+		e := r.Data
+		projectKey, _, _ := strings.Cut(e.To, "-")
+		if _, err := tx.Exec(`UPDATE issues SET project_key = ?, key = ?, old_keys = trim(old_keys || ' ' || ?) WHERE id = ?`, projectKey, e.To, e.From, r.ID); err != nil {
+			return err
+		}
+		return finish(tx, r.ID, r.Version, millis(r.At), false)
+	}),
 	events.Handle(ProjectChangedType, func(tx *writer.Tx, r events.Record[string, ProjectChanged]) error {
 		e := r.Data
 		tx.Touch(BoardTopic(e.FromProject))

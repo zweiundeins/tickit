@@ -52,13 +52,15 @@ func scanProject(r scanner) (Project, error) {
 	return p, err
 }
 
-// ProjectByKey finds a project by its key, without regard to case.
+// ProjectByKey finds a project by its key, or a key it had (FR-07.2),
+// without regard to case.
 func ProjectByKey(ctx context.Context, q sqlite.Querier, key string) (Project, error) {
 	k, ok := NormalizeKey(key)
 	if !ok {
 		return Project{}, notFound("project", key)
 	}
-	p, err := scanProject(q.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM projects p WHERE p.key = ?`, k))
+	p, err := scanProject(q.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM projects p
+		WHERE p.id = coalesce((SELECT id FROM projects WHERE key = ?1), (SELECT scope_id FROM scope_keys WHERE kind = 'project' AND key = ?1))`, k))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Project{}, notFound("project", key)
 	}

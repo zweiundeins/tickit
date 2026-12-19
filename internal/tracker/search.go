@@ -369,7 +369,8 @@ type Results struct {
 // filterArgs: one statement for every filter.
 const filterWhere = ` WHERE i.deleted_at IS NULL
 	AND i.project_id IN (SELECT value FROM json_each(?1))
-	AND (?2 = '[]' OR p.key IN (SELECT value FROM json_each(?2)))
+	AND (?2 = '[]' OR p.key IN (SELECT value FROM json_each(?2))
+		OR p.id IN (SELECT scope_id FROM scope_keys WHERE kind = 'project' AND key IN (SELECT value FROM json_each(?2))))
 	AND (?2 != '[]' OR p.archived = 0)
 	AND (?3 = '[]' OR i.type IN (SELECT value FROM json_each(?3)))
 	AND (?4 = '[]' OR i.status IN (SELECT value FROM json_each(?4)))

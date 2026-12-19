@@ -354,6 +354,7 @@ var chipsProjector = events.NewProjector(tracker.IssueStream, "wiki_chips", 1,
 	events.Ignore(tracker.LinkRemovedType),
 	events.Handle(tracker.IssueDeletedType, chipChanged[tracker.IssueDeleted]),
 	events.Handle(tracker.ProjectChangedType, chipChanged[tracker.ProjectChanged]),
+	events.Handle(tracker.KeyChangedType, chipChanged[tracker.KeyChanged]),
 	events.Handle(tracker.IssueHiddenType, chipChanged[tracker.IssueHidden]),
 	events.Handle(tracker.IssueUnhiddenType, chipChanged[tracker.IssueUnhidden]),
 )

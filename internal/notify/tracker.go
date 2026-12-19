@@ -79,6 +79,7 @@ var issueReactions = events.NewProjector(tracker.IssueStream, "notify_issues", 1
 	events.Ignore(tracker.LinkRemovedType),
 	events.Ignore(tracker.IssueDeletedType),
 	events.Ignore(tracker.ProjectChangedType),
+	events.Ignore(tracker.KeyChangedType),
 	events.Ignore(tracker.IssueHiddenType),
 	events.Ignore(tracker.IssueUnhiddenType),
 ).SkipHistory()
@@ -186,6 +187,8 @@ func issueAt(tx *writer.Tx, id string, upto int64) (issueThen, error) {
 			key, is.project, is.watchers = e.Key, e.Project, slices.Clone(e.Watchers)
 		case tracker.ProjectChanged:
 			key, is.project = e.Key, e.Project
+		case tracker.KeyChanged:
+			key = e.To
 		case tracker.WatchersAdded:
 			for _, p := range e.People {
 				if !slices.Contains(is.watchers, p) {

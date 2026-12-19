@@ -133,6 +133,8 @@ func historyEntry(h historyHead, actor string, data IssueEvent) (p pending, ok b
 		set(FieldPages, e.Title, "")
 	case IssueDeleted:
 		set(EntryDeleted, "", "")
+	case KeyChanged:
+		set(FieldKey, e.From, e.To)
 	case ProjectChanged:
 		set(FieldProject, e.FromKey, e.Key)
 		p.project = e.Project
@@ -308,7 +310,7 @@ var historyProjector = events.NewProjector(IssueStream, "tracker_history", histo
 	historyHandler(EstimateChangedType), historyHandler(RemainingChangedType), historyHandler(SprintChangedType),
 	historyHandler(LabelsChangedType), historyHandler(ComponentsChangedType), historyHandler(WatchersAddedType),
 	historyHandler(WatcherRemovedType), historyHandler(LinkAddedType), historyHandler(LinkRemovedType),
-	historyHandler(IssueDeletedType), historyHandler(ProjectChangedType), historyHandler(PageLinkedType),
+	historyHandler(IssueDeletedType), historyHandler(ProjectChangedType), historyHandler(KeyChangedType), historyHandler(PageLinkedType),
 	historyHandler(PageUnlinkedType),
 	events.Ignore(IssueHiddenType), events.Ignore(IssueUnhiddenType),
 ).Tables("issue_history", "issue_history_heads")

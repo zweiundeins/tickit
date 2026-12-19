@@ -340,19 +340,80 @@ func AddScope(tx *writer.Tx, k Kind, id, key string, open bool, createdBy string
 	if k != Project && k != Space || id == "" || key == "" || createdBy == "" {
 		return errors.New("access: a scope needs a kind, an id, a key and its creator")
 	}
-	var one int
-	err := tx.QueryRow(`SELECT 1 FROM scopes WHERE kind = ? AND key = ?`, string(k), key).Scan(&one)
-	switch {
-	case err == nil:
-		return tabs.Refuse("key", fmt.Sprintf("The key %s is taken.", key))
-	case !errors.Is(err, sql.ErrNoRows):
+	if holder, err := keyHolder(tx, k, key); err != nil {
 		return err
+	} else if holder != "" {
+		return tabs.Refuse("key", fmt.Sprintf("The key %s is taken.", key))
 	}
 	if _, err := tx.Exec(`INSERT INTO scopes (kind, id, key, open, archived, created_by, created_at) VALUES (?, ?, ?, ?, 0, ?, ?)`,
 		string(k), id, key, open, createdBy, at.Unix()); err != nil {
 		return err
 	}
 	return SetMember(tx, Scope{Kind: k, ID: id}, createdBy, Admin, createdBy, at)
+}
+
+// keyHolder is the id of the scope of the kind whose key, now or before,
+// is key; "" for none.
+func keyHolder(tx *writer.Tx, k Kind, key string) (string, error) {
+	var id string
+	err := tx.QueryRow(`SELECT id FROM scopes WHERE kind = ?1 AND key = ?2
+		UNION ALL SELECT scope_id FROM scope_keys WHERE kind = ?1 AND key = ?2 LIMIT 1`, string(k), key).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
+// RekeyScope gives a scope a new key and keeps its old one as its own
+// (FR-07.2): a key any other scope of the kind has, now or before, is
+// refused next to the key field; one the scope had before it takes back.
+// The domain checks the key's format.
+func RekeyScope(tx *writer.Tx, s Scope, key string) (old string, err error) {
+	if err := tx.QueryRow(`SELECT key FROM scopes WHERE kind = ? AND id = ?`, string(s.Kind), s.ID).Scan(&old); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", ErrNotFound
+		}
+		return "", err
+	}
+	if old == key {
+		return old, nil
+	}
+	holder, err := keyHolder(tx, s.Kind, key)
+	if err != nil {
+		return "", err
+	}
+	if holder != "" && holder != s.ID {
+		return "", tabs.Refuse("key", fmt.Sprintf("The key %s is taken.", key))
+	}
+	if _, err := tx.Exec(`DELETE FROM scope_keys WHERE kind = ? AND key = ?`, string(s.Kind), key); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(`INSERT INTO scope_keys (kind, key, scope_id) VALUES (?, ?, ?)`, string(s.Kind), old, s.ID); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(`UPDATE scopes SET key = ? WHERE kind = ? AND id = ?`, key, string(s.Kind), s.ID); err != nil {
+		return "", err
+	}
+	tx.Touch(s.Topic())
+	return old, nil
+}
+
+// OldKeys are the keys a scope had before its key now, in order.
+func OldKeys(ctx context.Context, q sqlite.Querier, s Scope) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT key FROM scope_keys WHERE kind = ? AND scope_id = ? ORDER BY key`, string(s.Kind), s.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
 }
 
 // SetMember gives a person a role in a scope, or changes it. The last
