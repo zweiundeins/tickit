@@ -49,8 +49,10 @@ type Authenticator interface {
 
 // Options configure Handler.
 type Options struct {
-	// BaseURL is the site's public URL. An Origin header must name it;
-	// without BaseURL, it must name the request's Host.
+	// BaseURL is the site's public URL, as api.ParseBaseURL answers it
+	// (FR-151.15): every URL a tool answers starts with it, and an Origin
+	// header must name its scheme and host. Without it, both take the
+	// request's Host.
 	BaseURL string
 	// Version is the binary's version, sent as serverInfo.version.
 	Version string
@@ -85,7 +87,9 @@ type handler struct {
 	guard Guard
 	opts  Options
 	base  *url.URL
-	inner http.Handler
+	// baseURL is BaseURL without a trailing slash.
+	baseURL string
+	inner   http.Handler
 }
 
 type tokenKey struct{}
@@ -113,6 +117,7 @@ func Handler(svc api.Service, authn Authenticator, guard Guard, opts Options) ht
 	if opts.BaseURL != "" {
 		if u, err := url.Parse(opts.BaseURL); err == nil && u.Host != "" {
 			h.base = u
+			h.baseURL = strings.TrimRight(opts.BaseURL, "/")
 		}
 	}
 	read, full := h.server(false), h.server(true)
@@ -202,10 +207,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.inner.ServeHTTP(w, r)
 }
 
-// site is the site's URL: BaseURL, else the request's host.
+// site is the site's URL: BaseURL with its path, else the request's host.
 func (h *handler) site(r *http.Request) string {
 	if h.base != nil {
-		return h.base.Scheme + "://" + h.base.Host
+		return h.baseURL
 	}
 	scheme := "http"
 	if h.opts.Secure || r.TLS != nil {

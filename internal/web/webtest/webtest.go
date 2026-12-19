@@ -58,6 +58,8 @@ type Options struct {
 	// APITokens and APIConfig are web.Config's.
 	APITokens api.Checker
 	APIConfig func(*api.Config)
+	// BaseURL is web.Config.BaseURL (FR-151.15).
+	BaseURL string
 	// Private serves tickit without the demo (DM-12): every page needs a
 	// login, and the operator is Operator.
 	Private bool
@@ -112,7 +114,7 @@ func StartWith(t testing.TB, o Options) *Env {
 		o.StreamWait = -1
 	}
 	cfg := web.Config{DB: db, W: w, Hub: hub, Store: o.Store, Log: log, SessionTTL: o.SessionTTL, Secure: o.Secure, StreamWait: o.StreamWait, Demo: !o.Private,
-		API: o.API, APITokens: o.APITokens, APIConfig: o.APIConfig}
+		API: o.API, APITokens: o.APITokens, APIConfig: o.APIConfig, BaseURL: o.BaseURL}
 	if o.Private {
 		cfg.Operator = Operator
 	}

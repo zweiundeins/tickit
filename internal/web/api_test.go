@@ -36,9 +36,13 @@ type apiEnv struct {
 	n       int
 }
 
-func startAPI(t *testing.T) *apiEnv {
+func startAPI(t *testing.T) *apiEnv { t.Helper(); return startAPIWith(t, webtest.Options{}) }
+
+// startAPIWith is startAPI with o, whose API and Private it sets.
+func startAPIWith(t *testing.T, o webtest.Options) *apiEnv {
 	t.Helper()
-	e := webtest.StartWith(t, webtest.Options{API: true, Private: true}) // the API runs without the demo alone (FR-151.1)
+	o.API, o.Private = true, true // the API runs without the demo alone (FR-151.1)
+	e := webtest.StartWith(t, o)
 	id := e.Account(t, "ada@example.com", "a long password 1", people.NoRole)
 	c := webtest.Client(t)
 	e.Login(t, c, "ada@example.com", "a long password 1")

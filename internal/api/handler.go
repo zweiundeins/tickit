@@ -47,6 +47,9 @@ type Config struct {
 	Now func() time.Time
 	// Demo is SvcConfig.Demo, for the Service made here.
 	Demo bool
+	// BaseURL is the site's public URL (ParseBaseURL), the server of the
+	// OpenAPI description (FR-151.15); none when empty.
+	BaseURL string
 }
 
 // Handler serves the routes.
@@ -58,6 +61,8 @@ type Handler struct {
 	now    func() time.Time
 	mux    *http.ServeMux
 	routes []string
+	// openapi is the description this Handler serves.
+	openapi json.RawMessage
 }
 
 // New returns the routes of cfg.
@@ -79,7 +84,8 @@ func New(cfg Config) (*Handler, error) {
 	if cfg.Guard == nil {
 		cfg.Guard = NewGuard(cfg.DB, cfg.W, cfg.Now)
 	}
-	h := &Handler{gate: NewGate(cfg.Tokens, cfg.Log, cfg.Now), svc: cfg.Service, guard: cfg.Guard, log: cfg.Log, now: cfg.Now, mux: http.NewServeMux()}
+	h := &Handler{gate: NewGate(cfg.Tokens, cfg.Log, cfg.Now), svc: cfg.Service, guard: cfg.Guard, log: cfg.Log, now: cfg.Now, mux: http.NewServeMux(),
+		openapi: openAPIAt(strings.TrimRight(cfg.BaseURL, "/"))}
 	h.register()
 	return h, nil
 }
@@ -95,7 +101,7 @@ func (h *Handler) Routes() []string { return slices.Clone(h.routes) }
 
 func (h *Handler) register() {
 	h.mux.HandleFunc("GET "+Prefix+"openapi.json", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, OpenAPI())
+		writeJSON(w, http.StatusOK, h.openapi)
 	})
 	h.routes = append(h.routes, "GET "+Prefix+"openapi.json")
 	h.read("GET "+Prefix+"me", h.me)
