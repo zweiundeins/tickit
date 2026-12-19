@@ -82,7 +82,7 @@ type searchIn struct {
 	Project      []string `json:"project,omitempty"`
 	Type         []string `json:"type,omitempty" jsonschema:"epic, story, task, bug, subtask."`
 	Status       []string `json:"status,omitempty" jsonschema:"Ids or names."`
-	Category     []string `json:"category,omitempty"`
+	Category     []string `json:"category,omitempty" jsonschema:"Status categories, not project ones."`
 	Priority     []string `json:"priority,omitempty" jsonschema:"low, medium, high, critical."`
 	Assignee     []string `json:"assignee,omitempty" jsonschema:"Person ids, me, unassigned."`
 	Reporter     []string `json:"reporter,omitempty" jsonschema:"Person ids, me."`
@@ -137,7 +137,7 @@ type newProjectIn struct {
 type statusIn struct {
 	Name      string `json:"name"`
 	Category  string `json:"category" jsonschema:"todo, inprogress or done."`
-	Attention bool   `json:"attention,omitempty"`
+	Attention bool   `json:"attention,omitempty" jsonschema:"Needs attention, such as Blocked."`
 }
 
 type createIn struct {

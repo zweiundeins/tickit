@@ -501,6 +501,13 @@ func TestToolListBudget(t *testing.T) {
 		if strings.Contains(string(tl["inputSchema"]), `"high"`) || strings.Contains(string(tl["inputSchema"]), `"enum":["epic"`) {
 			t.Errorf("%s has an enum of priorities or types: %s", tl["name"], tl["inputSchema"])
 		}
+		// FR-154.4: a status category is not a project category.
+		for name, want := range map[string]string{`"search_issues"`: `"description":"Status categories, not project ones."`,
+			`"create_project"`: `"attention":{"type":"boolean","description":"Needs attention`} {
+			if string(tl["name"]) == name && !strings.Contains(string(tl["inputSchema"]), want) {
+				t.Errorf("%s does not describe %s: %s", name, want, tl["inputSchema"])
+			}
+		}
 	}
 	if s := f.client(t, "tk_read"); !strings.Contains(s.InitializeResult().Instructions, "[[WEB-12]]") {
 		t.Error("the instructions do not describe the markup")
