@@ -150,7 +150,14 @@
 		--tk-row-compact: 1.75rem;
 		--tk-row: 2rem;
 		--tk-row-comfy: 2.5rem;
-		--tk-header-height: 3rem;
+		/* The safe area of a phone's notch, status bar and home indicator,
+		 * which the installed app draws under (viewport-fit=cover, FR-160.3);
+		 * 0 in a browser tab. The header grows by the top one. */
+		--tk-safe-top: env(safe-area-inset-top, 0px);
+		--tk-safe-right: env(safe-area-inset-right, 0px);
+		--tk-safe-bottom: env(safe-area-inset-bottom, 0px);
+		--tk-safe-left: env(safe-area-inset-left, 0px);
+		--tk-header-height: calc(3rem + var(--tk-safe-top));
 		--tk-sidebar-width: 15rem;
 		--tk-sidebar-collapsed: 3rem;
 		--tk-prose-max: 46rem;
