@@ -38,14 +38,14 @@ func (s *Svc) Projects(ctx context.Context, c Caller, q ProjectQuery) ([]Project
 			return nil, err
 		}
 		ids := r.readable
-		if repo := strings.TrimSpace(q.Repo); repo != "" { // FR-157.2
+		if repo := tracker.NormalizeRepo(q.Repo); repo != "" { // FR-157.2
 			list, err := tracker.Projects(ctx, tx, ids)
 			if err != nil {
 				return nil, err
 			}
 			ids = nil
 			for _, p := range list {
-				if p.Repo == repo {
+				if tracker.NormalizeRepo(p.Repo) == repo {
 					ids = append(ids, p.ID)
 				}
 			}

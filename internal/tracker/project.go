@@ -525,13 +525,23 @@ func (c EditProject) Apply(tx *writer.Tx) error {
 }
 
 // repoText checks a project's repository: one line of at most 200
-// characters, a path or URL (FR-157.2).
+// characters, a path or URL (FR-157.2), stored without trailing slashes.
 func repoText(s string) (string, error) {
 	v, ok := text(s, 0, MaxRepo)
 	if !ok {
 		return "", tabs.Refuse("repo", "A repository is a path or URL of at most 200 characters.")
 	}
-	return v, nil
+	return NormalizeRepo(v), nil
+}
+
+// NormalizeRepo is a repository without the trailing slashes, which
+// name the same directory (FR-157.2).
+func NormalizeRepo(s string) string {
+	s = strings.TrimSpace(s)
+	if t := strings.TrimRight(s, "/"); t != "" {
+		return t
+	}
+	return s
 }
 
 // canLead says whether a person may lead a project: anyone its issues

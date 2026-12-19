@@ -31,12 +31,19 @@ func TestAPICreateProjectWorkflow(t *testing.T) {
 	if len(list.Projects) != 1 || list.Projects[0].Key != "OPS" {
 		t.Errorf("?repo=: %+v", list.Projects)
 	}
+	w.get("/api/v1/projects?repo=/develop/ops/", tokOwner, 200, &list) // FR-157.2: trailing slashes do not count
+	if len(list.Projects) != 1 || list.Projects[0].Key != "OPS" {
+		t.Errorf("?repo= with a trailing slash: %+v", list.Projects)
+	}
+	if res, b := w.call("POST", "/api/v1/projects", tokOwner, `{"key":"slash","name":"Slash","repo":"/develop/slash//"}`); res.StatusCode != 201 || !strings.Contains(b, `"repo":"/develop/slash"`) {
+		t.Errorf("FR-157.2: a repo is stored without trailing slashes: %d %s", res.StatusCode, b)
+	}
 	w.get("/api/v1/projects?repo=/develop", tokOwner, 200, &list)
 	if len(list.Projects) != 0 {
 		t.Errorf("?repo= is not exact: %+v", list.Projects)
 	}
 	w.get("/api/v1/projects", tokOwner, 200, &list)
-	if len(list.Projects) != 3 || !strings.Contains(b, `"attention":true`) {
+	if len(list.Projects) != 4 || !strings.Contains(b, `"attention":true`) {
 		t.Errorf("the list: %+v", list.Projects)
 	}
 	for _, c := range []struct{ body, field, msg string }{
