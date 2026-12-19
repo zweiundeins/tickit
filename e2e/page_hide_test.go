@@ -2,7 +2,6 @@ package e2e
 
 import (
 	"testing"
-	"time"
 
 	"github.com/zweiundeins/tickit/internal/browsertest"
 )
@@ -21,13 +20,13 @@ func TestModeratorHidesPage(t *testing.T) {
 	b := browsertest.Start(t)
 	p := staffPage(t, e, b, "mo@example.com", 1280)
 	p.Navigate(t, e.URL+"/pages/"+page)
-	p.Wait(t, `document.getElementById('reconnecting').hidden && document.querySelector('[commandfor="page-hide"]')`, 5*time.Second)
+	ready(t, p, `document.querySelector('[commandfor="page-hide"]')`)
 	p.Eval(t, `(document.querySelector('[commandfor="page-hide"]').click(), true)`, nil)
-	p.Wait(t, `document.getElementById('page-hide').open && document.activeElement?.id === 'page-hide-reason'`, 2*time.Second)
+	p.Until(t, `document.getElementById('page-hide').open && document.activeElement?.id === 'page-hide-reason'`)
 	staffAxe(t, p)
 	typeKeys(t, p, "Spam")
 	p.Eval(t, `(document.querySelector('#page-hide [type=submit]').click(), true)`, nil)
-	p.Wait(t, `location.pathname.includes('/pages/`+parent+`') && document.querySelector('.wk-trashed')?.textContent.includes(`+jsQuote(title)+`)`, 5*time.Second)
+	p.Until(t, `location.pathname.includes('/pages/`+parent+`') && document.querySelector('.wk-trashed')?.textContent.includes(`+jsQuote(title)+`)`)
 	var reason string
 	if err := e.DB.R.QueryRow(`SELECT reason FROM moderation_log WHERE target_id = ? AND action = 'hide' AND target_kind = 'page'`, page).Scan(&reason); err != nil || reason != "Spam" {
 		t.Fatalf("the moderation log: %q, %v", reason, err)
@@ -35,10 +34,9 @@ func TestModeratorHidesPage(t *testing.T) {
 
 	p.Navigate(t, e.URL+"/moderation")
 	restore := `document.querySelector('.tk-modlog__restore[data-id="` + page + `"]')`
-	p.Wait(t, `document.getElementById('reconnecting').hidden && `+restore, 5*time.Second)
-	p.Wait(t, `document.getElementById('mod-log') && !document.querySelector('[aria-busy=true]')`, 5*time.Second)
+	ready(t, p, restore+` && document.getElementById('mod-log') && !document.querySelector('[aria-busy=true]')`)
 	p.Eval(t, `(`+restore+`.click(), true)`, nil)
-	p.Wait(t, `!`+restore, 10*time.Second)
+	p.Until(t, `!`+restore)
 	var state string
 	if e.DB.R.QueryRow(`SELECT state FROM pages WHERE id = ?`, page).Scan(&state); state != "current" {
 		t.Errorf("after Restore in the log the page is %s", state)
