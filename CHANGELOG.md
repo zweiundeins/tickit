@@ -2,21 +2,18 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
-## Unreleased
+## v0.8.0 (2026-12-19)
 
-- The API and MCP create projects: `POST /api/v1/projects` and `create_project` (FR-151.5, FR-154.3).
-- A project made through the API takes its workflow, with statuses that need attention, or copies another project's with `like` (FR-157.1).
-- Projects have a repository, set in the settings and found by `?repo=` (FR-157.2, migration 098).
-- Issues have a ref, unique per project, filtered by `?ref=`; a ref with an empty, `.` or `..` part between slashes is refused (FR-157.3, migration 098).
-- `PUT /api/v1/projects/{key}/issues/by-ref/{ref}` and `upsert_issue` create or update the issue with a ref (FR-157.4).
-- `serve -base-url` (`TICKIT_BASE_URL`) sets the site's public URL for the links in MCP answers and the OpenAPI document, in place of the request's host (FR-151.15).
-- `serve -mcp-instructions` appends an instance's own instructions to the MCP server's (FR-157.6).
-- Project categories: site admins manage them, the projects page groups and filters by them, and the API and MCP read and set them (FR-159, migration 099).
-- The API and MCP read and write wiki pages: spaces, pages by id or title, new pages, and appends that need no version, for a work log per project; an append that creates its page puts it under `parent`, a page by title or id, for a page per project and month (`list_spaces`, `get_page`, `create_page`, `append_to_page`; FR-158).
-- A project's key changes in its settings or through `PATCH /api/v1/projects/{key}`; its issues take the new key and old keys keep resolving. Redirects to an issue or a project under its key now answer 302, not 301, so a key taken back cannot loop in a browser (FR-07, migration 100). A linked issue the reader may not read shows without its key on the issue, in its history and through the API and MCP, so a key change does not reveal where it went (NFR-01.2). An open editor shows a chip under its key now too.
-- tickit installs as an app: a manifest with icons, a service worker that keeps the static files and shows an offline page, and safe-area insets for standalone mode (FR-160).
-- Issues name the agent session that owns them, a project's default session fills it in, and the API, MCP and the issue list filter by it (FR-157.7 to FR-157.9, migration 101).
-- Phones: board columns nearly the screen's width that snap, narrow empty columns, long columns that scroll under their head, cards that never outgrow their column; tables and tab rows that fit; the Issues tab keeps the project's head and tabs right under it, and its table fits the screen; activity entries wrap instead of cutting their issue chips; the home page's lists line up in columns; no more places on a phone where a swipe scrolls nothing, as at the end of a space's activity feed (NFR-56.2 to 56.5, FR-01.4).
+- The API and MCP create projects, with a workflow of their own or copied from another project (`like`), and read and write wiki pages: get, create, and appends that need no version, under a parent page when they create one (FR-157.1, FR-158).
+- Projects have a repository and issues a ref, unique per project; `upsert_issue` creates or updates the issue with a ref (FR-157.2 to FR-157.4).
+- Issues name the agent session that owns them, filled in from the project's default (FR-157.7 to FR-157.9).
+- Project categories group and filter the projects page (FR-159).
+- A project's key can change; old keys keep resolving, and redirects to them answer 302 (FR-07).
+- `serve -base-url` sets the public URL of the API's and MCP's links, `serve -mcp-instructions` adds an instance's own MCP instructions (FR-151.15, FR-157.6).
+- tickit installs as an app, with an offline page (FR-160).
+- Phones: the board, tables, tab rows and the home page fit the screen, and swipes scroll everywhere (NFR-56.2 to NFR-56.5).
+- A linked issue the reader may not read no longer shows its key (NFR-01.2). The footer calls tickit a demo only on the demo.
+- Migrations 098 to 101 run at startup.
 
 ## v0.7.0 (2026-12-18)
 
