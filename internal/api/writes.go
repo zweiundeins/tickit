@@ -56,14 +56,26 @@ func (s *Svc) CreateProject(ctx context.Context, c Caller, in NewProject) (Proje
 	if !people.ValidID(lead) {
 		return Project{}, writeRefused("lead", "That person does not exist.")
 	}
-	wf, err := newWorkflow(in)
-	if err != nil {
-		return Project{}, err
+	like := strings.TrimSpace(in.Like)
+	if like != "" && len(in.Statuses) > 0 {
+		return Project{}, writeInvalid("like", "Give like or statuses, not both.")
+	}
+	var wf *tracker.Workflow
+	if like == "" {
+		var err error
+		if wf, err = newWorkflow(in); err != nil {
+			return Project{}, err
+		}
 	}
 	res, err := s.do(ctx, func(tx *writer.Tx) ([]byte, error) {
 		cat, err := categoryID(tx, in.Category)
 		if err != nil {
 			return nil, err
+		}
+		if like != "" {
+			if wf, err = likeWorkflow(tx, c, like, in.Start); err != nil {
+				return nil, err
+			}
 		}
 		cmd := tracker.CreateProject{By: callerBy(c), Key: in.Key, Name: in.Name, Description: in.Description, Lead: lead, Open: true,
 			Repo: in.Repo, Category: cat, Workflow: wf}
@@ -93,6 +105,32 @@ func (s *Svc) CreateProject(ctx context.Context, c Caller, in NewProject) (Proje
 		return Project{}, notFound("The project " + m["key"])
 	}
 	return list[0], nil
+}
+
+// likeWorkflow is the statuses and start of the project like names, which
+// the caller must read (FR-157.1); start, when given, picks another start.
+func likeWorkflow(tx *writer.Tx, c Caller, like, start string) (*tracker.Workflow, error) {
+	unknown := writeInvalid("like", "There is no project "+strings.ToUpper(like)+".")
+	p, err := tracker.ProjectByKey(tx.Context(), tx, like)
+	if errors.Is(err, access.ErrNotFound) {
+		return nil, unknown
+	} else if err != nil {
+		return nil, err
+	}
+	if ok, err := access.Can(tx.Context(), tx, c.Token.Person, access.Read, access.ProjectScope(p.ID)); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, unknown
+	}
+	w, err := tracker.ProjectWorkflow(tx.Context(), tx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	wf := &tracker.Workflow{Statuses: slices.Clone(w.Statuses), Start: w.Start}
+	if strings.TrimSpace(start) != "" {
+		wf.Start = start
+	}
+	return wf, nil
 }
 
 // canLead refuses a lead who is no active account: in an open project

@@ -23,6 +23,7 @@ func specRefs(paths, schemas oaMap) {
 	np["statuses"] = oaArr(oaRef("NewStatus"))
 	np["start"] = oaStr("The status new issues start in, by id or name: the first todo status by default")
 	np["statuses"].(oaMap)["description"] = "The workflow, 1 to 20 statuses in order; the default workflow without it"
+	np["like"] = oaStr("A project key the caller may read: the new project copies its statuses and start; not with statuses")
 	schemas["NewStatus"] = oaObj([]string{"name", "category"}, oaMap{
 		"id":        oaStr("Lower-case letters, digits and dashes; from the name when absent, the same in every project"),
 		"name":      oaStr("1 to 40 characters, unique in the workflow"),

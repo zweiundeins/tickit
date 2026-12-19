@@ -50,6 +50,39 @@ func TestAPICreateProjectWorkflow(t *testing.T) {
 			t.Errorf("%s: %d %s", c.body, res.StatusCode, b)
 		}
 	}
+
+	// FR-157.1: like copies a readable project's statuses and start.
+	if res, b := w.call("POST", "/api/v1/projects", tokOwner, `{"key":"src","name":"Source",
+		"statuses":[{"name":"Later","category":"todo"},{"name":"Open","category":"todo"},{"name":"Blocked","category":"inprogress","attention":true},{"name":"Done","category":"done"}],"start":"open"}`); res.StatusCode != 201 {
+		t.Fatalf("the source: %d %s", res.StatusCode, b)
+	}
+	res, b = w.call("POST", "/api/v1/projects", tokOwner, `{"key":"cpy","name":"Copy","like":"src"}`)
+	var copied api.Project
+	if res.StatusCode != http.StatusCreated || json.Unmarshal([]byte(b), &copied) != nil {
+		t.Fatalf("like: %d %s", res.StatusCode, b)
+	}
+	if got, _ := json.Marshal(copied.Statuses); string(got) != `[{"id":"later","name":"Later","category":"todo"},{"id":"open","name":"Open","category":"todo"},{"id":"blocked","name":"Blocked","category":"inprogress","attention":true},{"id":"done","name":"Done","category":"done"}]` {
+		t.Errorf("FR-157.1: like copied %s", got)
+	}
+	var is api.Issue
+	if res, b := w.call("POST", "/api/v1/issues", tokOwner, `{"project":"CPY","type":"task","summary":"First"}`); res.StatusCode != 201 || json.Unmarshal([]byte(b), &is) != nil || is.Status.ID != "open" {
+		t.Errorf("FR-157.1: like's start: %d %s", res.StatusCode, b)
+	}
+	for _, c := range []struct {
+		token, body string
+		status      int
+	}{
+		{tokOwner, `{"key":"BAD","name":"Bad","like":"ops","statuses":[{"name":"Open","category":"todo"}]}`, 400},
+		{tokOther, `{"key":"BAD","name":"Bad","like":"sec"}`, 400},
+		{tokOwner, `{"key":"BAD","name":"Bad","like":"nope"}`, 400},
+	} {
+		if res, b := w.call("POST", "/api/v1/projects", c.token, c.body); res.StatusCode != c.status || errorOf(t, b).Field != "like" {
+			t.Errorf("FR-157.1: %s: %d %s", c.body, res.StatusCode, b)
+		}
+	}
+	if res, b := w.call("POST", "/api/v1/projects", tokOther, `{"key":"BAD","name":"Bad","like":"sec"}`); strings.Contains(b, "Secret") || strings.Contains(b, "todo") {
+		t.Errorf("NFR-01: like leaks a closed project: %d %s", res.StatusCode, b)
+	}
 }
 
 // FR-157.3: an issue's ref is set on create and by PATCH, cleared by null,

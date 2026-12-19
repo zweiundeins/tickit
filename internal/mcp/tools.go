@@ -130,6 +130,7 @@ type newProjectIn struct {
 	// The workflow (FR-157.1); the default without statuses.
 	Statuses []statusIn `json:"statuses,omitempty"`
 	Start    string     `json:"start,omitempty" jsonschema:"New issues' status."`
+	Like     string     `json:"like,omitempty" jsonschema:"A project key: copy its statuses and start."`
 	idem
 }
 
@@ -388,9 +389,9 @@ const writeNote = " Returns key, summary, status, version, url." + untrusted
 func (h *handler) writeTools(s *sdk.Server) {
 	addWrite(h, s, &sdk.Tool{
 		Name:        "create_project",
-		Description: "Creates a project with the statuses given or the default workflow; you become its admin and, by default, lead. Returns key, name, url.",
+		Description: "Creates a project with the statuses given, like's or the default workflow; you become its admin and, by default, lead. Returns key, name, url.",
 	}, api.ClassCreate, func(in newProjectIn) (string, write) {
-		n := api.NewProject{Key: in.Key, Name: in.Name, Description: in.Description, Lead: in.Lead, Repo: in.Repo, Category: in.Category, Start: in.Start}
+		n := api.NewProject{Key: in.Key, Name: in.Name, Description: in.Description, Lead: in.Lead, Repo: in.Repo, Category: in.Category, Start: in.Start, Like: in.Like}
 		for _, st := range in.Statuses {
 			n.Statuses = append(n.Statuses, api.NewStatus{Name: st.Name, Category: st.Category, Attention: st.Attention})
 		}

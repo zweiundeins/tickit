@@ -267,6 +267,9 @@ type NewProject struct {
 	// Statuses and Start are the workflow (FR-157.1); none: the default.
 	Statuses []NewStatus `json:"statuses,omitempty"`
 	Start    string      `json:"start,omitempty"` // a status's id or name
+	// Like is a project whose statuses and start the new one copies
+	// (FR-157.1); not with Statuses.
+	Like string `json:"like,omitempty"`
 }
 
 // NewStatus is a status of a new project's workflow; its id comes from

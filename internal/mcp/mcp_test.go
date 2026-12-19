@@ -634,6 +634,10 @@ func TestTools(t *testing.T) {
 		{"recent_activity", map[string]any{"since": "2026-12-17T10:00:00+01:00", "project": "WEB"}, "Activity",
 			[]any{api.ActivityQuery{Since: time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC), Project: "WEB"}}, api.ClassRead,
 			api.ActivityPage{Changes: []api.Change{{At: when, Person: ann, Issue: "WEB-1", Kind: "updated", Fields: []string{"priority"}}}, Next: "42"}},
+		// FR-157.1
+		{"create_project", map[string]any{"key": "ops", "name": "Operations", "like": "WEB"}, "CreateProject",
+			[]any{api.NewProject{Key: "ops", Name: "Operations", Like: "WEB"}}, api.ClassCreate,
+			projectWriteOut{Key: "OPS", Name: "Operations", URL: f.url + "/projects/OPS"}},
 		{"create_project", map[string]any{"key": "ops", "name": "Operations", "description": "Servers.", "lead": "me"}, "CreateProject",
 			[]any{api.NewProject{Key: "ops", Name: "Operations", Description: "Servers.", Lead: "me"}}, api.ClassCreate,
 			projectWriteOut{Key: "OPS", Name: "Operations", URL: f.url + "/projects/OPS"}},

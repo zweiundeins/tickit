@@ -5,7 +5,7 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 ## Unreleased
 
 - The API and MCP create projects: `POST /api/v1/projects` and `create_project` (FR-151.5, FR-154.3).
-- A project made through the API takes its workflow, with statuses that need attention (FR-157.1).
+- A project made through the API takes its workflow, with statuses that need attention, or copies another project's with `like` (FR-157.1).
 - Projects have a repository, set in the settings and found by `?repo=` (FR-157.2, migration 098).
 - Issues have a ref, unique per project, filtered by `?ref=`; a ref with an empty, `.` or `..` part between slashes is refused (FR-157.3, migration 098).
 - `PUT /api/v1/projects/{key}/issues/by-ref/{ref}` and `upsert_issue` create or update the issue with a ref (FR-157.4).
