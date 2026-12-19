@@ -119,8 +119,11 @@
 		margin-inline-start: auto;
 	}
 
+	/* minmax(0, 1fr): a long summary or epic never widens a card past its
+	 * lane, as an auto track would to fit its longest word. */
 	.tk-lane__cards {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
 		gap: var(--tk-space-2);
 		margin: 0;
@@ -130,6 +133,7 @@
 
 	.tk-slot {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
 		gap: var(--tk-space-1);
 		view-transition-class: tk-card;
@@ -148,6 +152,7 @@
 		position: relative;
 		isolation: isolate;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
 		gap: var(--tk-space-1_5);
 		padding: var(--tk-space-2) var(--tk-space-2_5) var(--tk-space-2) calc(var(--tk-space-2_5) + 3px);
@@ -203,7 +208,11 @@
 	}
 
 	.tk-card__parent {
+		min-inline-size: 0;
+		overflow: hidden;
 		color: var(--tk-text-muted);
+		text-overflow: ellipsis;
+		white-space: nowrap;
 		font-family: var(--tk-font-mono);
 		font-size: var(--tk-text-2xs);
 
@@ -257,6 +266,7 @@
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
 		hyphens: auto;
+		overflow-wrap: anywhere;
 
 		& a {
 			color: inherit;
@@ -1081,6 +1091,22 @@
 		opacity: 0.6;
 	}
 
+	/* A phone (NFR-56.3): the lead goes, which the project's settings show,
+	 * and the count's head wraps, so the table fits without scrolling. */
+	@container page (width < 36rem) {
+		.tk-table .tk-projects__lead {
+			display: none;
+		}
+
+		.tk-table th.tk-projects__open {
+			white-space: normal;
+		}
+
+		.tk-table .tk-projects__row .tk-grow {
+			min-inline-size: 6rem;
+		}
+	}
+
 	.tk-projects__row .tk-lozenge {
 		margin-inline-start: var(--tk-space-2);
 	}
@@ -1259,6 +1285,55 @@
 			transition: opacity 0s var(--tk-pending-delay);
 		}
 	}
+
+	/* A phone (NFR-56.2): a lane nearly as wide as the board, the next one
+	 * peeking in, a snap per lane; an empty lane narrow; a long lane scrolls
+	 * under its head, as tall as the screen at most. Swimlanes keep their
+	 * columns aligned, so only the width changes there. */
+	@container board (width < 30rem) {
+		.tk-board__lanes {
+			--_lane: max(var(--tk-lane-min), 100cqi - var(--tk-space-6));
+			grid-auto-columns: auto;
+		}
+
+		.tk-board__lanes > .tk-lane {
+			inline-size: var(--_lane);
+			max-block-size: calc(100dvh - var(--tk-header-height) - var(--tk-safe-bottom) - var(--tk-space-6));
+			grid-template-rows: auto minmax(0, 1fr);
+			min-block-size: 0;
+		}
+
+		.tk-board__lanes > .tk-lane:not(:has(.tk-card)) {
+			inline-size: var(--tk-lane-empty);
+
+			& .tk-lane__name {
+				flex: 1;
+				white-space: normal;
+			}
+
+			& .tk-lane__cards {
+				min-block-size: var(--tk-space-16);
+			}
+		}
+
+		.tk-board__lanes > .tk-lane > .tk-lane__cards {
+			overflow-y: auto;
+			padding-block-start: var(--tk-space-0_5);
+		}
+
+		.tk-swim__row {
+			grid-auto-columns: max(var(--tk-lane-min), 100cqi - var(--tk-space-6));
+		}
+	}
+
+	/* The board can't query its own width, so the snap goes by the
+	 * screen's; a drag scrolls in small steps that a snap would undo. */
+	@media (width < 30rem) {
+		.tk-board {
+			scroll-snap-type: x mandatory;
+		}
+	}
+
 
 	@media (forced-colors: active) {
 		.tk-lane[data-forbidden] {

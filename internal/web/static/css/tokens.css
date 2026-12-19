@@ -38,6 +38,20 @@
 	initial-value: -30%;
 }
 
+/* The fades at the ends of a row that scrolls sideways (components.css,
+ * .tk-scroll-fade): 0 where the row ends, or where it does not scroll. */
+@property --tk-fade-start {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --tk-fade-end {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+
 @layer tokens {
 	:root {
 		/* Slate: cool, nearly grey neutrals, so that status, type and
@@ -165,6 +179,8 @@
 		--tk-panel-width: 40rem;
 		--tk-lane-width: 17rem;
 		--tk-lane-min: 260px;
+		/* An empty lane on a phone, narrow enough to show the next. */
+		--tk-lane-empty: 12rem;
 		/* A long feed's rows (sb-virtual-scroll) and its box. */
 		--tk-feed-row: 3.75rem;
 		--tk-feed-height: min(36rem, 70dvh);
