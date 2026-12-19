@@ -79,8 +79,9 @@
 	}
 
 	/* Reduced motion: nothing moves, nothing loops. */
+	/* A scroll-driven fade is not motion; a time would stop it. */
 	@media (prefers-reduced-motion: reduce) {
-		*,
+		*:not(.tk-scroll-fade, .tk-radios__options),
 		*::before,
 		*::after {
 			animation-duration: 0.01ms !important;

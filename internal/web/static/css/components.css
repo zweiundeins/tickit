@@ -758,6 +758,9 @@
 				flex-wrap: nowrap;
 				overflow-x: auto;
 				scrollbar-width: thin;
+				mask-image: linear-gradient(to right, transparent, #000 var(--tk-fade-start), #000 calc(100% - var(--tk-fade-end)), transparent);
+				animation: tk-scroll-fade linear both;
+				animation-timeline: scroll(self inline);
 			}
 
 			& .tk-radio__text {
@@ -1516,12 +1519,49 @@
 		padding-block-start: var(--tk-space-4);
 	}
 
+	/* A row that scrolls sideways fades at the end with more to see
+	 * (NFR-56.4). A row that fits has no scroll timeline, so no fade. */
+	.tk-scroll-fade {
+		mask-image: linear-gradient(to right, transparent, #000 var(--tk-fade-start), #000 calc(100% - var(--tk-fade-end)), transparent);
+		animation: tk-scroll-fade linear both;
+		animation-timeline: scroll(self inline);
+	}
+
+	@keyframes tk-scroll-fade {
+		from {
+			--tk-fade-start: 0px;
+			--tk-fade-end: var(--tk-space-10);
+		}
+
+		8% {
+			--tk-fade-start: var(--tk-space-10);
+		}
+
+		92% {
+			--tk-fade-end: var(--tk-space-10);
+		}
+
+		to {
+			--tk-fade-start: var(--tk-space-10);
+			--tk-fade-end: 0px;
+		}
+	}
+
 	.tk-tabnav {
+		position: relative;
 		display: flex;
 		gap: var(--tk-space-1);
 		overflow-x: auto;
 		border-block-end: 1px solid var(--tk-border-subtle);
 		scrollbar-width: none;
+
+		@container page (width < 36rem) {
+			gap: 0;
+
+			& a {
+				padding-inline: var(--tk-space-2);
+			}
+		}
 
 		& a {
 			position: relative;

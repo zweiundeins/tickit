@@ -253,6 +253,19 @@
 	.tk-notifications {
 		inline-size: min(24rem, calc(100vw - 1.5rem));
 		padding: 0;
+
+		/* A phone: under the header with a margin on both sides, rather
+		 * than pushed against the screen's left edge. */
+		@media (width < 30rem) {
+			&.tk-menu {
+				position-area: none;
+				position-try-fallbacks: none;
+				inset: calc(var(--tk-header-height) + var(--tk-space-1)) calc(var(--tk-space-3) + var(--tk-safe-right)) auto calc(var(--tk-space-3) + var(--tk-safe-left));
+				inline-size: auto;
+				max-inline-size: none;
+				margin: 0;
+			}
+		}
 	}
 
 	.tk-me .tk-me__label {

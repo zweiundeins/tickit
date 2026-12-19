@@ -48,13 +48,14 @@ templ TabPanel(label string) {
 // TabNav is a row of links that look like tabs, for views with their own
 // URL (an issue's Comments and History as pages, a project's settings).
 templ TabNav(label string, items []NavItem) {
-	<nav class="tk-tabnav" aria-label={ label }>
+	<nav class="tk-tabnav tk-scroll-fade" aria-label={ label } data-init={ tabNavInit }>
 		for _, it := range items {
 			<a
 				href={ templ.SafeURL(it.Href) }
 				if it.Current {
 					aria-current="page"
 				}
+				{ it.Attrs... }
 			>
 				if it.Icon != "" {
 					@Icon(it.Icon)
@@ -67,6 +68,9 @@ templ TabNav(label string, items []NavItem) {
 		}
 	</nav>
 }
+
+// tabNavInit scrolls a row too wide for the screen to its current tab.
+const tabNavInit = `const a = el.querySelector('[aria-current=page]'); if (a && a.offsetLeft + a.offsetWidth > el.clientWidth) el.scrollLeft = a.offsetLeft - el.clientWidth / 4`
 
 // Crumb is a step of a breadcrumb trail.
 type Crumb struct {

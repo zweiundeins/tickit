@@ -63,6 +63,8 @@ type NavItem struct {
 	// Menu makes the header's link a menu of these items (MenuItem,
 	// MenuLabel); the menu panel keeps the plain link.
 	Menu templ.Component
+	// Attrs go on a TabNav's link.
+	Attrs templ.Attributes
 }
 
 // Count returns a pointer to n, for NavItem.Count.
