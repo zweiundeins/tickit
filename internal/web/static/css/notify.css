@@ -187,6 +187,36 @@
 		}
 	}
 
+	/* A phone: an entry's line wraps once rather than cut a chip at the
+	 * box's edge; the rows grow to hold two lines. */
+	@container page (width < 36rem) {
+		.tk-vfeed {
+			--tk-feed-row: 4.75rem;
+		}
+
+		.tk-vfeed__text {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+			white-space: normal;
+
+			& > :is(.issue-chip, .page-link) {
+				max-inline-size: 100%;
+				vertical-align: middle;
+			}
+
+			/* Room on its line for what follows it: "to Done". */
+			& > :is(.issue-chip, .page-link):not(:last-child) {
+				max-inline-size: calc(100% - 10rem);
+			}
+
+			& > .tk-lozenge {
+				vertical-align: middle;
+			}
+		}
+	}
+
 	.tk-vfeed__newer {
 		position: absolute;
 		inset-block-start: var(--tk-space-2);
