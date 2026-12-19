@@ -27,7 +27,7 @@ func TestDialogFocus(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			p.Navigate(t, s.URL+c.url)
 			ready(t, p, `document.querySelector('`+c.open+`')`)
-			p.Eval(t, `(document.querySelector('`+c.open+`').focus(), document.querySelector('`+c.open+`').click(), true)`, nil)
+			p.Eval(t, `(window.__before = location.href, document.querySelector('`+c.open+`').focus(), document.querySelector('`+c.open+`').click(), true)`, nil)
 			p.Until(t, `document.getElementById('`+c.dialog+`').open`)
 			// The focus moves on the dialog's toggle event, or with the
 			// frame that brings the issue panel's body: after it opens.
@@ -37,7 +37,9 @@ func TestDialogFocus(t *testing.T) {
 				t.Errorf("the focus is on %q, want %s", got, c.want)
 			}
 			p.Press(t, "Escape")
-			p.Until(t, `!document.getElementById('`+c.dialog+`').open`)
+			// The issue panel closes with history.back(), which would abort
+			// the next case's navigation if it came later.
+			p.Until(t, `!document.getElementById('`+c.dialog+`').open && location.href === window.__before`)
 		})
 	}
 
