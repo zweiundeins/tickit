@@ -101,7 +101,7 @@ func TestAPIProjectCategory(t *testing.T) {
 			t.Errorf("PATCH of %s, which other may not read: %d %s", key, res.StatusCode, b)
 		}
 	}
-	for body, field := range map[string]string{`{"key":"X"}`: "key", `{"name":null}`: "name", `{"category":3}`: "category"} {
+	for body, field := range map[string]string{`{"lead":"x"}`: "lead", `{"name":null}`: "name", `{"category":3}`: "category"} {
 		if res, b := w.call("PATCH", "/api/v1/projects/OPN", tokOwner, body); res.StatusCode != 400 || errorOf(t, b).Field != field {
 			t.Errorf("PATCH %s: %d %s", body, res.StatusCode, b)
 		}

@@ -20,7 +20,7 @@ type CategoryService interface {
 	Categories(ctx context.Context, c Caller) ([]Category, error)
 	CreateCategory(ctx context.Context, c Caller, in NewCategory) (Category, error)
 	// UpdateProject is PATCH /api/v1/projects/{key}: the settings'
-	// Details.
+	// Details and key (FR-07.5).
 	UpdateProject(ctx context.Context, c Caller, key string, in ProjectPatch) (Project, error)
 }
 
@@ -45,7 +45,7 @@ type ProjectPatch struct {
 }
 
 // ProjectPatchFields are the fields a project's PATCH changes.
-var ProjectPatchFields = []string{"name", "description", "repo", "category"}
+var ProjectPatchFields = []string{"key", "name", "description", "repo", "category"}
 
 var _ CategoryService = (*Svc)(nil)
 
@@ -116,7 +116,7 @@ func (s *Svc) UpdateProject(ctx context.Context, c Caller, key string, in Projec
 	if err := canWrite(c); err != nil {
 		return Project{}, err
 	}
-	var name, desc, repo, cat *string
+	var newKey, name, desc, repo, cat *string
 	for k, raw := range in.Fields {
 		null := string(raw) == "null"
 		var v string
@@ -126,6 +126,8 @@ func (s *Svc) UpdateProject(ctx context.Context, c Caller, key string, in Projec
 			}
 		}
 		switch k {
+		case "key":
+			newKey = &v
 		case "name":
 			name = &v
 		case "description":
@@ -148,6 +150,15 @@ func (s *Svc) UpdateProject(ctx context.Context, c Caller, key string, in Projec
 			return nil, err
 		}
 		id = p.ID
+		if newKey != nil { // FR-07.5: in the same command as the other fields
+			rekey := tracker.ChangeProjectKey{By: callerBy(c), Project: p.ID, Key: *newKey}
+			if err := rekey.Validate(); err != nil {
+				return nil, err
+			}
+			if err := rekey.Apply(tx); err != nil {
+				return nil, err
+			}
+		}
 		cmd := tracker.EditProject{By: callerBy(c), Project: p.ID, Name: name, Description: desc, Repo: repo}
 		if cat != nil {
 			catID, err := categoryID(tx, *cat)
