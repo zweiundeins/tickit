@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -456,5 +457,35 @@ func TestStaticWithoutSession(t *testing.T) {
 		if got := res.Header.Get("Set-Cookie") != ""; res.StatusCode != http.StatusOK || got != cookie || res.Header.Get("Content-Security-Policy") == "" {
 			t.Errorf("%s: %d, a cookie %v (want %v), CSP %q", url, res.StatusCode, got, cookie, res.Header.Get("Content-Security-Policy"))
 		}
+	}
+}
+
+// NFR-01.1, TICK-12: the input FuzzCoreActions failed on. /cmd/input has
+// no outcome, so its tab's row may still hold the refusal of an earlier
+// action with the same tab and op ids; that is not the input's, and the
+// input that writes presence_input after it was accepted, not refused.
+func TestFuzzInputAfterRefusalWithSameIDs(t *testing.T) {
+	fx := newFixture(t)
+	fx.countChanges(t)
+	c := fx.client(wGuest)
+	if code := send(t, c, fx.e.URL+"/cmd/people/rename", []byte(`{"tab":"0","op":"0","name":""}`)); code != http.StatusNoContent {
+		t.Fatalf("refused rename: %d", code)
+	}
+	if o, ok := fx.outcomeOf(wGuest, "0", "0"); !ok || o.OK {
+		t.Fatalf("rename to no name: %+v %v, want a refusal", o, ok)
+	}
+	fx.e.Do(t, writer.Func(func(tx *writer.Tx) error { // the last input a while ago
+		_, err := tx.Exec(`UPDATE presence_input SET at = ? WHERE person_id = ?`, time.Now().Add(-2*time.Minute).Unix(), fx.p[wGuest].ID)
+		return err
+	}))
+	body := []byte("{ \"op\":\"0\",\"tAB\":\"0\",\"\":\"\"}")
+	before := fx.changes(t)
+	prior, _ := fx.outcome(t, wGuest, body)
+	code := send(t, c, fx.e.URL+"/cmd/input", body)
+	if diff := changed(before, fx.changes(t)); code != http.StatusNoContent || !slices.Equal(diff, []string{"presence_input"}) {
+		t.Fatalf("input from a connected tab: %d, changed %v; want 204 and presence_input", code, diff)
+	}
+	if fx.refused(t, wGuest, code, body, prior) {
+		t.Errorf("NFR-01.1: the input counts as refused by an earlier action's outcome")
 	}
 }
