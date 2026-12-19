@@ -69,7 +69,8 @@ func refuseWrites(next sdk.MethodHandler) sdk.MethodHandler {
 type noInput struct{}
 
 type projectsIn struct {
-	Repo string `json:"repo,omitempty"`
+	Repo     string `json:"repo,omitempty"`
+	Category string `json:"category,omitempty" jsonschema:"A project category's id or name."`
 }
 
 type projectIn struct {
@@ -125,6 +126,7 @@ type newProjectIn struct {
 	Description string `json:"description,omitempty" jsonschema:"Plain text."`
 	Lead        string `json:"lead,omitempty" jsonschema:"A person id; you by default."`
 	Repo        string `json:"repo,omitempty" jsonschema:"A path or URL."`
+	Category    string `json:"category,omitempty" jsonschema:"list_categories' id or name."`
 	// The workflow (FR-157.1); the default without statuses.
 	Statuses []statusIn `json:"statuses,omitempty"`
 	Start    string     `json:"start,omitempty" jsonschema:"New issues' status."`
@@ -195,6 +197,10 @@ type linkIn struct {
 
 type projectsOut struct {
 	Projects []api.Project `json:"projects"`
+}
+
+type categoriesOut struct {
+	Categories []api.Category `json:"categories"`
 }
 
 type peopleOut struct {
@@ -297,10 +303,18 @@ func (h *handler) readTools(s *sdk.Server) {
 
 	addRead(h, s, &sdk.Tool{
 		Name:        "list_projects",
-		Description: "Lists readable projects: key, name, lead, repo, statuses (id, name, category, attention), open issues; repo filters exactly.",
+		Description: "Lists readable projects: key, name, lead, repo, category, statuses (id, name, category, attention), open issues; repo filters exactly, category by project category.",
 	}, func(ctx context.Context, c api.Caller, in projectsIn) (any, error) {
-		ps, err := h.svc.Projects(ctx, c, api.ProjectQuery{Repo: in.Repo})
+		ps, err := h.svc.Projects(ctx, c, api.ProjectQuery{Repo: in.Repo, Category: in.Category})
 		return projectsOut{Projects: nonNil(ps)}, err
+	})
+
+	addRead(h, s, &sdk.Tool{
+		Name:        "list_categories",
+		Description: "Lists the project categories (a client, the company, personal): id, name, description, projects. For list_projects and create_project." + untrusted,
+	}, func(ctx context.Context, c api.Caller, _ noInput) (any, error) {
+		cs, err := h.svc.Categories(ctx, c)
+		return categoriesOut{Categories: nonNil(cs)}, err
 	})
 
 	addRead(h, s, &sdk.Tool{
@@ -376,7 +390,7 @@ func (h *handler) writeTools(s *sdk.Server) {
 		Name:        "create_project",
 		Description: "Creates a project with the statuses given or the default workflow; you become its admin and, by default, lead. Returns key, name, url.",
 	}, api.ClassCreate, func(in newProjectIn) (string, write) {
-		n := api.NewProject{Key: in.Key, Name: in.Name, Description: in.Description, Lead: in.Lead, Repo: in.Repo, Start: in.Start}
+		n := api.NewProject{Key: in.Key, Name: in.Name, Description: in.Description, Lead: in.Lead, Repo: in.Repo, Category: in.Category, Start: in.Start}
 		for _, st := range in.Statuses {
 			n.Statuses = append(n.Statuses, api.NewStatus{Name: st.Name, Category: st.Category, Attention: st.Attention})
 		}
@@ -716,7 +730,8 @@ func inputSchema[In any]() *jsonschema.Schema {
 		if len(p.Types) == 2 && p.Types[0] == "null" && (!clears || p.Types[1] == "array") {
 			p.Types, p.Type = nil, p.Types[1]
 		}
-		if e, ok := enums[name]; ok {
+		// A single category is a project's category (FR-159.5), not a status's.
+		if e, ok := enums[name]; ok && (name != "category" || p.Items != nil) {
 			if p.Items != nil {
 				p.Items = &jsonschema.Schema{Type: "string", Enum: e}
 			} else {

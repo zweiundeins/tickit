@@ -468,7 +468,7 @@ func TestOrigin(t *testing.T) {
 	}
 }
 
-var reads = []string{"get_issue", "list_components", "list_people", "list_projects", "list_sprints", "recent_activity", "search_issues", "whoami"}
+var reads = []string{"get_issue", "list_categories", "list_components", "list_people", "list_projects", "list_sprints", "recent_activity", "search_issues", "whoami"}
 
 // noPeopleText are the tools whose results hold no text people wrote.
 var noPeopleText = []string{"whoami", "list_projects", "create_project", "list_people", "recent_activity", "add_comment"}
@@ -476,7 +476,7 @@ var noPeopleText = []string{"whoami", "list_projects", "create_project", "list_p
 // toolListBudget is how large tools/list may grow, in bytes: each tool's
 // name, description, input schema and annotations, which a client hands
 // its model on every turn (FR-154.4).
-const toolListBudget = 14000
+const toolListBudget = 15000
 
 // FR-154.4: tools/list stays within its budget; no tool repeats an
 // output schema, and no input refuses a type or priority by its case.
@@ -606,6 +606,13 @@ func TestTools(t *testing.T) {
 			map[string]any{"components": []api.Component{{Name: "Search", Description: "Finding things."}}}},
 		{"list_projects", nil, "Projects", []any{api.ProjectQuery{}}, api.ClassRead,
 			map[string]any{"projects": []api.Project{{Key: "WEB", Name: "Website", Lead: &ann, Statuses: []api.Status{todo}, OpenIssues: 3}}}},
+		// FR-159.5
+		{"list_projects", map[string]any{"category": "moxi"}, "Projects", []any{api.ProjectQuery{Category: "moxi"}}, api.ClassRead,
+			map[string]any{"projects": []api.Project{{Key: "WEB", Name: "Website", Lead: &ann, Statuses: []api.Status{todo}, OpenIssues: 3}}}},
+		{"list_categories", nil, "Categories", nil, api.ClassRead, map[string]any{"categories": []api.Category{moxi}}},
+		{"create_project", map[string]any{"key": "bbz", "name": "moxi: bbz", "category": "moxi"}, "CreateProject",
+			[]any{api.NewProject{Key: "bbz", Name: "moxi: bbz", Category: "moxi"}}, api.ClassCreate,
+			projectWriteOut{Key: "OPS", Name: "Operations", URL: f.url + "/projects/OPS"}},
 		// FR-157.2
 		{"list_projects", map[string]any{"repo": "/develop/web"}, "Projects", []any{api.ProjectQuery{Repo: "/develop/web"}}, api.ClassRead,
 			map[string]any{"projects": []api.Project{{Key: "WEB", Name: "Website", Lead: &ann, Statuses: []api.Status{todo}, OpenIssues: 3}}}},

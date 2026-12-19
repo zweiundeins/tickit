@@ -503,6 +503,21 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 	a.e.Do(t, tracker.SetDue{By: a.by(), Issue: a.issueID("WEB-2"), Due: "2027-01-20", Seen: tracker.AnyVersion})
 	repo := "/develop/web"
 	a.e.Do(t, tracker.EditProject{By: a.by(), Project: a.project, Repo: &repo})
+	// FR-159.5: a category of a site admin's, WEB in it.
+	rootID := a.e.Account(t, "root@example.com", "a long password 3", people.Admin)
+	root, err := people.Get(context.Background(), a.e.DB.R, rootID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.e.Do(t, tracker.CreateProjectCategory{By: tabs.By{Actor: root, Op: "cat1", At: time.Now()}, Name: "moxi", Description: "The agency"})
+	cat := "moxi"
+	a.e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		c, err := tracker.ProjectCategoryByRef(tx.Context(), tx, cat)
+		if err != nil {
+			return err
+		}
+		return tracker.EditProject{By: a.by(), Project: a.project, Category: &c.ID}.Apply(tx)
+	}))
 	called := map[string]bool{}
 	tool := func(name string, args map[string]any) (*sdk.CallToolResult, string) {
 		t.Helper()
@@ -678,17 +693,17 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 
 	// create_project (FR-154.3): key, name and the board's URL of the
 	// project the route lists; its key answers the route the kept project.
-	res, got = tool("create_project", map[string]any{"key": "ops", "name": "Operations", "idempotency_key": "mcp-project"})
+	res, got = tool("create_project", map[string]any{"key": "ops", "name": "Operations", "category": "moxi", "idempotency_key": "mcp-project"})
 	ok("create_project", res)
 	b, _ := json.Marshal(map[string]string{"key": "OPS", "name": "Operations", "url": a.e.URL + "/projects/OPS"})
 	sameJSONText(t, "create_project", got, string(b))
 	var projects struct{ Projects []api.Project }
 	json.Unmarshal([]byte(route(200, "GET", "/api/v1/projects", "")), &projects)
 	i := slices.IndexFunc(projects.Projects, func(p api.Project) bool { return p.Key == "OPS" })
-	if i < 0 || projects.Projects[i].Lead == nil || projects.Projects[i].Lead.ID != a.ada.ID {
+	if i < 0 || projects.Projects[i].Lead == nil || projects.Projects[i].Lead.ID != a.ada.ID || projects.Projects[i].Category != "moxi" {
 		t.Fatalf("FR-02: the projects after create_project: %+v", projects.Projects)
 	}
-	res2, replay = a.call("POST", "/api/v1/projects", tok, `{"key":"ops","name":"Operations"}`, "Idempotency-Key", "mcp-project")
+	res2, replay = a.call("POST", "/api/v1/projects", tok, `{"key":"ops","name":"Operations","category":"moxi"}`, "Idempotency-Key", "mcp-project")
 	var kept api.Project
 	if json.Unmarshal([]byte(replay), &kept); res2.StatusCode != 201 || res2.Header.Get("Idempotent-Replayed") != "true" || !reflect.DeepEqual(kept, projects.Projects[i]) {
 		t.Errorf("FR-154.3: the route with create_project's key: %d %s", res2.StatusCode, replay)
@@ -721,6 +736,32 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 
 	matchPageTools(t, a, called) // api_pages_test.go
 
+	// FR-159.5: the categories, with a token of their own, as the reads
+	// above spend this one's.
+	catTok := a.token("categories", true)
+	cs := mcpSession(t, a.e.URL+"/mcp", catTok)
+	for _, r := range []struct {
+		name string
+		args map[string]any
+		path string
+	}{
+		{"list_projects", map[string]any{"category": "MOXI"}, "/api/v1/projects?category=MOXI"},
+		{"list_categories", map[string]any{}, "/api/v1/categories"},
+	} {
+		called[r.name] = true
+		res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: r.name, Arguments: r.args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ok(r.name, res)
+		got, _ := json.Marshal(res.StructuredContent)
+		answer, want := a.call("GET", r.path, catTok, "")
+		if answer.StatusCode != 200 || !strings.Contains(want, `"moxi"`) {
+			t.Fatalf("GET %s: %d %s", r.path, answer.StatusCode, want)
+		}
+		sameJSONText(t, r.name, string(got), want)
+	}
+
 	// Another token's session: this one's reads are spent.
 	list, err := mcpSession(t, a.e.URL+"/mcp", a.token("lister", true)).ListTools(context.Background(), nil)
 	if err != nil {
@@ -731,7 +772,7 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 			t.Errorf("FR-154.7: the tool %s is not compared", tl.Name)
 		}
 	}
-	if len(list.Tools) != 20 {
+	if len(list.Tools) != 21 {
 		t.Errorf("FR-154.3: %d tools", len(list.Tools))
 	}
 }
