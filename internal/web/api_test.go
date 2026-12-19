@@ -822,3 +822,38 @@ func TestAPIAndMCPMounted(t *testing.T) {
 		}
 	}
 }
+
+// NFR-01.2, TICK-17: an issue's link to an issue of a project the token's
+// person may not read is left out of the API's and MCP's answers, and
+// the history names it without its key, after that project's key
+// changed (FR-07) too.
+func TestAPILinksRestricted(t *testing.T) {
+	a := startAPI(t)
+	sec := tracker.NewID()
+	a.e.Do(t, tracker.CreateProject{By: a.by(), ID: sec, Key: "SEC", Name: "Secret"})
+	a.e.Do(t, tracker.CreateIssue{By: a.by(), Project: sec, Type: tracker.Task, Summary: "The secret plan"})
+	a.e.Do(t, tracker.LinkIssues{By: a.by(), Issue: a.issueID("WEB-1"), Type: tracker.Blocks, Other: a.issueID("SEC-1")})
+	a.e.Do(t, tracker.ChangeProjectKey{By: a.by(), Project: sec, Key: "SECX"})
+	boTok, adaTok := a.tokenOf(a.boClient(), "bo", false), a.token("ada", false)
+	var is api.Issue
+	a.want(200, &is, "GET", "/api/v1/issues/WEB-1?history=50", adaTok, "")
+	if len(is.Links) != 1 || is.Links[0].Issue != "SECX-1" {
+		t.Errorf("ada, who reads SECX, sees the links %+v", is.Links)
+	}
+	_, body := a.call("GET", "/api/v1/issues/WEB-1?history=50", boTok, "")
+	_, hist := a.call("GET", "/api/v1/issues/WEB-1/history", boTok, "")
+	s := mcpSession(t, a.e.URL+"/mcp", boTok)
+	res, err := s.CallTool(context.Background(), &sdk.CallToolParams{Name: "get_issue", Arguments: map[string]any{"key": "WEB-1", "history": 50}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(res.StructuredContent)
+	for what, got := range map[string]string{"issue": body, "history": hist, "get_issue": string(b)} {
+		if strings.Contains(got, "SECX") || strings.Contains(got, "secret plan") {
+			t.Errorf("NFR-01.2: %s shows bo the closed project's issue: %s", what, got)
+		}
+		if !strings.Contains(got, tracker.RestrictedIssue) {
+			t.Errorf("NFR-01.2: %s's history does not name the link restricted: %s", what, got)
+		}
+	}
+}

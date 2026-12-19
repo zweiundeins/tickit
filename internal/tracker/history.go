@@ -178,25 +178,40 @@ func descDigest(raw json.RawMessage) []byte {
 // projection issue_history. While the projection is first built, it is
 // read from the issue's stream.
 func History(ctx context.Context, q sqlite.Querier, issue string) ([]Entry, error) {
+	return HistoryFor(ctx, q, issue, nil)
+}
+
+// RestrictedIssue is how a history names an issue of a project its
+// reader may not read (NFR-01.2): no key.
+const RestrictedIssue = "a restricted issue"
+
+// HistoryFor is History as a reader sees it: a parent or linked issue of
+// a project can refuses shows as RestrictedIssue. A nil can reads all.
+func HistoryFor(ctx context.Context, q sqlite.Querier, issue string, can func(project string) bool) ([]Entry, error) {
 	out, err := readHistory(ctx, q, historyAll, issue)
 	if err != nil {
 		return nil, err
 	}
 	if out == nil {
-		return historyFromLog(ctx, q, issue)
+		return historyFromLog(ctx, q, issue, can)
 	}
-	return named(ctx, q, out)
+	return named(ctx, q, out, can)
 }
 
 // HistoryAt is the entries an issue's change to version made (FR-70),
 // and the version of its newest entry.
 func HistoryAt(ctx context.Context, q sqlite.Querier, issue string, version int64) ([]Entry, int64, error) {
+	return HistoryAtFor(ctx, q, issue, version, nil)
+}
+
+// HistoryAtFor is HistoryAt as a reader sees it, as HistoryFor says.
+func HistoryAtFor(ctx context.Context, q sqlite.Querier, issue string, version int64, can func(project string) bool) ([]Entry, int64, error) {
 	var latest int64
 	if err := q.QueryRowContext(ctx, `SELECT coalesce(max(version), 0) FROM issue_history WHERE issue_id = ?`, issue).Scan(&latest); err != nil {
 		return nil, 0, err
 	}
 	if latest == 0 {
-		all, err := historyFromLog(ctx, q, issue)
+		all, err := historyFromLog(ctx, q, issue, can)
 		var at []Entry
 		for _, e := range all {
 			latest = max(latest, e.Version)
@@ -210,7 +225,7 @@ func HistoryAt(ctx context.Context, q sqlite.Querier, issue string, version int6
 	if err != nil {
 		return nil, 0, err
 	}
-	entries, err := named(ctx, q, out)
+	entries, err := named(ctx, q, out, can)
 	return entries, latest, err
 }
 
@@ -245,7 +260,7 @@ func readHistory(ctx context.Context, q sqlite.Querier, query string, args ...an
 
 // historyFromLog reads an issue's history from its stream, when the
 // projection holds none of it.
-func historyFromLog(ctx context.Context, q sqlite.Querier, issue string) ([]Entry, error) {
+func historyFromLog(ctx context.Context, q sqlite.Querier, issue string, can func(string) bool) ([]Entry, error) {
 	var out []pending
 	var h historyHead
 	for r, err := range events.Load(ctx, Store(), q, IssueStream.ID(issue), 0) {
@@ -258,11 +273,11 @@ func historyFromLog(ctx context.Context, q sqlite.Querier, issue string) ([]Entr
 		}
 		h, _ = h.advance(r.Data)
 	}
-	return named(ctx, q, out)
+	return named(ctx, q, out, can)
 }
 
 // named gives the entries' values the names they show as.
-func named(ctx context.Context, q sqlite.Querier, out []pending) ([]Entry, error) {
+func named(ctx context.Context, q sqlite.Querier, out []pending, can func(string) bool) ([]Entry, error) {
 	if len(out) == 0 {
 		return nil, nil
 	}
@@ -287,7 +302,7 @@ func named(ctx context.Context, q sqlite.Querier, out []pending) ([]Entry, error
 			}
 		}
 	}
-	names, err := lookupNames(ctx, q, personIDs, issueIDs, sprintIDs, out)
+	names, err := lookupNames(ctx, q, personIDs, issueIDs, sprintIDs, out, can)
 	if err != nil {
 		return nil, err
 	}
@@ -357,7 +372,7 @@ type names struct {
 	workflows map[string]Workflow
 }
 
-func lookupNames(ctx context.Context, q sqlite.Querier, personIDs, issueIDs, sprintIDs map[string]bool, out []pending) (names, error) {
+func lookupNames(ctx context.Context, q sqlite.Querier, personIDs, issueIDs, sprintIDs map[string]bool, out []pending, can func(string) bool) (names, error) {
 	n := names{keys: map[string]string{}, sprints: map[string]string{}, workflows: map[string]Workflow{}}
 	var ids []string
 	for id := range personIDs {
@@ -373,8 +388,11 @@ func lookupNames(ctx context.Context, q sqlite.Querier, personIDs, issueIDs, spr
 		if id == "" {
 			continue
 		}
-		var key string
-		if q.QueryRowContext(ctx, `SELECT key FROM issues WHERE id = ?`, id).Scan(&key) == nil {
+		var key, project string
+		if q.QueryRowContext(ctx, `SELECT key, project_id FROM issues WHERE id = ?`, id).Scan(&key, &project) == nil {
+			if can != nil && !can(project) {
+				key = RestrictedIssue
+			}
 			n.keys[id] = key
 		}
 	}

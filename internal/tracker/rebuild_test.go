@@ -210,7 +210,7 @@ func (e *env) sameHistory(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want, err := historyFromLog(ctx, e.DB.R, id)
+		want, err := historyFromLog(ctx, e.DB.R, id, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

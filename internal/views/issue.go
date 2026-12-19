@@ -145,9 +145,19 @@ func wfCat(w tracker.Workflow, id string, c tracker.Category) ui.StatusCategory 
 
 func issueHref(key string) string { return "/" + key }
 
+// linkName names a linked issue in its Remove button.
+func linkName(r tracker.IssueRef) string {
+	if r.Key == "" {
+		return tracker.RestrictedIssue
+	}
+	return r.Key
+}
+
 func chip(r tracker.IssueRef) ui.IssueChipProps {
 	p := ui.IssueChipProps{Key: r.Key, Summary: r.Summary, Type: uiType(r.Type), Status: r.StatusName, Category: statusCat(r.Category, r.Attention), Href: issueHref(r.Key)}
 	switch {
+	case r.Restricted && r.Key == "": // a link's issue: no key as written to show (NFR-01.2)
+		p = ui.IssueChipProps{State: ui.ChipRestricted}
 	case r.Restricted:
 		p = ui.IssueChipProps{Key: r.Key, Href: issueHref(r.Key), State: ui.ChipRestricted}
 	case r.Deleted:
