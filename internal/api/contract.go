@@ -90,7 +90,8 @@ type Service interface {
 	// UpsertIssue creates the issue of a project that holds a ref, or
 	// changes it; created says which (FR-157.4).
 	UpsertIssue(ctx context.Context, c Caller, project, ref string, in IssueUpsert) (i Issue, created bool, err error)
-	PageService // the wiki's spaces and pages (FR-158), pages.go
+	PageService     // the wiki's spaces and pages (FR-158), pages.go
+	CategoryService // the projects' categories (FR-159), categories.go
 }
 
 // Me is the token's person and what the token may do.
@@ -136,12 +137,15 @@ type Project struct {
 	Lead       *Person  `json:"lead,omitempty"`
 	Statuses   []Status `json:"statuses"`
 	OpenIssues int      `json:"open_issues"`
-	Repo       string   `json:"repo,omitempty"` // FR-157.2
+	Repo       string   `json:"repo,omitempty"`     // FR-157.2
+	Category   string   `json:"category,omitempty"` // FR-159.4: its name
 }
 
-// ProjectQuery filters the projects: Repo, when set, exactly.
+// ProjectQuery filters the projects: Repo, when set, exactly; Category,
+// when set, by a category's id or name.
 type ProjectQuery struct {
-	Repo string
+	Repo     string
+	Category string
 }
 
 type Status struct {
@@ -259,6 +263,7 @@ type NewProject struct {
 	Description string `json:"description,omitempty"` // plain text
 	Lead        string `json:"lead,omitempty"`        // a person id or me; the caller when empty
 	Repo        string `json:"repo,omitempty"`        // FR-157.2
+	Category    string `json:"category,omitempty"`    // FR-159.4: an id or a name
 	// Statuses and Start are the workflow (FR-157.1); none: the default.
 	Statuses []NewStatus `json:"statuses,omitempty"`
 	Start    string      `json:"start,omitempty"` // a status's id or name

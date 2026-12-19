@@ -61,8 +61,12 @@ func (s *Svc) CreateProject(ctx context.Context, c Caller, in NewProject) (Proje
 		return Project{}, err
 	}
 	res, err := s.do(ctx, func(tx *writer.Tx) ([]byte, error) {
+		cat, err := categoryID(tx, in.Category)
+		if err != nil {
+			return nil, err
+		}
 		cmd := tracker.CreateProject{By: callerBy(c), Key: in.Key, Name: in.Name, Description: in.Description, Lead: lead, Open: true,
-			Repo: in.Repo, Workflow: wf}
+			Repo: in.Repo, Category: cat, Workflow: wf}
 		if err := cmd.Validate(); err != nil {
 			return nil, err
 		}

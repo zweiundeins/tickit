@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"slices"
 	"strconv"
@@ -49,6 +50,25 @@ func (s *Svc) Projects(ctx context.Context, c Caller, q ProjectQuery) ([]Project
 				}
 			}
 		}
+		if ref := strings.TrimSpace(q.Category); ref != "" { // FR-159.4
+			cat, err := tracker.ProjectCategoryByRef(ctx, tx, ref)
+			if errors.Is(err, access.ErrNotFound) {
+				return nil, invalid("category", "There is no category "+ref+".")
+			}
+			if err != nil {
+				return nil, err
+			}
+			list, err := tracker.Projects(ctx, tx, ids)
+			if err != nil {
+				return nil, err
+			}
+			ids = nil
+			for _, p := range list {
+				if p.Category == cat.ID {
+					ids = append(ids, p.ID)
+				}
+			}
+		}
 		return projectsOf(ctx, tx, ids)
 	})
 }
@@ -73,7 +93,7 @@ func projectsOf(ctx context.Context, q sqlite.Querier, ids []string) ([]Project,
 		if err != nil {
 			return nil, err
 		}
-		pr := Project{Key: p.Key, Name: p.Name, Lead: personPtr(names, p.Lead), Statuses: []Status{}, OpenIssues: p.OpenIssues, Repo: p.Repo}
+		pr := Project{Key: p.Key, Name: p.Name, Lead: personPtr(names, p.Lead), Statuses: []Status{}, OpenIssues: p.OpenIssues, Repo: p.Repo, Category: p.CategoryName}
 		for _, st := range sts {
 			pr.Statuses = append(pr.Statuses, Status{ID: st.ID, Name: st.Name, Category: string(st.Category), Attention: st.Attention})
 		}

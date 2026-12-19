@@ -117,6 +117,7 @@ func (h *Handler) register() {
 	h.write("DELETE "+Prefix+"issues/{key}/links", ClassWrite, h.unlink)
 	h.write("PUT "+Prefix+"projects/{key}/issues/by-ref/{ref...}", ClassWrite, h.upsertIssue) // FR-157.4
 	h.registerPages()
+	h.registerCategories() // FR-159.4
 }
 
 // read registers a read: authenticated, limited by ClassRead.
@@ -382,7 +383,7 @@ func (h *Handler) answer(w http.ResponseWriter, v any, err error) {
 // The reads.
 
 func (h *Handler) projects(w http.ResponseWriter, r *http.Request, c Caller) {
-	list, err := h.svc.Projects(r.Context(), c, ProjectQuery{Repo: r.URL.Query().Get("repo")})
+	list, err := h.svc.Projects(r.Context(), c, ProjectQuery{Repo: r.URL.Query().Get("repo"), Category: r.URL.Query().Get("category")})
 	h.answer(w, struct {
 		Projects []Project `json:"projects"`
 	}{list}, err)

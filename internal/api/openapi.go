@@ -240,7 +240,8 @@ func spec() oaMap {
 		"LinkIn":       oaObj([]string{"kind", "issue"}, oaMap{"kind": oaStr("blocks, is blocked by, relates to, duplicates or is duplicated by"), "issue": oaStr("The other issue's key")}),
 	}
 	specRefs(paths, schemas)
-	oaPages(paths, schemas) // openapi_pages.go
+	oaPages(paths, schemas)      // openapi_pages.go
+	oaCategories(paths, schemas) // openapi_categories.go
 	return oaMap{
 		"openapi": "3.1.0",
 		"info": oaMap{"title": "tickit", "version": "1",
