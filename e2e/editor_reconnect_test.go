@@ -64,19 +64,21 @@ func TestEditorReconnect(t *testing.T) {
 }
 
 // FR-80.3 (Q18), FR-100.2: a reader sees an editor's typing as it
-// happens, and a chip in the page follows its issue's status.
+// happens, and a chip in the page follows its issue's status. FR-07.2,
+// TICK-16: after its project's key changes, the chip shows the key now in
+// the open editor as in the page.
 func TestReaderSeesEdits(t *testing.T) {
 	s := newRealServer(t)
 	page, edit := s.wikiPage(t)
 	ada := people.Seeded[0]
-	b, err := s.w.DoValue(context.Background(), func(tx *writerTx) ([]byte, error) {
+	project, err := s.w.DoValue(context.Background(), func(tx *writerTx) ([]byte, error) {
 		return tracker.CreateProject{By: tabs.By{Actor: ada, Op: "pr1", At: time.Now()}, Key: "WEB", Name: "Web shop", Open: true}.ApplyResult(tx)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err = s.w.DoValue(context.Background(), func(tx *writerTx) ([]byte, error) {
-		return tracker.CreateIssue{By: tabs.By{Actor: ada, Op: "is1", At: time.Now()}, Project: jsonField(b, "id"), Type: tracker.Bug, Summary: "Fix the login"}.ApplyResult(tx)
+	b, err := s.w.DoValue(context.Background(), func(tx *writerTx) ([]byte, error) {
+		return tracker.CreateIssue{By: tabs.By{Actor: ada, Op: "is1", At: time.Now()}, Project: jsonField(project, "id"), Type: tracker.Bug, Summary: "Fix the login"}.ApplyResult(tx)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -97,11 +99,23 @@ func TestReaderSeesEdits(t *testing.T) {
 	}
 	reader.Wait(t, `document.querySelector('#page-body .issue-chip .issue-chip__status')?.textContent === 'In Review'`, 5*time.Second)
 	editor.Wait(t, `document.querySelector('.pm-mount .issue-chip')?.textContent.includes('In Review')`, 5*time.Second)
+	if err := s.do(tracker.ChangeProjectKey{By: tabs.By{Actor: ada, Op: "k1", At: time.Now()}, Project: jsonField(project, "id"), Key: "SHOP"}); err != nil {
+		t.Fatal(err)
+	}
+	reader.Wait(t, `document.querySelector('#page-body .issue-chip .issue-chip__key')?.textContent === 'SHOP-1'`, 5*time.Second)
+	editor.Wait(t, `((c) => c?.dataset.key === 'WEB-1' && c.querySelector('.issue-chip__key')?.textContent === 'SHOP-1' && c.getAttribute('href') === '/SHOP-1')(document.querySelector('.pm-mount .issue-chip'))`, 5*time.Second)
+	if doc := func() string {
+		var s string
+		editor.Eval(t, `JSON.stringify(document.getElementById('editor').json())`, &s)
+		return s
+	}(); !strings.Contains(doc, `"key":"WEB-1"`) {
+		t.Errorf("the document no longer holds the key as written: %s", doc)
+	}
 	if body := strings.TrimSpace(func() string {
 		var s string
 		reader.Eval(t, `document.getElementById('page-body').textContent`, &s)
 		return s
-	}()); !strings.Contains(body, "WEB-1") {
+	}()); !strings.Contains(body, "SHOP-1") {
 		t.Errorf("reader body %q", body)
 	}
 }

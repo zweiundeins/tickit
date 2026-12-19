@@ -418,7 +418,7 @@ templ issueRelated(m Issue) {
 						<li>
 							<span class="tk-issue__wording">{ l.Wording }</span>
 							@ui.IssueChip(chip(l.Issue))
-							@ui.Button(ui.ButtonProps{Label: "Remove the link to " + l.Issue.Key, Icon: "close", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: merge(locked, choice("unlink", l.Issue.ID, string(l.Type)))})
+							@ui.Button(ui.ButtonProps{Label: "Remove the link to " + linkName(l.Issue), Icon: "close", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM, Attrs: merge(locked, choice("unlink", l.Issue.ID, string(l.Type)))})
 						</li>
 					}
 				</ul>

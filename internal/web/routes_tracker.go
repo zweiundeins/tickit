@@ -512,7 +512,7 @@ func loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time, 
 	if err != nil {
 		return views.Issue{}, err
 	}
-	for i, l := range d.Links { // a linked issue of a project the reader may not read: its key alone
+	for i, l := range d.Links { // a linked issue of a project the reader may not read: neither key nor summary (NFR-01.2)
 		if !can(l.Issue.ProjectID) {
 			d.Links[i].Issue = l.Issue.Restrict()
 		}
@@ -558,7 +558,7 @@ func loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time, 
 	if err != nil {
 		return m, err
 	}
-	if m.History, err = tracker.History(ctx, q, id); err != nil {
+	if m.History, err = tracker.HistoryFor(ctx, q, id, can); err != nil {
 		return m, err
 	}
 	m.Activity = tracker.Interleave(m.History, comments)
@@ -612,7 +612,7 @@ func loadIssueAt(ctx context.Context, q sqlite.Querier, id string, version int64
 		return views.IssueAsOf{}, err
 	}
 	a := views.IssueAsOf{ID: id, Key: st.Key, State: st, Version: v, Now: now, Keys: map[string]string{}}
-	if a.Changes, a.Latest, err = tracker.HistoryAt(ctx, q, id, v); err != nil {
+	if a.Changes, a.Latest, err = tracker.HistoryAtFor(ctx, q, id, v, can); err != nil {
 		return a, err
 	}
 	ids := []string{st.Reporter, st.Assignee}
@@ -625,6 +625,9 @@ func loadIssueAt(ctx context.Context, q sqlite.Querier, id string, version int64
 	if st.Parent != "" {
 		if d, err := tracker.IssueDetail(ctx, q, st.Parent); err == nil {
 			a.Keys[st.Parent] = d.Key
+			if !can(d.ProjectID) {
+				a.Keys[st.Parent] = tracker.RestrictedIssue
+			}
 		}
 	}
 	if a.People, err = people.Lookup(ctx, q, ids...); err != nil {

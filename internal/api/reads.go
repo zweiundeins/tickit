@@ -547,7 +547,7 @@ func (r *reader) history(issue, cursor string, size int) (HistoryPage, error) {
 		}
 		before = &at{vi, ni}
 	}
-	all, err := tracker.History(r.ctx, r.q, issue)
+	all, err := tracker.HistoryFor(r.ctx, r.q, issue, func(p string) bool { return r.can[p] })
 	if err != nil {
 		return HistoryPage{}, err
 	}

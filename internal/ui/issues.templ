@@ -105,12 +105,17 @@ type IssueChipProps struct {
 
 // IssueChip is the chip documents render (a.issue-chip, docs/editor.md):
 // type icon, key, summary and status as they are now. A deleted or unknown
-// issue says so (FR-100.3), and so does one the reader may not read.
+// issue says so (FR-100.3), and so does one the reader may not read; such
+// a chip without Key links nowhere.
 templ IssueChip(p IssueChipProps) {
 	<a
 		class="issue-chip"
-		data-key={ p.Key }
-		href={ templ.SafeURL(p.Href) }
+		if p.Key != "" {
+			data-key={ p.Key }
+		}
+		if p.Href != "" {
+			href={ templ.SafeURL(p.Href) }
+		}
 		if p.State != ChipLive {
 			data-state={ string(p.State) }
 		}
@@ -122,7 +127,9 @@ templ IssueChip(p IssueChipProps) {
 		} else {
 			@raw(typeSVG("", "tk-type", ""))
 		}
-		<span class="issue-chip__key">{ p.Key }</span>
+		if p.Key != "" {
+			<span class="issue-chip__key">{ p.Key }</span>
+		}
 		switch p.State {
 			case ChipDeleted:
 				<span class="issue-chip__summary">deleted issue</span>

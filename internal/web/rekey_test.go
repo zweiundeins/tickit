@@ -104,4 +104,15 @@ func TestChipsOfOldKeys(t *testing.T) {
 			t.Errorf("%s: the chip is not under the key now:\n%s", region, f)
 		}
 	}
+	// TICK-16: the editor's chips carry the key now, as the page's editor
+	// loads them and as its stream sends them.
+	if _, html := webtest.Get(t, w.guest, e.URL+"/spaces/ENG/pages/"+w.page+"/edit"); !strings.Contains(html, `&#34;key&#34;:&#34;SHOP-1&#34;`) {
+		t.Error("FR-07.2: the editor's chips lack the key now")
+	}
+	for _, view := range []string{"editchips:" + w.page, "desc-chips:" + w.bug} {
+		f := webtest.Next(t, webtest.Listen(t, w.guest, e.URL+"/stream?tab=k2&v="+view, nil), "_edchips")
+		if !strings.Contains(f, `\"key\":\"SHOP-1\"`) {
+			t.Errorf("FR-07.2: %s lacks the key now:\n%s", view, f)
+		}
+	}
 }

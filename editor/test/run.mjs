@@ -434,6 +434,29 @@ test('morph: frames, a morph around the editor and a signal patch change nothing
 	await close()
 })
 
+test('a chip shows its issue\'s key now, a restricted one only the key as written (FR-07.2, NFR-01.2)', async () => {
+	const { tabs, close } = await open(1)
+	const [a] = tabs
+	await a.evaluate(() => (harness.mode.frozen = true))
+	const chipWith = async (info) => {
+		await a.evaluate((info) => harness.patch(harness.hostHTML({ ...harness.lastFrame, chips: JSON.stringify({ 'WEB-12': info }) })), info)
+		await sleep(100)
+		return a.evaluate(() => {
+			const c = harness.host().querySelector('.pm-mount a.issue-chip')
+			return { key: c.dataset.key, href: c.getAttribute('href'), shown: c.querySelector('.issue-chip__key').textContent, title: c.title, state: c.dataset.state ?? '' }
+		})
+	}
+	const live = await chipWith({ summary: 'Fix the login', status: 'To Do', category: 'todo', type: 'bug', key: 'SHOP-12' })
+	ok(live.key === 'WEB-12' && live.href === '/SHOP-12' && live.shown === 'SHOP-12' && live.title.endsWith('SHOP-12'), 'a live chip shows the key now: ' + JSON.stringify(live))
+	const gone = await chipWith({ state: 'deleted', key: 'SHOP-12' })
+	ok(gone.shown === 'SHOP-12' && gone.state === 'deleted', 'a deleted chip shows the key now: ' + JSON.stringify(gone))
+	const hidden = await chipWith({ state: 'restricted', key: 'SECX-12' })
+	ok(hidden.shown === 'WEB-12' && hidden.href === '/WEB-12' && !hidden.title.includes('SECX'), 'a restricted chip keeps the key as written: ' + JSON.stringify(hidden))
+	const same = await chipWith({ summary: 'Fix the login', status: 'To Do', category: 'todo', type: 'bug' })
+	ok(same.shown === 'WEB-12' && same.href === '/WEB-12', 'without key the chip shows the key as written: ' + JSON.stringify(same))
+	await close()
+})
+
 test('undo takes back only the own changes (MP-05.7, FR-82.4)', async () => {
 	const { tabs, close } = await open(2)
 	const [a, b] = tabs

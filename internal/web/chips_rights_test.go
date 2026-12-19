@@ -16,6 +16,9 @@ import (
 	"github.com/zweiundeins/tickit/internal/wiki"
 )
 
+// restrictedLink is a linked issue the reader may not read (NFR-01.2).
+const restrictedLink = `<a class="issue-chip" data-state="restricted">`
+
 const restrictedChip = `<a class="issue-chip" data-key="SEC-1" href="/SEC-1" data-state="restricted"><span class="issue-chip__key">SEC-1</span><span class="issue-chip__summary">restricted</span></a>`
 
 // NFR-01, FR-100: a chip of an issue in a project the reader may not read
@@ -72,15 +75,19 @@ func TestChipsRestricted(t *testing.T) {
 		}
 	}
 
-	// An issue's link to a closed project's issue: its key alone.
+	// An issue's link to a closed project's issue: neither key nor
+	// summary, since a link has no key as written (NFR-01.2).
 	e.Do(t, tracker.LinkIssues{By: wikiBy(w.ada, "l1"), Issue: w.bug, Type: tracker.Blocks, Other: w.secIssue(t)})
 	for _, r := range []struct {
 		c      *http.Client
 		member bool
 	}{{w.guest, false}, {w.member, true}} {
-		f := webtest.Next(t, webtest.Listen(t, r.c, e.URL+"/stream?tab=li&v=issue:"+w.bug, nil), "Remove the link to SEC-1")
-		if r.member != strings.Contains(f, "The secret plan") || r.member == restricted(f) {
+		f := webtest.Next(t, webtest.Listen(t, r.c, e.URL+"/stream?tab=li&v=issue:"+w.bug, nil), "Remove the link to ")
+		if r.member != strings.Contains(f, "The secret plan") || r.member != strings.Contains(f, "Remove the link to SEC-1") {
 			t.Errorf("NFR-01: the link as a member (%v) sees it", r.member)
+		}
+		if !r.member && (!strings.Contains(f, restrictedLink) || strings.Contains(f, "SEC-1")) {
+			t.Error("NFR-01.2: the link shows the outsider the closed project's key")
 		}
 	}
 
@@ -102,15 +109,27 @@ func TestChipsRestricted(t *testing.T) {
 	// project's key changes (FR-07) and after the issue moves (FR-29).
 	secIssue := w.secIssue(t)
 	e.Do(t, tracker.ChangeProjectKey{By: wikiBy(w.ada, "k1"), Project: w.sec, Key: "SECX"})
-	check := func(when, leak string) {
+	check := func(when, leak, key string) {
 		t.Helper()
 		for _, path := range []string{url, "/WEB-1"} {
 			if _, html := webtest.Get(t, w.guest, e.URL+path); !strings.Contains(html, restrictedChip) || strings.Contains(html, leak) {
 				t.Errorf("NFR-01.2: %s, %s shows the guest %s", when, path, leak)
 			}
 		}
+		// TICK-17: the links, their Remove buttons and the history name
+		// the key now nowhere, on the page, in its frame and in the API.
+		_, html := webtest.Get(t, w.guest, e.URL+"/WEB-1")
+		f := webtest.Next(t, webtest.Listen(t, w.guest, e.URL+"/stream?tab=lk"+key+"&v=issue:"+w.bug, nil), restrictedLink)
+		for what, s := range map[string]string{"page": html, "frame": f} {
+			if i := strings.Index(s, key); i >= 0 {
+				t.Errorf("NFR-01.2: %s, the issue's %s shows the guest %s: %s", when, what, key, s[max(0, i-120):i+len(key)])
+			}
+		}
+		if !strings.Contains(html, "added blocks "+tracker.RestrictedIssue+" to the links") {
+			t.Errorf("NFR-01.2: %s, the history does not name the link restricted", when)
+		}
 	}
-	check("after the key change", `data-key="SEC-1" href="/SECX-1"`)
+	check("after the key change", `data-key="SEC-1" href="/SECX-1"`, "SECX")
 	var hid string
 	e.Do(t, writer.Func(func(tx *writer.Tx) error {
 		b, err := tracker.CreateProject{By: wikiBy(w.ada, "p3"), Key: "HID", Name: "Hidden"}.ApplyResult(tx)
@@ -120,7 +139,7 @@ func TestChipsRestricted(t *testing.T) {
 		return err
 	}))
 	e.Do(t, tracker.MoveToProject{By: wikiBy(w.ada, "m1"), Issue: secIssue, Project: hid})
-	check("after the move", `data-key="SEC-1" href="/HID-1"`)
+	check("after the move", `data-key="SEC-1" href="/HID-1"`, "HID-")
 }
 
 // restricted says whether html holds SEC-1's chip marked restricted, as

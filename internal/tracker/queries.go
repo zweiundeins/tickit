@@ -408,13 +408,14 @@ type IssueRef struct {
 	Deleted    bool
 	ProjectID  string
 	// Restricted: the reader may not read its project, and the ref holds
-	// its id, key and project alone (Restrict).
+	// its id and project alone (Restrict).
 	Restricted bool
 }
 
-// Restrict is r as a reader of another project sees it: its key alone.
+// Restrict is r as a reader of another project sees it: no key, which
+// would name the project it is in now (NFR-01.2), and no summary.
 func (r IssueRef) Restrict() IssueRef {
-	return IssueRef{ID: r.ID, Key: r.Key, ProjectID: r.ProjectID, Restricted: true}
+	return IssueRef{ID: r.ID, ProjectID: r.ProjectID, Restricted: true}
 }
 
 const refColumns = `i.id, i.key, i.summary, i.type, i.status, coalesce(s.name, i.status), i.status_category, i.priority, i.assignee, i.points, i.deleted_at IS NOT NULL, i.project_id, coalesce(s.attention, 0)`
