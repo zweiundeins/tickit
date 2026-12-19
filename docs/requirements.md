@@ -173,6 +173,7 @@ Must · Source: `web/ui/components/projects.templ:23-67`; `internal/projects/mod
 1. A projects page lists every project the person can read with key, name, lead and the number of open issues, archived projects last and dimmed.
 2. Each project has a page of its own with its board, its issue list and its recent activity.
 3. A project's key appears in every issue key of the project.
+4. The project's issue list (`/issues?project=KEY`, the Issues tab) has the frame of its board and backlog: the key and "Issues" above the project's name, and the project's tabs with Issues current. A list filtered to no project or to several has no project's head; changing the filter changes the head as the list changes.
 
 #### FR-02 Create a project
 Should · Source: `web/ui/components/projects.templ:5-21`; `internal/projects/service.go:35-52` · Today: partly works. The form posts to an unauthenticated API; keys are not checked for uniqueness; the creator is not recorded (`internal/projects/service.go:31-33`).
@@ -1528,6 +1529,9 @@ Must · Source: `lith:site/content/docs/guides/streams.md:23`; `lith:site/conten
 Should · Source: inferred · Today: partly works. Pico CSS lays pages out at phone width; the slide-in panel covers the screen.
 
 1. Every page works at 320 CSS pixels; the board scrolls sideways with columns at least 260 pixels wide; cards move by touch drag and by FR-41.2's menu; the editor takes typing, lists and links on touch.
+2. On a board narrower than 30rem a column with cards is nearly the board's width, so the next one peeks in, and the board snaps to a column; a column without cards is narrow and keeps its head and count; a column longer than the screen scrolls under its head and is no taller than the screen. At every width no card is wider than its column: summaries wrap, also at long words, paths and URLs, and epics truncate.
+3. Tables that list things fit a phone's width without scrolling sideways: the projects page leaves out the lead and wraps its heads, the security log leaves out who acted and the detail. The issue list, whose columns are many, shows the summary on two lines in its first screen and scrolls its other columns in its region.
+4. A row of tabs wider than the screen scrolls sideways, fades at the edge that has more, and shows its current tab when the page opens.
 
 ### 8.6 Deployment on the shared host
 
