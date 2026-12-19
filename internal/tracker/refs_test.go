@@ -103,8 +103,20 @@ func TestRefs(t *testing.T) {
 	if err := e.do(CreateIssue{By: e.by(admin), Project: web, Type: Task, Summary: "Again", Ref: "ops-check:nats-server"}); refusal(t, err) != "WEB-1 holds the ref ops-check:nats-server already." {
 		t.Errorf("a taken ref: %v", err)
 	}
-	if err := e.do(CreateIssue{By: e.by(admin), Project: web, Type: Task, Summary: "Bad", Ref: "with space"}); refusal(t, err) != "A ref has 1 to 100 letters, digits and the characters : . _ / -." {
+	if err := e.do(CreateIssue{By: e.by(admin), Project: web, Type: Task, Summary: "Bad", Ref: "with space"}); refusal(t, err) != RefRefusal {
 		t.Errorf("a malformed ref: %v", err)
+	}
+	// FR-157.3: a ref is a URL path's tail (by-ref/{ref...}), which keeps
+	// no empty, . or .. segment.
+	for _, ref := range []string{"a//b", "a/./b", "a/../b", "/a", "a/", ".", "..", "plan/."} {
+		if _, ok := NormalizeRef(ref); ok {
+			t.Errorf("FR-157.3: the ref %q is taken", ref)
+		}
+	}
+	for _, ref := range []string{"plan/HANDOFF.md", "a.b/c..d", ".hidden/x"} {
+		if _, ok := NormalizeRef(ref); !ok {
+			t.Errorf("FR-157.3: the ref %q is refused", ref)
+		}
 	}
 	other := e.issue(admin, CreateIssue{Project: app, Ref: "ops-check:nats-server"})
 	if err := e.do(MoveToProject{By: e.by(admin), Issue: other, Project: web}); refusal(t, err) != "WEB-1 holds the ref ops-check:nats-server already." {

@@ -46,7 +46,7 @@ func (s *Writes) UpsertIssue(ctx context.Context, c Caller, project, ref string,
 	}
 	ref, ok := tracker.NormalizeRef(ref)
 	if !ok {
-		return Issue{}, false, writeRefused(tracker.FieldRef, "A ref has 1 to 100 letters, digits and the characters : . _ / -.")
+		return Issue{}, false, writeRefused(tracker.FieldRef, tracker.RefRefusal)
 	}
 	fields := map[string]json.RawMessage{}
 	for k, v := range in.Fields {

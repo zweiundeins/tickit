@@ -21,7 +21,7 @@ func refRule(ref, holder string) (string, error) {
 	v, ok := NormalizeRef(ref)
 	switch {
 	case !ok:
-		return "", tabs.Refuse(FieldRef, "A ref has 1 to 100 letters, digits and the characters : . _ / -.")
+		return "", tabs.Refuse(FieldRef, RefRefusal)
 	case holder != "":
 		return "", tabs.Refuse(FieldRef, holder+" holds the ref "+v+" already.")
 	}

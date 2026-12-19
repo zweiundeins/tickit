@@ -249,12 +249,21 @@ func NormalizeKey(key string) (string, bool) {
 	return k, true
 }
 
+// RefRefusal is the refusal of a malformed ref.
+const RefRefusal = "A ref has 1 to 100 letters, digits and the characters : . _ / -, and no empty, . or .. part between slashes."
+
 // NormalizeRef checks an issue's external reference (FR-157.3): 1 to
-// 100 characters, ASCII letters, digits and ":._/-", trimmed.
+// 100 characters, ASCII letters, digits and ":._/-", trimmed, with no
+// empty, "." or ".." path segment, which a URL path would not keep.
 func NormalizeRef(ref string) (string, bool) {
 	r := strings.TrimSpace(ref)
 	if r == "" || len(r) > MaxRef {
 		return r, false
+	}
+	for seg := range strings.SplitSeq(r, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return r, false
+		}
 	}
 	for _, c := range r {
 		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune(":._/-", c)) {
