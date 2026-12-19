@@ -940,6 +940,7 @@ Should · Source: Q26, Q27; `internal/routes/api.go:26-111` (the old routes, whi
 12. `GET /api/v1/openapi.json` describes every route, parameter, body and answer, and answers without a token: it is the API's public description and holds no data. A test checks that it lists exactly the routes the server registers.
 13. Times are RFC 3339 in UTC; projects and issues are named by their keys, people by id and display name.
 14. `GET` routes write nothing (NFR-06): a token's last use is kept in memory and stored by the hourly sweep.
+15. `serve -base-url` (`TICKIT_BASE_URL`) is the site's public URL: an absolute `http` or `https` URL with a host and maybe a path, without a user, query or fragment; `serve` refuses another value at startup, and drops a trailing slash. Every absolute URL the server makes starts with it, whatever host a request named: the page URLs of FR-154.3 and FR-158.5, and the one server of the description of FR-151.12. An `Origin` of FR-154.2 must then name its scheme and host. Without it, those URLs start with the request's `Host` (`https` with `-secure`), the description names no server, and an `Origin` must name the `Host`.
 
 #### FR-152 Export issues and pages
 Could · Source: inferred (Jira, Confluence) · Today: missing.
