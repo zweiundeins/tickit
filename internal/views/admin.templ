@@ -253,7 +253,13 @@ templ AdminGuestsTab(g AdminGuests) {
 templ AdminStatsTab(s AdminStats) {
 	<div id={ AdminStatsID } class="stack">
 		<section class="tk-box" aria-labelledby="stats-demo">
-			<header><h2 class="tk-eyebrow" id="stats-demo">The demo</h2></header>
+			<header><h2 class="tk-eyebrow" id="stats-demo">
+				if DemoOn(ctx) {
+					The demo
+				} else {
+					This instance
+				}
+			</h2></header>
 			@ui.Stats(s.Counts)
 		</section>
 		<section class="tk-box" aria-labelledby="stats-writer">

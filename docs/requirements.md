@@ -470,7 +470,7 @@ Must · Source: `wip:web/ui/pages/dashboard.templ`; `web/ui/js/signal_storage.ts
 #### FR-56 Saved filters
 Should · Source: inferred (Jira) · Today: missing.
 
-1. A person saves the current filter with a name, stars it, and finds it in a "Filters" menu; in the demo every saved filter is visible to everyone.
+1. A person saves the current filter with a name, stars it, and finds it in a "Filters" menu; every saved filter is visible to everyone.
 2. A saved filter feeds a board quick filter, a dashboard gadget (FR-60) or an issue list on a page (FR-104).
 3. The owner renames and deletes it.
 

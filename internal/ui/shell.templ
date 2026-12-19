@@ -484,14 +484,22 @@ func firstRune(s string) string {
 type FooterProps struct {
 	Version string
 	Links   []NavItem
+	// Demo names tickit a demo of lith; a private instance says it is built on lith.
+	Demo bool
 }
 
-// Footer names who runs the demo and links the privacy page.
+// Footer names who maintains tickit and links the privacy page.
 templ Footer(p FooterProps) {
 	<footer class="tk-footer">
 		<p>
 			@raw(brandSVG("tk-mark tk-mark--sm"))
-			<span>tickit, a demo of lith. Maintained by <a href="https://zweiundeins.gmbh">zwei und eins gmbh</a>.</span>
+			<span>
+				if p.Demo {
+					tickit, a demo of lith.
+				} else {
+					tickit, built on lith.
+				}
+				Maintained by <a href="https://zweiundeins.gmbh">zwei und eins gmbh</a>.</span>
 		</p>
 		<nav aria-label="Footer">
 			for _, it := range p.Links {

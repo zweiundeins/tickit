@@ -277,7 +277,7 @@ templ personCell(p people.Person) {
 
 // saveDialog saves the list's filter and sort under a name (FR-56.1).
 templ saveDialog() {
-	@ui.Dialog(ui.DialogProps{ID: "save-filter", Title: "Save filter", Description: "Everyone sees saved filters in the demo.", Size: ui.SizeSM, Footer: saveFooter()}) {
+	@ui.Dialog(ui.DialogProps{ID: "save-filter", Title: "Save filter", Description: "Everyone sees saved filters.", Size: ui.SizeSM, Footer: saveFooter()}) {
 		<form id="save-filter-form" data-on:submit__prevent={ saveFilter } data-on:datastar-fetch={ saveFilterFailed } data-effect={ saveFilterSettled }>
 			@ui.Field(ui.FieldProps{ID: "save-filter-name", Label: "Name", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_save.msg"}}) {
 				@ui.Input(ui.InputProps{ID: "save-filter-name", MaxLength: tracker.MaxFilterName, Required: true, DescribedBy: "save-filter-name-error",

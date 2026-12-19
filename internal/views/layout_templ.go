@@ -603,7 +603,7 @@ func Layout(s Shell) templ.Component {
 			Sidebar:      s.Sidebar,
 			SidebarLabel: s.SidebarLabel,
 			Notice:       demoNotice(s),
-			Footer:       ui.FooterProps{Links: []ui.NavItem{{Label: "Privacy", Href: "/privacy"}, {Label: "Design system", Href: "/design"}}},
+			Footer:       ui.FooterProps{Demo: DemoOn(ctx), Links: []ui.NavItem{{Label: "Privacy", Href: "/privacy"}, {Label: "Design system", Href: "/design"}}},
 			Width:        s.Width,
 		}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var36), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {

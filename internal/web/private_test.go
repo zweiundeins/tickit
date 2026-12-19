@@ -173,7 +173,7 @@ func TestPrivateLogin(t *testing.T) {
 		if code != http.StatusOK || !strings.Contains(body, webtest.Operator) {
 			t.Errorf("%s does not name the operator: %d", page, code)
 		}
-		for _, unwanted := range []string{"public demo", "nightly reset", `id="demo-notice"`, `id="first-visit"`, `id="report"`} {
+		for _, unwanted := range []string{"public demo", "nightly reset", "a demo of lith", `id="demo-notice"`, `id="first-visit"`, `id="report"`} {
 			if strings.Contains(body, unwanted) {
 				t.Errorf("%s holds %q", page, unwanted)
 			}
@@ -181,8 +181,16 @@ func TestPrivateLogin(t *testing.T) {
 	}
 	e.Account(t, "ada@example.com", "correct horse battery", people.NoRole)
 	e.Login(t, c, "ada@example.com", "correct horse battery")
-	if code, _ := webtest.Get(t, c, e.URL+"/projects"); code != http.StatusOK {
+	code, body := webtest.Get(t, c, e.URL+"/projects")
+	if code != http.StatusOK {
 		t.Fatalf("/projects after the login: %d", code)
+	}
+	if strings.Contains(body, "a demo of lith") || !strings.Contains(body, "tickit, built on lith.") {
+		t.Errorf("the footer of a private instance calls tickit a demo")
+	}
+	demo := webtest.Start(t)
+	if _, body := webtest.Get(t, webtest.Client(t), demo.URL+"/projects"); !strings.Contains(body, "tickit, a demo of lith.") {
+		t.Errorf("the demo's footer does not say it is a demo")
 	}
 	if code, _ := webtest.Post(t, c, e.URL+"/cmd/logout", ``); code != http.StatusOK {
 		t.Fatalf("logout: %d", code)
