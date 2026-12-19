@@ -34,12 +34,12 @@ func TestSessions(t *testing.T) {
 	if _, ok := NormalizeSession("a.b_c:d-9"); !ok {
 		t.Error("FR-157.7: a session of every allowed character is refused")
 	}
-	other := "tower"
+	other := "north"
 	e.must(EditProject{By: e.by(admin), Project: id, DefaultSession: &other})
 	if s := e.state(def); s.Session != "tickit" {
 		t.Errorf("FR-157.8: a new default changed an issue: %q", s.Session)
 	}
-	if n := e.state(e.issue(admin, CreateIssue{Project: id})); n.Session != "tower" {
+	if n := e.state(e.issue(admin, CreateIssue{Project: id})); n.Session != "north" {
 		t.Errorf("FR-157.8: the new default %q", n.Session)
 	}
 	none := ""
@@ -49,7 +49,7 @@ func TestSessions(t *testing.T) {
 	}
 
 	seen := e.state(def).Version
-	e.must(SetSession{By: e.by(rainy), Issue: def, Seen: seen, Session: "sessel"})
+	e.must(SetSession{By: e.by(rainy), Issue: def, Seen: seen, Session: "south"})
 	var c *Conflict
 	if err := e.do(SetSession{By: e.by(sunny), Issue: def, Seen: seen, Session: "other"}); !errors.As(err, &c) || c.Field != FieldSession {
 		t.Errorf("MP-08: a stale session change: %v", err)
@@ -71,7 +71,7 @@ func TestSessions(t *testing.T) {
 			changes = append(changes, x.OldRaw+">"+x.NewRaw)
 		}
 	}
-	if strings.Join(changes, " ") != "tickit>sessel sessel>" {
+	if strings.Join(changes, " ") != "tickit>south south>" {
 		t.Errorf("FR-157.7: the session's history %v", changes)
 	}
 }

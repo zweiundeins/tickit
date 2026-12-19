@@ -196,10 +196,10 @@ func TestBaseURLFlag(t *testing.T) {
 		err  bool
 	}{
 		{nil, "", "", false},
-		{[]string{"-base-url", "http://tower:7106/"}, "", "http://tower:7106", false},
+		{[]string{"-base-url", "http://intranet:7106/"}, "", "http://intranet:7106", false},
 		{[]string{"-base-url", "https://tickit.example/tracker"}, "", "https://tickit.example/tracker", false},
 		{nil, "https://tickit.example/", "https://tickit.example", false},
-		{[]string{"-base-url", "tower:7106"}, "", "", true},
+		{[]string{"-base-url", "north:7106"}, "", "", true},
 		{[]string{"-base-url", "ftp://tickit.example"}, "", "", true},
 		{[]string{"-base-url", "https://tickit.example/?a=1"}, "", "", true},
 		{nil, "/tracker", "", true},

@@ -135,7 +135,7 @@ func serveFlags(f *flag.FlagSet) *serveOptions {
 	f.BoolVar(&o.API, "api", false, "serve the JSON API under /api/v1/ and /mcp, and personal tokens on /account (FR-151, FR-153, FR-154); not with -demo")
 	f.StringVar(&o.Operator, "operator", "", "who runs this tickit and how to reach them, as the login and privacy pages show it (required without -demo)")
 	f.StringVar(&o.MCPInstructions, "mcp-instructions", "", "a Markdown file of at most 8 KB that the MCP server's instructions end with, under \"This instance\" (FR-157.6); needs -api")
-	f.StringVar(&o.BaseURL, "base-url", "", "the site's public URL, such as https://tickit.example.com or http://tower:7106/tickit, which the API's and MCP's links start with (FR-151.15); the request's host when empty")
+	f.StringVar(&o.BaseURL, "base-url", "", "the site's public URL, such as https://tickit.example.com or http://intranet:7106/tickit, which the API's and MCP's links start with (FR-151.15); the request's host when empty")
 	return o
 }
 

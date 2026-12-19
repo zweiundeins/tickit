@@ -28,28 +28,28 @@ func (w *world) siteAdmin() {
 func TestAPICategories(t *testing.T) {
 	w := newWorld(t, worldOptions{})
 	w.siteAdmin()
-	res, b := w.call("POST", "/api/v1/categories", tokOwner, `{"name":"moxi"}`)
+	res, b := w.call("POST", "/api/v1/categories", tokOwner, `{"name":"acme"}`)
 	if e := errorOf(t, b); res.StatusCode != 403 || e.Code != api.CodeForbidden {
 		t.Errorf("a project admin's create: %d %s", res.StatusCode, b)
 	}
-	var moxi api.Category
-	res, b = w.call("POST", "/api/v1/categories", tokSiteAdmin, `{"name":"moxi","description":"The agency"}`)
-	if res.StatusCode != 201 || json.Unmarshal([]byte(b), &moxi) != nil || moxi.Name != "moxi" || moxi.Description != "The agency" || moxi.ID == "" {
+	var acme api.Category
+	res, b = w.call("POST", "/api/v1/categories", tokSiteAdmin, `{"name":"acme","description":"The agency"}`)
+	if res.StatusCode != 201 || json.Unmarshal([]byte(b), &acme) != nil || acme.Name != "acme" || acme.Description != "The agency" || acme.ID == "" {
 		t.Fatalf("create: %d %s", res.StatusCode, b)
 	}
-	res, b = w.call("POST", "/api/v1/categories", tokSiteAdmin, `{"name":"MOXI"}`)
-	if e := errorOf(t, b); res.StatusCode != 422 || e.Field != "name" || e.Message != `A category named "moxi" exists.` {
+	res, b = w.call("POST", "/api/v1/categories", tokSiteAdmin, `{"name":"ACME"}`)
+	if e := errorOf(t, b); res.StatusCode != 422 || e.Field != "name" || e.Message != `A category named "acme" exists.` {
 		t.Errorf("a taken name: %d %s", res.StatusCode, b)
 	}
 	if res, b := w.call("POST", "/api/v1/categories", tokReadOnly, `{"name":"x"}`); res.StatusCode != 403 {
 		t.Errorf("a read-only token: %d %s", res.StatusCode, b)
 	}
-	sec := moxi.ID
+	sec := acme.ID
 	w.e.Do(t, tracker.EditProject{By: w.by("owner"), Project: w.ids["sec"], Category: &sec})
 	w.e.Do(t, tracker.EditProject{By: w.by("owner"), Project: w.ids["opn"], Category: &sec})
 	var list struct{ Categories []api.Category }
 	w.get("/api/v1/categories", tokOther, 200, &list)
-	if len(list.Categories) != 1 || list.Categories[0].Projects != 1 || list.Categories[0].ID != moxi.ID {
+	if len(list.Categories) != 1 || list.Categories[0].Projects != 1 || list.Categories[0].ID != acme.ID {
 		t.Errorf("other reads OPN alone: %+v", list.Categories)
 	}
 	w.get("/api/v1/categories", tokOwner, 200, &list)
@@ -92,14 +92,14 @@ func TestAPICategories(t *testing.T) {
 func TestAPIProjectCategory(t *testing.T) {
 	w := newWorld(t, worldOptions{})
 	w.siteAdmin()
-	var moxi, personal api.Category
-	_, b := w.call("POST", "/api/v1/categories", tokSiteAdmin, `{"name":"moxi"}`)
-	json.Unmarshal([]byte(b), &moxi)
+	var acme, personal api.Category
+	_, b := w.call("POST", "/api/v1/categories", tokSiteAdmin, `{"name":"acme"}`)
+	json.Unmarshal([]byte(b), &acme)
 	_, b = w.call("POST", "/api/v1/categories", tokSiteAdmin, `{"name":"personal"}`)
 	json.Unmarshal([]byte(b), &personal)
 	var p api.Project
-	res, b := w.call("POST", "/api/v1/projects", tokOwner, `{"key":"bbz","name":"moxi: bbz","category":"MOXI"}`)
-	if res.StatusCode != 201 || json.Unmarshal([]byte(b), &p) != nil || p.Category != "moxi" {
+	res, b := w.call("POST", "/api/v1/projects", tokOwner, `{"key":"bbz","name":"acme: bbz","category":"ACME"}`)
+	if res.StatusCode != 201 || json.Unmarshal([]byte(b), &p) != nil || p.Category != "acme" {
 		t.Fatalf("create: %d %s", res.StatusCode, b)
 	}
 	res, b = w.call("POST", "/api/v1/projects", tokOwner, `{"key":"bad","name":"Bad","category":"nowhere"}`)
@@ -111,7 +111,7 @@ func TestAPIProjectCategory(t *testing.T) {
 		t.Errorf("PATCH: %d %s", res.StatusCode, b)
 	}
 	var list struct{ Projects []api.Project }
-	for q, want := range map[string]string{"moxi": "BBZ", moxi.ID: "BBZ", "Personal": "OPN"} {
+	for q, want := range map[string]string{"acme": "BBZ", acme.ID: "BBZ", "Personal": "OPN"} {
 		w.get("/api/v1/projects?category="+q, tokOwner, 200, &list)
 		if len(list.Projects) != 1 || list.Projects[0].Key != want {
 			t.Errorf("?category=%s: %+v", q, list.Projects)
@@ -125,7 +125,7 @@ func TestAPIProjectCategory(t *testing.T) {
 		t.Errorf("a PATCH without the admin's right: %d %s", res.StatusCode, b)
 	}
 	for _, key := range []string{"SEC", "NOPE"} {
-		if res, b := w.call("PATCH", "/api/v1/projects/"+key, tokOther, `{"category":"moxi"}`); res.StatusCode != 404 {
+		if res, b := w.call("PATCH", "/api/v1/projects/"+key, tokOther, `{"category":"acme"}`); res.StatusCode != 404 {
 			t.Errorf("PATCH of %s, which other may not read: %d %s", key, res.StatusCode, b)
 		}
 	}

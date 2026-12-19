@@ -617,11 +617,11 @@ func TestTools(t *testing.T) {
 		{"list_projects", nil, "Projects", []any{api.ProjectQuery{}}, api.ClassRead,
 			map[string]any{"projects": []api.Project{{Key: "WEB", Name: "Website", Lead: &ann, Statuses: []api.Status{todo}, OpenIssues: 3}}}},
 		// FR-159.5
-		{"list_projects", map[string]any{"category": "moxi"}, "Projects", []any{api.ProjectQuery{Category: "moxi"}}, api.ClassRead,
+		{"list_projects", map[string]any{"category": "acme"}, "Projects", []any{api.ProjectQuery{Category: "acme"}}, api.ClassRead,
 			map[string]any{"projects": []api.Project{{Key: "WEB", Name: "Website", Lead: &ann, Statuses: []api.Status{todo}, OpenIssues: 3}}}},
-		{"list_categories", nil, "Categories", nil, api.ClassRead, map[string]any{"categories": []api.Category{moxi}}},
-		{"create_project", map[string]any{"key": "bbz", "name": "moxi: bbz", "category": "moxi"}, "CreateProject",
-			[]any{api.NewProject{Key: "bbz", Name: "moxi: bbz", Category: "moxi"}}, api.ClassCreate,
+		{"list_categories", nil, "Categories", nil, api.ClassRead, map[string]any{"categories": []api.Category{acme}}},
+		{"create_project", map[string]any{"key": "bbz", "name": "acme: bbz", "category": "acme"}, "CreateProject",
+			[]any{api.NewProject{Key: "bbz", Name: "acme: bbz", Category: "acme"}}, api.ClassCreate,
 			projectWriteOut{Key: "OPS", Name: "Operations", URL: f.url + "/projects/OPS"}},
 		// FR-157.2
 		{"list_projects", map[string]any{"repo": "/develop/web"}, "Projects", []any{api.ProjectQuery{Repo: "/develop/web"}}, api.ClassRead,

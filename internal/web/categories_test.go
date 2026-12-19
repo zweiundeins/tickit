@@ -39,18 +39,18 @@ func TestAdminCategories(t *testing.T) {
 			t.Fatalf("%s: %d %s", path, code, msg)
 		}
 	}
-	post("/cmd/admin/categories/create", `{"tab":"tab1","op":"op1","name":"moxi","description":"The agency"}`)
-	if f := webtest.Next(t, events, `>moxi</td>`); !strings.Contains(f, `aria-label="Edit moxi"`) { // FR-159.1: the name and the description
+	post("/cmd/admin/categories/create", `{"tab":"tab1","op":"op1","name":"acme","description":"The agency"}`)
+	if f := webtest.Next(t, events, `>acme</td>`); !strings.Contains(f, `aria-label="Edit acme"`) { // FR-159.1: the name and the description
 		t.Errorf("the edit button is not named Edit:\n%s", f)
 	}
-	post("/cmd/admin/categories/create", `{"tab":"tab1","op":"op2","name":"MOXI"}`)
-	webtest.Next(t, events, `"op2":{"ok":false,"msg":"A category named \"moxi\" exists.","field":"name"}`)
+	post("/cmd/admin/categories/create", `{"tab":"tab1","op":"op2","name":"ACME"}`)
+	webtest.Next(t, events, `"op2":{"ok":false,"msg":"A category named \"acme\" exists.","field":"name"}`)
 	var id string
 	if err := e.DB.R.QueryRow(`SELECT id FROM project_categories`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	post("/cmd/admin/categories/edit", `{"tab":"tab1","op":"op3","category":"`+id+`","name":"Moxi","description":""}`)
-	webtest.Next(t, events, `>Moxi</td>`)
+	post("/cmd/admin/categories/edit", `{"tab":"tab1","op":"op3","category":"`+id+`","name":"Acme","description":""}`)
+	webtest.Next(t, events, `>Acme</td>`)
 	post("/cmd/admin/categories/delete", `{"tab":"tab1","op":"op4","category":"`+id+`"}`)
 	webtest.Next(t, events, "No categories yet")
 }
@@ -67,7 +67,7 @@ func TestProjectsByCategory(t *testing.T) {
 	if _, page := webtest.Get(t, c, e.URL+"/projects"); strings.Contains(page, "projects-category") || strings.Contains(page, "No category") {
 		t.Error("a site without categories shows the filter or a group")
 	}
-	webtest.Post(t, c, e.URL+"/cmd/admin/categories/create", `{"tab":"tab1","op":"op1","name":"moxi"}`)
+	webtest.Post(t, c, e.URL+"/cmd/admin/categories/create", `{"tab":"tab1","op":"op1","name":"acme"}`)
 	var id string
 	if err := e.DB.R.QueryRow(`SELECT id FROM project_categories`).Scan(&id); err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func TestProjectsByCategory(t *testing.T) {
 		t.Errorf("the groups %v", order)
 	}
 	if i, n, j := strings.Index(frame, ">WEB</span>"), strings.Index(frame, "No category"), strings.Index(frame, ">APP</span>"); i < 0 || n < i || j < n {
-		t.Errorf("WEB is not under moxi before APP under No category")
+		t.Errorf("WEB is not under acme before APP under No category")
 	}
 	if p, _ := tracker.ProjectByKey(t.Context(), e.DB.R, "WEB"); p.Category != id {
 		t.Errorf("WEB's category %q", p.Category)

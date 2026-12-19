@@ -11,7 +11,7 @@ import (
 // project; the start is the first To Do status unless named.
 func TestNewWorkflow(t *testing.T) {
 	w, err := NewWorkflow(Workflow{Statuses: []Status{
-		{Name: "Open", Category: ToDo}, {Name: " Waiting for Michael ", Category: InProgress, Attention: true},
+		{Name: "Open", Category: ToDo}, {Name: " Waiting for Ada ", Category: InProgress, Attention: true},
 		{ID: "closed", Name: "Done", Category: Done}, {Name: "C5", Category: ToDo},
 	}})
 	if err != nil {
@@ -21,7 +21,7 @@ func TestNewWorkflow(t *testing.T) {
 	for _, s := range w.Statuses {
 		ids = append(ids, s.ID)
 	}
-	if strings.Join(ids, " ") != "open waiting-for-michael closed status-c5" || w.Start != "open" || !w.Statuses[1].Attention || w.Statuses[1].Name != "Waiting for Michael" || w.Follows != nil {
+	if strings.Join(ids, " ") != "open waiting-for-ada closed status-c5" || w.Start != "open" || !w.Statuses[1].Attention || w.Statuses[1].Name != "Waiting for Ada" || w.Follows != nil {
 		t.Errorf("the workflow %+v", w)
 	}
 	if w, err := NewWorkflow(Workflow{Statuses: []Status{{Name: "Doing", Category: InProgress}, {Name: "Done", Category: Done}}}); err != nil || w.Start != "doing" {
@@ -60,10 +60,10 @@ func TestNewWorkflow(t *testing.T) {
 func TestCreateProjectWorkflowAndRepo(t *testing.T) {
 	e := newEnv(t)
 	wf := Workflow{Statuses: []Status{{Name: "Backlog", Category: ToDo}, {Name: "Open", Category: ToDo},
-		{Name: "Waiting for Michael", Category: InProgress, Attention: true}, {Name: "Done", Category: Done}}, Start: "Open"}
+		{Name: "Waiting for Ada", Category: InProgress, Attention: true}, {Name: "Done", Category: Done}}, Start: "Open"}
 	id := e.result(CreateProject{By: e.by(admin), Key: "OPS", Name: "Ops", Repo: " /develop/ops ", Workflow: &wf})["id"]
 	got := e.row(`SELECT group_concat(id || ':' || category || ':' || attention || ':' || board_column, ' ') FROM (SELECT * FROM statuses WHERE project_id = ? ORDER BY position)`, id)
-	if got != "backlog:todo:0: open:todo:0:open waiting-for-michael:inprogress:1:waiting-for-michael done:done:0:done" {
+	if got != "backlog:todo:0: open:todo:0:open waiting-for-ada:inprogress:1:waiting-for-ada done:done:0:done" {
 		t.Errorf("statuses %s", got)
 	}
 	start := e.issue(admin, CreateIssue{Project: id})

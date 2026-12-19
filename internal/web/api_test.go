@@ -513,8 +513,8 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.e.Do(t, tracker.CreateProjectCategory{By: tabs.By{Actor: root, Op: "cat1", At: time.Now()}, Name: "moxi", Description: "The agency"})
-	cat := "moxi"
+	a.e.Do(t, tracker.CreateProjectCategory{By: tabs.By{Actor: root, Op: "cat1", At: time.Now()}, Name: "acme", Description: "The agency"})
+	cat := "acme"
 	a.e.Do(t, writer.Func(func(tx *writer.Tx) error {
 		c, err := tracker.ProjectCategoryByRef(tx.Context(), tx, cat)
 		if err != nil {
@@ -568,7 +568,7 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 		{"search_issues", map[string]any{"project": []string{"WEB"}, "limit": 1}, "/api/v1/issues?project=WEB&limit=1"},
 		{"search_issues", map[string]any{"status": []string{"To Do"}, "assignee": []string{"unassigned"}}, "/api/v1/issues?status=To+Do&assignee=unassigned"},
 		{"search_issues", map[string]any{"priority": []string{"Medium"}, "type": []string{"STORY", "bug"}}, "/api/v1/issues?priority=Medium&type=STORY&type=bug"},
-		// FR-157.5: sessel's question, open issues due by a day in every project.
+		// FR-157.5: south's question, open issues due by a day in every project.
 		{"search_issues", map[string]any{"due_to": "2027-01-31", "category": []string{"todo", "inprogress"}, "sort": "due", "dir": "asc"},
 			"/api/v1/issues?due_to=2027-01-31&category=todo&category=inprogress&sort=due&dir=asc"},
 		{"list_projects", map[string]any{"repo": "/develop/web"}, "/api/v1/projects?repo=/develop/web"},
@@ -697,17 +697,17 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 
 	// create_project (FR-154.3): key, name and the board's URL of the
 	// project the route lists; its key answers the route the kept project.
-	res, got = tool("create_project", map[string]any{"key": "ops", "name": "Operations", "category": "moxi", "idempotency_key": "mcp-project"})
+	res, got = tool("create_project", map[string]any{"key": "ops", "name": "Operations", "category": "acme", "idempotency_key": "mcp-project"})
 	ok("create_project", res)
 	b, _ := json.Marshal(map[string]string{"key": "OPS", "name": "Operations", "url": a.e.URL + "/projects/OPS"})
 	sameJSONText(t, "create_project", got, string(b))
 	var projects struct{ Projects []api.Project }
 	json.Unmarshal([]byte(route(200, "GET", "/api/v1/projects", "")), &projects)
 	i := slices.IndexFunc(projects.Projects, func(p api.Project) bool { return p.Key == "OPS" })
-	if i < 0 || projects.Projects[i].Lead == nil || projects.Projects[i].Lead.ID != a.ada.ID || projects.Projects[i].Category != "moxi" {
+	if i < 0 || projects.Projects[i].Lead == nil || projects.Projects[i].Lead.ID != a.ada.ID || projects.Projects[i].Category != "acme" {
 		t.Fatalf("FR-02: the projects after create_project: %+v", projects.Projects)
 	}
-	res2, replay = a.call("POST", "/api/v1/projects", tok, `{"key":"ops","name":"Operations","category":"moxi"}`, "Idempotency-Key", "mcp-project")
+	res2, replay = a.call("POST", "/api/v1/projects", tok, `{"key":"ops","name":"Operations","category":"acme"}`, "Idempotency-Key", "mcp-project")
 	var kept api.Project
 	if json.Unmarshal([]byte(replay), &kept); res2.StatusCode != 201 || res2.Header.Get("Idempotent-Replayed") != "true" || !reflect.DeepEqual(kept, projects.Projects[i]) {
 		t.Errorf("FR-154.3: the route with create_project's key: %d %s", res2.StatusCode, replay)
@@ -749,7 +749,7 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 		args map[string]any
 		path string
 	}{
-		{"list_projects", map[string]any{"category": "MOXI"}, "/api/v1/projects?category=MOXI"},
+		{"list_projects", map[string]any{"category": "ACME"}, "/api/v1/projects?category=ACME"},
 		{"list_categories", map[string]any{}, "/api/v1/categories"},
 	} {
 		called[r.name] = true
@@ -760,7 +760,7 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 		ok(r.name, res)
 		got, _ := json.Marshal(res.StructuredContent)
 		answer, want := a.call("GET", r.path, catTok, "")
-		if answer.StatusCode != 200 || !strings.Contains(want, `"moxi"`) {
+		if answer.StatusCode != 200 || !strings.Contains(want, `"acme"`) {
 			t.Fatalf("GET %s: %d %s", r.path, answer.StatusCode, want)
 		}
 		sameJSONText(t, r.name, string(got), want)
@@ -787,14 +787,14 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 		t.Errorf("FR-157.8: create_issue without a session: %s", read)
 	}
 	sesCall("create_issue", map[string]any{"project": "SES", "type": "task", "summary": "Own", "session": "libretto"})
-	sesCall("update_issue", map[string]any{"key": short.Key, "session": "tower"})
-	sesCall("upsert_issue", map[string]any{"project": "SES", "ref": "ops-check:x", "type": "task", "summary": "Kept", "session": "sessel"})
+	sesCall("update_issue", map[string]any{"key": short.Key, "session": "north"})
+	sesCall("upsert_issue", map[string]any{"project": "SES", "ref": "ops-check:x", "type": "task", "summary": "Kept", "session": "south"})
 	for _, r := range []struct {
 		name string
 		args map[string]any
 		path string
 	}{
-		{"search_issues", map[string]any{"session": []string{"tower", "sessel"}, "sort": "key", "dir": "asc"}, "/api/v1/issues?session=tower,sessel&sort=key&dir=asc"},
+		{"search_issues", map[string]any{"session": []string{"north", "south"}, "sort": "key", "dir": "asc"}, "/api/v1/issues?session=north,south&sort=key&dir=asc"},
 		{"search_issues", map[string]any{"project": []string{"SES"}, "session": []string{"none"}}, "/api/v1/issues?project=SES&session=none"},
 		{"get_issue", map[string]any{"key": short.Key}, "/api/v1/issues/" + short.Key},
 		{"list_projects", map[string]any{"repo": ""}, "/api/v1/projects"},
@@ -806,7 +806,7 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 		}
 		sameJSONText(t, r.name, got, markupOnly(t, want))
 	}
-	if got := sesCall("search_issues", map[string]any{"session": []string{"tower", "sessel"}, "sort": "key", "dir": "asc"}); !strings.Contains(got, `"session":"tower"`) || !strings.Contains(got, `"session":"sessel"`) || strings.Contains(got, "libretto") {
+	if got := sesCall("search_issues", map[string]any{"session": []string{"north", "south"}, "sort": "key", "dir": "asc"}); !strings.Contains(got, `"session":"north"`) || !strings.Contains(got, `"session":"south"`) || strings.Contains(got, "libretto") {
 		t.Errorf("FR-157.9: search_issues by session: %s", got)
 	}
 	if got := sesCall("list_projects", map[string]any{}); !strings.Contains(got, `"default_session":"tickit"`) {

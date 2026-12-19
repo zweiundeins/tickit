@@ -22,7 +22,7 @@ func TestBaseURL(t *testing.T) {
 		name, base string
 	}{
 		{"without", ""},
-		{"with a host", "http://tower:7106"},
+		{"with a host", "http://intranet:7106"},
 		{"with a path", "https://tickit.example/tracker"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -71,7 +71,7 @@ func TestRebuild(t *testing.T) {
 	e.must(SetDue{By: e.by(sunny), Issue: web1, Seen: 1 << 40, Due: "2026-12-24"})
 	// FR-157.7, FR-157.8: a session set and changed, a project's default given to a new issue.
 	e.must(SetSession{By: e.by(sunny), Issue: web1, Seen: 1 << 40, Session: "tickit"})
-	e.must(SetSession{By: e.by(sunny), Issue: web1, Seen: 1 << 40, Session: "sessel"})
+	e.must(SetSession{By: e.by(sunny), Issue: web1, Seen: 1 << 40, Session: "south"})
 	dflt := "libretto"
 	e.must(EditProject{By: e.by(admin), Project: e.app, DefaultSession: &dflt})
 	e.issue(sunny, CreateIssue{Project: e.app, Summary: "With the default"})

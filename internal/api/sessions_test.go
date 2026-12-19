@@ -31,21 +31,21 @@ func TestAPISessions(t *testing.T) {
 	if res.StatusCode != 201 || !strings.Contains(b, `"session":"tickit"`) {
 		t.Errorf("FR-157.8: an upsert's create: %d %s", res.StatusCode, b)
 	}
-	res, b = w.call("PUT", "/api/v1/projects/SES/issues/by-ref/ops-check:x", tokOwner, `{"session":"tower"}`)
-	if res.StatusCode != 200 || !strings.Contains(b, `"session":"tower"`) {
+	res, b = w.call("PUT", "/api/v1/projects/SES/issues/by-ref/ops-check:x", tokOwner, `{"session":"north"}`)
+	if res.StatusCode != 200 || !strings.Contains(b, `"session":"north"`) {
 		t.Errorf("FR-157.7: an upsert's change: %d %s", res.StatusCode, b)
 	}
 	if res, b := w.call("PATCH", "/api/v1/projects/SES", tokOwner, `{"default_session":null}`); res.StatusCode != 200 || strings.Contains(b, "default_session") {
 		t.Errorf("FR-157.8: PATCH default_session null: %d %s", res.StatusCode, b)
 	}
-	if res, b := w.call("PATCH", "/api/v1/projects/SES", tokOwner, `{"default_session":"sessel"}`); res.StatusCode != 200 || !strings.Contains(b, `"default_session":"sessel"`) {
+	if res, b := w.call("PATCH", "/api/v1/projects/SES", tokOwner, `{"default_session":"south"}`); res.StatusCode != 200 || !strings.Contains(b, `"default_session":"south"`) {
 		t.Errorf("FR-157.8: PATCH default_session: %d %s", res.StatusCode, b)
 	}
 	var list struct{ Projects []api.Project }
 	w.get("/api/v1/projects", tokOwner, 200, &list)
 	found := false
 	for _, x := range list.Projects {
-		found = found || x.Key == "SES" && x.DefaultSession == "sessel"
+		found = found || x.Key == "SES" && x.DefaultSession == "south"
 	}
 	if !found {
 		t.Errorf("FR-157.8: the list %+v", list.Projects)
@@ -76,8 +76,8 @@ func TestAPISessions(t *testing.T) {
 	}
 	for q, want := range map[string]string{
 		"session=libretto":               "SES-2=libretto",
-		"session=libretto,tower":         "SES-2=libretto SES-3=tower",
-		"session=libretto&session=tower": "SES-2=libretto SES-3=tower",
+		"session=libretto,north":         "SES-2=libretto SES-3=north",
+		"session=libretto&session=north": "SES-2=libretto SES-3=north",
 		"session=none":                   "SES-1=",
 	} {
 		if got := keys(q); got != want {

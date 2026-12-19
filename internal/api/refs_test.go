@@ -16,12 +16,12 @@ import (
 func TestAPICreateProjectWorkflow(t *testing.T) {
 	w := newWorld(t, worldOptions{})
 	res, b := w.call("POST", "/api/v1/projects", tokOwner, `{"key":"ops","name":"Operations","repo":"/develop/ops",
-		"statuses":[{"name":"Open","category":"todo"},{"name":"Waiting for Michael","category":"InProgress","attention":true},{"id":"closed","name":"Done","category":"done"}],"start":"open"}`)
+		"statuses":[{"name":"Open","category":"todo"},{"name":"Waiting for Ada","category":"InProgress","attention":true},{"id":"closed","name":"Done","category":"done"}],"start":"open"}`)
 	var p api.Project
 	if res.StatusCode != http.StatusCreated || json.Unmarshal([]byte(b), &p) != nil {
 		t.Fatalf("create: %d %s", res.StatusCode, b)
 	}
-	want := []api.Status{{ID: "open", Name: "Open", Category: "todo"}, {ID: "waiting-for-michael", Name: "Waiting for Michael", Category: "inprogress", Attention: true},
+	want := []api.Status{{ID: "open", Name: "Open", Category: "todo"}, {ID: "waiting-for-ada", Name: "Waiting for Ada", Category: "inprogress", Attention: true},
 		{ID: "closed", Name: "Done", Category: "done"}}
 	if p.Repo != "/develop/ops" || len(p.Statuses) != 3 || p.Statuses[0] != want[0] || p.Statuses[1] != want[1] || p.Statuses[2] != want[2] {
 		t.Errorf("created %+v", p)
@@ -191,7 +191,7 @@ func TestAPIUpsertByRef(t *testing.T) {
 	}
 }
 
-// FR-157.5: what sessel asks: the open issues due by a day, across every
+// FR-157.5: what south asks: the open issues due by a day, across every
 // project the token's person reads, soonest first.
 func TestAPIDueBeforeAcrossProjects(t *testing.T) {
 	w := newWorld(t, worldOptions{})
