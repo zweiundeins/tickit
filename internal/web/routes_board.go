@@ -37,15 +37,16 @@ import (
 //	settings:<KEY>       a project's members, components and limits (Admins)
 func (s *Server) routesBoard() {
 	s.get("GET /projects", http.HandlerFunc(s.projectsPage))
-	s.get("GET /projects/{key}", http.HandlerFunc(s.boardPage), "/projects/WEB", "/projects/nope")
-	s.get("GET /projects/{key}/board", http.HandlerFunc(s.boardPage), "/projects/WEB/board", "/projects/WEB/board?assignee=me&type=bug&label=x&q=y", "/projects/NOPE/board")
-	s.get("GET /projects/{key}/backlog", http.HandlerFunc(s.backlogPage), "/projects/WEB/backlog")
-	s.get("GET /projects/{key}/activity", http.HandlerFunc(s.activityPage), "/projects/WEB/activity")
-	s.get("GET /projects/{key}/settings", http.HandlerFunc(s.settingsPage), "/projects/WEB/settings")
+	s.get("GET /projects/{key}", s.projectKeyNow(s.boardPage), "/projects/WEB", "/projects/nope")
+	s.get("GET /projects/{key}/board", s.projectKeyNow(s.boardPage), "/projects/WEB/board", "/projects/WEB/board?assignee=me&type=bug&label=x&q=y", "/projects/NOPE/board")
+	s.get("GET /projects/{key}/backlog", s.projectKeyNow(s.backlogPage), "/projects/WEB/backlog")
+	s.get("GET /projects/{key}/activity", s.projectKeyNow(s.activityPage), "/projects/WEB/activity")
+	s.get("GET /projects/{key}/settings", s.projectKeyNow(s.settingsPage), "/projects/WEB/settings")
 	s.get("GET /projects/{key}/people", http.HandlerFunc(s.memberPick), "/projects/WEB/people?q=", "/projects/WEB/people?q=ad", "/projects/NOPE/people?q=")
 
 	s.post("POST /cmd/projects/create", s.createProject)
 	s.post("POST /cmd/projects/edit", s.editProject)
+	s.post("POST /cmd/projects/key", s.changeKey)
 	s.post("POST /cmd/projects/archive", s.archiveProject)
 	s.post("POST /cmd/projects/component", s.defineComponent)
 	s.post("POST /cmd/projects/component/remove", s.removeComponent)
@@ -246,6 +247,51 @@ func (s *Server) editProject(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// changeKey changes a project's key (FR-07.1) and sends the page to the
+// settings under the new key.
+func (s *Server) changeKey(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		projectRequest
+		Key string `json:"key"`
+	}
+	a, ok := s.decode(w, r, classField, &req)
+	if !ok {
+		return
+	}
+	if id, ok := s.projectID(w, r, req.Project); ok {
+		s.actResult(w, r, a, tracker.ChangeProjectKey{By: a.By, Project: id, Key: req.Key}, func(res []byte) string {
+			var v struct{ Key string }
+			json.Unmarshal(res, &v)
+			return "/projects/" + v.Key + "/settings"
+		})
+	}
+}
+
+// projectKeyNow sends a project's page under an old key to the same page
+// under the key now, for whoever may read the project (FR-07.2).
+func (s *Server) projectKeyNow(h http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		key := r.PathValue("key")
+		now, _ := s.db.ViewValue(ctx, func(tx *sql.Tx) (string, error) {
+			p, err := readableProject(ctx, tx, people.Actor(ctx), key)
+			if k, _ := tracker.NormalizeKey(key); err != nil || p.Key == k {
+				return "", nil
+			}
+			return p.Key, nil
+		})
+		if now == "" {
+			h(w, r)
+			return
+		}
+		to := "/projects/" + now + strings.TrimPrefix(r.URL.Path, "/projects/"+key)
+		if r.URL.RawQuery != "" {
+			to += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, to, http.StatusMovedPermanently)
+	})
+}
+
 func (s *Server) archiveProject(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		projectRequest
@@ -379,8 +425,12 @@ func (s *Server) boardPage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		saved = slices.DeleteFunc(saved, func(sf tracker.SavedFilter) bool { // those of other projects alone
-			return len(sf.Filter.Projects) > 0 && !slices.Contains(sf.Filter.Projects, p.Key) && sf.ID != savedID
+		keys, err := tracker.ProjectKeys(ctx, q, p)
+		if err != nil {
+			return Page{}, err
+		}
+		saved = slices.DeleteFunc(saved, func(sf tracker.SavedFilter) bool { // those of other projects alone, by any of its keys
+			return len(sf.Filter.Projects) > 0 && !slices.ContainsFunc(keys, func(k string) bool { return slices.Contains(sf.Filter.Projects, k) }) && sf.ID != savedID
 		})
 		applied, f := boardFilter(saved, savedID, quick)
 		lanes, err := readLanes(ctx, q, p.ID, f.Normalize(me.ID), group)
@@ -950,7 +1000,13 @@ func readSettings(ctx context.Context, q sqlite.Querier, p tracker.Project) (vie
 	for i, m := range l.Members {
 		ids[i] = m.Person
 	}
-	l.People, err = people.Lookup(ctx, q, ids...)
+	if l.People, err = people.Lookup(ctx, q, ids...); err != nil {
+		return l, err
+	}
+	if l.OldKeys, err = access.OldKeys(ctx, q, access.ProjectScope(p.ID)); err != nil {
+		return l, err
+	}
+	l.Issues, err = tracker.IssueCount(ctx, q, p.ID)
 	return l, err
 }
 
@@ -1003,7 +1059,7 @@ func (s *Server) settingsView(ctx context.Context, q sqlite.Querier, actor peopl
 			if err != nil {
 				return nil, err
 			}
-			return patches(ctx, views.MembersRegion(l), views.ComponentsRegion(l), views.WorkflowRegion(wf), views.ColumnsRegion(wf))
+			return patches(ctx, views.MembersRegion(l), views.ComponentsRegion(l), views.KeyRegion(l), views.WorkflowRegion(wf), views.ColumnsRegion(wf))
 		},
 	}, nil
 }

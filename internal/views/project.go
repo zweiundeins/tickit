@@ -118,21 +118,34 @@ func projectCategoryOptions(s Settings) []ui.Option {
 	return opts
 }
 
-// SettingsLive is the settings' shared region: the members with their
-// roles and the components.
+// SettingsLive is the settings' shared regions: the members with their
+// roles, the components, and the key with the keys before it and the
+// issues a change gives new keys (FR-07).
 type SettingsLive struct {
 	Project    tracker.Project
 	Members    []tracker.Member
 	People     map[string]people.Person
 	Components []tracker.Component
+	OldKeys    []string
+	Issues     int
 }
 
 // SettingsID is the id of the settings' members region; ComponentsID of
-// their components.
+// their components; KeyID of their key.
 const (
 	SettingsID   = "project-settings"
 	ComponentsID = "project-components"
+	KeyID        = "project-key"
 )
+
+// oldKeysText says what a project's old keys do (FR-07.2).
+func oldKeysText(keys []string) string {
+	if len(keys) == 1 {
+		return "The old key " + keys[0] + " still leads to this project and its issues, and no other project can take it."
+	}
+	list := strings.Join(keys[:len(keys)-1], ", ") + " and " + keys[len(keys)-1]
+	return "The old keys " + list + " still lead to this project and its issues, and no other project can take them."
+}
 
 // settingsTabs are the tabs of a project's settings.
 var settingsTabs = []string{"Details", "Members", "Components", "Workflow and board", "Danger zone"}

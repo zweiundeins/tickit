@@ -26,6 +26,17 @@ var (
 	saveDetails    = Act("_pd.op", "/cmd/projects/edit", "project: "+settingsProject+", name: $_pd.name, description: $_pd.description, lead: $_pd.lead, repo: $_pd.repo, category: $_pd.category")
 	detailsSettled = Settle("_pd.op", "$_pd.msg = o.ok ? 'Saved.' : o.msg, $_pd.field = o.ok ? '' : (o.field || '')")
 
+	// A key change (FR-07.1) asks first, with the key now and the count
+	// of issues from the live region, then goes to the settings under the
+	// new key ($_goto).
+	upperNewKey = `$_pk.key = $_pk.key.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6), $_pk.msg = ''`
+	changeKey   = `$_pk.key && (el.dataset.asked ? (delete el.dataset.asked, ` + Act("_pk.op", "/cmd/projects/key", "project: "+settingsProject+", key: $_pk.key") + `) : ` +
+		`((d, r) => { const n = +r.dataset.issues; d.querySelector('.tk-confirm__text').textContent = 'Change the key ' + r.dataset.key + ' to ' + $_pk.key + '? ' + ` +
+		`(n === 0 ? 'The project has no issues yet.' : (n === 1 ? 'Its issue gets a new key: ' : 'Its ' + n.toLocaleString('en') + ' issues get new keys: ') + r.dataset.key + '-1 becomes ' + $_pk.key + '-1.') + ' The old keys keep working.'; ` +
+		`d.querySelector('[data-confirm] .tk-btn__label').textContent = 'Change key'; d.asker = el; d.showModal() })(document.getElementById('` + ConfirmID + `'), document.getElementById('` + KeyID + `')))`
+	submitKey  = `document.getElementById('pk-change').click()`
+	keySettled = Settle("_pk.op", "o.ok || ($_pk.msg = o.msg)")
+
 	archive        = Act("_ar.op", "/cmd/projects/archive", "project: "+settingsProject+", archived: el.dataset.archived === 'true'")
 	archiveSettled = Settle("_ar.op", "o.ok ? location.reload() : ($_ar.msg = o.msg)")
 

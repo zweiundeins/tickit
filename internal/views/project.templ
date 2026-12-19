@@ -110,7 +110,7 @@ templ createProject() {
 				@ui.Input(ui.InputProps{ID: name.ID, MaxLength: tracker.MaxProjectName, Required: true, DescribedBy: name.DescribedBy(), Autocomplete: "off",
 					Attrs: map[string]any{"data-bind": "_np.name", "data-on:input": suggestKey, "data-attr:readonly": Pending("_np.op"), "autofocus": true}})
 			}
-			{{ key := ui.FieldProps{ID: "np-key", Label: "Key", Hint: "2 to 6 letters, proposed from the name. Every issue key starts with it, as in ABC-12; it never changes.", Required: true, ErrorAttrs: map[string]any{"data-text": "$_np.err.key"}} }}
+			{{ key := ui.FieldProps{ID: "np-key", Label: "Key", Hint: "2 to 6 letters, proposed from the name. Every issue key starts with it, as in ABC-12.", Required: true, ErrorAttrs: map[string]any{"data-text": "$_np.err.key"}} }}
 			@ui.Field(key) {
 				@ui.Input(ui.InputProps{ID: key.ID, MaxLength: tracker.MaxKey, Required: true, DescribedBy: key.DescribedBy(), Autocomplete: "off", Class: "tk-np__key",
 					Attrs: map[string]any{"data-bind": "_np.key", "data-on:input": upperKey, "data-attr:readonly": Pending("_np.op"), "pattern": "[A-Za-z]{2,6}", "spellcheck": "false"}})
@@ -177,7 +177,7 @@ templ SettingsPage(s Settings) {
 	<div
 		class="tk-settings stack"
 		data-project={ s.Project.Key }
-		data-signals={ `{_pd: {op: '', msg: '', field: '', name: ` + jsString(s.Project.Name) + `, description: ` + jsString(s.Project.Description) + `, lead: ` + jsString(s.Project.Lead) + `, repo: ` + jsString(s.Project.Repo) + `, category: ` + jsString(s.Project.Category) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member', pres: []}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: '', name: '', description: ''}, _cx: {op: '', msg: ''}, _stab: 0}` }
+		data-signals={ `{_pd: {op: '', msg: '', field: '', name: ` + jsString(s.Project.Name) + `, description: ` + jsString(s.Project.Description) + `, lead: ` + jsString(s.Project.Lead) + `, repo: ` + jsString(s.Project.Repo) + `, category: ` + jsString(s.Project.Category) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member', pres: []}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: '', name: '', description: ''}, _cx: {op: '', msg: ''}, _pk: {op: '', msg: '', key: ''}, _stab: 0}` }
 	>
 		@ProjectHead(s.Project, "settings", true)
 		<span hidden data-effect={ detailsSettled }></span>
@@ -187,9 +187,11 @@ templ SettingsPage(s Settings) {
 		<span hidden data-effect={ memberRemoved }></span>
 		<span hidden data-effect={ componentRemoved }></span>
 		<span hidden data-effect={ componentsSettled }></span>
+		<span hidden data-effect={ keySettled }></span>
 		@ui.Tabs(ui.TabsProps{Labels: settingsTabs, Class: "tk-settings__tabs", Attrs: SettingsTabsAttrs(settingsTabs)}) {
 			@ui.TabPanel("Details") {
 				@detailsPart(s)
+				@keyPart(s)
 			}
 			@ui.TabPanel("Members") {
 				@MembersRegion(s.Live)
@@ -255,11 +257,41 @@ templ detailsPart(s Settings) {
 			</div>
 			if s.Project.Archived {
 				<p class="muted">An archived project's settings are read-only but for its members: unarchive it to change the rest.</p>
-			} else {
-				<p class="muted">The key { s.Project.Key } stays: issue keys and links never change.</p>
 			}
 		</form>
 	</section>
+}
+
+// keyPart changes the project's key (FR-07.1): the key now, live, and a
+// form whose button asks first, naming how many issues get new keys.
+templ keyPart(s Settings) {
+	<section class="tk-settings__part" aria-labelledby="set-key">
+		<h2 id="set-key">Key</h2>
+		@KeyRegion(s.Live)
+		if !s.Project.Archived {
+			<form class="stack" data-on:submit__prevent={ submitKey } data-on:datastar-fetch={ Failed("_pk.op") }>
+				{{ key := ui.FieldProps{ID: "pk-key", Label: "New key", Hint: "2 to 6 letters. Every issue takes it with its number; the old key keeps leading to the project and its issues.", ErrorAttrs: map[string]any{"data-text": "$_pk.msg"}} }}
+				@ui.Field(key) {
+					@ui.Input(ui.InputProps{ID: key.ID, MaxLength: tracker.MaxKey, DescribedBy: key.DescribedBy(), Autocomplete: "off", Class: "tk-np__key",
+						Attrs: map[string]any{"data-bind": "_pk.key", "data-on:input": upperNewKey, "data-attr:readonly": Pending("_pk.op"), "pattern": "[A-Za-z]{2,6}", "spellcheck": "false"}})
+				}
+				<div>
+					@ui.Button(ui.ButtonProps{Label: "Change key", Attrs: map[string]any{"id": "pk-change", "data-on:click": changeKey, "data-attr:aria-busy": Busy("_pk.op")}})
+				</div>
+			</form>
+		}
+	</section>
+}
+
+// KeyRegion is a shared region of the settings: the project's key, the
+// keys it had, and on data-issues how many issues a change gives new keys.
+templ KeyRegion(l SettingsLive) {
+	<div id={ KeyID } class="stack" data-key={ l.Project.Key } data-issues={ strconv.Itoa(l.Issues) }>
+		<p>Every issue key starts with <strong>{ l.Project.Key }</strong>, as in { l.Project.Key }-12.</p>
+		if len(l.OldKeys) > 0 {
+			<p class="muted">{ oldKeysText(l.OldKeys) }</p>
+		}
+	</div>
 }
 
 templ addMemberPart(s Settings) {

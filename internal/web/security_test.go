@@ -114,6 +114,7 @@ var secCases = []secCase{
 
 	{name: "projects/create", pattern: "POST /cmd/projects/create", need: self, guard: true, outcome: true, by: wGuest, req: at("/cmd/projects/create", "key", "NEWP", "name", "New project")},
 	{name: "projects/edit", pattern: "POST /cmd/projects/edit", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/projects/edit", "project", "@projKey", "name", "Renamed", "description", "", "lead", "")},
+	{name: "projects/key", pattern: "POST /cmd/projects/key", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/projects/key", "project", "@projKey", "key", "SAFE")}, // FR-07.1
 	{name: "projects/archive", pattern: "POST /cmd/projects/archive", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/projects/archive", "project", "@projKey", "archived", true)},
 	{name: "projects/component", pattern: "POST /cmd/projects/component", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/projects/component", "project", "@projKey", "name", "ui")},
 	{name: "projects/component/remove", pattern: "POST /cmd/projects/component/remove", need: admin, guard: true, outcome: true, by: wOwner, req: at("/cmd/projects/component/remove", "project", "@projKey", "name", "core")},

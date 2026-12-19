@@ -151,12 +151,7 @@ templ activityText(e activity.Entry, who people.Person, glyph bool) {
 			commented on { " " }
 			@ui.PageLink(e.Subject.ID, e.Subject.Label, e.Subject.Href, false)
 		case activity.ProjectRekeyed:
-			changed the key of { " " }
-			<a href={ templ.SafeURL(e.Subject.Href) }>{ e.Subject.Label }</a>
-			{ " from " }
-			<strong>{ e.From }</strong>
-			{ " to " }
-			<strong>{ e.To }</strong>
+			changed the key of <a href={ templ.SafeURL(e.Subject.Href) }>{ e.Subject.Label }</a> from <strong>{ e.From }</strong> to <strong>{ e.To }</strong>
 	}
 }
 
