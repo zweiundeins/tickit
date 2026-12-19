@@ -27,6 +27,7 @@ import (
 	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tabs"
+	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/ui"
 	"github.com/zweiundeins/tickit/internal/views"
 )
@@ -43,6 +44,7 @@ const PasswordPath = "/account"
 // the writer.
 func (s *Server) routesAdmin() {
 	s.get("GET /admin", s.adminPage(views.TabAccounts, s.adminAccounts), "/admin", "/admin?q=ada&role=admin&status=active&page=2")
+	s.get("GET /admin/categories", s.adminPage(views.TabCategories, s.adminCategories))
 	s.get("GET /admin/stats", s.adminPage(views.TabStats, s.adminStats))
 	s.get("GET /admin/security", s.adminPage(views.TabSecurity, s.adminSecurity), "/admin/security", "/admin/security?kind=login&before=5&account=a-x")
 	s.get("GET "+PasswordPath, http.HandlerFunc(s.accountPage))
@@ -50,18 +52,22 @@ func (s *Server) routesAdmin() {
 	s.post("POST /cmd/admin/role", s.adminRole)
 	s.post("POST /cmd/admin/active", s.adminActive)
 	s.post("POST /cmd/admin/erase", s.adminErase)
+	s.post("POST /cmd/admin/categories/create", s.createCategory)
+	s.post("POST /cmd/admin/categories/edit", s.editCategory)
+	s.post("POST /cmd/admin/categories/delete", s.deleteCategory)
 	s.post("POST /cmd/account/password", s.changePassword)
 	s.post("POST /cmd/account/end-session", s.endSession)
 	s.views.Register("admin-accounts", s.adminAccountsView)
 	s.views.Register("admin-stats", s.adminStatsView)
+	s.views.Register("admin-categories", s.adminCategoriesView)
 	s.views.Register("account", s.accountView)
 	if !s.demoOn { // guests and the reset are the demo's (DM-12.3)
-		s.probes = append(s.probes, "/stream?tab=probe&v=admin-accounts:,admin-stats:,account:nope")
+		s.probes = append(s.probes, "/stream?tab=probe&v=admin-accounts:,admin-stats:,admin-categories:,account:nope")
 		return
 	}
 	s.get("GET /admin/guests", s.adminPage(views.TabGuests, s.adminGuests))
 	s.get("GET /admin/demo", s.adminPage(views.TabDemo, s.adminDemo))
-	s.probes = append(s.probes, "/stream?tab=probe&v=admin-accounts:,admin-stats:,admin-demo:,account:nope")
+	s.probes = append(s.probes, "/stream?tab=probe&v=admin-accounts:,admin-stats:,admin-categories:,admin-demo:,account:nope")
 	s.post("POST /cmd/admin/reset", s.adminReset)
 	s.views.Register("admin-demo", s.adminDemoView)
 }
@@ -478,7 +484,7 @@ func (s *Server) actStaff(w http.ResponseWriter, r *http.Request, a action, cmd 
 // asks for them anew, and gets 403 without the right. Its other views
 // follow the role at their next render.
 func (s *Server) dropStaffViews(account string) {
-	keys := []string{"moderation", "admin-stats", "admin-demo"}
+	keys := []string{"moderation", "admin-stats", "admin-demo", "admin-categories"}
 	for key := range s.hub.Stats().RendersByKey {
 		if strings.HasPrefix(key, "admin-accounts:"+account+":") {
 			keys = append(keys, key)
@@ -664,4 +670,68 @@ func (s *Server) endSession(w http.ResponseWriter, r *http.Request) {
 // millis is a duration as the statistics show it: "68.9 ms".
 func millis(d time.Duration) string {
 	return strconv.FormatFloat(float64(d)/float64(time.Millisecond), 'f', 1, 64) + " ms"
+}
+
+// adminCategories is the project categories' tab (FR-159.1).
+func (s *Server) adminCategories(ctx context.Context, q sqlite.Querier, r *http.Request, me people.Person) (templ.Component, []string, error) {
+	rows, err := tracker.ProjectCategories(ctx, q)
+	return views.AdminCategoriesTab(views.AdminCategories{Rows: rows}), []string{"admin-categories:"}, err
+}
+
+// adminCategoriesView is the categories' table: it renders again when a
+// category or a project changes, which changes the counts.
+func (s *Server) adminCategoriesView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
+	if !access.SiteCan(actor, access.Administer) {
+		return live.View{}, errForbidden
+	}
+	return live.View{
+		Key:    "admin-categories",
+		Topics: []string{tracker.CategoriesTopic, tracker.ProjectsTopic},
+		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
+			rows, err := tracker.ProjectCategories(ctx, querier(ctx, tx))
+			if err != nil {
+				return nil, err
+			}
+			return patch(ctx, views.AdminCategoriesTable(views.AdminCategories{Rows: rows}))
+		},
+	}, nil
+}
+
+func (s *Server) createCategory(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Payload
+		Name        string `json:"name"`
+		Description string `json:"description"`
+	}
+	a, ok := s.decode(w, r, classField, &req)
+	if !ok {
+		return
+	}
+	s.act(w, r, a, tracker.CreateProjectCategory{By: a.By, Name: req.Name, Description: req.Description})
+}
+
+func (s *Server) editCategory(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Payload
+		Category    string `json:"category"`
+		Name        string `json:"name"`
+		Description string `json:"description"`
+	}
+	a, ok := s.decode(w, r, classField, &req)
+	if !ok {
+		return
+	}
+	s.act(w, r, a, tracker.EditProjectCategory{By: a.By, Category: req.Category, Name: &req.Name, Description: &req.Description})
+}
+
+func (s *Server) deleteCategory(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Payload
+		Category string `json:"category"`
+	}
+	a, ok := s.decode(w, r, classField, &req)
+	if !ok {
+		return
+	}
+	s.act(w, r, a, tracker.DeleteProjectCategory{By: a.By, Category: req.Category})
 }

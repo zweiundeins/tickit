@@ -10,6 +10,7 @@ import (
 
 	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/people"
+	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/ui"
 )
 
@@ -20,6 +21,10 @@ const (
 	AdminAccountsID = "admin-accounts"
 	AdminStatsID    = "admin-stats"
 	AdminDemoID     = "admin-demo"
+	// AdminCategoriesID is the categories' table (FR-159.1).
+	AdminCategoriesID = "admin-categories"
+	// CategoryEditID is the dialog that renames a category.
+	CategoryEditID = "category-edit"
 )
 
 // AdminTab names a tab of the admin pages.
@@ -31,6 +36,8 @@ const (
 	TabStats    AdminTab = "stats"
 	TabSecurity AdminTab = "security"
 	TabDemo     AdminTab = "demo"
+	// TabCategories is the project categories' tab (FR-159.1).
+	TabCategories AdminTab = "categories"
 )
 
 // adminTabs are the admin pages' tabs; Guests and Demo are the demo's
@@ -43,7 +50,8 @@ func adminTabs(demo bool, cur AdminTab) []ui.NavItem {
 	if demo {
 		tabs = append(tabs, item(TabGuests, "Guests", "/admin/guests", "user"))
 	}
-	tabs = append(tabs, item(TabStats, "Statistics", "/admin/stats", "chart"), item(TabSecurity, "Security log", "/admin/security", "lock"))
+	tabs = append(tabs, item(TabCategories, "Categories", "/admin/categories", "folder"),
+		item(TabStats, "Statistics", "/admin/stats", "chart"), item(TabSecurity, "Security log", "/admin/security", "lock"))
 	if demo {
 		tabs = append(tabs, item(TabDemo, "Demo", "/admin/demo", "clock"))
 	}
@@ -118,6 +126,11 @@ func (a AdminAccounts) href(n int) string {
 type AdminGuests struct {
 	Rows []people.GuestRow
 	Now  time.Time
+}
+
+// AdminCategories are the project categories (FR-159.1).
+type AdminCategories struct {
+	Rows []tracker.ProjectCategory
 }
 
 // AdminStats are the numbers of FR-144.
@@ -281,7 +294,8 @@ func adminHidden(r people.AccountRow, me string) string {
 
 // The admin's and the moderator's actions: one pending op each page.
 var (
-	adminSignals = `{_admin: {op: '', ok: false, msg: '', field: '', email: '', username: '', name: '', role: 'none', password: ''}}`
+	adminSignals = `{_admin: {op: '', ok: false, msg: '', field: '', email: '', username: '', name: '', role: 'none', password: ''}, ` +
+		`_cat: {op: '', ok: false, msg: '', field: '', name: '', description: ''}, _cated: {op: '', msg: '', field: '', id: '', was: '', name: '', description: ''}}`
 	adminSettled = Settle("_admin.op", "$_admin.ok = o.ok, $_admin.msg = o.ok ? 'Done.' : o.msg, $_admin.field = o.ok ? '' : (o.field || ''), o.ok && ($_admin.password = '')")
 	adminFailed  = Failed("_admin.op")
 	adminBusy    = Busy("_admin.op")
@@ -298,13 +312,21 @@ var (
 	adminDeactivate = Ask("Deactivate this account? It is logged out everywhere and cannot log in until a site admin reactivates it.", "Deactivate", Act("_admin.op", "/cmd/admin/active", "account: el.dataset.account, active: false"))
 	adminErase      = Ask("Erase this account? Its email, username, name and sessions are deleted for good, and what it did shows as by \"Deleted person\".", "Erase", Act("_admin.op", "/cmd/admin/erase", "account: el.dataset.account"))
 	adminTokens     = Ask("Revoke every API token of this account? Its scripts and agents are refused from their next call.", "Revoke tokens", Act("_admin.op", "/cmd/admin/tokens", "account: el.dataset.account"))
-	adminReset      = Ask("Reset the demo now? Every visitor's changes are deleted, and every open page shows the fresh demo.", "Reset now", Act("_admin.op", "/cmd/admin/reset", ""))
-	modSignals      = `{_mod: {op: '', ok: false, msg: '', field: '', reason: '', action: '', kind: '', id: '', person: '', label: ''}}`
-	modSettled      = Settle("_mod.op", "$_mod.ok = o.ok, $_mod.msg = o.ok ? 'Done.' : o.msg, $_mod.field = o.ok ? '' : (o.field || ''), $_mod.field === 'reason' || document.getElementById('"+ModAskID+"').close()")
-	modFailed       = Failed("_mod.op")
-	modBusy         = Busy("_mod.op")
-	modKind         = `$_mod.msg ? ($_mod.ok ? 'ok' : 'refused') : false`
-	modAct          = Act("_mod.op", "/cmd/moderation/act", "action: el.dataset.action, kind: el.dataset.kind, id: el.dataset.id, reason: ''")
+	// The categories (FR-159.1): a create form, a dialog that renames one,
+	// and a delete that asks first.
+	catCreate  = Act("_cat.op", "/cmd/admin/categories/create", "name: $_cat.name, description: $_cat.description")
+	catSettled = Settle("_cat.op", "$_cat.ok = o.ok, $_cat.msg = o.ok ? 'Created.' : o.msg, $_cat.field = o.ok ? '' : (o.field || ''), o.ok && ($_cat.name = '', $_cat.description = '')")
+	catOpen    = `$_cated.id = el.dataset.category, $_cated.was = el.dataset.name, $_cated.name = el.dataset.name, $_cated.description = el.dataset.description, $_cated.msg = '', $_cated.field = '', document.getElementById('` + CategoryEditID + `').showModal()`
+	catEdit    = Act("_cated.op", "/cmd/admin/categories/edit", "category: $_cated.id, name: $_cated.name, description: $_cated.description")
+	catEdited  = Settle("_cated.op", "o.ok ? document.getElementById('"+CategoryEditID+"').close() : ($_cated.msg = o.msg, $_cated.field = o.field || '')")
+	catDelete  = Ask("Delete this category? Its projects stay, without a category.", "Delete", Act("_admin.op", "/cmd/admin/categories/delete", "category: el.dataset.category"))
+	adminReset = Ask("Reset the demo now? Every visitor's changes are deleted, and every open page shows the fresh demo.", "Reset now", Act("_admin.op", "/cmd/admin/reset", ""))
+	modSignals = `{_mod: {op: '', ok: false, msg: '', field: '', reason: '', action: '', kind: '', id: '', person: '', label: ''}}`
+	modSettled = Settle("_mod.op", "$_mod.ok = o.ok, $_mod.msg = o.ok ? 'Done.' : o.msg, $_mod.field = o.ok ? '' : (o.field || ''), $_mod.field === 'reason' || document.getElementById('"+ModAskID+"').close()")
+	modFailed  = Failed("_mod.op")
+	modBusy    = Busy("_mod.op")
+	modKind    = `$_mod.msg ? ($_mod.ok ? 'ok' : 'refused') : false`
+	modAct     = Act("_mod.op", "/cmd/moderation/act", "action: el.dataset.action, kind: el.dataset.kind, id: el.dataset.id, reason: ''")
 	// modOpen asks for the reason of a hide, a delete or a block; the
 	// reason a report gave, or the last one typed, is already there.
 	modOpen = `$_mod.action = el.dataset.action, $_mod.kind = el.dataset.kind || '', $_mod.id = el.dataset.id || '', $_mod.person = el.dataset.person || '', ` +
@@ -386,3 +408,11 @@ func browserName(ua string) string {
 // revealHidden, called with its button, opens or closes a hidden
 // comment's text in this tab (HiddenText).
 const revealHidden = `((b) => { const box = document.getElementById('hidden-' + b.dataset.reveal); if (!box) return; box.replaceChildren(); if (b.getAttribute('aria-expanded') === 'true') return void b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-expanded', 'true'); @get('/comments/' + b.dataset.reveal + '/hidden', {requestCancellation: 'disabled'}) })`
+
+// projectsIn names a category's link to its projects.
+func projectsIn(c tracker.ProjectCategory) string {
+	if c.Projects == 1 {
+		return "1 project in " + c.Name
+	}
+	return strconv.Itoa(c.Projects) + " projects in " + c.Name
+}

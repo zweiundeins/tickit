@@ -11,13 +11,21 @@ import (
 // Projects is the page of projects (FR-01.1): the list, live, and the
 // dialog that creates one (FR-02).
 templ Projects(p ProjectsPage) {
-	<div class="tk-projects" data-signals={ projectsSignals }>
+	<div class="tk-projects" data-signals={ p.signals() }>
 		<div class="tk-pagehead">
 			<h1>Projects</h1>
 			if p.CanCreate {
 				@ui.Button(ui.ButtonProps{Label: "Create project", Icon: "plus", Variant: ui.Primary, Command: "show-modal", CommandFor: "create-project"})
 			}
 		</div>
+		if opts := p.filter(); len(opts) > 0 {
+			<form class="tk-projects__filter cluster" role="search" data-on:submit__prevent="">
+				{{ f := ui.FieldProps{ID: "projects-category", Label: "Category", HideLabel: true} }}
+				@ui.Field(f) {
+					@ui.Select(ui.SelectProps{ID: f.ID, Size: ui.SizeSM, Options: opts, Attrs: templ.Attributes{"data-bind": "_pcat", "data-on:change": categoryFilter}})
+				}
+			</form>
+		}
 		@ProjectsList(p.List)
 		if p.CanCreate {
 			@createProject()
@@ -26,18 +34,40 @@ templ Projects(p ProjectsPage) {
 }
 
 // ProjectsList is the list's shared region: by name, archived projects
-// last and dimmed (FR-01.1).
+// last and dimmed (FR-01.1), under a heading per category (FR-159.3); the
+// filter shows one group through data-show.
 templ ProjectsList(l ProjectList) {
-	<div id={ ProjectsListID } class="tk-projects__list">
+	<div id={ ProjectsListID } class="tk-projects__list stack">
 		if len(l.Projects) == 0 {
 			@ui.EmptyState(ui.EmptyProps{Icon: "folder", Title: "No projects yet", Text: "Create the first one: it gets a board and a backlog at once."})
 		} else {
-			@ui.Table(ui.TableProps{Caption: "Projects", HideCaption: true}) {
+			for _, g := range l.Groups() {
+				if g.ID == "" {
+					@projectsTable(l, g, "Projects")
+				} else {
+					<section class="tk-projects__group" aria-labelledby={ "pg-" + g.ID } data-category={ g.ID } data-show={ categoryShown }>
+						<h2 id={ "pg-" + g.ID } class="tk-projects__head">
+							{ g.Name }
+							<span class="tk-projects__count muted">{ strconv.Itoa(len(g.Projects)) }</span>
+						</h2>
+						if g.Description != "" {
+							<p class="muted">{ g.Description }</p>
+						}
+						@projectsTable(l, g, g.Name)
+					</section>
+				}
+			}
+		}
+	</div>
+}
+
+templ projectsTable(l ProjectList, g ProjectGroup, caption string) {
+			@ui.Table(ui.TableProps{Caption: caption, HideCaption: true}) {
 				<thead>
 					<tr><th scope="col">Key</th><th scope="col" class="tk-grow">Name</th><th scope="col">Lead</th><th scope="col" class="tk-num">Open issues</th></tr>
 				</thead>
 				<tbody>
-					for _, pr := range l.Projects {
+					for _, pr := range g.Projects {
 						<tr
 							class="tk-projects__row"
 							if pr.Archived {
@@ -66,8 +96,6 @@ templ ProjectsList(l ProjectList) {
 					}
 				</tbody>
 			}
-		}
-	</div>
 }
 
 // createProject is the dialog that creates a project: name, key and
@@ -149,7 +177,7 @@ templ SettingsPage(s Settings) {
 	<div
 		class="tk-settings stack"
 		data-project={ s.Project.Key }
-		data-signals={ `{_pd: {op: '', msg: '', field: '', name: ` + jsString(s.Project.Name) + `, description: ` + jsString(s.Project.Description) + `, lead: ` + jsString(s.Project.Lead) + `, repo: ` + jsString(s.Project.Repo) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member', pres: []}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: '', name: '', description: ''}, _cx: {op: '', msg: ''}, _stab: 0}` }
+		data-signals={ `{_pd: {op: '', msg: '', field: '', name: ` + jsString(s.Project.Name) + `, description: ` + jsString(s.Project.Description) + `, lead: ` + jsString(s.Project.Lead) + `, repo: ` + jsString(s.Project.Repo) + `, category: ` + jsString(s.Project.Category) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member', pres: []}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: '', name: '', description: ''}, _cx: {op: '', msg: ''}, _stab: 0}` }
 	>
 		@ProjectHead(s.Project, "settings", true)
 		<span hidden data-effect={ detailsSettled }></span>
@@ -211,13 +239,19 @@ templ detailsPart(s Settings) {
 			@ui.Field(repo) {
 				@ui.Input(ui.InputProps{ID: repo.ID, MaxLength: tracker.MaxRepo, Disabled: s.Project.Archived, DescribedBy: repo.DescribedBy(), Attrs: map[string]any{"data-bind": "_pd.repo", "data-attr:readonly": Pending("_pd.op"), "spellcheck": "false"}})
 			}
+			if len(s.Categories) > 0 {
+				{{ cat := ui.FieldProps{ID: "pd-category", Label: "Category", Optional: true, Hint: "The projects page groups projects by category. Site admins manage them.", ErrorAttrs: map[string]any{"data-text": "$_pd.field === 'category' ? $_pd.msg : ''"}} }}
+				@ui.Field(cat) {
+					@ui.Select(ui.SelectProps{ID: cat.ID, Options: projectCategoryOptions(s), Disabled: s.Project.Archived, DescribedBy: cat.DescribedBy(), Attrs: map[string]any{"data-bind": "_pd.category"}})
+				}
+			}
 			<div class="tk-field">
 				@ui.Picker(ui.PickerProps{ID: "pd-lead", Label: "Lead", Optional: true, Name: "lead", Options: pickPeople(s.Leads), Value: s.Project.Lead, Placeholder: "Nobody", Searchable: true, Clearable: true, Disabled: s.Project.Archived, Attrs: map[string]any{"data-on:sb-change": "$_pd.lead = evt.detail.value"}})
 				<p class="tk-field__error" aria-live="polite" data-text="$_pd.field === 'lead' ? $_pd.msg : ''"></p>
 			</div>
 			<div class="cluster">
 				@ui.Button(ui.ButtonProps{Label: "Save", Variant: ui.Primary, Type: "submit", Disabled: s.Project.Archived, Attrs: map[string]any{"data-attr:aria-busy": Busy("_pd.op")}})
-				<p class="tk-outcome" role="status" data-text="$_pd.field === 'lead' || $_pd.field === 'repo' ? '' : $_pd.msg"></p>
+				<p class="tk-outcome" role="status" data-text="$_pd.field === 'lead' || $_pd.field === 'repo' || $_pd.field === 'category' ? '' : $_pd.msg"></p>
 			</div>
 			if s.Project.Archived {
 				<p class="muted">An archived project's settings are read-only but for its members: unarchive it to change the rest.</p>

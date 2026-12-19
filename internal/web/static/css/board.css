@@ -1085,6 +1085,28 @@
 		margin-inline-start: var(--tk-space-2);
 	}
 
+	/* FR-159.3: a heading per category, and the filter above them. */
+	.tk-projects__filter {
+		margin-block-end: var(--tk-space-3);
+	}
+
+	.tk-projects__group {
+		display: grid;
+		gap: var(--tk-space-2);
+	}
+
+	.tk-projects__head {
+		display: flex;
+		gap: var(--tk-space-2);
+		align-items: baseline;
+		font-size: var(--tk-text-xl);
+	}
+
+	.tk-projects__count {
+		font-size: var(--tk-text-sm);
+		font-weight: normal;
+	}
+
 	.tk-np__key input,
 	input.tk-np__key {
 		font-family: var(--tk-font-mono);

@@ -23,14 +23,79 @@ const ProjectsListID = "projects-list"
 
 // ProjectList is what the list of projects shows.
 type ProjectList struct {
-	Projects []tracker.Project
-	People   map[string]people.Person // the leads
+	Projects   []tracker.Project
+	People     map[string]people.Person // the leads
+	Categories []tracker.ProjectCategory
+}
+
+// NoCategory is the filter's value of the projects without a category.
+const NoCategory = "none"
+
+// ProjectGroup is a category's projects on the projects page (FR-159.3):
+// ID is the category's, NoCategory for those without one, and "" for the
+// one group of a site without categories.
+type ProjectGroup struct {
+	ID, Name, Description string
+	Projects              []tracker.Project
+}
+
+// Groups are the list's projects by category: the categories by name,
+// those with a project only, then the projects without one. Each keeps
+// the list's order.
+func (l ProjectList) Groups() []ProjectGroup {
+	if len(l.Categories) == 0 {
+		return []ProjectGroup{{Projects: l.Projects}}
+	}
+	var out []ProjectGroup
+	for _, c := range l.Categories {
+		g := ProjectGroup{ID: c.ID, Name: c.Name, Description: c.Description}
+		for _, p := range l.Projects {
+			if p.Category == c.ID {
+				g.Projects = append(g.Projects, p)
+			}
+		}
+		if len(g.Projects) > 0 {
+			out = append(out, g)
+		}
+	}
+	none := ProjectGroup{ID: NoCategory, Name: "No category"}
+	for _, p := range l.Projects {
+		if p.CategoryName == "" {
+			none.Projects = append(none.Projects, p)
+		}
+	}
+	if len(none.Projects) > 0 {
+		out = append(out, none)
+	}
+	return out
 }
 
 // ProjectsPage is the page of projects.
 type ProjectsPage struct {
 	List      ProjectList
 	CanCreate bool
+	// Category is the filter's choice: a category's id, NoCategory, or ""
+	// for all (FR-159.3).
+	Category string
+}
+
+// filter is the category filter's choice of the groups the page shows;
+// none without categories.
+func (p ProjectsPage) filter() []ui.Option {
+	gs := p.List.Groups()
+	if len(p.List.Categories) == 0 {
+		return nil
+	}
+	opts := []ui.Option{{Value: "", Label: "All categories", Selected: p.Category == ""}}
+	for _, g := range gs {
+		opts = append(opts, ui.Option{Value: g.ID, Label: g.Name, Selected: p.Category == g.ID})
+	}
+	return opts
+}
+
+// signals are the page's: the create dialog's and the filter's.
+func (p ProjectsPage) signals() string {
+	return projectsSignals[:len(projectsSignals)-1] + `, _pcat: ` + jsString(p.Category) + `}`
 }
 
 // Settings is a project's settings page (FR-03, FR-04, FR-05, FR-24,
@@ -40,6 +105,17 @@ type Settings struct {
 	Live     SettingsLive
 	Workflow WorkflowLive
 	Leads    []people.Person // whom the lead's picker offers: who may be assigned, and the lead
+	// Categories are the site's, for the project's category (FR-159.2).
+	Categories []tracker.ProjectCategory
+}
+
+// projectCategoryOptions are the settings' choice of a category.
+func projectCategoryOptions(s Settings) []ui.Option {
+	opts := []ui.Option{{Value: "", Label: "No category", Selected: s.Project.Category == ""}}
+	for _, c := range s.Categories {
+		opts = append(opts, ui.Option{Value: c.ID, Label: c.Name, Selected: s.Project.Category == c.ID})
+	}
+	return opts
 }
 
 // SettingsLive is the settings' shared region: the members with their

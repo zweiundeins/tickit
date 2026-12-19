@@ -1,11 +1,13 @@
 package views
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/zweiundeins/starbase/templ/sb"
 	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/people"
+	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/ui"
 )
 
@@ -504,4 +506,98 @@ func took(r demo.ResetEntry) string {
 		return ""
 	}
 	return r.Finished.Sub(r.Started).Round(time.Second).String()
+}
+
+// AdminCategoriesTab is the project categories' tab (FR-159.1): the
+// list, which its view renders again, the form that creates one and the
+// dialog that renames one.
+templ AdminCategoriesTab(c AdminCategories) {
+	<div class="tk-admin__grid" data-effect={ catEdited }>
+		<div class="stack">
+			@AdminCategoriesTable(c)
+			<p class="muted">Each project belongs to at most one category, which its admins set in its settings. The projects page groups and filters by them.</p>
+		</div>
+		@categoryCreateForm()
+	</div>
+	@categoryEditDialog()
+}
+
+// AdminCategoriesTable is the list of categories by name.
+templ AdminCategoriesTable(c AdminCategories) {
+	<div id={ AdminCategoriesID } class="stack">
+		if len(c.Rows) == 0 {
+			@ui.EmptyState(ui.EmptyProps{Icon: "folder", Title: "No categories yet", Text: "Create one, such as a client or \"personal\", and put projects into it from their settings."})
+		} else {
+			@ui.Table(ui.TableProps{Caption: "Categories", HideCaption: true, Class: "tk-admin__table"}) {
+				<thead>
+					<tr>
+						<th scope="col">Name</th>
+						<th scope="col" class="tk-grow tk-admin__wide">Description</th>
+						<th scope="col" class="tk-num">Projects</th>
+						<th scope="col"><span class="visually-hidden">Actions</span></th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, r := range c.Rows {
+						<tr>
+							<td class="tk-admin__name">{ r.Name }</td>
+							<td class="tk-grow tk-admin__wide muted">{ r.Description }</td>
+							<td class="tk-num">
+								<a href={ templ.SafeURL("/projects?category=" + r.ID) } aria-label={ projectsIn(r) }>{ strconv.Itoa(r.Projects) }</a>
+							</td>
+							<td class="tk-admin__actions">
+								<span class="cluster">
+									@ui.Button(ui.ButtonProps{Label: "Rename " + r.Name, Icon: "edit", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
+										Attrs: templ.Attributes{"data-category": r.ID, "data-name": r.Name, "data-description": r.Description, "data-on:click": catOpen}})
+									@ui.Button(ui.ButtonProps{Label: "Delete " + r.Name, Icon: "trash", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,
+										Attrs: templ.Attributes{"data-category": r.ID, "data-on:click": catDelete, "data-attr:aria-busy": adminBusy, "data-on:datastar-fetch": adminFailed}})
+								</span>
+							</td>
+						</tr>
+					}
+				</tbody>
+			}
+		}
+	</div>
+}
+
+templ categoryCreateForm() {
+	<section class="tk-box" aria-labelledby="category-create">
+		<header>
+			<h2 class="tk-eyebrow" id="category-create">New category</h2>
+		</header>
+		<form class="stack" novalidate data-effect={ catSettled } data-on:submit__prevent={ catCreate } data-on:datastar-fetch={ Failed("_cat.op") }>
+			{{ name := ui.FieldProps{ID: "cat-name", Label: "Name", Required: true, Hint: "1 to 50 characters, unique.", ErrorAttrs: FieldError("_cat", "name")} }}
+			@ui.Field(name) {
+				@ui.Input(ui.InputProps{ID: name.ID, Autocomplete: "off", MaxLength: tracker.MaxCategoryName, Size: ui.SizeSM, DescribedBy: name.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_cat.name"}, invalidIf("_cat", "name")), required)})
+			}
+			{{ desc := ui.FieldProps{ID: "cat-description", Label: "Description", Optional: true, ErrorAttrs: FieldError("_cat", "description")} }}
+			@ui.Field(desc) {
+				@ui.Textarea(ui.TextareaProps{ID: desc.ID, Rows: 2, MaxLength: tracker.MaxCategoryDescription, DescribedBy: desc.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_cat.description"}})
+			}
+			@ui.Button(ui.ButtonProps{Label: "Create category", Icon: "plus", Type: "submit", Variant: ui.Primary, Size: ui.SizeSM, Attrs: templ.Attributes{"data-attr:aria-busy": Busy("_cat.op")}})
+			<p class="tk-outcome" role="status" data-attr:data-kind="$_cat.ok ? 'ok' : 'refused'" data-text="$_cat.field ? '' : $_cat.msg"></p>
+		</form>
+	</section>
+}
+
+templ categoryEditDialog() {
+	@ui.Dialog(ui.DialogProps{ID: CategoryEditID, Title: "Rename a category", Size: ui.SizeSM, Footer: categoryEditFooter()}) {
+		<form id="category-edit-form" class="stack" novalidate data-on:submit__prevent={ catEdit } data-on:datastar-fetch={ Failed("_cated.op") }>
+			{{ name := ui.FieldProps{ID: "cated-name", Label: "Name", Required: true, ErrorAttrs: FieldError("_cated", "name")} }}
+			@ui.Field(name) {
+				@ui.Input(ui.InputProps{ID: name.ID, Autocomplete: "off", MaxLength: tracker.MaxCategoryName, DescribedBy: name.DescribedBy(), Attrs: merge(merge(templ.Attributes{"data-bind": "_cated.name", "autofocus": true}, invalidIf("_cated", "name")), required)})
+			}
+			{{ desc := ui.FieldProps{ID: "cated-description", Label: "Description", Optional: true, ErrorAttrs: FieldError("_cated", "description")} }}
+			@ui.Field(desc) {
+				@ui.Textarea(ui.TextareaProps{ID: desc.ID, Rows: 2, MaxLength: tracker.MaxCategoryDescription, DescribedBy: desc.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_cated.description"}})
+			}
+			<p class="tk-outcome" data-kind="refused" role="status" data-text="$_cated.field ? '' : $_cated.msg"></p>
+		</form>
+	}
+}
+
+templ categoryEditFooter() {
+	@ui.Button(ui.ButtonProps{Label: "Cancel", Variant: ui.Secondary, Command: "close", CommandFor: CategoryEditID})
+	@ui.Button(ui.ButtonProps{Label: "Save", Variant: ui.Primary, Type: "submit", Attrs: templ.Attributes{"form": "category-edit-form", "data-attr:aria-busy": Busy("_cated.op")}})
 }

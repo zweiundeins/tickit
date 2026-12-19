@@ -18,7 +18,12 @@ var (
 	createProjectSettled = Settle("_np.op", "o.ok || (o.field === 'key' ? ($_np.err.key = o.msg) : o.field === 'name' ? ($_np.err.name = o.msg) : o.field === 'description' ? ($_np.err.description = o.msg) : ($_np.err.any = o.msg))")
 	createProjectFailed  = `evt.detail.el === el && ` + Ended + ` && ($_np.op = '', $_np.err.any = ` + problem + `)`
 
-	saveDetails    = Act("_pd.op", "/cmd/projects/edit", "project: "+settingsProject+", name: $_pd.name, description: $_pd.description, lead: $_pd.lead, repo: $_pd.repo")
+	// The category filter (FR-159.3): a group shows for all or its own
+	// id, and the choice goes into the address.
+	categoryShown  = `$_pcat === '' || $_pcat === el.dataset.category`
+	categoryFilter = `history.replaceState(null, '', $_pcat ? '?category=' + encodeURIComponent($_pcat) : location.pathname)`
+
+	saveDetails    = Act("_pd.op", "/cmd/projects/edit", "project: "+settingsProject+", name: $_pd.name, description: $_pd.description, lead: $_pd.lead, repo: $_pd.repo, category: $_pd.category")
 	detailsSettled = Settle("_pd.op", "$_pd.msg = o.ok ? 'Saved.' : o.msg, $_pd.field = o.ok ? '' : (o.field || '')")
 
 	archive        = Act("_ar.op", "/cmd/projects/archive", "project: "+settingsProject+", archived: el.dataset.archived === 'true'")

@@ -101,8 +101,11 @@ func (s *Server) projectsPage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		return Page{Title: "Projects", Nav: "projects", Views: []string{"projects:"},
-			Body: views.Projects(views.ProjectsPage{List: list, CanCreate: access.SiteCan(me, access.CreateScope)})}, nil
+		page := views.ProjectsPage{List: list, CanCreate: access.SiteCan(me, access.CreateScope)}
+		if c := r.URL.Query().Get("category"); slices.ContainsFunc(list.Groups(), func(g views.ProjectGroup) bool { return g.ID != "" && g.ID == c }) {
+			page.Category = c // FR-159.3
+		}
+		return Page{Title: "Projects", Nav: "projects", Views: []string{"projects:"}, Body: views.Projects(page)}, nil
 	})
 }
 
@@ -118,7 +121,11 @@ func projectList(ctx context.Context, q sqlite.Querier, ids []string) (views.Pro
 		}
 	}
 	who, err := people.Lookup(ctx, q, leads...)
-	return views.ProjectList{Projects: list, People: who}, err
+	if err != nil {
+		return views.ProjectList{}, err
+	}
+	cats, err := tracker.ProjectCategories(ctx, q)
+	return views.ProjectList{Projects: list, People: who, Categories: cats}, err
 }
 
 // projectsView is the list of projects. Everyone reads the open ones,
@@ -227,14 +234,15 @@ func (s *Server) editProject(w http.ResponseWriter, r *http.Request) {
 		Name        string  `json:"name"`
 		Description string  `json:"description"`
 		Lead        string  `json:"lead"`
-		Repo        *string `json:"repo"` // FR-157.2; absent stays
+		Repo        *string `json:"repo"`     // FR-157.2; absent stays
+		Category    *string `json:"category"` // FR-159.2; absent stays
 	}
 	a, ok := s.decode(w, r, classField, &req)
 	if !ok {
 		return
 	}
 	if id, ok := s.projectID(w, r, req.Project); ok {
-		s.act(w, r, a, tracker.EditProject{By: a.By, Project: id, Name: &req.Name, Description: &req.Description, Lead: &req.Lead, Repo: req.Repo})
+		s.act(w, r, a, tracker.EditProject{By: a.By, Project: id, Name: &req.Name, Description: &req.Description, Lead: &req.Lead, Repo: req.Repo, Category: req.Category})
 	}
 }
 
@@ -890,8 +898,12 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 			}
 			leads = append(slices.Clip(leads), lead)
 		}
+		cats, err := tracker.ProjectCategories(ctx, q)
+		if err != nil {
+			return Page{}, err
+		}
 		return Page{Title: p.Name + " settings", Nav: "projects", Views: []string{"settings:" + p.Key}, Components: []string{"select", "tabs"},
-			Body: views.SettingsPage(views.Settings{Project: p, Live: live, Workflow: wf, Leads: leads})}, nil
+			Body: views.SettingsPage(views.Settings{Project: p, Live: live, Workflow: wf, Leads: leads, Categories: cats})}, nil
 	})
 }
 

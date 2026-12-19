@@ -167,6 +167,8 @@ func startFixture(t testing.TB, api bool) *fixture {
 		e.Do(t, wiki.AddInlineComment{By: by(writer_), ID: nid(scope + "icomment"), Page: f.ids[scope+"page"], Epoch: h.Epoch, Base: h.Version, From: 5, To: 9, Text: "plan", Body: doc("On the plan")})
 		e.Do(t, wiki.SaveTemplate{By: by(admin), ID: nid(scope + "template"), Page: f.ids[scope+"page"], Name: "A plan"}) // FR-92
 	}
+	// A project category of the site's (FR-159).
+	e.Do(t, tracker.CreateProjectCategory{By: by(wRoot), ID: nid("category"), Name: "Clients"})
 	// A saved filter and a notification of member's.
 	e.Do(t, tracker.SaveFilter{By: by(wMember), ID: nid("filter"), Name: "Mine", Filter: tracker.Filter{Projects: []string{"SEC"}}})
 	f.ids["o.filter"] = f.ids["filter"]

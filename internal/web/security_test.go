@@ -273,6 +273,10 @@ var secCases = []secCase{
 	{name: "admin/role", pattern: "POST /cmd/admin/role", need: siteAdmin, guard: true, outcome: true, by: wRoot, targets: []string{"account"}, req: at("/cmd/admin/role", "account", "@victim", "role", "moderator")},
 	{name: "admin/active", pattern: "POST /cmd/admin/active", need: siteAdmin, guard: true, outcome: true, by: wRoot, targets: []string{"account"}, req: at("/cmd/admin/active", "account", "@victim", "active", false)},
 	{name: "admin/erase", pattern: "POST /cmd/admin/erase", need: siteAdmin, guard: true, outcome: true, by: wRoot, targets: []string{"account"}, req: at("/cmd/admin/erase", "account", "@victim")},
+	// FR-159.1: the project categories.
+	{name: "admin/categories/create", pattern: "POST /cmd/admin/categories/create", need: siteAdmin, guard: true, outcome: true, by: wRoot, req: at("/cmd/admin/categories/create", "name", "Internal")},
+	{name: "admin/categories/edit", pattern: "POST /cmd/admin/categories/edit", need: siteAdmin, guard: true, outcome: true, by: wRoot, req: at("/cmd/admin/categories/edit", "category", "@category", "name", "Customers", "description", "")},
+	{name: "admin/categories/delete", pattern: "POST /cmd/admin/categories/delete", need: siteAdmin, guard: true, outcome: true, by: wRoot, req: at("/cmd/admin/categories/delete", "category", "@category")},
 	{name: "admin/reset", pattern: "POST /cmd/admin/reset", need: siteAdmin, guard: true, outcome: true, reseeds: true, by: wRoot, req: at("/cmd/admin/reset")},
 	// FR-153: personal API tokens, with -api, which runs without the demo.
 	{name: "tokens/create", api: true, pattern: "POST /cmd/tokens/create", need: account, guard: true, outcome: true, by: wViewer, req: at("/cmd/tokens/create", "name", "release script", "write", true, "expiry", "90")},
