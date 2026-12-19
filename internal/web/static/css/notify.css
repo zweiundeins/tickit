@@ -241,19 +241,25 @@
 	}
 
 	/* One line a row at any width: the text truncates, the rest keeps its
-	 * size, and a narrow list shortens "Overdue" to its icon. */
+	 * size, and a narrow list shortens "Overdue" to its icon. The rows
+	 * share the list's columns (a subgrid), so keys, titles and counts line
+	 * up whatever a key's width: icon, key, title, then up to two more, the
+	 * last at the end. A row without a key gives its title the key's
+	 * column too. The gaps are margins, so a column no row uses takes no
+	 * room. */
 	.tk-worklist {
 		container-type: inline-size;
 		display: grid;
-		grid-template-columns: minmax(0, 1fr);
+		grid-template-columns: auto auto minmax(0, 1fr) auto auto;
 		margin: 0;
 		padding: 0;
 		list-style: none;
 
 		& li {
-			display: flex;
+			display: grid;
+			grid-column: 1 / -1;
+			grid-template-columns: subgrid;
 			align-items: center;
-			gap: var(--tk-space-2);
 			min-inline-size: 0;
 			padding-block: var(--tk-space-1);
 			min-block-size: var(--tk-row-height);
@@ -264,17 +270,38 @@
 				border-block-end: 0;
 			}
 
-			& > * {
-				flex: none;
+			& > * + * {
+				margin-inline-start: var(--tk-space-2);
+			}
+
+			& > :first-child {
+				grid-column: 1;
+			}
+
+			& > .tk-key {
+				grid-column: 2;
 			}
 
 			& > .truncate {
-				flex: 1 1 0;
+				grid-column: 3;
 			}
 
-			/* Last to give way, clipped rather than past the box. */
+			&:not(:has(> .tk-key)) > .truncate {
+				grid-column: 2 / 4;
+			}
+
+			& > .truncate + :not(:last-child) {
+				grid-column: 4;
+			}
+
+			& > .truncate ~ :last-child {
+				grid-column: 5;
+				justify-self: end;
+			}
+
+			/* A long status clips rather than pushing past the box. */
 			& > .tk-lozenge {
-				flex-shrink: 1;
+				max-inline-size: 10rem;
 				min-inline-size: 0;
 				overflow: hidden;
 			}
@@ -301,6 +328,11 @@
 		}
 
 		@container (width < 26rem) {
+			/* A page's space gives way to the titles. */
+			& li > .truncate + .nowrap:not(:last-child) {
+				display: none;
+			}
+
 			& .tk-due[data-overdue] > b {
 				position: absolute;
 				inline-size: 1px;
