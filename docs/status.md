@@ -161,6 +161,7 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 | FR-124 | Login sessions expire | Must | done | internal/people/people_test.go: TestLoginLogout; internal/web/demo_test.go: TestAccounts | Expiry (flag `-session-ttl`), password change and deactivation end sessions; password reset does not exist (FR-128 is Could), and no test asserts that a password change ends the other sessions. |
 | FR-125 | Change password | Should | done | internal/web/demo_test.go: TestAccounts | `/account` asks for the current password and the new one twice; ending the other sessions is in `people.ChangePassword` but no test asserts it. |
 | FR-137 | Header and navigation | Must | done | internal/web/action_test.go: TestLogin; internal/web/action_test.go: TestAdminLink; internal/web/dashboards_test.go: TestDashboards; e2e/ux_test.go: TestTrackerGaps (Chromium) | The header's Dashboards link opens /dashboards; below 30rem the search is an icon button that opens the field. Actions a person may not use are not offered (Delete issue, TestDeleteOfferedToThoseWhoMay). |
+| FR-160 | Install as an app | Should | planned |  |  |
 
 ## Administration
 

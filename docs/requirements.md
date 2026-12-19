@@ -867,6 +867,18 @@ Must · Source: `web/ui/layouts/base.templ:58-74` · Today: partly works. Every 
 1. The header holds tickit's name, links to Projects, Spaces, Filters and Dashboards, the search box (FR-57), Create (FR-10), the bell (FR-110) and the person's face and name with a menu.
 2. Moderation and administration links show only to those who may use them.
 
+#### FR-160 Install as an app
+Should · Source: the owner, who opens his private instance on a phone and a desktop and wants it installed like an app (19 December 2026); the public demo · Today: missing. tickit is a page in a browser tab only.
+
+1. `GET /manifest.webmanifest` answers a web app manifest (`application/manifest+json`): `id`, `start_url` and `scope` `/`, `name` and `short_name` "tickit", `display` `standalone`, `background_color` and `theme_color` the dark theme's `--tk-bg` (the default theme), and icons drawn from tickit's mark: PNGs of 192 and 512 pixels, each with the purpose `any` and as `maskable`, the mark inside the maskable safe zone. The generated PNGs are committed with their generator, and a test fails when they differ from what it draws.
+2. Every page links the manifest and an Apple touch icon (180 pixels), and carries `theme-color` for the light and the dark scheme, both following the person's theme as it changes, `apple-mobile-web-app-capable`, `mobile-web-app-capable`, `apple-mobile-web-app-title` and a status bar that the page draws under (`black-translucent`), and `viewport-fit=cover`.
+3. In standalone mode on a phone, the header, the sidebar, the floating notices, the first-visit hint, the selection bar, side panels and the footer keep clear of the notch, the status bar and the home indicator (`env(safe-area-inset-*)`); in a browser tab, where the insets are 0, nothing moves.
+4. A service worker at `/sw.js` with the scope `/` precaches the files every page loads (the stylesheet, Datastar, `newest-frame.js`, `ops.js`, the fonts, the mark, the icons) and the offline page, in a cache named by their version. It answers a `/static/` file under its hashed name from the cache, else from the network, and stores only answers marked immutable; it handles nothing else but navigations, and never stores a page, an action (`/cmd/`), the stream, `/api/` or `/mcp`. A new version installs on the next navigation after a deploy (`/sw.js` goes out with `Cache-Control: no-cache`), takes over open pages and deletes the caches of other versions; the page's refresh after a deploy (lith's `Spec.Refresh`) works as before.
+5. A navigation that cannot reach the server shows the offline page: "You are offline. tickit needs a connection; this page reloads when it is back." It holds no one's data, and loads the page it stands for again once the server answers. Changes need the server: nothing is kept for later while offline.
+6. The manifest, the icons, `/sw.js` and the offline page answer without a login, without a session cookie and with the security headers of `/static/` (DM-14.1); every other route keeps the login gate. The Content-Security-Policy allows them with `manifest-src 'self'` and `worker-src 'self'`.
+7. In the installed app, links within tickit stay in its window; a link to another site opens outside it, in the browser.
+8. A service worker and installing need a secure context: HTTPS, or `localhost` and `127.0.0.1`. The demo has it; docs/deploy.md says that a private instance needs TLS in front. Without one, tickit works as a page as before.
+
 ### 5.11 Administration
 
 #### FR-140 Account list
