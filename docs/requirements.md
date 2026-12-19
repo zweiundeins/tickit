@@ -184,7 +184,7 @@ Should · Source: `web/ui/components/projects.templ:5-21`; `internal/projects/se
 #### FR-03 Edit a project
 Could · Source: `web/ui/components/projects.templ:41-50` · Today: broken. `PatchProject` is not registered (`internal/bootstrap/deps.go:163-165`), so every save fails.
 
-1. A project's Admin changes its name, description and lead; the key stays.
+1. A project's Admin changes its name, description and lead; its key changes apart from them (FR-07).
 2. Every open page that shows the project shows the new name in the next frame.
 
 #### FR-04 Archive a project
@@ -206,9 +206,13 @@ Won't for now · Source: `internal/projects/commands.go:117-132` · Today: broke
 1. Archiving (FR-04) replaces deletion in the first version.
 
 #### FR-07 Change a project key
-Won't for now · Source: `internal/projects/commands.go:40-48` · Today: missing.
+Should · Source: `internal/projects/commands.go:40-48`; the owner's private instance, whose project keys should match the codes of his invoices (19 December 2026); Jira's key change · Today: missing.
 
-1. Keys stay as created, so issue keys and links never change.
+1. A project's Admin, or a site admin, changes its key in the settings' Details (`POST /cmd/projects/key`), after a confirmation that names how many issues get new keys. The new key follows FR-02.1 and is refused beside the field when any project has it now or had it before ("The key ABC is taken."); a key the project itself had before it takes back. An archived project's key stays. The change is one command: `project.key_changed` on the project's stream and `issue.key_changed` on each of its issues', deleted ones included.
+2. Every issue of the project takes the new key with its number (MXFW-12 becomes MOX-12), and new issues get the new key. The old keys stay the project's for good and name the same issues as the new one wherever a key is read: `/MXFW-12` answers 301 to `/MOX-12` (FR-12), `/projects/MXFW/...` 301 to `/projects/MOX/...` with the same query, filters and search by project or issue key find them, saved filters keep their project, and `[[MXFW-12]]` chips in descriptions, comments and pages render the issue under its key now and link it. Stored text is not rewritten.
+3. The issue's history says "changed the key from MXFW-12 to MOX-12" and the project's activity "changed the key of Moxi from MXFW to MOX"; nobody is notified, and the issues do not count as the person's recent work. Notifications, recently viewed issues and dashboards keep resolving, since they hold ids or links that redirect.
+4. Every open page that shows the project or its issues shows the new key in the next frame; the page that changed it goes to the settings under the new key.
+5. API (FR-151): `PATCH /api/v1/projects/{key}` takes `key`, with the other fields in one command and the Admin's right, and answers the project under the new key. `{key}` in every route takes a project's or an issue's old key too, and the answers name the key now: `GET /api/v1/issues/MXFW-12` answers MOX-12, and a write by an old key changes the issue. The MCP tools (FR-154) take old keys as their routes do; no tool changes a key.
 
 #### FR-159 Project categories
 Should · Source: the owner's private instance, some 60 projects of zwei und eins, moxi, their clients and personal ones (19 December 2026); Jira's project categories · Today: missing.
@@ -1601,7 +1605,7 @@ Should · Source: `lith:site/content/docs/guides/monitoring.md` ("The dashboard"
 - Mail of any kind (FR-118, Q16).
 - Files attached to issues (FR-30); images from other sites (DM-06).
 - A query language (FR-61), a JSON API (FR-151), imports of tickit's old data or of real Jira and Confluence content (FR-150).
-- Deleting projects and changing project keys (FR-06, FR-07).
+- Deleting projects (FR-06).
 - Following another person's view (MP-12).
 - Page restrictions per page, drafts hidden from readers (Q18), PDF export, macros other than issue chips and issue lists, templates with variables, page analytics.
 - Work logs, releases and fix versions, roadmaps, automation rules, custom fields, issue security levels, a service desk.
@@ -1792,7 +1796,7 @@ Generated from the requirement blocks above: one row per requirement with its pr
 
 | Area | Must | Should | Could | Won't for now | All |
 | --- | --- | --- | --- | --- | --- |
-| Projects | 1 | 1 | 3 | 2 | 7 |
+| Projects | 1 | 2 | 3 | 1 | 7 |
 | Issues | 9 | 8 | 3 | 1 | 21 |
 | Workflows and statuses | 1 | 1 | 2 | 0 | 4 |
 | Boards, backlog and sprints | 2 | 2 | 3 | 0 | 7 |
@@ -1815,7 +1819,7 @@ Generated from the requirement blocks above: one row per requirement with its pr
 | Non-functional: Deployment on the shared host | 8 | 0 | 0 | 0 | 8 |
 | Non-functional: Backups | 2 | 1 | 0 | 0 | 3 |
 | Non-functional: Observability | 3 | 1 | 0 | 0 | 4 |
-| **All** | **109** | **51** | **33** | **15** | **208** |
+| **All** | **109** | **52** | **33** | **14** | **208** |
 
 ### 13.2 Requirements to sources
 
@@ -1827,7 +1831,7 @@ Generated from the requirement blocks above: one row per requirement with its pr
 | FR-04 | Archive a project | Could | `web/ui/components/projects.templ:53-61`; `internal/projects/service.go:76-91` | broken |
 | FR-05 | Project members and roles | Could | `internal/routes/api.go:53-59`; `kiro:requirements.md` requirement 3 | broken |
 | FR-06 | Delete a project | Won't for now | `internal/projects/commands.go:117-132` | broken |
-| FR-07 | Change a project key | Won't for now | `internal/projects/commands.go:40-48` | missing |
+| FR-07 | Change a project key | Should | `internal/projects/commands.go:40-48`; the owner's private instance | missing |
 | FR-10 | Create an issue | Must | `web/ui/pages/create_ticket.templ:12`; `internal/issues/commands.go:121-177` | stub |
 | FR-11 | Issue numbers and keys | Must | `internal/issues/model.go:51`, `:63-66`; analysis §1 | broken |
 | FR-12 | Open an issue by key | Must | `internal/routes/pages.go:53-96`; `web/ui/components/issues.templ:83` | broken |

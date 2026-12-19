@@ -21,6 +21,8 @@ What each kind of person does in tickit, one line per story, with the requiremen
 - **US-05** As a project lead, I archive and unarchive a project, so that finished work takes no new issues. (FR-04)
 - **US-06** As a project lead, I add members, change their roles and remove them, so that the right people can work in it. (FR-05)
 - **US-07** As a project lead, I define and remove components, so that issues can be grouped by part of the product. (FR-24)
+- **US-174** As a project lead, I change my project's key in its settings, after a confirmation that says how many issues get new keys, and old keys and links keep leading to the same issues, so that the key matches the name the project goes by now. (FR-07.1 to FR-07.4)
+- **US-175** As an API client, I change a project's key with its other settings and keep using the old issue keys I stored, so that a rename breaks no script. (FR-07.5)
 - **US-170** As a site admin, I make categories such as a client, the company or "personal", rename them and delete them, so that the projects fall into groups people know. (FR-159.1)
 - **US-171** As a project lead, I put my project into a category in its settings, so that it shows with the others of its client. (FR-159.2)
 - **US-172** As a guest, I see the projects grouped by category and filter the list to one, so that I find a project among sixty. (FR-159.3)
@@ -251,7 +253,7 @@ What each kind of person does in tickit, one line per story, with the requiremen
 
 These are not things a person does in the interface: operation, security and performance rules, and what is out of scope.
 
-- Won't for now, no story by design: FR-06, FR-07, FR-30, FR-61, FR-118, FR-131 to FR-136, FR-145, FR-150, MP-12.
+- Won't for now, no story by design: FR-06, FR-30, FR-61, FR-118, FR-131 to FR-136, FR-145, FR-150, MP-12.
 - Rules with no action of their own: FR-11 (numbering), FR-35 (default workflow; seen in US-15 and US-52), FR-116 (no notification for views and restarts), FR-117 (notification retention), FR-155 (author and time on every change), MP-11 (one render per shared view), DM-09 (search engines kept out).
 - Non-functional: NFR-01 to NFR-20 (security), NFR-25 to NFR-30 except NFR-27, NFR-35 to NFR-44 except NFR-42 (performance), NFR-51 (language and dates; seen in every relative time), NFR-55 (browsers), NFR-60 to NFR-78 (deployment, backups, observability).
 
