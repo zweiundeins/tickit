@@ -315,15 +315,15 @@ templ AdminSecurityTab(s AdminSecurity) {
 		if len(s.Entries) == 0 {
 			<p class="muted">No entry matches.</p>
 		} else {
-			@ui.Table(ui.TableProps{Caption: "Security log", HideCaption: true, Class: "tk-admin__table"}) {
+			@ui.Table(ui.TableProps{Caption: "Security log", HideCaption: true, Class: "tk-admin__table tk-admin__log"}) {
 				<thead>
 					<tr>
 						<th scope="col">When</th>
 						<th scope="col">What</th>
 						<th scope="col">Account</th>
-						<th scope="col">By</th>
+						<th scope="col" class="tk-admin__wide">By</th>
 						<th scope="col">Outcome</th>
-						<th scope="col">Detail</th>
+						<th scope="col" class="tk-admin__wide">Detail</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -340,7 +340,7 @@ templ AdminSecurityTab(s AdminSecurity) {
 									<span class="muted">unknown email</span>
 								}
 							</td>
-							<td>
+							<td class="tk-admin__wide">
 								if e.Actor != "" && e.Actor != e.Person {
 									{ personOr(s.People, e.Actor).Name }
 								}
@@ -348,7 +348,7 @@ templ AdminSecurityTab(s AdminSecurity) {
 							<td>
 								<span class={ "tk-admin__status tk-admin__status--" + string(outcomeTone(e.Outcome)) }>{ outcomeLabel(e.Outcome) }</span>
 							</td>
-							<td class="tk-admin__detail">{ e.Detail }</td>
+							<td class="tk-admin__detail tk-admin__wide">{ e.Detail }</td>
 						</tr>
 					}
 				</tbody>

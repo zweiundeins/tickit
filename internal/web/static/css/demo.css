@@ -90,10 +90,15 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* Columns a phone leaves out: the name, role, status and actions fit. */
+	/* Columns a phone leaves out: the name, role, status and actions fit;
+	 * the security log keeps when, what, whose and the outcome. */
 	@container page (width < 40rem) {
 		.tk-admin__wide {
 			display: none;
+		}
+
+		.tk-admin__log :is(th, td) {
+			white-space: normal;
 		}
 	}
 
