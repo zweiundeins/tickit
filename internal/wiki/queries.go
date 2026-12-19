@@ -451,20 +451,22 @@ func Resolve(ctx context.Context, q sqlite.Querier, refs docnodes.Refs, can func
 	for _, k := range refs.Issues {
 		var c docnodes.Chip
 		var deleted bool
-		var project string
-		err := q.QueryRowContext(ctx, `SELECT i.summary, coalesce(s.name, i.status), iif(coalesce(s.attention, 0), 'attention', i.status_category), i.type, i.deleted_at IS NOT NULL OR i.hidden_at IS NOT NULL, i.project_id
+		var project, now string
+		err := q.QueryRowContext(ctx, `SELECT i.summary, coalesce(s.name, i.status), iif(coalesce(s.attention, 0), 'attention', i.status_category), i.type, i.deleted_at IS NOT NULL OR i.hidden_at IS NOT NULL, i.project_id, i.key
 			FROM issue_keys k JOIN issues i ON i.id = k.issue_id LEFT JOIN statuses s ON s.project_id = i.project_id AND s.id = i.status
-			WHERE k.key = ?`, k).Scan(&c.Summary, &c.Status, &c.Category, &c.Type, &deleted, &project)
+			WHERE k.key = ?`, k).Scan(&c.Summary, &c.Status, &c.Category, &c.Type, &deleted, &project, &now)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			continue
 		case err != nil:
 			return r, err
 		}
+		now = docnodes.KeyNow(k, now)
 		if !can(project) {
-			r.Issues[k] = docnodes.Chip{Restricted: true}
+			r.Issues[k] = docnodes.Chip{Restricted: true, Key: now}
 			continue
 		}
+		c.Key = now
 		c.Deleted = deleted
 		if c.Category == "inprogress" { // the tracker's name; documents say "progress"
 			c.Category = "progress"

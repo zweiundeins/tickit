@@ -17,9 +17,21 @@ type Chip struct {
 	Category string // the status category: todo, progress or done
 	Type     string // the issue type: bug, task, story, epic
 	Deleted  bool
+	// Key is the issue's key now, when the chip names it by an old one
+	// (FR-07.2): the chip shows and links it.
+	Key string
 	// Restricted is an issue of a project the reader may not read: the
 	// chip shows its key alone.
 	Restricted bool
+}
+
+// KeyNow is Chip.Key for a chip that names key and an issue whose key is
+// now: "" when they are the same.
+func KeyNow(key, now string) string {
+	if now == key {
+		return ""
+	}
+	return now
 }
 
 // Resolver looks up what atoms show at render time; the document holds
@@ -447,7 +459,7 @@ func dynamicKey(r Resolver, n *prosemirror.Node) string {
 		return "t" + o.key
 	case "issue_chip":
 		c, ok := r.Issue(n.AttrString("key"))
-		return "c" + strconv.FormatBool(ok) + "\x00" + c.Summary + "\x00" + c.Status + "\x00" + c.Category + "\x00" + c.Type + "\x00" + strconv.FormatBool(c.Deleted) + strconv.FormatBool(c.Restricted)
+		return "c" + strconv.FormatBool(ok) + "\x00" + c.Key + "\x00" + c.Summary + "\x00" + c.Status + "\x00" + c.Category + "\x00" + c.Type + "\x00" + strconv.FormatBool(c.Deleted) + strconv.FormatBool(c.Restricted)
 	case "mention":
 		id := n.AttrString("personId")
 		name, ok := r.Person(id)
@@ -533,6 +545,9 @@ func chip(w *writer, key string) {
 	c, ok := w.R.Issue(key)
 	w.Raw(`<a class="issue-chip" data-key="`)
 	w.Text(key)
+	if c.Key != "" {
+		key = c.Key
+	}
 	w.Raw(`" href="/`)
 	w.Text(url.PathEscape(key))
 	w.Raw(`"`)

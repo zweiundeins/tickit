@@ -120,10 +120,11 @@ func (r *docResolver) Issue(key string) (docnodes.Chip, bool) {
 	if err != nil || ref == nil {
 		return docnodes.Chip{}, false
 	}
+	now := docnodes.KeyNow(key, ref.Key)
 	if !r.can[ref.ProjectID] {
-		return docnodes.Chip{Restricted: true}, true
+		return docnodes.Chip{Restricted: true, Key: now}, true
 	}
-	return docnodes.Chip{Summary: ref.Summary, Status: ref.StatusName, Category: string(ref.Category), Type: string(ref.Type), Deleted: ref.Deleted}, true
+	return docnodes.Chip{Summary: ref.Summary, Status: ref.StatusName, Category: string(ref.Category), Type: string(ref.Type), Deleted: ref.Deleted, Key: now}, true
 }
 
 func (r *docResolver) Person(id string) (string, bool) {

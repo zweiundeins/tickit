@@ -47,6 +47,7 @@ var testResolver = StaticResolver{
 		"WEB-12": {Summary: "Fix the <login>", Status: "In Review", Category: "progress", Type: "bug"},
 		"WEB-13": {Deleted: true},
 		"SEC-1":  {Restricted: true, Deleted: true},
+		"OLD-7":  {Summary: "Renamed", Status: "To Do", Category: "todo", Type: "task", Key: "NEW-7"},
 	},
 	People: map[string]string{"s-priya": "Ada \"Countess\""},
 	Pages:  map[string]string{"0192f0c4-7b1e-7cc3-9d2a-5f6e7a8b9c0d": "Release <plan>"},
