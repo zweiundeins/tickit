@@ -167,7 +167,7 @@ func (s *Server) listView(query tracker.Query) live.View {
 			if err != nil {
 				return nil, err
 			}
-			return patch(ctx, views.IssueListRegion(l))
+			return patch(ctx, views.IssueListFrame(l))
 		},
 	}
 }
@@ -189,8 +189,19 @@ func listData(ctx context.Context, q sqlite.Querier, query tracker.Query) (views
 	if err != nil {
 		return views.IssueList{}, err
 	}
-	v := tracker.Query{Filter: query.Filter.Normalize(query.Me), Sort: query.Sort}.Values()
-	return views.IssueList{Results: res, People: found, Sort: query.Sort, Values: v, Filtered: !query.Filter.IsZero(), Now: time.Now()}, nil
+	n := query.Filter.Normalize(query.Me)
+	v := tracker.Query{Filter: n, Sort: query.Sort}.Values()
+	l := views.IssueList{Results: res, People: found, Sort: query.Sort, Values: v, Filtered: !query.Filter.IsZero(), Now: time.Now()}
+	if len(n.Projects) == 1 {
+		p, err := tracker.ProjectByKey(ctx, q, n.Projects[0])
+		if err != nil && !errors.Is(err, access.ErrNotFound) {
+			return views.IssueList{}, err
+		}
+		if err == nil && slices.Contains(query.Readable, p.ID) {
+			l.Project = &p
+		}
+	}
+	return l, nil
 }
 
 // lastList is the query of the list the session showed last, if a tab of
@@ -246,6 +257,11 @@ func (s *Server) issueList(w http.ResponseWriter, r *http.Request) {
 		}
 		p := views.ListPage{List: l, Filter: query.Filter, Sort: query.Sort, Page: query.Page, Options: opts, People: found, Saved: saved,
 			Query: tracker.Query{Filter: query.Filter, Sort: query.Sort}.Values().Encode(), Me: actor.ID, Moderates: access.SiteCan(actor, access.Moderate), Deletes: deletes(ctx, q, actor, query.Readable)}
+		for _, pr := range opts.Projects {
+			if can(ctx, q, actor, access.ArchiveScope, pr.ID) {
+				p.Admins = append(p.Admins, pr.Key)
+			}
+		}
 		spec, stored := listSpec(listQueryOf(v))
 		if stored {
 			if _, err := listArgQuery(ctx, q, "."+storedHash(spec)); err != nil {

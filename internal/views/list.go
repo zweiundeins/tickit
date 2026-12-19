@@ -103,6 +103,10 @@ type IssueList struct {
 	Values   url.Values
 	Filtered bool
 	Now      time.Time
+	// Project is the one project the filter names, if it names one and
+	// the reader can read it: the list is then that project's Issues tab
+	// (FR-01.4).
+	Project *tracker.Project
 }
 
 // faces are the people the rows show, for the region's FaceStyles.
@@ -229,6 +233,37 @@ type ListPage struct {
 	Me        string
 	Moderates bool
 	Deletes   Deletes
+	// Admins are the keys of the projects whose Settings tab the reader
+	// sees, for the head the shared view draws (FR-01.4).
+	Admins []string
+}
+
+// ListHeadID and ListTabsID are the ids of the list's head and of its
+// project's tabs, which its view patches with the list (FR-01.4).
+const (
+	ListHeadID = "list-head"
+	ListTabsID = "list-tabs"
+)
+
+// listTabs are a project's tabs with Issues current; the shared view
+// shows Settings by the reader's $_ladmin.
+func listTabs(key string) []ui.NavItem {
+	items := ProjectTabs(key, "issues", true)
+	for i := range items {
+		if items[i].Label == "Settings" {
+			k, _ := json.Marshal(key)
+			items[i].Attrs = templ.Attributes{"data-show": "$_ladmin.includes(" + string(k) + ")"}
+		}
+	}
+	return items
+}
+
+func (p ListPage) adminSignal() string {
+	b, _ := json.Marshal(p.Admins)
+	if p.Admins == nil {
+		b = []byte("[]")
+	}
+	return string(b)
 }
 
 // filterOption is a value a filter offers.

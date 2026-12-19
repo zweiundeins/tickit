@@ -199,12 +199,34 @@
 		}
 	}
 
+	/* A project's Issues tab (FR-01.4): its tabs above the filters. */
+	.list-tabs:has(.tk-tabnav) {
+		margin-block-end: var(--tk-space-4);
+	}
+
 	.list-table tbody tr[data-href] {
 		cursor: pointer;
 	}
 
 	.list-table .tk-grow {
 		min-inline-size: 16rem;
+
+		/* A phone sees the box, type, key and summary first, the summary
+		 * on two lines; the other columns scroll in the table's region. */
+		@container page (width < 36rem) {
+			min-inline-size: 9rem;
+			white-space: normal;
+
+			& a {
+				display: -webkit-box;
+				overflow: hidden;
+				-webkit-box-orient: vertical;
+				-webkit-line-clamp: 2;
+				line-clamp: 2;
+				overflow-wrap: anywhere;
+				white-space: normal;
+			}
+		}
 	}
 
 	/* A summary with its labels (FR-23.2): the summary takes its line, the
@@ -422,10 +444,30 @@
 		}
 	}
 
+	/* The issues' keys in a column as wide as the longest, so the titles
+	 * line up (a subgrid down the group). */
 	.search-suggest__group {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
 		margin: 0;
 		padding: 0;
 		list-style: none;
+
+		& > li {
+			display: grid;
+			grid-column: 1 / -1;
+			grid-template-columns: subgrid;
+		}
+
+		& .search-suggest__item {
+			display: grid;
+			grid-column: 1 / -1;
+			grid-template-columns: subgrid;
+		}
+
+		& .search-suggest__title:last-child {
+			grid-column: 2 / -1;
+		}
 	}
 
 	.search-suggest__label {

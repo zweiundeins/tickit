@@ -64,7 +64,7 @@ templ ProjectsList(l ProjectList) {
 templ projectsTable(l ProjectList, g ProjectGroup, caption string) {
 			@ui.Table(ui.TableProps{Caption: caption, HideCaption: true}) {
 				<thead>
-					<tr><th scope="col">Key</th><th scope="col" class="tk-grow">Name</th><th scope="col">Lead</th><th scope="col" class="tk-num">Open issues</th></tr>
+					<tr><th scope="col">Key</th><th scope="col" class="tk-grow">Name</th><th scope="col" class="tk-projects__lead">Lead</th><th scope="col" class="tk-num tk-projects__open">Open issues</th></tr>
 				</thead>
 				<tbody>
 					for _, pr := range g.Projects {
@@ -81,7 +81,7 @@ templ projectsTable(l ProjectList, g ProjectGroup, caption string) {
 									@ui.StatusLozenge("Archived", ui.Done)
 								}
 							</td>
-							<td>
+							<td class="tk-projects__lead">
 								if pr.Lead != "" {
 									<span class="tk-cell">
 										@ui.Avatar(ui.AvatarProps{Person: UIPerson(l.People[pr.Lead]), Size: ui.SizeXS, Decorative: true})
@@ -151,6 +151,8 @@ func tabName(current string) string {
 		return "Board"
 	case "backlog":
 		return "Backlog"
+	case "issues":
+		return "Issues"
 	case "activity":
 		return "Activity"
 	case "settings":

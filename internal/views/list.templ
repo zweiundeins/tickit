@@ -11,15 +11,16 @@ import (
 // IssueListBody is the list's page (FR-50 to FR-56): its head with the
 // saved filters, the filter form and the list.
 templ IssueListBody(p ListPage) {
-	<div class="list-page" data-signals={ listSignals }>
+	<div class="list-page" data-signals={ listSignals } data-signals:_ladmin={ p.adminSignal() }>
 		<div class="tk-pagehead">
-			<h1>Issues</h1>
+			@ListHead(p.List)
 			<div class="cluster">
 				@savedMenu(p.Saved)
 				@ui.Button(ui.ButtonProps{Label: "Save filter", Icon: "star", Command: "show-modal", CommandFor: "save-filter"})
 				@ui.Button(ui.ButtonProps{Label: "Export CSV", Icon: "table", Variant: ui.Ghost, Href: csvHref(p.Query)})
 			</div>
 		</div>
+		@ListTabs(p.List)
 		@ui.Toasts(ui.ToastsProps{Placement: "bottom-center", Attrs: templ.Attributes{"data-attr:toasts": "JSON.stringify($_toasts)"}})
 		@ui.Glyphs()
 		@listForm(p)
@@ -169,6 +170,36 @@ templ rangeSection(id, label, name, from, to string) {
 		@ui.DatePicker(ui.DatePickerProps{ID: id + "-from", Label: "From", Name: name + "_from", Value: from, Size: ui.SizeSM, Attrs: templ.Attributes{"data-in": name}})
 		@ui.DatePicker(ui.DatePickerProps{ID: id + "-to", Label: "To", Name: name + "_to", Value: to, Size: ui.SizeSM, Attrs: templ.Attributes{"data-in": name}})
 	</fieldset>
+}
+
+// IssueListFrame is what the list's shared view patches: its head, its
+// project's tabs and the list (FR-01.4).
+templ IssueListFrame(l IssueList) {
+	@ListHead(l)
+	@ListTabs(l)
+	@IssueListRegion(l)
+}
+
+// ListHead is the list's title: the project's key and name when the
+// filter names one project, as on its board, else "Issues".
+templ ListHead(l IssueList) {
+	<div id={ ListHeadID } class="tk-bdhead__title">
+		if l.Project != nil {
+			<p class="tk-eyebrow">{ l.Project.Key } · Issues</p>
+			<h1>{ l.Project.Name }</h1>
+		} else {
+			<h1>Issues</h1>
+		}
+	</div>
+}
+
+// ListTabs are the project's tabs, Issues current, or nothing.
+templ ListTabs(l IssueList) {
+	<div id={ ListTabsID } class="list-tabs">
+		if l.Project != nil {
+			@ui.TabNav("Project", listTabs(l.Project.Key))
+		}
+	</div>
 }
 
 // IssueListRegion is the list's shared view: the count, the table with
