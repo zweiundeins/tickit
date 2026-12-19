@@ -1,12 +1,12 @@
 # Requirement status
 
-Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; the performance rows are measured on lith v0.4.1. It covers the 169 Must and Should requirements of docs/requirements.md (Could and Won't for now are left out) and judges each against the code today, not against the "Today:" line of the requirements, which describes the old codebase. "Done" means every acceptance criterion is implemented; "partly" that some are, and the note says which are missing. The Tests column names the tests that cite the requirement, or that prove it where none cites it. Tests in `e2e/` and `editor/test/run.mjs` drive a browser and need Chromium; `editor/test/` runs with `node test/run.mjs` in `editor/`, not with `go test`. The performance requirements are judged from the load test `cmd/tickit-load` (`go tool task load`), whose numbers are in benchmarks/RESULTS.md. Update a row with the change that finishes or breaks its requirement.
+Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; the performance rows are measured on lith v0.4.1. It covers the 170 Must and Should requirements of docs/requirements.md (Could and Won't for now are left out) and judges each against the code today, not against the "Today:" line of the requirements, which describes the old codebase. "Done" means every acceptance criterion is implemented; "partly" that some are, and the note says which are missing. The Tests column names the tests that cite the requirement, or that prove it where none cites it. Tests in `e2e/` and `editor/test/run.mjs` drive a browser and need Chromium; `editor/test/` runs with `node test/run.mjs` in `editor/`, not with `go test`. The performance requirements are judged from the load test `cmd/tickit-load` (`go tool task load`), whose numbers are in benchmarks/RESULTS.md. Update a row with the change that finishes or breaks its requirement.
 
 ## Summary
 
 | Area | Must done | Must partly | Must not done | Should done | Should partly | Should not done |
 | --- | --- | --- | --- | --- | --- | --- |
-| Projects | 1 | 0 | 0 | 1 | 0 | 0 |
+| Projects | 1 | 0 | 0 | 1 | 0 | 1 |
 | Issues | 9 | 0 | 0 | 8 | 0 | 0 |
 | Workflows and statuses | 1 | 0 | 0 | 1 | 0 | 0 |
 | Boards, backlog and sprints | 2 | 0 | 0 | 2 | 0 | 0 |
@@ -29,7 +29,7 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 | Non-functional: Deployment on the shared host | 8 | 0 | 0 | 0 | 0 | 0 |
 | Non-functional: Backups | 2 | 0 | 0 | 1 | 0 | 0 |
 | Non-functional: Observability | 3 | 0 | 0 | 1 | 0 | 0 |
-| **All** | **102** | **7** | **0** | **58** | **2** | **0** |
+| **All** | **102** | **7** | **0** | **58** | **2** | **1** |
 
 ## Projects
 
@@ -37,6 +37,7 @@ Where the rewrite stands on 20 October 2026, read from the code on lith v0.3.0; 
 | --- | --- | --- | --- | --- | --- |
 | FR-01 | Project list and keys | Must | done | internal/tracker/commands_test.go: TestProjects; internal/web/board_test.go: TestCreateProject; internal/tracker/commands_test.go: TestKeys | The project page has Board, Backlog, Issues and Activity tabs; FR-01.2 has no test of its own. |
 | FR-02 | Create a project | Should | done | internal/tracker/commands_test.go: TestProjects; internal/web/board_test.go: TestCreateProject; internal/access/access_test.go: TestScopes; internal/tracker/decide_test.go: TestProjectDeciders |  |
+| FR-159 | Project categories | Should | not done |  | Specified on 19 December 2026. |
 
 ## Issues
 

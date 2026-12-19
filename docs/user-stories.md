@@ -21,6 +21,10 @@ What each kind of person does in tickit, one line per story, with the requiremen
 - **US-05** As a project lead, I archive and unarchive a project, so that finished work takes no new issues. (FR-04)
 - **US-06** As a project lead, I add members, change their roles and remove them, so that the right people can work in it. (FR-05)
 - **US-07** As a project lead, I define and remove components, so that issues can be grouped by part of the product. (FR-24)
+- **US-170** As a site admin, I make categories such as a client, the company or "personal", rename them and delete them, so that the projects fall into groups people know. (FR-159.1)
+- **US-171** As a project lead, I put my project into a category in its settings, so that it shows with the others of its client. (FR-159.2)
+- **US-172** As a guest, I see the projects grouped by category and filter the list to one, so that I find a project among sixty. (FR-159.3)
+- **US-173** As an API client, I list the categories, read and filter projects by category and set one when I create or change a project, so that a new project lands in its client's group. (FR-159.4, FR-159.5)
 
 ## Issues
 
