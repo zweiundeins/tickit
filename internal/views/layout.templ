@@ -18,9 +18,10 @@ templ Layout(s Shell) {
 	<html lang="en" { prefs.Attrs()... }>
 		<head>
 			<meta charset="utf-8"/>
-			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
 			<meta name="color-scheme" content={ prefs.ColorScheme() }/>
 			<meta name="robots" content="noindex, nofollow"/>
+			@appHead(prefs.Theme, s.App)
 			if s.Refresh > 0 {
 				<meta http-equiv="refresh" content={ strconv.Itoa(s.Refresh) }/>
 			}
@@ -285,4 +286,58 @@ templ confirmDialog() {
 templ confirmFooter() {
 	@ui.Button(ui.ButtonProps{Label: "Cancel", Command: "close", CommandFor: ConfirmID, Attrs: templ.Attributes{"autofocus": true}})
 	@ui.Button(ui.ButtonProps{Label: "Confirm", Variant: ui.Danger, Attrs: templ.Attributes{"data-confirm": "", "data-on:click": confirmed}})
+}
+
+// appHead is what installs tickit as an app (FR-160.2): the manifest, the
+// touch icon, a theme-color per scheme that follows the person's theme
+// (applyPrefs), the status bar the page draws under, and app.js, which
+// registers the service worker.
+templ appHead(theme string, app App) {
+	<link rel="manifest" href={ Manifest }/>
+	if app.TouchIcon != "" {
+		<link rel="apple-touch-icon" href={ app.TouchIcon }/>
+	}
+	<meta name="theme-color" media="(prefers-color-scheme: light)" data-own="light" content={ themeColor(theme, "light") }/>
+	<meta name="theme-color" media="(prefers-color-scheme: dark)" data-own="dark" content={ themeColor(theme, "dark") }/>
+	<meta name="mobile-web-app-capable" content="yes"/>
+	<meta name="apple-mobile-web-app-capable" content="yes"/>
+	<meta name="apple-mobile-web-app-title" content="tickit"/>
+	<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+	if app.Script != "" {
+		<script src={ app.Script } defer></script>
+	}
+}
+
+// Offline is the page the service worker shows for a navigation that
+// cannot reach the server (FR-160.5): a document of its own, without
+// anyone's data, cached once for every session. Its script loads the page
+// again once the server answers.
+templ Offline(css, mark, script string) {
+	<!DOCTYPE html>
+	<html lang="en" data-tk-theme="system" data-tk-style="pixel" data-tk-density="comfortable">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+			<meta name="color-scheme" content="light dark"/>
+			<meta name="robots" content="noindex, nofollow"/>
+			<title>{ documentTitle("Offline") }</title>
+			<link rel="icon" type="image/svg+xml" href={ mark }/>
+			<link rel="stylesheet" href={ css }/>
+			@appHead("system", App{})
+			<script src={ script } defer></script>
+		</head>
+		<body>
+			<main class="tk-offline" id="main">
+				<section class="tk-error" aria-labelledby="offline-title">
+					<div class="tk-empty">
+						<div class="tk-empty__art">
+							@ui.IconSized("clock", "xl")
+						</div>
+						<h1 class="tk-empty__title" id="offline-title">You are offline.</h1>
+						<p class="tk-empty__text">tickit needs a connection; this page reloads when it is back.</p>
+					</div>
+				</section>
+			</main>
+		</body>
+	</html>
 }

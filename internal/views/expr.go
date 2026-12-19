@@ -1,6 +1,10 @@
 package views
 
-import "github.com/a-h/templ"
+import (
+	"github.com/a-h/templ"
+
+	"github.com/zweiundeins/tickit/internal/ui"
+)
 
 // The document's Datastar expressions, as constants: no value from a
 // person goes into one (NFR-13). Values reach the page as escaped HTML or
@@ -235,9 +239,10 @@ var (
 
 const prefPressed = `[$_prefs.theme, $_prefs.style, $_prefs.density].includes(el.dataset.value) ? 'true' : 'false'`
 
-// applyPrefs, a data-effect, keeps <html> and the color-scheme meta on the
-// session's preferences.
-const applyPrefs = `document.documentElement.dataset.tkTheme = $_prefs.theme; document.documentElement.dataset.tkStyle = $_prefs.style; document.documentElement.dataset.tkDensity = $_prefs.density; document.querySelector('meta[name=color-scheme]').content = $_prefs.theme === 'system' ? 'light dark' : $_prefs.theme`
+// applyPrefs, a data-effect, keeps <html>, the color-scheme meta and the
+// theme-color metas (FR-160.2) on the session's preferences.
+const applyPrefs = `document.documentElement.dataset.tkTheme = $_prefs.theme; document.documentElement.dataset.tkStyle = $_prefs.style; document.documentElement.dataset.tkDensity = $_prefs.density; document.querySelector('meta[name=color-scheme]').content = $_prefs.theme === 'system' ? 'light dark' : $_prefs.theme; ` +
+	`document.querySelectorAll('meta[name=theme-color]').forEach((m) => m.content = ($_prefs.theme === 'system' ? m.dataset.own : $_prefs.theme) === 'light' ? '` + ui.AppBackgroundLight + `' : '` + ui.AppBackground + `')`
 
 // Dismissing the demo notice (DM-10.1) and the first-visit hint (DM-11)
 // is a preference; each hides when the stream brings it.

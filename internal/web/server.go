@@ -119,6 +119,7 @@ type Server struct {
 	apiH    http.Handler // /api/, outside the session (FR-151.2)
 	mcpH    http.Handler // /mcp, outside the session (FR-154)
 	tokens  *tokens.Auth
+	app     *appFiles // the manifest, the service worker and the offline page (pwa.go)
 	// demoOn: the server runs the demo's parts (Config.Demo).
 	demoOn   bool
 	operator string
@@ -166,6 +167,10 @@ func New(cfg Config) (*Server, error) {
 	}
 	static.Add(Bundle, css)
 	static.Add(Mark, []byte(ui.MarkSVG()))
+	app, err := newAppFiles(static, cfg.Dev)
+	if err != nil {
+		return nil, fmt.Errorf("web: the installed app's files: %w", err)
+	}
 	var fonts []string
 	for _, f := range Fonts {
 		fonts = append(fonts, static.URL(f))
@@ -194,6 +199,7 @@ func New(cfg Config) (*Server, error) {
 		mcpH:     api.Off(),
 		demoOn:   cfg.Demo,
 		operator: cfg.Operator,
+		app:      app,
 	}
 	if cfg.API {
 		var check api.Checker = s.tokens
@@ -268,6 +274,7 @@ func (s *Server) register() {
 		s.routesDemo()
 	}
 	s.routesDesign()
+	s.routesApp()
 	if s.api != nil {
 		s.routesTokens()
 	}
@@ -314,7 +321,8 @@ func (s *Server) Actions() []string { return slices.Clone(s.actions) }
 // of requests. The static files skip the session and the actor: their
 // answers are public and immutable, and a cookie on one would go to
 // everyone a shared cache gives it to. /healthz and /readyz stay outside
-// it (cmd/tickit). /api/ and /mcp skip them too, and the CSRF check: they
+// it (cmd/tickit). The manifest, the service worker and the offline page
+// skip them as /static/ does (FR-160.6). /api/ and /mcp skip them too, and the CSRF check: they
 // take a bearer token alone, never a cookie (NFR-03.2).
 func (s *Server) Handler() http.Handler {
 	// Recovery inside the actor's middleware: the error page's shell is theirs.
@@ -325,22 +333,27 @@ func (s *Server) Handler() http.Handler {
 	h = people.Middleware(s.db, s.log, s.demoOn)(h)
 	h = s.sessions.Handler(h) // inside CSRF: a refused request gets no cookie
 	h = edge.CSRF{Datastar: []string{"POST /cmd/", "POST /pace", "POST /ack", "POST /alive"}}.Handler(h)
-	h = edge.SecurityHeaders{CSP: edge.DefaultCSP(), HSTS: s.secure}.Handler(h)
+	h = edge.SecurityHeaders{CSP: csp(), HSTS: s.secure}.Handler(h)
 	h = noIndex(h)
 	h = edge.Compress(h)
 	h = edge.Recover(s.log, h)
 	h = edge.LogRequests(requestLog(s.log), h)
 
-	static := noIndex(edge.SecurityHeaders{CSP: edge.DefaultCSP(), HSTS: s.secure}.Handler(s.static))
+	static := noIndex(edge.SecurityHeaders{CSP: csp(), HSTS: s.secure}.Handler(s.static))
 	static = edge.LogRequests(requestLog(s.log), edge.Recover(s.log, static))
-	apiH := noIndex(edge.SecurityHeaders{CSP: edge.DefaultCSP(), HSTS: s.secure}.Handler(s.apiH))
+	apiH := noIndex(edge.SecurityHeaders{CSP: csp(), HSTS: s.secure}.Handler(s.apiH))
 	// No compression: it would weaken the issues' ETags (FR-151.7).
 	apiH = edge.LogRequests(requestLog(s.log), edge.Recover(s.log, apiH))
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", static) // precompressed by edge.Static
+	// The installed app's files are as public as /static/ (FR-160.6).
+	for path, f := range map[string]http.Handler{ManifestPath: s.app.manifest, WorkerPath: s.app.worker, OfflinePath: s.app.offline} {
+		app := edge.Compress(noIndex(edge.SecurityHeaders{CSP: csp(), HSTS: s.secure}.Handler(f)))
+		mux.Handle("GET "+path, edge.LogRequests(requestLog(s.log), edge.Recover(s.log, app)))
+	}
 	mux.Handle("/api/", apiH)
 	mux.Handle("/api", apiH)
-	mcpH := noIndex(edge.SecurityHeaders{CSP: edge.DefaultCSP(), HSTS: s.secure}.Handler(s.mcpH))
+	mcpH := noIndex(edge.SecurityHeaders{CSP: csp(), HSTS: s.secure}.Handler(s.mcpH))
 	mux.Handle("/mcp", edge.LogRequests(requestLog(s.log), edge.Recover(s.log, mcpH)))
 	mux.Handle("/", h)
 	return mux

@@ -53,7 +53,10 @@ type Shell struct {
 	Ops         string // URL of static/ops.js, which follows the page's ops (Send)
 	Build       string // the build that renders the page (live.Hub.Build)
 	Mark        string // URL of the favicon
-	Fonts       []string
+	// App is what installs tickit as an app (FR-160): the touch icon and
+	// the script that registers the service worker.
+	App   App
+	Fonts []string
 	// Scripts are module URLs that load after Datastar: Starbase's
 	// components and the editor, as the page asks for them.
 	Scripts []string
@@ -119,6 +122,31 @@ func UIPrefs(p tabs.Prefs) ui.Prefs {
 const StreamID = "stream"
 
 // documentTitle is the title of a document with a page's title.
+// App is the installed app's part of the document (FR-160).
+type App struct {
+	TouchIcon string // URL of the Apple touch icon
+	Script    string // URL of static/app.js
+}
+
+// Manifest is the address of the web app manifest (FR-160.1).
+const Manifest = "/manifest.webmanifest"
+
+// themeColor is the theme-color of the scheme own for the theme: the
+// scheme's own background with "system", else the theme's (FR-160.2).
+func themeColor(theme, own string) string {
+	switch theme {
+	case "system":
+	case "light":
+		own = "light"
+	default:
+		own = "dark"
+	}
+	if own == "light" {
+		return ui.AppBackgroundLight
+	}
+	return ui.AppBackground
+}
+
 func documentTitle(page string) string {
 	if page == "" {
 		return "tickit"
