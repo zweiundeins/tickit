@@ -25,8 +25,8 @@ const (
 var projectsProjector = events.NewProjector(ProjectStream, "tracker_projects", projectsVersion, append([]events.Handler[string, ProjectEvent]{
 	events.Handle(ProjectCreatedType, func(tx *writer.Tx, r events.Record[string, ProjectCreated]) error {
 		e := r.Data
-		if _, err := tx.Exec(`INSERT INTO projects (id, key, name, description, lead, open, archived, created_by, created_at, repo)
-			VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`, r.ID, e.Key, e.Name, e.Description, e.Lead, e.Open, r.Actor, millis(r.At), e.Repo); err != nil {
+		if _, err := tx.Exec(`INSERT INTO projects (id, key, name, description, lead, open, archived, created_by, created_at, repo, category)
+			VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`, r.ID, e.Key, e.Name, e.Description, e.Lead, e.Open, r.Actor, millis(r.At), e.Repo, e.Category); err != nil {
 			return err
 		}
 		board := DefaultBoard(e.Workflow)
@@ -51,7 +51,7 @@ var projectsProjector = events.NewProjector(ProjectStream, "tracker_projects", p
 	events.Handle(ProjectEditedType, func(tx *writer.Tx, r events.Record[string, ProjectEdited]) error {
 		e := r.Data
 		_, err := tx.Exec(`UPDATE projects SET name = coalesce(?, name), description = coalesce(?, description), lead = coalesce(?, lead),
-			repo = coalesce(?, repo) WHERE id = ?`, e.Name, e.Description, e.Lead, e.Repo, r.ID)
+			repo = coalesce(?, repo), category = coalesce(?, category) WHERE id = ?`, e.Name, e.Description, e.Lead, e.Repo, e.Category, r.ID)
 		touchProject(tx, r.ID)
 		tx.Touch(IssuesTopic)
 		return err

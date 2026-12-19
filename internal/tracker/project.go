@@ -32,7 +32,8 @@ type ProjectCreated struct {
 	Lead        string   `json:"lead,omitempty"`
 	Open        bool     `json:"open"`
 	Workflow    Workflow `json:"workflow"`
-	Repo        string   `json:"repo,omitempty"` // FR-157.2
+	Repo        string   `json:"repo,omitempty"`     // FR-157.2
+	Category    string   `json:"category,omitempty"` // FR-159.2: a category's id
 }
 
 // ProjectEdited changes the settings it names (FR-03); the others stay.
@@ -41,6 +42,7 @@ type ProjectEdited struct {
 	Description *string `json:"description,omitempty"`
 	Lead        *string `json:"lead,omitempty"`
 	Repo        *string `json:"repo,omitempty"`
+	Category    *string `json:"category,omitempty"` // "" uncategorised
 }
 
 // ProjectArchived and ProjectUnarchived (FR-04).
@@ -158,6 +160,7 @@ type ProjectState struct {
 	Description string        `json:"description,omitempty"`
 	Lead        string        `json:"lead,omitempty"`
 	Repo        string        `json:"repo,omitempty"`
+	Category    string        `json:"category,omitempty"`
 	Open        bool          `json:"open"`
 	Archived    bool          `json:"archived,omitempty"`
 	Workflow    Workflow      `json:"workflow"`
@@ -204,7 +207,7 @@ func evolveProject(s ProjectState, e ProjectEvent) ProjectState {
 	switch e := e.(type) {
 	case ProjectCreated:
 		s.Exists, s.Key, s.Name, s.Description, s.Lead, s.Open, s.Workflow = true, e.Key, e.Name, e.Description, e.Lead, e.Open, e.Workflow
-		s.Repo = e.Repo
+		s.Repo, s.Category = e.Repo, e.Category
 		s.Board = DefaultBoard(e.Workflow)
 	case ProjectEdited:
 		if e.Name != nil {
@@ -218,6 +221,9 @@ func evolveProject(s ProjectState, e ProjectEvent) ProjectState {
 		}
 		if e.Repo != nil {
 			s.Repo = *e.Repo
+		}
+		if e.Category != nil {
+			s.Category = *e.Category
 		}
 	case ProjectArchived:
 		s.Archived = true
@@ -331,6 +337,7 @@ type CreateProject struct {
 	Lead        string    // a person id, or empty
 	Open        bool      // everyone has a Member's rights (Q14)
 	Repo        string    // a path or URL, or empty (FR-157.2)
+	Category    string    // a category's id, or empty (FR-159.2)
 	Workflow    *Workflow // nil for the default; checked by NewWorkflow
 }
 
@@ -384,6 +391,9 @@ func (c CreateProject) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := projectCategory(tx, c.Category); err != nil {
+		return nil, err
+	}
 	wf := DefaultWorkflow()
 	if c.Workflow != nil {
 		if wf, err = NewWorkflow(*c.Workflow); err != nil {
@@ -398,7 +408,7 @@ func (c CreateProject) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	if err := access.AddScope(tx, access.Project, id, key, c.Open, c.By.Actor.ID, when); err != nil {
 		return nil, err
 	}
-	e := ProjectCreated{Key: key, Name: name, Description: desc, Lead: c.Lead, Open: c.Open, Workflow: wf, Repo: repo}
+	e := ProjectCreated{Key: key, Name: name, Description: desc, Lead: c.Lead, Open: c.Open, Workflow: wf, Repo: repo, Category: c.Category}
 	if err := events.Execute(Store(), tx, createProject, ProjectStream.ID(id), events.NoStream, e, meta(c.By)); err != nil {
 		return nil, err
 	}
@@ -408,8 +418,9 @@ func (c CreateProject) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	return json.Marshal(map[string]string{"id": id, "key": key})
 }
 
-// EditProject changes a project's name, description, lead or repository,
-// those that are set (FR-03, FR-157.2). The key stays (FR-07).
+// EditProject changes a project's name, description, lead, repository or
+// category, those that are set (FR-03, FR-157.2, FR-159.2). The key
+// stays (FR-07).
 type EditProject struct {
 	By          tabs.By
 	Project     string
@@ -417,7 +428,9 @@ type EditProject struct {
 	Description *string
 	Lead        *string
 	Repo        *string
+	Category    *string      // a category's id, "" for none
 	lead        *assignCheck // set by Apply for a new lead
+	category    error        // set by Apply: why the category is refused
 }
 
 func (c EditProject) Validate() error {
@@ -471,6 +484,12 @@ var editProject = projectDecider(func(c EditProject, s ProjectState) ([]ProjectE
 			e.Repo = &repo
 		}
 	}
+	if c.Category != nil && *c.Category != s.Category {
+		if c.category != nil {
+			return nil, c.category
+		}
+		e.Category = c.Category
+	}
 	if e == (ProjectEdited{}) {
 		return nil, nil
 	}
@@ -489,6 +508,15 @@ func (c EditProject) Apply(tx *writer.Tx) error {
 				return err
 			}
 			c.lead = &check
+		}
+	}
+	if c.Category != nil {
+		if err := projectCategory(tx, *c.Category); err != nil {
+			var r *writer.Refusal
+			if !errors.As(err, &r) {
+				return err
+			}
+			c.category = err
 		}
 	}
 	return projectCommand(tx, c.By, c.Project, access.Configure, editProject, c)

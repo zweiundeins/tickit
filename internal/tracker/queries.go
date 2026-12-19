@@ -23,28 +23,31 @@ import (
 
 // Project is a project as pages show it.
 type Project struct {
-	ID          string
-	Key         string
-	Name        string
-	Description string
-	Lead        string // a person id, or empty
-	Open        bool
-	Archived    bool
-	CreatedBy   string
-	CreatedAt   time.Time
-	OpenIssues  int    // issues not deleted and not in the Done category (FR-01.1)
-	Repo        string // a path or URL, or empty (FR-157.2)
+	ID           string
+	Key          string
+	Name         string
+	Description  string
+	Lead         string // a person id, or empty
+	Open         bool
+	Archived     bool
+	CreatedBy    string
+	CreatedAt    time.Time
+	OpenIssues   int    // issues not deleted and not in the Done category (FR-01.1)
+	Repo         string // a path or URL, or empty (FR-157.2)
+	Category     string // a category's id, or empty (FR-159.2)
+	CategoryName string // its name
 }
 
 const projectColumns = `p.id, p.key, p.name, p.description, p.lead, p.open, p.archived, p.created_by, p.created_at,
-	(SELECT count(*) FROM issues i WHERE i.project_id = p.id AND i.deleted_at IS NULL AND i.status_category != 'done'), p.repo`
+	(SELECT count(*) FROM issues i WHERE i.project_id = p.id AND i.deleted_at IS NULL AND i.status_category != 'done'), p.repo,
+	p.category, coalesce((SELECT c.name FROM project_categories c WHERE c.id = p.category), '')`
 
 type scanner interface{ Scan(...any) error }
 
 func scanProject(r scanner) (Project, error) {
 	var p Project
 	var created int64
-	err := r.Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.Lead, &p.Open, &p.Archived, &p.CreatedBy, &created, &p.OpenIssues, &p.Repo)
+	err := r.Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.Lead, &p.Open, &p.Archived, &p.CreatedBy, &created, &p.OpenIssues, &p.Repo, &p.Category, &p.CategoryName)
 	p.CreatedAt = fromMillis(created)
 	return p, err
 }

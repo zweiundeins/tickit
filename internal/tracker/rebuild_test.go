@@ -104,6 +104,13 @@ func TestRebuild(t *testing.T) {
 	e.must(MoveToProject{By: e.by(sunny), Issue: web4, Project: e.app, Status: StatusSelected})
 	name, desc := "Web shop", "The storefront"
 	e.must(EditProject{By: e.by(admin), Project: e.web, Name: &name, Description: &desc})
+	// FR-159.2: a category set, and cleared by its deletion.
+	cat := e.result(CreateProjectCategory{By: e.by(siteAdmin), Name: "Clients"})["id"]
+	e.must(EditProject{By: e.by(admin), Project: e.web, Category: &cat})
+	e.must(EditProject{By: e.by(admin), Project: e.app, Category: &cat})
+	e.must(DeleteProjectCategory{By: e.by(siteAdmin), Category: cat})
+	cat = e.result(CreateProjectCategory{By: e.by(siteAdmin), Name: "Shops"})["id"]
+	e.must(EditProject{By: e.by(admin), Project: e.web, Category: &cat})
 	e.must(ArchiveProject{By: e.by(admin), Project: e.arc, Archived: false})
 	// FR-36, FR-37, FR-43: the workflow and the board as an Admin sets them.
 	e.result(AddStatus{By: e.by(admin), Project: e.web, Name: "In QA", Category: InProgress})
