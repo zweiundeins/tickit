@@ -463,7 +463,7 @@ func Resolve(ctx context.Context, q sqlite.Querier, refs docnodes.Refs, can func
 		}
 		now = docnodes.KeyNow(k, now)
 		if !can(project) {
-			r.Issues[k] = docnodes.Chip{Restricted: true, Key: now}
+			r.Issues[k] = docnodes.Chip{Restricted: true}
 			continue
 		}
 		c.Key = now

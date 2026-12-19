@@ -97,6 +97,30 @@ func TestChipsRestricted(t *testing.T) {
 	if _, html := webtest.Get(t, w.guest, e.URL+"/spaces/ENG/pages/"+w.page+"/edit"); !strings.Contains(html, `&#34;SEC-1&#34;:{&#34;state&#34;:&#34;restricted&#34;}`) || strings.Contains(html, "The secret plan") {
 		t.Error("NFR-01: the editor's chips show the guest the closed project's issue")
 	}
+
+	// NFR-01.2: a restricted chip keeps the key as written after its
+	// project's key changes (FR-07) and after the issue moves (FR-29).
+	secIssue := w.secIssue(t)
+	e.Do(t, tracker.ChangeProjectKey{By: wikiBy(w.ada, "k1"), Project: w.sec, Key: "SECX"})
+	check := func(when, leak string) {
+		t.Helper()
+		for _, path := range []string{url, "/WEB-1"} {
+			if _, html := webtest.Get(t, w.guest, e.URL+path); !strings.Contains(html, restrictedChip) || strings.Contains(html, leak) {
+				t.Errorf("NFR-01.2: %s, %s shows the guest %s", when, path, leak)
+			}
+		}
+	}
+	check("after the key change", `data-key="SEC-1" href="/SECX-1"`)
+	var hid string
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		b, err := tracker.CreateProject{By: wikiBy(w.ada, "p3"), Key: "HID", Name: "Hidden"}.ApplyResult(tx)
+		var m map[string]string
+		json.Unmarshal(b, &m)
+		hid = m["id"]
+		return err
+	}))
+	e.Do(t, tracker.MoveToProject{By: wikiBy(w.ada, "m1"), Issue: secIssue, Project: hid})
+	check("after the move", `data-key="SEC-1" href="/HID-1"`)
 }
 
 // restricted says whether html holds SEC-1's chip marked restricted, as

@@ -672,7 +672,7 @@ func (r *docResolver) Issue(key string) (docnodes.Chip, bool) {
 	live.Depends(r.ctx, tracker.IssueTopic(ref.ID)) // in a render: the chip follows its issue
 	now := docnodes.KeyNow(key, ref.Key)
 	if !r.can(ref.ProjectID) {
-		return docnodes.Chip{Restricted: true, Key: now}, true
+		return docnodes.Chip{Restricted: true}, true
 	}
 	cat := string(ref.Category)
 	switch {

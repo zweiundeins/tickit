@@ -21,7 +21,7 @@ type Chip struct {
 	// (FR-07.2): the chip shows and links it.
 	Key string
 	// Restricted is an issue of a project the reader may not read: the
-	// chip shows its key alone.
+	// chip shows the key as written alone, never Key.
 	Restricted bool
 }
 
@@ -545,7 +545,7 @@ func chip(w *writer, key string) {
 	c, ok := w.R.Issue(key)
 	w.Raw(`<a class="issue-chip" data-key="`)
 	w.Text(key)
-	if c.Key != "" {
+	if c.Key != "" && !c.Restricted { // a restricted chip keeps the key as written (NFR-01.2)
 		key = c.Key
 	}
 	w.Raw(`" href="/`)
