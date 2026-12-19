@@ -9,6 +9,7 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 - Projects have a repository, set in the settings and found by `?repo=` (FR-157.2, migration 098).
 - Issues have a ref, unique per project, filtered by `?ref=`; a ref with an empty, `.` or `..` part between slashes is refused (FR-157.3, migration 098).
 - `PUT /api/v1/projects/{key}/issues/by-ref/{ref}` and `upsert_issue` create or update the issue with a ref (FR-157.4).
+- `serve -base-url` (`TICKIT_BASE_URL`) sets the site's public URL for the links in MCP answers and the OpenAPI document, in place of the request's host (FR-151.15).
 - `serve -mcp-instructions` appends an instance's own instructions to the MCP server's (FR-157.6).
 - Project categories: site admins manage them, the projects page groups and filters by them, and the API and MCP read and set them (FR-159, migration 099).
 - The API and MCP read and write wiki pages: spaces, pages by id or title, new pages, and appends that need no version, for a work log per project (`list_spaces`, `get_page`, `create_page`, `append_to_page`; FR-158).

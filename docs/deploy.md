@@ -142,6 +142,7 @@ The files in `deploy/` assume one instance per host, named `tickit`, on `127.0.0
   TICKIT_OPERATOR=Example AG, it@example.com   # who runs it, on the login and privacy pages
   TICKIT_LIMITS=private                        # a page's private sizes (PI-18)
   TICKIT_API=1                                 # /api/v1/, /mcp and the tokens on /account
+  TICKIT_BASE_URL=https://tickit.example.com   # the URL people open, for the links in API and MCP answers
   ```
 - `/etc/caddy/sites/tickit.caddy`: the instance's host name in place of `tickit.zweiundeins.gmbh`. Behind a VPN, either let Caddy listen on the VPN's address only (`bind`), or answer other clients with a 403 (`@outside not remote_ip 10.0.0.0/8` and `respond @outside 403`).
 - `observability/tickit.targets.yml`: the instance's URLs for the probes. In `observability/rules-tickit.yaml`, leave out the rules `tickit-reset-failed` and `tickit-reset-missing`: nothing resets, so the second would fire after 26 hours.
@@ -169,6 +170,8 @@ Claude Code connects to the MCP endpoint with:
 ```sh
 claude mcp add --transport http tickit https://tickit.example.com/mcp --header "Authorization: Bearer $TICKIT_TOKEN"
 ```
+
+Write tools answer the URL of the issue, project or page they changed. Without `-base-url` (`TICKIT_BASE_URL`) its host is the one the client called, which a person's browser may not reach: a session that calls `http://172.17.0.1:7106/mcp` would get links to `172.17.0.1`. Set it to the URL people open, with a path if the proxy serves tickit under one; `serve` refuses a value that is not an absolute `http` or `https` URL, or holds a query or fragment, at startup (FR-151.15). It also becomes the server of `/api/v1/openapi.json`, and an `Origin` header must name it.
 
 Its tools (`whoami`, `search_issues`, `get_issue`, `create_issue`, `append_to_page` and the rest) call the same functions as the API's routes, with the same rights and limits; a read-only token lists only the read tools. A revoked or expired token answers 401 at its next call. A site admin revokes all of an account's tokens on `/admin`.
 
@@ -361,6 +364,7 @@ Every flag can also come from the environment as `TICKIT_<FLAG>`, upper case wit
 | `-demo` | `TICKIT_DEMO` | `false` | `true` on libretto | the public demo: guests, the seed of an empty database, the nightly reset and "Reset now", moderation, reports, the word list, the caps, the demo notice and its privacy page (DM-12); without it every page needs a login (DM-14). It refuses a database with content that is not a demo's (DM-13.2) |
 | `-operator` | `TICKIT_OPERATOR` | none | none on libretto | who runs the instance and how to reach them, which the login and privacy pages show; required without `-demo` |
 | `-api` | `TICKIT_API` | `false` | `false` on libretto | the JSON API under `/api/v1/`, `/mcp` and the personal tokens on `/account` (FR-151, FR-153, FR-154); refused with `-demo` |
+| `-base-url` | `TICKIT_BASE_URL` | none | none on libretto | the site's public URL, `http` or `https`, maybe with a path, which the URLs of MCP answers and the OpenAPI document's server start with (FR-151.15); refused at start when it is not one. Without it, the request's host |
 | `-mcp-instructions` | `TICKIT_MCP_INSTRUCTIONS` | none | none on libretto | a Markdown file of at most 8 KB that the MCP server's instructions end with, under "This instance" (FR-157.6); needs `-api` |
 | `-limits` | `TICKIT_LIMITS` | `demo` | `demo` on libretto | a page's size limits: `demo` (200 KB, 2,000 blocks) or `private` (1 MB, 10,000 blocks; PI-18), apart from `-demo` |
 | `-dev` | `TICKIT_DEV` | `false` | `false` | development: static files as written, not minified; the mode comes from `-demo` or `-operator` as without it |
