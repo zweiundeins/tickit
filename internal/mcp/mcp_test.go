@@ -471,12 +471,12 @@ func TestOrigin(t *testing.T) {
 var reads = []string{"get_issue", "list_categories", "list_components", "list_people", "list_projects", "list_sprints", "recent_activity", "search_issues", "whoami"}
 
 // noPeopleText are the tools whose results hold no text people wrote.
-var noPeopleText = []string{"whoami", "list_projects", "create_project", "list_people", "recent_activity", "add_comment"}
+var noPeopleText = []string{"whoami", "list_projects", "create_project", "update_project", "list_people", "recent_activity", "add_comment"}
 
 // toolListBudget is how large tools/list may grow, in bytes: each tool's
 // name, description, input schema and annotations, which a client hands
 // its model on every turn (FR-154.4).
-const toolListBudget = 16000
+const toolListBudget = 17000
 
 // FR-154.4: tools/list stays within its budget; no tool repeats an
 // output schema, and no input refuses a type or priority by its case.
@@ -661,6 +661,10 @@ func TestTools(t *testing.T) {
 			[]any{"WEB-1", api.LinkIn{Kind: "blocks", Issue: "WEB-2"}}, api.ClassWrite, short},
 		{"unlink_issues", map[string]any{"key": "WEB-1", "kind": "blocks", "issue": "WEB-2"}, "Unlink",
 			[]any{"WEB-1", api.LinkIn{Kind: "blocks", Issue: "WEB-2"}}, api.ClassWrite, short},
+		// FR-159.4, FR-07.5: the settings given, null clearing one, never the key.
+		{"update_project", map[string]any{"project": "web", "name": "Web site", "category": nil, "default_session": "web"}, "UpdateProject",
+			[]any{"web", api.ProjectPatch{Fields: map[string]json.RawMessage{"name": json.RawMessage(`"Web site"`), "category": json.RawMessage(`null`), "default_session": json.RawMessage(`"web"`)}}},
+			api.ClassWrite, projectWriteOut{Key: "web", URL: f.url + "/projects/web"}},
 		// FR-157.4: created says whether the call created the issue.
 		{"upsert_issue", map[string]any{"project": "WEB", "ref": "new", "type": "task", "summary": "nats-server is old", "due": nil, "reopen": true}, "UpsertIssue",
 			[]any{"WEB", "new", api.IssueUpsert{Fields: map[string]json.RawMessage{"type": json.RawMessage(`"task"`), "summary": json.RawMessage(`"nats-server is old"`), "due": json.RawMessage(`null`)}, Reopen: true}},

@@ -13,7 +13,7 @@ import (
 func init() {
 	reads = append(reads, "get_page", "list_spaces")
 	slices.Sort(reads)
-	noPeopleText = append(noPeopleText, "create_page", "append_to_page") // id, title, space, version, url
+	noPeopleText = append(noPeopleText, "create_page", "append_to_page", "update_page", "delete_page") // id, title, space, version, url
 }
 
 var (
@@ -42,6 +42,9 @@ func (f *fakeService) AppendToPage(_ context.Context, c api.Caller, ref api.Page
 }
 func (f *fakeService) ReplacePage(_ context.Context, c api.Caller, id string, in api.PageReplace) (api.PageInfo, error) {
 	return pageHead, f.record("ReplacePage", c, id, in)
+}
+func (f *fakeService) TrashPage(_ context.Context, c api.Caller, id string) (api.PageInfo, error) {
+	return pageHead, f.record("TrashPage", c, id)
 }
 
 // FR-158.5: every page tool calls its Service method with its arguments,
@@ -81,6 +84,16 @@ func TestPageTools(t *testing.T) {
 		{"append_to_page", map[string]any{"space": "LOG", "title": "Website 2026-12", "body": "### 19.12.", "create": true, "parent": "Website", "idempotency_key": "k4"}, "AppendToPage",
 			[]any{api.PageRef{Space: "LOG", Title: "Website 2026-12"}, api.PageAppend{Body: "### 19.12.", Create: true, Parent: "Website"}}, api.ClassWrite, made,
 			"POST /api/v1/spaces/LOG/append", `{"title":"Website 2026-12","body":"### 19.12.","create":true,"parent":"Website"}`},
+		// FR-158.7: a rename alone, then a rename with a body and a version.
+		{"update_page", map[string]any{"id": pageHead.ID, "title": "Site", "idempotency_key": "k5"}, "ReplacePage",
+			[]any{pageHead.ID, api.PageReplace{Title: "Site"}}, api.ClassWrite, short,
+			"PUT /api/v1/pages/" + pageHead.ID, `{"title":"Site"}`},
+		{"update_page", map[string]any{"id": pageHead.ID, "title": "Site", "body": "", "replace": true, "version": "4", "idempotency_key": "k6"}, "ReplacePage",
+			[]any{pageHead.ID, api.PageReplace{Title: "Site", Body: ptr(""), Replace: true, IfMatch: "4"}}, api.ClassWrite, short,
+			"PUT /api/v1/pages/" + pageHead.ID, `{"title":"Site","body":"","replace":true}`},
+		// FR-158.8
+		{"delete_page", map[string]any{"id": pageHead.ID, "idempotency_key": "k7"}, "TrashPage",
+			[]any{pageHead.ID}, api.ClassWrite, short, "DELETE /api/v1/pages/" + pageHead.ID, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.tool, func(t *testing.T) {

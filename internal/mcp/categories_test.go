@@ -2,6 +2,9 @@ package mcp
 
 import (
 	"context"
+	"testing"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/zweiundeins/tickit/internal/api"
 )
@@ -16,4 +19,17 @@ func (f *fakeService) CreateCategory(_ context.Context, c api.Caller, in api.New
 }
 func (f *fakeService) UpdateProject(_ context.Context, c api.Caller, key string, in api.ProjectPatch) (api.Project, error) {
 	return api.Project{Key: key}, f.record("UpdateProject", c, key, in)
+}
+
+// FR-07.5: no tool changes a key; update_project refuses one.
+func TestUpdateProjectTakesNoKey(t *testing.T) {
+	f := start(t, Options{})
+	s := f.client(t, "tk_write")
+	res, err := s.CallTool(context.Background(), &sdk.CallToolParams{Name: "update_project", Arguments: map[string]any{"project": "WEB", "key": "SITE"}})
+	if err == nil && !res.IsError {
+		t.Errorf("update_project took a key: %+v", res)
+	}
+	if f.svc.count() != 0 {
+		t.Errorf("update_project with a key reached the service: %+v", f.svc.last(t))
+	}
 }

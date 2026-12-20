@@ -32,7 +32,7 @@ const instructions = "tickit is an issue tracker. These tools act as the API tok
 	"An issue's session names the agent session that owns it; a project's default_session fills it in."
 
 // writeTools are the tools a read-only token neither lists nor calls.
-var writeTools = []string{"create_project", "create_issue", "update_issue", "move_issue", "add_comment", "link_issues", "unlink_issues", "upsert_issue", "create_page", "append_to_page"}
+var writeTools = []string{"create_project", "create_issue", "update_issue", "move_issue", "add_comment", "link_issues", "unlink_issues", "upsert_issue", "update_project", "create_page", "append_to_page", "update_page", "delete_page"}
 
 func (h *handler) server(write bool) *sdk.Server {
 	s := sdk.NewServer(&sdk.Implementation{Name: "tickit", Version: h.opts.Version}, &sdk.ServerOptions{
@@ -178,6 +178,25 @@ type updateSchema struct {
 	idem
 }
 
+// projectPatchSchema describes update_project's input, read as a map.
+type projectPatchSchema struct {
+	Project     string  `json:"project"`
+	Name        string  `json:"name,omitempty"`
+	Description string  `json:"description,omitempty" jsonschema:"Plain text."`
+	Repo        *string `json:"repo,omitempty"`
+	Category    *string `json:"category,omitempty" jsonschema:"list_categories' id or name."`
+	Session     *string `json:"default_session,omitempty"`
+	idem
+}
+
+// unlinkIn is linkIn, its kinds described once, at link_issues.
+type unlinkIn struct {
+	Key   string `json:"key"`
+	Kind  string `json:"kind"`
+	Issue string `json:"issue"`
+	idem
+}
+
 type moveIn struct {
 	Key     string `json:"key"`
 	Status  string `json:"status" jsonschema:"An id or name."`
@@ -289,6 +308,15 @@ func markupComments(cs []api.Comment) []commentOut {
 // issueURL is an issue's page.
 func issueURL(site, key string) string { return site + "/" + url.PathEscape(key) }
 
+// shortProject turns a project's write into the tool's answer.
+func shortProject(site string, body []byte) (any, error) {
+	var p api.Project
+	if err := json.Unmarshal(body, &p); err != nil {
+		return nil, err
+	}
+	return projectWriteOut{Key: p.Key, Name: p.Name, URL: site + "/projects/" + url.PathEscape(p.Key)}, nil
+}
+
 // shortIssue turns a write's answer, the issue as its route answers it,
 // into the tool's.
 func shortIssue(site string, body []byte) (any, error) {
@@ -309,7 +337,7 @@ func (h *handler) readTools(s *sdk.Server) {
 
 	addRead(h, s, &sdk.Tool{
 		Name:        "list_projects",
-		Description: "Lists readable projects: key, name, lead, repo, category, default_session, statuses (id, name, category, attention), open issues; repo filters exactly, category by project category.",
+		Description: "Lists readable projects: key, name, lead, repo, category, default_session, statuses (id, name, category, attention), open issues; repo filters exactly.",
 	}, func(ctx context.Context, c api.Caller, in projectsIn) (any, error) {
 		ps, err := h.svc.Projects(ctx, c, api.ProjectQuery{Repo: in.Repo, Category: in.Category})
 		return projectsOut{Projects: nonNil(ps)}, err
@@ -317,7 +345,7 @@ func (h *handler) readTools(s *sdk.Server) {
 
 	addRead(h, s, &sdk.Tool{
 		Name:        "list_categories",
-		Description: "Lists the project categories (a client, the company, personal): id, name, description, projects. For list_projects and create_project." + untrusted,
+		Description: "Lists the project categories (a client, the company, personal): id, name, description, projects." + untrusted,
 	}, func(ctx context.Context, c api.Caller, _ noInput) (any, error) {
 		cs, err := h.svc.Categories(ctx, c)
 		return categoriesOut{Categories: nonNil(cs)}, err
@@ -358,7 +386,7 @@ func (h *handler) readTools(s *sdk.Server) {
 	addRead(h, s, &sdk.Tool{
 		Name: "get_issue",
 		Description: "Returns an issue, its description and newest comments and history (up to 50 each, as asked; comments_next and history_next: older ones remain). " +
-			"version guards update_issue and move_issue; description_exact false: markup cannot hold the stored text exactly." + untrusted,
+			"description_exact false: markup cannot hold the stored text exactly." + untrusted,
 	}, func(ctx context.Context, c api.Caller, in issueIn) (any, error) {
 		o := api.DefaultIssue
 		if in.Comments != nil {
@@ -403,14 +431,8 @@ func (h *handler) writeTools(s *sdk.Server) {
 		}
 		return in.IdempotencyKey, write{
 			route: "POST /api/v1/projects", status: http.StatusCreated, body: n,
-			out: func(site string, body []byte) (any, error) {
-				var p api.Project
-				if err := json.Unmarshal(body, &p); err != nil {
-					return nil, err
-				}
-				return projectWriteOut{Key: p.Key, Name: p.Name, URL: site + "/projects/" + url.PathEscape(p.Key)}, nil
-			},
-			do: func(ctx context.Context, c api.Caller) (any, error) { return h.svc.CreateProject(ctx, c, n) },
+			out: shortProject,
+			do:  func(ctx context.Context, c api.Caller) (any, error) { return h.svc.CreateProject(ctx, c, n) },
 		}
 	})
 
@@ -433,6 +455,12 @@ func (h *handler) writeTools(s *sdk.Server) {
 	}, api.ClassWrite, updateIssue(h))
 
 	h.refTools(s)
+
+	addWrite(h, s, &sdk.Tool{
+		Name:        "update_project",
+		Description: "Changes a project's settings: only those given; null clears one; never its key. Returns key, name, url.",
+		InputSchema: inputSchema[projectPatchSchema](),
+	}, api.ClassWrite, updateProject(h))
 
 	addWrite(h, s, &sdk.Tool{
 		Name:        "move_issue",
@@ -478,7 +506,7 @@ func (h *handler) writeTools(s *sdk.Server) {
 	addWrite(h, s, &sdk.Tool{
 		Name:        "unlink_issues",
 		Description: "Removes a link named as link_issues names it; a missing one changes nothing." + writeNote,
-	}, api.ClassWrite, func(in linkIn) (string, write) {
+	}, api.ClassWrite, func(in unlinkIn) (string, write) {
 		l := api.LinkIn{Kind: in.Kind, Issue: in.Issue}
 		return in.IdempotencyKey, write{
 			route: "DELETE /api/v1/issues/" + url.PathEscape(in.Key) + "/links", body: l, out: shortIssue,
@@ -511,6 +539,26 @@ func updateIssue(h *handler) func(args map[string]json.RawMessage) (string, writ
 		return idemKey, write{
 			route: "PATCH /api/v1/issues/" + url.PathEscape(key), body: body, ifMatch: version, out: shortIssue,
 			do: func(ctx context.Context, c api.Caller) (any, error) { return h.svc.UpdateIssue(ctx, c, key, p) },
+		}
+	}
+}
+
+// updateProject reads update_project's arguments as raw JSON values, as
+// updateIssue does; key is not among them (FR-07.5).
+func updateProject(h *handler) func(args map[string]json.RawMessage) (string, write) {
+	return func(args map[string]json.RawMessage) (string, write) {
+		var project, idemKey string
+		json.Unmarshal(args["project"], &project)
+		json.Unmarshal(args["idempotency_key"], &idemKey)
+		p := api.ProjectPatch{Fields: map[string]json.RawMessage{}}
+		for _, f := range api.ProjectPatchFields {
+			if v, ok := args[f]; ok && f != "key" {
+				p.Fields[f] = v
+			}
+		}
+		return idemKey, write{
+			route: "PATCH /api/v1/projects/" + url.PathEscape(project), body: p.Fields, out: shortProject,
+			do: func(ctx context.Context, c api.Caller) (any, error) { return h.svc.UpdateProject(ctx, c, project, p) },
 		}
 	}
 }
@@ -562,7 +610,9 @@ func addWrite[In any](h *handler, s *sdk.Server, t *sdk.Tool, class api.Class, f
 	if t.InputSchema == nil {
 		t.InputSchema = inputSchema[In]()
 	}
-	t.Annotations = &sdk.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(false)}
+	if t.Annotations == nil {
+		t.Annotations = &sdk.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(false)}
+	}
 	sdk.AddTool(s, t, func(ctx context.Context, req *sdk.CallToolRequest, in In) (*sdk.CallToolResult, any, error) {
 		key, w := fn(in)
 		return h.runWrite(ctx, req, class, key, w)
@@ -603,9 +653,11 @@ func (h *handler) runWrite(ctx context.Context, req *sdk.CallToolRequest, class 
 	if key == "" {
 		a = run(ctx)
 	} else {
-		body, err := json.Marshal(w.body)
-		if err != nil {
-			return nil, nil, err
+		var body []byte // none, as a DELETE's route has none
+		if w.body != nil {
+			if body, err = json.Marshal(w.body); err != nil {
+				return nil, nil, err
+			}
 		}
 		a, err = h.guard.Once(ctx, c, api.Request{Route: w.route, Body: body, IfMatch: w.ifMatch, KeyName: "idempotency_key"}, run)
 		if err != nil {
@@ -733,7 +785,7 @@ func inputSchema[In any]() *jsonschema.Schema {
 	if err != nil {
 		panic(err)
 	}
-	clears := reflect.TypeFor[In]() == reflect.TypeFor[updateSchema]() || reflect.TypeFor[In]() == reflect.TypeFor[upsertSchema]()
+	clears := slices.Contains([]reflect.Type{reflect.TypeFor[updateSchema](), reflect.TypeFor[upsertSchema](), reflect.TypeFor[projectPatchSchema]()}, reflect.TypeFor[In]())
 	for name, p := range s.Properties {
 		if len(p.Types) == 2 && p.Types[0] == "null" && (!clears || p.Types[1] == "array") {
 			p.Types, p.Type = nil, p.Types[1]

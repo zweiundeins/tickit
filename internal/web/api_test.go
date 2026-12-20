@@ -765,6 +765,22 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 		}
 		sameJSONText(t, r.name, string(got), want)
 	}
+	// update_project (FR-159.4): the short result of the project the route
+	// lists; its key answers the route the kept result.
+	called["update_project"] = true
+	res, err = cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "update_project",
+		Arguments: map[string]any{"project": "web", "description": "Our site.", "category": nil, "idempotency_key": "mcp-settings"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok("update_project", res)
+	settings, _ := json.Marshal(res.StructuredContent)
+	b, _ = json.Marshal(map[string]string{"key": "WEB", "name": "Website", "url": a.e.URL + "/projects/WEB"})
+	sameJSONText(t, "update_project", string(settings), string(b))
+	res2, replay = a.call("PATCH", "/api/v1/projects/web", catTok, `{"description":"Our site.","category":null}`, "Idempotency-Key", "mcp-settings")
+	if res2.StatusCode != 200 || res2.Header.Get("Idempotent-Replayed") != "true" || strings.Contains(replay, `"acme"`) {
+		t.Errorf("FR-154.4: PATCH with update_project's key: %d %s", res2.StatusCode, replay)
+	}
 
 	// FR-157.7 to FR-157.9: sessions through every tool that takes or shows
 	// one, with a token of its own.
@@ -823,7 +839,7 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 			t.Errorf("FR-154.7: the tool %s is not compared", tl.Name)
 		}
 	}
-	if len(list.Tools) != 21 {
+	if len(list.Tools) != 24 {
 		t.Errorf("FR-154.3: %d tools", len(list.Tools))
 	}
 }

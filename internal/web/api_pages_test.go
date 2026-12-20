@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"strings"
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -102,12 +103,44 @@ func matchPageTools(t *testing.T, a *apiEnv, called map[string]bool) {
 		t.Errorf("the page after create_page and append_to_page: %q", page.Body)
 	}
 
+	// update_page (FR-158.7): a rename, then a body with the version; a
+	// stale version is the route's 409.
+	_, got = tool("update_page", map[string]any{"id": made.ID, "title": "Web site", "idempotency_key": "mcp-rename"})
+	read = route(200, "GET", "/api/v1/pages/"+made.ID, "")
+	sameJSONText(t, "update_page's rename and GET", got, short(read, false))
+	replay = route(200, "PUT", "/api/v1/pages/"+made.ID, `{"title":"Web site"}`, "Idempotency-Key", "mcp-rename")
+	sameJSONText(t, "update_page and the route's replay", got, short(replay, false))
+	json.Unmarshal([]byte(read), &page)
+	_, got = tool("update_page", map[string]any{"id": made.ID, "body": "# New log", "version": page.Version})
+	read = route(200, "GET", "/api/v1/pages/"+made.ID, "")
+	sameJSONText(t, "update_page's body and GET", got, short(read, false))
+	if json.Unmarshal([]byte(read), &page); page.Title != "Web site" || page.Body != "# New log" {
+		t.Errorf("the page after update_page: %+v", page)
+	}
+	called["update_page"] = true
+	res, err := s.CallTool(context.Background(), &sdk.CallToolParams{Name: "update_page", Arguments: map[string]any{"id": made.ID, "title": "Stale", "version": "0"}})
+	if err != nil || !res.IsError {
+		t.Fatalf("FR-154.5: a stale version: %v %+v", err, res)
+	}
+	b, _ := json.Marshal(res.StructuredContent)
+	sameJSONText(t, "update_page's conflict", string(b), route(409, "PUT", "/api/v1/pages/"+made.ID, `{"title":"Stale"}`, "If-Match", `"0"`))
+
+	// delete_page (FR-158.8): the page as it was, then gone from reads; its
+	// key answers the route the kept result.
+	_, got = tool("delete_page", map[string]any{"id": ops.ID, "idempotency_key": "mcp-trash"})
+	replay = route(200, "DELETE", "/api/v1/pages/"+ops.ID, "", "Idempotency-Key", "mcp-trash")
+	sameJSONText(t, "delete_page and the route's replay", got, short(replay, false))
+	route(404, "GET", "/api/v1/pages/"+ops.ID, "")
+	if month := route(200, "GET", "/api/v1/spaces/LOG/pages/Ops%202026-12", ""); !strings.Contains(month, `"parent":"`) || strings.Contains(month, ops.ID) {
+		t.Errorf("FR-94.1: the child of a trashed page: %s", month)
+	}
+
 	called["get_page"] = true
-	res, err := s.CallTool(context.Background(), &sdk.CallToolParams{Name: "get_page", Arguments: map[string]any{"space": "LOG", "title": "Nowhere"}})
+	res, err = s.CallTool(context.Background(), &sdk.CallToolParams{Name: "get_page", Arguments: map[string]any{"space": "LOG", "title": "Nowhere"}})
 	if err != nil || !res.IsError {
 		t.Fatalf("FR-154.5: a missing page: %v %+v", err, res)
 	}
-	b, _ := json.Marshal(res.StructuredContent)
+	b, _ = json.Marshal(res.StructuredContent)
 	_, want := a.call("GET", "/api/v1/spaces/LOG/pages/"+url.PathEscape("Nowhere"), tok, "")
 	sameJSONText(t, "get_page of a missing page", string(b), want)
 }

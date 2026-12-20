@@ -44,6 +44,20 @@ type appendIn struct {
 	idem
 }
 
+type updatePageIn struct {
+	ID      string  `json:"id"`
+	Title   string  `json:"title,omitempty"`
+	Body    *string `json:"body,omitempty" jsonschema:"Markup, replacing it all."`
+	Replace bool    `json:"replace,omitempty" jsonschema:"true to replace one whose body_exact is false."`
+	Version string  `json:"version,omitempty" jsonschema:"get_page's: a body changed since answers a conflict."`
+	idem
+}
+
+type trashPageIn struct {
+	ID string `json:"id"`
+	idem
+}
+
 type spacesOut struct {
 	Spaces []api.Space `json:"spaces"`
 }
@@ -110,7 +124,7 @@ func (h *handler) pageWriteTools(s *sdk.Server) {
 
 	addWrite(h, s, &sdk.Tool{
 		Name:        "append_to_page",
-		Description: "Adds markup at the end of a page as one change that needs no version: for logs." + pageNote,
+		Description: "Adds markup at the end of a page: for logs." + pageNote,
 	}, api.ClassWrite, func(in appendIn) (string, write) {
 		a := api.PageAppend{Body: in.Body, Create: in.Create, Parent: in.Parent}
 		w := write{out: shortPage,
@@ -121,5 +135,27 @@ func (h *handler) pageWriteTools(s *sdk.Server) {
 			w.route, w.body = "POST /api/v1/spaces/"+url.PathEscape(in.Space)+"/append", api.AppendByTitle{Title: in.Title, Body: in.Body, Create: in.Create, Parent: in.Parent}
 		}
 		return in.IdempotencyKey, w
+	})
+
+	addWrite(h, s, &sdk.Tool{
+		Name:        "update_page",
+		Description: "Renames a page, replaces its body, or both as one change." + pageNote,
+	}, api.ClassWrite, func(in updatePageIn) (string, write) {
+		p := api.PageReplace{Title: in.Title, Body: in.Body, Replace: in.Replace, IfMatch: in.Version}
+		return in.IdempotencyKey, write{
+			route: "PUT /api/v1/pages/" + url.PathEscape(in.ID), body: p, ifMatch: in.Version, out: shortPage,
+			do: func(ctx context.Context, c api.Caller) (any, error) { return h.svc.ReplacePage(ctx, c, in.ID, p) },
+		}
+	})
+
+	addWrite(h, s, &sdk.Tool{
+		Name:        "delete_page",
+		Description: "Moves a page to its space's trash, where an admin can restore it; its children move up." + pageNote,
+		Annotations: &sdk.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
+	}, api.ClassWrite, func(in trashPageIn) (string, write) {
+		return in.IdempotencyKey, write{
+			route: "DELETE /api/v1/pages/" + url.PathEscape(in.ID), out: shortPage,
+			do: func(ctx context.Context, c api.Caller) (any, error) { return h.svc.TrashPage(ctx, c, in.ID) },
+		}
 	})
 }
