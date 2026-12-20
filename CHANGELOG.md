@@ -5,6 +5,7 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 ## Unreleased
 
 - The API renames pages (`PUT` with `title`) and moves them to the trash (`DELETE`); MCP adds `update_page`, `delete_page` and `update_project`, so agents fix their own mistakes (FR-158.7 to FR-158.9, FR-159.5).
+- Agents add screenshots to pages and issue descriptions: `upload_image` and `POST /api/v1/images/uploads` answer a one-time upload URL to `curl -T` the file to, and the markup that embeds it (FR-151.16). Migration 102 runs at startup.
 
 ## v0.8.0 (2026-12-19)
 
