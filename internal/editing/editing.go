@@ -70,5 +70,10 @@ func CommitWhole(k *collab.Kind, tx *writer.Tx, by tabs.By, id string, d prosemi
 	return ok, err
 }
 
-// LibraryRules are the rules outside a commit: the library's images only.
+// DocRules are the rules of a whole document a command brings in tx (a
+// new page or issue, a description or page set at once): the library's
+// images and the uploaded ones, as a commit's.
+func DocRules(tx *writer.Tx) docnodes.Rules { return docnodes.Rules{Image: images.Allowed(tx)} }
+
+// LibraryRules are the rules outside a command: the library's images only.
 var LibraryRules = docnodes.Rules{Image: images.Allowed(nil)}

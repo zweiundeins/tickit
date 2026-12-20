@@ -199,7 +199,7 @@ func (c SetDocument) Apply(tx *writer.Tx) error {
 	if err != nil {
 		return err
 	}
-	d, err := parseDoc(c.Doc)
+	d, err := parseDoc(tx, c.Doc)
 	if err != nil {
 		return err
 	}

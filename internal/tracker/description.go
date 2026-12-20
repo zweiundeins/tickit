@@ -107,7 +107,7 @@ func DescriptionEditors(ctx context.Context, q sqlite.Querier, issue string) ([]
 
 // descDoc parses a description a command brings: a document of the
 // schema within the rules, the blank document when empty.
-func descDoc(raw json.RawMessage) (prosemirror.Doc, error) {
+func descDoc(tx *writer.Tx, raw json.RawMessage) (prosemirror.Doc, error) {
 	if docnodes.IsBlank(raw) {
 		raw = json.RawMessage(docnodes.Blank)
 	}
@@ -115,7 +115,7 @@ func descDoc(raw json.RawMessage) (prosemirror.Doc, error) {
 	if err != nil {
 		return nil, tabs.Refuse(FieldDescription, "The description is not a document.")
 	}
-	if err := editing.LibraryRules.Check(nil, d); err != nil {
+	if err := editing.DocRules(tx).Check(nil, d); err != nil {
 		var re *prosemirror.RuleError
 		if errors.As(err, &re) {
 			return nil, tabs.Refuse(FieldDescription, re.Msg)
@@ -367,7 +367,7 @@ func (c SetDescription) Apply(tx *writer.Tx) error {
 	if _, err := description(c.Description); err != nil {
 		return err
 	}
-	d, err := descDoc(c.Description)
+	d, err := descDoc(tx, c.Description)
 	if err != nil {
 		return err
 	}

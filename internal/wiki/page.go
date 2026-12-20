@@ -397,7 +397,7 @@ func createPage(tx *writer.Tx, by tabs.By, p newPage) error {
 	if err != nil {
 		return err
 	}
-	d, err := parseDoc(p.doc)
+	d, err := parseDoc(tx, p.doc)
 	if err != nil {
 		return err
 	}

@@ -71,7 +71,7 @@ const blank = docnodes.Blank
 
 // parseDoc reads a whole document that a command brings (a template, a
 // restore) and checks it; empty is a blank page.
-func parseDoc(raw json.RawMessage) (prosemirror.Doc, error) {
+func parseDoc(tx *writer.Tx, raw json.RawMessage) (prosemirror.Doc, error) {
 	if len(bytes.TrimSpace(raw)) == 0 || string(raw) == "null" {
 		raw = json.RawMessage(blank)
 	}
@@ -79,7 +79,7 @@ func parseDoc(raw json.RawMessage) (prosemirror.Doc, error) {
 	if err != nil {
 		return nil, tabs.Refuse("body", "This is not a page's document.")
 	}
-	if err := editing.LibraryRules.Check(nil, d); err != nil {
+	if err := editing.DocRules(tx).Check(nil, d); err != nil {
 		var re *prosemirror.RuleError
 		if errors.As(err, &re) {
 			return nil, tabs.Refuse("body", re.Msg)

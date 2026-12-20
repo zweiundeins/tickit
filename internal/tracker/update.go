@@ -264,7 +264,7 @@ func (c UpdateIssue) prepareDescription(tx *writer.Tx, s IssueState, u *update) 
 	if _, err := description(c.Description.Doc); err != nil {
 		return nil, err
 	}
-	d, err := descDoc(c.Description.Doc)
+	d, err := descDoc(tx, c.Description.Doc)
 	if err != nil {
 		return nil, err
 	}

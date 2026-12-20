@@ -205,7 +205,7 @@ func (c CreateIssue) ApplyResult(tx *writer.Tx) ([]byte, error) {
 		c.ID = NewID()
 	}
 	when := at(c.By)
-	desc, err := descDoc(c.Description)
+	desc, err := descDoc(tx, c.Description)
 	if err != nil {
 		return nil, err
 	}
