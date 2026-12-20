@@ -18,6 +18,7 @@ func (h *Handler) registerPages() {
 	h.write("POST "+Prefix+"spaces/{key}/append", ClassWrite, h.appendByTitle)
 	h.write("POST "+Prefix+"pages/{id}/append", ClassWrite, h.appendByID)
 	h.write("PUT "+Prefix+"pages/{id}", ClassWrite, h.replacePage)
+	h.write("DELETE "+Prefix+"pages/{id}", ClassWrite, h.trashPage)
 }
 
 func (h *Handler) spaces(w http.ResponseWriter, r *http.Request, c Caller) {
@@ -124,5 +125,10 @@ func (h *Handler) replacePage(ctx context.Context, r *http.Request, c Caller, bo
 	}
 	in.IfMatch = r.Header.Get("If-Match")
 	p, err := h.svc.ReplacePage(ctx, c, r.PathValue("id"), in)
+	return ReplyOf(http.StatusOK, p, err)
+}
+
+func (h *Handler) trashPage(ctx context.Context, r *http.Request, c Caller, body []byte) Reply {
+	p, err := h.svc.TrashPage(ctx, c, r.PathValue("id"))
 	return ReplyOf(http.StatusOK, p, err)
 }

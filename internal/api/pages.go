@@ -35,6 +35,7 @@ type PageService interface {
 	CreatePage(ctx context.Context, c Caller, space string, in NewPage) (PageInfo, error)
 	AppendToPage(ctx context.Context, c Caller, ref PageRef, in PageAppend) (Appended, error)
 	ReplacePage(ctx context.Context, c Caller, id string, in PageReplace) (PageInfo, error)
+	TrashPage(ctx context.Context, c Caller, id string) (PageInfo, error)
 }
 
 type Space struct {
@@ -118,10 +119,12 @@ type PageAppend struct {
 	Parent string `json:"parent,omitempty"`
 }
 
+// PageReplace is a PUT's body: a new title, a new body, or both.
 type PageReplace struct {
-	Body    string `json:"body"` // markup
-	Replace bool   `json:"replace,omitempty"`
-	IfMatch string `json:"-"`
+	Title   string  `json:"title,omitempty"`
+	Body    *string `json:"body,omitempty"` // markup; nil keeps the document
+	Replace bool    `json:"replace,omitempty"`
+	IfMatch string  `json:"-"`
 }
 
 // Page sizes of a space's list.
@@ -479,10 +482,11 @@ func (s *Svc) AppendToPage(ctx context.Context, c Caller, ref PageRef, in PageAp
 	return Appended{PageInfo: info, Created: created}, err
 }
 
-// ReplacePage is PUT /api/v1/pages/{id}: the body in place of the page's
-// document as one commit, then a version (wiki.SetDocument). With
-// If-Match, a document changed since that version answers 409; a body
-// body_exact says is not exact is replaced only with Replace.
+// ReplacePage is PUT /api/v1/pages/{id}: the title as the page's Rename
+// does (wiki.RenamePage), and the body in place of the page's document as
+// one commit, then a version (wiki.SetDocument), both in one command.
+// With If-Match, a document changed since that version answers 409; a
+// body body_exact says is not exact is replaced only with Replace.
 func (s *Svc) ReplacePage(ctx context.Context, c Caller, id string, in PageReplace) (PageInfo, error) {
 	if err := canWrite(c); err != nil {
 		return PageInfo{}, err
@@ -491,9 +495,14 @@ func (s *Svc) ReplacePage(ctx context.Context, c Caller, id string, in PageRepla
 	if err != nil {
 		return PageInfo{}, err
 	}
-	doc, err := s.parse(ctx, c.Token.Person, in.Body, markup.Text, "body")
-	if err != nil {
-		return PageInfo{}, err
+	if in.Body == nil && in.Title == "" {
+		return PageInfo{}, writeInvalid("body", "Send a title, a body or both.")
+	}
+	var doc json.RawMessage
+	if in.Body != nil {
+		if doc, err = s.parse(ctx, c.Token.Person, *in.Body, markup.Text, "body"); err != nil {
+			return PageInfo{}, err
+		}
 	}
 	by := callerBy(c)
 	_, err = s.do(ctx, func(tx *writer.Tx) ([]byte, error) {
@@ -506,8 +515,27 @@ func (s *Svc) ReplacePage(ctx context.Context, c Caller, id string, in PageRepla
 			return nil, err
 		}
 		if seen >= 0 && v != seen {
-			return nil, &Error{Status: http.StatusConflict, Code: CodeConflict, Fields: []string{"body"},
+			var fields []string
+			if in.Title != "" {
+				fields = append(fields, "title")
+			}
+			if in.Body != nil {
+				fields = append(fields, "body")
+			}
+			return nil, &Error{Status: http.StatusConflict, Code: CodeConflict, Fields: fields,
 				Message: "The page changed since version " + strconv.FormatInt(seen, 10) + ": read it again."}
+		}
+		if in.Title != "" {
+			cmd := wiki.RenamePage{By: by, Page: id, Title: in.Title}
+			if err := cmd.Validate(); err != nil {
+				return nil, err
+			}
+			if err := cmd.Apply(tx); err != nil {
+				return nil, err
+			}
+		}
+		if in.Body == nil {
+			return nil, nil
 		}
 		if !in.Replace && !markupExact(tx.Context(), tx, by.Actor, docnodes.Marshal(head)) {
 			return nil, writeRefused("body", "The page holds what tickit's markup cannot say: send \"replace\": true to replace it all the same.")
@@ -522,6 +550,39 @@ func (s *Svc) ReplacePage(ctx context.Context, c Caller, id string, in PageRepla
 		return PageInfo{}, err
 	}
 	return s.infoOf(ctx, id)
+}
+
+// TrashPage is DELETE /api/v1/pages/{id}: the page's Move to trash
+// (wiki.TrashPage, FR-94.1), its children moving up to its place; it
+// answers the page as it was.
+func (s *Svc) TrashPage(ctx context.Context, c Caller, id string) (PageInfo, error) {
+	if err := canWrite(c); err != nil {
+		return PageInfo{}, err
+	}
+	by := callerBy(c)
+	res, err := s.do(ctx, func(tx *writer.Tx) ([]byte, error) {
+		id, err := resolvePage(tx.Context(), tx, by.Actor, PageRef{ID: id})
+		if err != nil {
+			return nil, err
+		}
+		info, _, err := pageInfo(tx.Context(), tx, id)
+		if err != nil {
+			return nil, err
+		}
+		cmd := wiki.TrashPage{By: by, Page: id}
+		if err := cmd.Validate(); err != nil {
+			return nil, err
+		}
+		if err := cmd.Apply(tx); err != nil {
+			return nil, err
+		}
+		return json.Marshal(info)
+	})
+	if err != nil {
+		return PageInfo{}, err
+	}
+	var info PageInfo
+	return info, json.Unmarshal(res, &info)
 }
 
 // parsePageIfMatch reads a page's If-Match, its version quoted or bare;

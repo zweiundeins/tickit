@@ -307,3 +307,108 @@ func TestAPIReplacePage(t *testing.T) {
 	}
 	w.want(200, nil, "PUT", path, tokOwner, `{"body":"Plain","replace":true}`)
 }
+
+// FR-158.7: PUT renames a page with title, the body optional then, as the
+// page's Rename does: a title another page of the space has is refused,
+// and If-Match still guards the document.
+func TestAPIRenamePage(t *testing.T) {
+	w := pageWorld(t)
+	w.e.Do(t, wiki.CreatePage{By: w.by("owner"), ID: w.nid("other"), Space: w.ids["secs"], Parent: w.ids["secsHome"], Title: "Other"})
+	path := "/api/v1/pages/" + w.ids["plans"]
+	var page api.Page
+	w.get(path, tokOwner, 200, &page)
+	var info api.PageInfo
+	w.want(200, &info, "PUT", path, tokOwner, `{"title":"Roadmap"}`, "If-Match", `"`+page.Version+`"`)
+	var after api.Page
+	w.get("/api/v1/spaces/SECS/pages/roadmap", tokOwner, 200, &after)
+	if info.Title != "Roadmap" || after.ID != page.ID || after.Body != page.Body || after.Version != page.Version {
+		t.Errorf("after a rename: %+v %+v", info, after)
+	}
+	w.want(404, nil, "GET", "/api/v1/spaces/SECS/pages/Plans", tokOwner, "")
+
+	w.want(200, &info, "PUT", path, tokOwner, `{"title":"Plans","body":"Both *at once*."}`)
+	w.get(path, tokOwner, 200, &after)
+	if after.Title != "Plans" || after.Body != "Both _at once_." {
+		t.Errorf("a rename with a body: %+v", after)
+	}
+
+	for _, c := range []struct {
+		body, field string
+		status      int
+	}{
+		{`{"title":"other"}`, "title", 422},
+		{`{"title":"OTHER","body":"Lost"}`, "title", 422},
+		{`{"title":"   "}`, "title", 422},
+		{`{}`, "body", 400},
+		{`{"replace":true}`, "body", 400},
+	} {
+		res, got := w.call("PUT", path, tokOwner, c.body)
+		if e := errorOf(t, got); res.StatusCode != c.status || e.Field != c.field {
+			t.Errorf("PUT %s: %d %s", c.body, res.StatusCode, got)
+		}
+	}
+	w.get(path, tokOwner, 200, &page)
+	if page.Title != "Plans" || page.Body != "Both _at once_." {
+		t.Errorf("a refused PUT changed the page: %+v", page)
+	}
+	res, got := w.call("PUT", path, tokOwner, `{"title":"Stale"}`, "If-Match", `"0"`)
+	if e := errorOf(t, got); res.StatusCode != 409 || e.Code != api.CodeConflict || !slices.Equal(e.Fields, []string{"title"}) {
+		t.Errorf("a rename with a stale If-Match: %d %s", res.StatusCode, got)
+	}
+	for _, c := range []struct {
+		token  string
+		status int
+	}{{tokMember, 403}, {tokReadOnly, 403}, {tokOther, 404}} {
+		if res, got := w.call("PUT", path, c.token, `{"title":"Theirs"}`); res.StatusCode != c.status {
+			t.Errorf("a rename as %s: %d %s", c.token, res.StatusCode, got)
+		}
+	}
+}
+
+// FR-158.8: DELETE moves a page to its space's trash as the page's Move
+// to trash does, its children up to its place; reads then answer 404, the
+// trash holds it, and a key answers the first result again.
+func TestAPITrashPage(t *testing.T) {
+	w := pageWorld(t)
+	plans := w.ids["plans"]
+	w.e.Do(t, wiki.CreatePage{By: w.by("owner"), ID: w.nid("child"), Space: w.ids["secs"], Parent: plans, Title: "Child"})
+	path := "/api/v1/pages/" + plans
+	for _, c := range []struct {
+		token  string
+		status int
+	}{{tokMember, 403}, {tokReadOnly, 403}, {tokOther, 404}} {
+		if res, got := w.call("DELETE", path, c.token, ""); res.StatusCode != c.status {
+			t.Errorf("DELETE as %s: %d %s", c.token, res.StatusCode, got)
+		}
+	}
+	var info, replay api.PageInfo
+	w.want(200, &info, "DELETE", path, tokOwner, "", "Idempotency-Key", "trash-1")
+	if info.ID != plans || info.Title != "Plans" || info.Space != "SECS" {
+		t.Errorf("the trashed page: %+v", info)
+	}
+	r := w.want(200, &replay, "DELETE", path, tokOwner, "", "Idempotency-Key", "trash-1")
+	if r.Header.Get("Idempotent-Replayed") != "true" || !reflect.DeepEqual(replay, info) {
+		t.Errorf("FR-151.9: the replay %+v of %+v", replay, info)
+	}
+	w.want(404, nil, "GET", path, tokOwner, "")
+	w.want(404, nil, "GET", "/api/v1/spaces/SECS/pages/Plans", tokOwner, "")
+	w.want(404, nil, "DELETE", path, tokOwner, "")
+	var child api.PageInfo
+	w.get("/api/v1/pages/"+w.ids["child"], tokOwner, 200, &child)
+	if child.Parent != w.ids["secsHome"] {
+		t.Errorf("FR-94.1: the child after its parent's trash: %+v", child)
+	}
+	var list api.PageList
+	w.get("/api/v1/spaces/SECS/pages", tokOwner, 200, &list)
+	if slices.ContainsFunc(list.Pages, func(p api.PageSummary) bool { return p.ID == plans }) {
+		t.Errorf("the list holds a trashed page: %+v", list.Pages)
+	}
+	trash, err := wiki.Trash(t.Context(), w.e.DB.R, w.ids["secs"])
+	if err != nil || len(trash) != 1 || trash[0].ID != plans {
+		t.Errorf("FR-94.2: the trash: %+v %v", trash, err)
+	}
+	res, got := w.call("DELETE", "/api/v1/pages/"+w.ids["secsHome"], tokOwner, "")
+	if e := errorOf(t, got); res.StatusCode != 422 || e.Code != api.CodeRefused {
+		t.Errorf("DELETE of the home page: %d %s", res.StatusCode, got)
+	}
+}
