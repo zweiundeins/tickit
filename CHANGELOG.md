@@ -2,6 +2,10 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- The API renames pages (`PUT` with `title`) and moves them to the trash (`DELETE`); MCP adds `update_page`, `delete_page` and `update_project`, so agents fix their own mistakes (FR-158.7 to FR-158.9, FR-159.5).
+
 ## v0.8.0 (2026-12-19)
 
 - The API and MCP create projects, with a workflow of their own or copied from another project (`like`), and read and write wiki pages: get, create, and appends that need no version, under a parent page when they create one (FR-157.1, FR-158).
