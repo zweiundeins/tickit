@@ -298,11 +298,14 @@ func errorBody(e *Error) []byte {
 	return b
 }
 
-// Prune forgets the answers of writes kept longer than Keep: the hourly
-// sweep sends it.
+// Prune forgets the answers of writes kept longer than Keep, and the
+// upload URLs an hour after they expired: the hourly sweep sends it.
 func Prune(now time.Time) writer.Command {
 	return writer.Func(func(tx *writer.Tx) error {
-		_, err := tx.Exec(`DELETE FROM api_idempotency WHERE at < ?`, now.Add(-Keep).UnixMilli())
+		if _, err := tx.Exec(`DELETE FROM api_idempotency WHERE at < ?`, now.Add(-Keep).UnixMilli()); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`DELETE FROM api_uploads WHERE expires_at < ?`, now.Add(-time.Hour).UnixMilli())
 		return err
 	})
 }

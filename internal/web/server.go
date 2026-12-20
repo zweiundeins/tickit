@@ -210,7 +210,7 @@ func New(cfg Config) (*Server, error) {
 		if cfg.APITokens != nil {
 			check = cfg.APITokens
 		}
-		c := api.Config{DB: cfg.DB, W: cfg.W, Tokens: check, Log: cfg.Log, Demo: cfg.Demo, BaseURL: cfg.BaseURL}
+		c := api.Config{DB: cfg.DB, W: cfg.W, Tokens: check, Log: cfg.Log, Demo: cfg.Demo, BaseURL: cfg.BaseURL, Secure: cfg.Secure}
 		if cfg.APIConfig != nil {
 			cfg.APIConfig(&c)
 		}

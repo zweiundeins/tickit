@@ -11,24 +11,26 @@ tickit.zweiundeins.gmbh {
 			roll_keep 5
 			roll_keep_for 720h
 		}
-		# A tab id lets whoever has it pace or end that tab's stream: the
-		# log keeps a hash of it.
+		# A tab id lets whoever has it pace or end that tab's stream, an
+		# upload URL's token store an image: the log keeps a hash of each.
 		format filter {
 			wrap json
 			fields {
 				request>uri query {
 					hash tab
+					hash token
 				}
 			}
 		}
 	}
 
 	# The largest body tickit takes is an edit batch of 256 KiB, but for an
-	# image upload (FR-85): a file of 5 MB in a multipart body. The two
-	# matchers exclude each other, since both limits would apply otherwise.
-	@upload path_regexp ^/cmd/(pages/[^/]+|issues/[^/]+/description)/image$
+	# image upload (FR-85, FR-151.16): a file of 5 MB, in a multipart body
+	# or as an upload URL's body. The two matchers exclude each other,
+	# since both limits would apply otherwise.
+	@upload path_regexp ^(/cmd/(pages/[^/]+|issues/[^/]+/description)/image|/api/v1/images/uploads)$
 	@other {
-		not path_regexp ^/cmd/(pages/[^/]+|issues/[^/]+/description)/image$
+		not path_regexp ^(/cmd/(pages/[^/]+|issues/[^/]+/description)/image|/api/v1/images/uploads)$
 	}
 	request_body @upload {
 		max_size 6MB

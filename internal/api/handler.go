@@ -50,6 +50,9 @@ type Config struct {
 	// BaseURL is the site's public URL (ParseBaseURL), the server of the
 	// OpenAPI description (FR-151.15); none when empty.
 	BaseURL string
+	// Secure says the site is served over HTTPS, for the upload URLs
+	// when BaseURL is empty.
+	Secure bool
 }
 
 // Handler serves the routes.
@@ -63,6 +66,9 @@ type Handler struct {
 	routes []string
 	// openapi is the description this Handler serves.
 	openapi json.RawMessage
+	baseURL string
+	secure  bool
+	uploads uploadLimits
 }
 
 // New returns the routes of cfg.
@@ -85,7 +91,7 @@ func New(cfg Config) (*Handler, error) {
 		cfg.Guard = NewGuard(cfg.DB, cfg.W, cfg.Now)
 	}
 	h := &Handler{gate: NewGate(cfg.Tokens, cfg.Log, cfg.Now), svc: cfg.Service, guard: cfg.Guard, log: cfg.Log, now: cfg.Now, mux: http.NewServeMux(),
-		openapi: openAPIAt(strings.TrimRight(cfg.BaseURL, "/"))}
+		openapi: openAPIAt(strings.TrimRight(cfg.BaseURL, "/")), baseURL: strings.TrimRight(cfg.BaseURL, "/"), secure: cfg.Secure, uploads: newUploadLimits()}
 	h.register()
 	return h, nil
 }
@@ -124,6 +130,7 @@ func (h *Handler) register() {
 	h.write("PUT "+Prefix+"projects/{key}/issues/by-ref/{ref...}", ClassWrite, h.upsertIssue) // FR-157.4
 	h.registerPages()
 	h.registerCategories() // FR-159.4
+	h.registerImages()     // FR-151.16
 }
 
 // read registers a read: authenticated, limited by ClassRead.
@@ -146,6 +153,12 @@ func (h *Handler) read(pattern string, fn func(http.ResponseWriter, *http.Reques
 // before anything runs (FR-151.3), limited by its class, its body read
 // whole and run through Guard.Once with the Idempotency-Key.
 func (h *Handler) write(pattern string, class Class, fn func(context.Context, *http.Request, Caller, []byte) Reply) {
+	h.writeWith(pattern, class, true, fn)
+}
+
+// writeWith is write; with keep false the answer is never kept and
+// Idempotency-Key is ignored, for an answer that holds a secret.
+func (h *Handler) writeWith(pattern string, class Class, keep bool, fn func(context.Context, *http.Request, Caller, []byte) Reply) {
 	h.routes = append(h.routes, routeName(pattern))
 	h.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		c, ok := h.caller(w, r)
@@ -172,6 +185,9 @@ func (h *Handler) write(pattern string, class Class, fn func(context.Context, *h
 		}
 		route := r.Method + " " + r.URL.EscapedPath()
 		c.Op = r.Header.Get("Idempotency-Key")
+		if !keep {
+			c.Op = ""
+		}
 		req := Request{Route: route, Body: body, IfMatch: r.Header.Get("If-Match")}
 		reply, err := h.guard.Once(r.Context(), c, req, func(ctx context.Context, c Caller) Reply {
 			return fn(ctx, r, c, body)

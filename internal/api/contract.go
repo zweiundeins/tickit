@@ -92,6 +92,7 @@ type Service interface {
 	UpsertIssue(ctx context.Context, c Caller, project, ref string, in IssueUpsert) (i Issue, created bool, err error)
 	PageService     // the wiki's spaces and pages (FR-158), pages.go
 	CategoryService // the projects' categories (FR-159), categories.go
+	ImageService    // upload URLs for images (FR-151.16), images.go
 }
 
 // Me is the token's person and what the token may do.
