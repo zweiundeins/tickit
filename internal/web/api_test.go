@@ -738,7 +738,8 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 	ok("upsert_issue again", res)
 	sameJSONText(t, "upsert_issue, changed", got, upserted(got, false))
 
-	matchPageTools(t, a, called) // api_pages_test.go
+	matchPageTools(t, a, called)  // api_pages_test.go
+	matchImageTools(t, a, called) // api_images_test.go
 
 	// FR-159.5: the categories, with a token of their own, as the reads
 	// above spend this one's.
@@ -839,7 +840,7 @@ func TestMCPToolsMatchRoutes(t *testing.T) {
 			t.Errorf("FR-154.7: the tool %s is not compared", tl.Name)
 		}
 	}
-	if len(list.Tools) != 24 {
+	if len(list.Tools) != 25 {
 		t.Errorf("FR-154.3: %d tools", len(list.Tools))
 	}
 }

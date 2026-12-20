@@ -32,7 +32,7 @@ const instructions = "tickit is an issue tracker. These tools act as the API tok
 	"An issue's session names the agent session that owns it; a project's default_session fills it in."
 
 // writeTools are the tools a read-only token neither lists nor calls.
-var writeTools = []string{"create_project", "create_issue", "update_issue", "move_issue", "add_comment", "link_issues", "unlink_issues", "upsert_issue", "update_project", "create_page", "append_to_page", "update_page", "delete_page"}
+var writeTools = []string{"create_project", "create_issue", "update_issue", "move_issue", "add_comment", "link_issues", "unlink_issues", "upsert_issue", "update_project", "create_page", "append_to_page", "update_page", "delete_page", "upload_image"}
 
 func (h *handler) server(write bool) *sdk.Server {
 	s := sdk.NewServer(&sdk.Implementation{Name: "tickit", Version: h.opts.Version}, &sdk.ServerOptions{
@@ -47,6 +47,7 @@ func (h *handler) server(write bool) *sdk.Server {
 	if write {
 		h.writeTools(s)
 		h.pageWriteTools(s)
+		h.imageTools(s) // tools_images.go
 	} else {
 		s.AddReceivingMiddleware(refuseWrites)
 	}
