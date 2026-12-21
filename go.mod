@@ -13,13 +13,13 @@ require (
 	github.com/andybalholm/brotli v1.3.0
 	github.com/google/jsonschema-go v0.4.3
 	github.com/google/uuid v1.6.0
-	github.com/klauspost/compress v1.20.5
+	github.com/klauspost/compress v1.21.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/prometheus/client_golang v1.25.0
-	github.com/zweiundeins/lith v0.5.13
+	github.com/zweiundeins/lith v0.5.14
 	github.com/zweiundeins/lith-coedit v0.2.2
-	github.com/zweiundeins/lith/minify v0.5.13
-	github.com/zweiundeins/lith/prom v0.5.13
+	github.com/zweiundeins/lith/minify v0.5.14
+	github.com/zweiundeins/lith/prom v0.5.14
 	github.com/zweiundeins/prosemirror-go v0.2.1
 	github.com/zweiundeins/prosemirror-go/oracle v0.2.1
 	github.com/zweiundeins/starbase/templ v0.13.0
