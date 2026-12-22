@@ -406,11 +406,15 @@ func (c MoveGadget) Apply(tx *writer.Tx) error {
 	return touched(tx, c.Dashboard, c.By.At)
 }
 
+// listQuery reads the dashboards in the order of dashboards_name
+// (migration 103).
+const listQuery = `SELECT d.id, d.owner, d.name, d.created_at, d.updated_at,
+		(SELECT count(*) FROM dashboard_gadgets g WHERE g.dashboard_id = d.id)
+		FROM dashboards d ORDER BY d.name COLLATE NOCASE, d.id`
+
 // List is every dashboard, by name, with its count of gadgets.
 func List(ctx context.Context, q sqlite.Querier) ([]Dashboard, error) {
-	rows, err := q.QueryContext(ctx, `SELECT d.id, d.owner, d.name, d.created_at, d.updated_at,
-		(SELECT count(*) FROM dashboard_gadgets g WHERE g.dashboard_id = d.id)
-		FROM dashboards d ORDER BY d.name COLLATE NOCASE, d.id`)
+	rows, err := q.QueryContext(ctx, listQuery)
 	if err != nil {
 		return nil, err
 	}

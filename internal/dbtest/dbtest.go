@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -125,4 +126,27 @@ func (e *Env) Run(t testing.TB, st *events.Store) *events.Runner {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+// Plan is query's EXPLAIN QUERY PLAN with args, its details joined by "; ".
+func (e *Env) Plan(t testing.TB, query string, args ...any) string {
+	t.Helper()
+	var plan []string
+	e.View(t, func(tx *sql.Tx) error {
+		rows, err := tx.Query(`EXPLAIN QUERY PLAN `+query, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				return err
+			}
+			plan = append(plan, detail)
+		}
+		return rows.Err()
+	})
+	return strings.Join(plan, "; ")
 }

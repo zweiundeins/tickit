@@ -589,10 +589,14 @@ func Watchers(ctx context.Context, q sqlite.Querier, issue string) ([]string, er
 	return out, rows.Err()
 }
 
+// childrenQuery reads an issue's children by issues_parent_rank
+// (migration 103).
+const childrenQuery = `SELECT ` + refColumns + refFrom + ` WHERE i.parent_id = ? AND i.deleted_at IS NULL ORDER BY i.rank`
+
 // EpicChildren lists an issue's children not deleted, in rank order: an
 // epic's stories, tasks and bugs, or an issue's subtasks.
 func EpicChildren(ctx context.Context, q sqlite.Querier, id string) ([]IssueRef, error) {
-	return refs(ctx, q, `SELECT `+refColumns+refFrom+` WHERE i.parent_id = ? AND i.deleted_at IS NULL ORDER BY i.rank`, id)
+	return refs(ctx, q, childrenQuery, id)
 }
 
 // Epics lists a project's epics not deleted, for the epic picker

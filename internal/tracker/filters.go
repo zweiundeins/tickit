@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"slices"
 
 	"github.com/zweiundeins/lith/sqlite"
 	"github.com/zweiundeins/lith/writer"
@@ -182,13 +183,17 @@ func (c StarFilter) Apply(tx *writer.Tx) error {
 	return nil
 }
 
+// savedFiltersQuery reads the saved filters in the order of
+// saved_filters_name (migration 103); SavedFilters puts the starred first.
+const savedFiltersQuery = `SELECT f.id, f.owner, f.name, f.query,
+		(SELECT count(*) FROM saved_filter_stars s WHERE s.filter_id = f.id),
+		EXISTS (SELECT 1 FROM saved_filter_stars s WHERE s.filter_id = f.id AND s.person_id = ?)
+		FROM saved_filters f ORDER BY f.name COLLATE NOCASE, f.id`
+
 // SavedFilters lists every saved filter, the ones person starred first,
 // then by name.
 func SavedFilters(ctx context.Context, q sqlite.Querier, person string) ([]SavedFilter, error) {
-	rows, err := q.QueryContext(ctx, `SELECT f.id, f.owner, f.name, f.query,
-		(SELECT count(*) FROM saved_filter_stars s WHERE s.filter_id = f.id),
-		EXISTS (SELECT 1 FROM saved_filter_stars s WHERE s.filter_id = f.id AND s.person_id = ?) AS starred
-		FROM saved_filters f ORDER BY starred DESC, f.name COLLATE NOCASE, f.id`, person)
+	rows, err := q.QueryContext(ctx, savedFiltersQuery, person)
 	if err != nil {
 		return nil, err
 	}
@@ -204,6 +209,15 @@ func SavedFilters(ctx context.Context, q sqlite.Querier, person string) ([]Saved
 		f.Filter, f.Sort = ParseFilter(v), ParseSort(v)
 		out = append(out, f)
 	}
+	slices.SortStableFunc(out, func(a, b SavedFilter) int {
+		switch {
+		case a.Starred == b.Starred:
+			return 0
+		case a.Starred:
+			return -1
+		}
+		return 1
+	})
 	return out, rows.Err()
 }
 
