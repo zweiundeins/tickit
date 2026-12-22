@@ -78,15 +78,39 @@ func (r SearchResults) PageHref(n int) string {
 	return r.Params.Href(func(p *SearchParams) { p.Page = n })
 }
 
+// more reports whether the kinds the results show have more hits than
+// search.Cap: counts then read "500+".
+func (r SearchResults) more() bool {
+	if r.Params.Kind != "" {
+		return r.Results.More(search.Kind(r.Params.Kind))
+	}
+	return r.Results.More()
+}
+
+// plus is a count of results, "500+" when there are more.
+func plus(n int, more bool) string {
+	if more {
+		return strconv.Itoa(n) + "+"
+	}
+	return strconv.Itoa(n)
+}
+
+func kindCount(n int, more bool) string {
+	if n == 0 {
+		return ""
+	}
+	return plus(n, more)
+}
+
 func (r SearchResults) pages() int {
 	return max(1, (r.Results.Total+search.PageSize-1)/search.PageSize)
 }
 
-func hitCount(n int) string {
-	if n == 1 {
+func hitCount(n int, more bool) string {
+	if n == 1 && !more {
 		return "1 result"
 	}
-	return strconv.Itoa(n) + " results"
+	return plus(n, more) + " results"
 }
 
 // SearchPage is the results page: the form, the filters and the results.

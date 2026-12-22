@@ -112,10 +112,19 @@ templ Breadcrumbs(items []Crumb) {
 type PaginationProps struct {
 	Page, Pages int // 1-based
 	Total       int
+	// More says the list has more than Total: "500+ issues".
+	More bool
 	// Noun is what the list holds, plural: "issues".
 	Noun string
 	// Href is the URL of a page.
 	Href func(page int) string
+}
+
+func (p PaginationProps) count() string {
+	if p.More {
+		return strconv.Itoa(p.Total) + "+"
+	}
+	return strconv.Itoa(p.Total)
 }
 
 // pageList is the pages to link: the first, the last, and two around the
@@ -139,7 +148,7 @@ templ Pagination(p PaginationProps) {
 		<p class="tk-pages__count">
 			Page { strconv.Itoa(p.Page) } of { strconv.Itoa(max(p.Pages, 1)) }
 			<span aria-hidden="true">·</span>
-			{ strconv.Itoa(p.Total) } { p.Noun }
+			{ p.count() } { p.Noun }
 		</p>
 		if p.Pages > 1 {
 			<ul class="tk-pages__list">

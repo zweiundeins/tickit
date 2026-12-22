@@ -19,7 +19,14 @@ const (
 	MaxWords = 12
 	PageSize = 20 // hits per page of results
 	Suggest  = 5  // hits of each kind while typing (FR-57.1)
+	// Cap is how many hits of each kind a search reads, best first: a
+	// kind with more is Capped, and pages go no further.
+	Cap = 500
 )
+
+// capLimit is Cap and the one row that tells a kind has more, written into
+// the statements so that their plans stay prepared.
+var capLimit = " LIMIT " + strconv.Itoa(Cap+1)
 
 // Query is a search as a person asks it: the text, the kinds and filters,
 // and the scopes the person may read. A kind without readable scopes
@@ -67,6 +74,9 @@ type Results struct {
 	Hits   []Hit
 	Total  int
 	Counts map[Kind]int
+	// Capped are the kinds with more than Cap hits: their counts and
+	// facets count the first Cap.
+	Capped map[Kind]bool
 	// Facets count the hits of the asked kinds by scope (id), label and
 	// person, so that the filters offer only values with matches.
 	Facets Facets
@@ -153,85 +163,30 @@ func (f *Facets) count(h Hit) {
 }
 
 // Search finds the documents that match a query (FR-57): ranked, then a
-// page of them with their snippets.
+// page of them with their snippets. Each kind reads its first Cap hits by
+// tier and bm25, so a common word reads no more of the index.
 func Search(ctx context.Context, q sqlite.Querier, query Query) (Results, error) {
-	res := Results{Counts: map[Kind]int{}, Facets: Facets{Scopes: map[string]int{}, Labels: map[string]int{}, People: map[string]int{}}}
+	res := Results{Counts: map[Kind]int{}, Capped: map[Kind]bool{},
+		Facets: Facets{Scopes: map[string]int{}, Labels: map[string]int{}, People: map[string]int{}}}
 	e, ok := parse(query.Text)
 	if !ok {
 		return res, nil
 	}
-	found := map[string]*Hit{}
-	keep := func(h Hit) {
-		k := string(h.Kind) + ":" + h.ID
-		if old, ok := found[k]; ok && (old.tier < h.tier || old.tier == h.tier && old.score <= h.score) {
-			return
-		}
-		found[k] = &h
-	}
+	var all []Hit
 	for _, k := range Kinds {
-		where, args := filters(k, query)
-		t := k.table()
-		rows, err := q.QueryContext(ctx, `SELECT `+docColumns+`, bm25(`+t+`_fts, 8.0, 4.0, 1.0),
-			`+t+`_fts.rowid IN (SELECT rowid FROM `+t+`_fts WHERE `+t+`_fts MATCH ?2)
-			FROM `+t+`_fts JOIN `+t+` d ON d.n = `+t+`_fts.rowid
-			WHERE `+t+`_fts MATCH ?1`+where, append([]any{e.match, e.title}, args...)...)
+		hits, capped, err := searchKind(ctx, q, k, e, query)
 		if err != nil {
 			return res, err
 		}
-		for rows.Next() {
-			h := Hit{Kind: k}
-			if err := h.scan(rows, &h.score, &h.InTitle); err != nil {
-				rows.Close()
-				return res, err
+		res.Counts[k], res.Capped[k] = len(hits), capped
+		if len(query.Kinds) == 0 || slices.Contains(query.Kinds, k) {
+			for _, h := range hits {
+				res.Facets.count(h)
 			}
-			h.tier = 2
-			if h.InTitle {
-				h.tier = 1
-			}
-			if h.Exact = exact(k, e, h); h.Exact {
-				h.tier = 0
-			}
-			keep(h)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return res, err
-		}
-		// Comments lead to their subject, below its own body's matches:
-		// their scores come from another table.
-		rows, err = q.QueryContext(ctx, `SELECT `+docColumns+`, c.n, bm25(search_comments_fts, 0.0, 0.0, 1.0)
-			FROM search_comments_fts JOIN search_comments c ON c.n = search_comments_fts.rowid
-			JOIN `+t+` d ON d.id = c.scope
-			WHERE search_comments_fts MATCH ?1 AND ?2 = ?2 AND c.hidden = 0 AND c.key = ?7`+where,
-			append(append([]any{e.match, e.title}, args...), string(k))...)
-		if err != nil {
-			return res, err
-		}
-		for rows.Next() {
-			h := Hit{Kind: k, tier: 3}
-			if err := h.scan(rows, &h.commentN, &h.score); err != nil {
-				rows.Close()
-				return res, err
-			}
-			keep(h)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return res, err
+			all = append(all, hits...)
 		}
 	}
-	all := make([]Hit, 0, len(found))
-	for _, h := range found {
-		res.Counts[h.Kind]++
-		if len(query.Kinds) == 0 || slices.Contains(query.Kinds, h.Kind) {
-			all = append(all, *h)
-			res.Facets.count(*h)
-		}
-	}
-	slices.SortFunc(all, func(a, b Hit) int {
-		return cmp.Or(cmp.Compare(a.tier, b.tier), cmp.Compare(a.score, b.score), cmp.Compare(b.updated, a.updated),
-			cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.ID, b.ID))
-	})
+	slices.SortFunc(all, byRank)
 	res.Total = len(all)
 	limit := query.Limit
 	if limit <= 0 {
@@ -245,12 +200,119 @@ func Search(ctx context.Context, q sqlite.Querier, query Query) (Results, error)
 	return res, nil
 }
 
-// exact reports whether a hit is the exact key or title the text names.
-func exact(k Kind, e expr, h Hit) bool {
-	if k == Issue && e.exactKey != "" {
-		return h.Key == e.exactKey || slices.Contains(strings.Fields(h.oldKeys), e.exactKey)
+// More reports whether a kind the results show has more hits than they
+// count.
+func (r Results) More(kinds ...Kind) bool {
+	for k, c := range r.Capped {
+		if c && (len(kinds) == 0 || slices.Contains(kinds, k)) {
+			return true
+		}
 	}
-	return h.titleFold == e.exactTitle
+	return false
+}
+
+func byRank(a, b Hit) int {
+	return cmp.Or(cmp.Compare(a.tier, b.tier), cmp.Compare(a.score, b.score), cmp.Compare(b.updated, a.updated),
+		cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.ID, b.ID))
+}
+
+// docSQL reads a kind's documents that match ?1, best first: the exact
+// title ?7 or issue key ?8, then those whose key or title match ?2.
+func docSQL(t, where string) string {
+	return `SELECT ` + docColumns + `, bm25(` + t + `_fts, 8.0, 4.0, 1.0) AS score,
+		` + t + `_fts.rowid IN (SELECT rowid FROM ` + t + `_fts WHERE ` + t + `_fts MATCH ?2) AS in_title,
+		CASE WHEN ?8 != '' THEN d.key = ?8 OR instr(' ' || d.old_keys || ' ', ' ' || ?8 || ' ') > 0 ELSE d.title = ?7 END AS exact
+		FROM ` + t + `_fts JOIN ` + t + ` d ON d.n = ` + t + `_fts.rowid
+		WHERE ` + t + `_fts MATCH ?1` + where + `
+		ORDER BY exact DESC, in_title DESC, score` + capLimit
+}
+
+// commentSQL reads the comments that match ?1 on a kind ?7's documents,
+// best first, with their subjects.
+func commentSQL(t, where string) string {
+	return `SELECT ` + docColumns + `, c.n, bm25(search_comments_fts, 0.0, 0.0, 1.0) AS score
+		FROM search_comments_fts JOIN search_comments c ON c.n = search_comments_fts.rowid
+		JOIN ` + t + ` d ON d.id = c.scope
+		WHERE search_comments_fts MATCH ?1 AND ?2 = ?2 AND c.hidden = 0 AND c.key = ?7` + where + `
+		ORDER BY score` + capLimit
+}
+
+// searchKind reads the first Cap hits of a kind, ranked, and whether it
+// has more. Its documents and the comments on them are read best first,
+// Cap and one each, in the tiers' order: exact, in the title, in the body.
+func searchKind(ctx context.Context, q sqlite.Querier, k Kind, e expr, query Query) ([]Hit, bool, error) {
+	found := map[string]*Hit{}
+	keep := func(h Hit) {
+		if old, ok := found[h.ID]; ok && (old.tier < h.tier || old.tier == h.tier && old.score <= h.score) {
+			return
+		}
+		found[h.ID] = &h
+	}
+	where, args := filters(k, query)
+	t := k.table()
+	exactKey := ""
+	if k == Issue {
+		exactKey = e.exactKey
+	}
+	rows, err := q.QueryContext(ctx, docSQL(t, where), append(append([]any{e.match, e.title}, args...), e.exactTitle, exactKey)...)
+	if err != nil {
+		return nil, false, err
+	}
+	capped := false
+	for n := 0; rows.Next(); n++ {
+		if n == Cap {
+			capped = true
+			break
+		}
+		h := Hit{Kind: k}
+		if err := h.scan(rows, &h.score, &h.InTitle, &h.Exact); err != nil {
+			rows.Close()
+			return nil, false, err
+		}
+		h.tier = 2
+		if h.InTitle {
+			h.tier = 1
+		}
+		if h.Exact {
+			h.tier = 0
+		}
+		keep(h)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	// Comments lead to their subject, below its own body's matches:
+	// their scores come from another table.
+	rows, err = q.QueryContext(ctx, commentSQL(t, where), append(append([]any{e.match, e.title}, args...), string(k))...)
+	if err != nil {
+		return nil, false, err
+	}
+	for n := 0; rows.Next(); n++ {
+		if n == Cap {
+			capped = true
+			break
+		}
+		h := Hit{Kind: k, tier: 3}
+		if err := h.scan(rows, &h.commentN, &h.score); err != nil {
+			rows.Close()
+			return nil, false, err
+		}
+		keep(h)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	hits := make([]Hit, 0, len(found))
+	for _, h := range found {
+		hits = append(hits, *h)
+	}
+	slices.SortFunc(hits, byRank)
+	if len(hits) > Cap {
+		hits, capped = hits[:Cap], true
+	}
+	return hits, capped, nil
 }
 
 // Marks of a snippet's matches, which clean keeps out of the text.

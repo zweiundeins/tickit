@@ -2,6 +2,10 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- Search reads at most 500 hits of each kind, best first, and says "500+" past that; open results render again only for the issues they show.
+
 ## v0.8.1 (2026-12-22)
 
 - The API renames pages (`PUT` with `title`) and moves them to the trash (`DELETE`); MCP adds `update_page`, `delete_page` and `update_project`, so agents fix their own mistakes (FR-158.7 to FR-158.9, FR-159.5).
