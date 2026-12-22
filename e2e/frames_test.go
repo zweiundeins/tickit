@@ -128,6 +128,10 @@ func TestFramesKeepPlace(t *testing.T) {
 			return {focus: cs[cs.length - 1].id, other: other.id, lane: ''}
 		})()`, &cards)
 		mark := "#" + cards.Focus
+		// Room below the board: the fullest column ends the page now that
+		// the done column is cut (FR-40.5), and a shorter title would
+		// otherwise clamp the scroll.
+		p.Eval(t, `(document.body.style.paddingBottom = '100vh', true)`, nil)
 		p.Eval(t, `(() => { const c = document.querySelector(`+jsQuote(mark)+`); c.scrollIntoView({block: 'center'}); c.querySelector('a.tk-card__title').focus(); return true })()`, nil)
 		focus := `(a) => a?.closest('.tk-card')?.id + ' ' + a?.tagName`
 		var before where
