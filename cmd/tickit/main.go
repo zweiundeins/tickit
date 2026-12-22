@@ -3,6 +3,7 @@
 //
 //	tickit [serve] [flags]       run the server (the default)
 //	tickit backup [flags]        copy the database while the server runs, and keep the newest copies
+//	tickit restore [flags]       restore the database from its replica into a new file (-as-of: the bucket as it was then)
 //	tickit account create [flags] make a staff account; the password comes from TICKIT_PASSWORD or stdin
 //	tickit seed [flags]          write the demo's seed into a new database (-force empties one first)
 //	tickit demo mark|unmark [flags] mark a stopped server's database as a demo's, or as not one
@@ -19,6 +20,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -38,6 +40,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/zweiundeins/lith/backup"
 	"github.com/zweiundeins/lith/edge"
 	"github.com/zweiundeins/lith/events"
 	"github.com/zweiundeins/lith/live"
@@ -77,7 +80,9 @@ func main() {
 	case "serve":
 		err = serve(args)
 	case "backup":
-		err = backup(args)
+		err = backupCopy(args)
+	case "restore":
+		err = restoreCommand(args)
 	case "account":
 		err = account(args)
 	case "seed":
@@ -87,7 +92,7 @@ func main() {
 	case "migrations-pending":
 		err = migrationsPending(args, os.Stdout)
 	default:
-		err = fmt.Errorf("unknown command %q: serve, backup, account, seed, demo or migrations-pending", cmd)
+		err = fmt.Errorf("unknown command %q: serve, backup, restore, account, seed, demo or migrations-pending", cmd)
 	}
 	if err != nil {
 		slog.Error(cmd, "err", err)
@@ -184,7 +189,16 @@ func (o *serveOptions) mode() string {
 	return "private"
 }
 
-func serve(args []string) error {
+func serve(args []string) error { return serveWith(context.Background(), args, hooks{}) }
+
+// hooks let a test in this package watch a server it runs in process. The
+// zero value is a real run.
+type hooks struct {
+	log     io.Writer         // the log, instead of stderr
+	started func(*web.Server) // called once the server listens
+}
+
+func serveWith(ctx context.Context, args []string, hk hooks) error {
 	f := flags("serve")
 	opts := serveFlags(f)
 	addr := f.String("addr", "127.0.0.1:7105", "listen on host:port, or on a Unix socket as unix:/path (go tool task dev uses 127.0.0.1:8080)")
@@ -197,6 +211,7 @@ func serve(args []string) error {
 	dev := f.Bool("dev", false, "development: serve the static files as written, not minified; the mode still comes from -demo or -operator")
 	debugLog := f.Bool("debug", false, "log at debug level")
 	pageLimits := f.String("limits", "demo", "a page's size limits: demo (200 KB, 2,000 blocks) for the public demo, private (1 MB, 10,000 blocks) for a private instance (PI-18)")
+	rf := addReplicaFlags(f)
 	if err := parse(f, args); err != nil {
 		return err
 	}
@@ -213,14 +228,22 @@ func serve(args []string) error {
 	if *debugLog {
 		level = slog.LevelDebug
 	}
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+	out := io.Writer(os.Stderr)
+	if hk.log != nil {
+		out = hk.log
+	}
+	log := slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: level}))
 	slog.SetDefault(log)
 	if err := loopback(*metricsAddr); err != nil {
 		return err
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	replicas, err := rf.manager(log, time.Time{})
+	if err != nil {
+		return err
+	}
 
 	store, err := events.New(parts()...)
 	if err != nil {
@@ -228,11 +251,15 @@ func serve(args []string) error {
 	}
 	tracker.Bind(store)
 	wiki.Bind(store)
+	// A lost disk gets the replica's state before the open creates a file.
+	if err := replicas.RestoreIfMissing(ctx, replicaName, *dbPath); err != nil {
+		return err
+	}
 	db, err := sqlite.Open(ctx, *dbPath, sqlite.Options{
 		Synchronous: *synchronous,
 		Migrations:  migrations.FS,
 		Readers:     runtime.GOMAXPROCS(0) + 4, // the render workers hold one each, GETs need the rest
-		Checkpoint:  sqlite.CheckpointWriter,
+		Checkpoint:  checkpoint(replicas),
 	})
 	if err != nil {
 		return err
@@ -244,6 +271,16 @@ func serve(args []string) error {
 		OnTick: func(d time.Duration) { tickSeconds.Observe(d.Seconds()) }, Stopping: web.Stopping})
 	w, err := writer.New(db, writer.Options{OnCommit: hub.Changed, Log: log})
 	if err != nil {
+		return errors.Join(err, db.Close())
+	}
+	detach, err := replicas.Attach(ctx, replicaName, *dbPath)
+	if err != nil {
+		return errors.Join(err, w.Close(), db.Close())
+	}
+	// The writer drains, the replica gets its final sync, then the file closes.
+	closeDB := func() error {
+		err := w.Close()
+		err = errors.Join(err, detach(context.Background()))
 		return errors.Join(err, db.Close())
 	}
 	notify.Bind(w) // the reactions' commands
@@ -260,7 +297,7 @@ func serve(args []string) error {
 		}
 	}
 	if err != nil {
-		return errors.Join(err, w.Close(), db.Close())
+		return errors.Join(err, closeDB())
 	}
 
 	var writerUp, hubUp, runnerUp atomic.Bool
@@ -331,7 +368,8 @@ func serve(args []string) error {
 	jobs.Go(func() { sweep(ctx, w, site.Tokens(), log) })
 	jobs.Go(site.Tokens().Follow(ctx, w))
 	jobs.Go(func() { site.WikiJobs(ctx) })
-	jobs.Go(func() { site.PresenceJobs(ctx) }) // who turned away (MP-02.4)
+	jobs.Go(func() { site.PresenceJobs(ctx) })        // who turned away (MP-02.4)
+	jobs.Go(func() { replicate(ctx, replicas, log) }) // snapshots, pruning, the daily restore (NFR-73)
 	if opts.Demo {
 		jobs.Go(func() { site.Demo().Run(ctx) }) // the nightly reset (DM-03)
 	}
@@ -342,13 +380,19 @@ func serve(args []string) error {
 
 	var metricsSrv *http.Server
 	if metricsLn != nil {
-		metricsSrv = metricsServer(w, hub, runner, store, site, log)
+		metricsSrv = metricsServer(w, hub, runner, store, site, replicas, log)
 		go metricsSrv.Serve(metricsLn)
 	}
 
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
-	log.Info("serving", "addr", *addr, "metrics", *metricsAddr, "db", *dbPath, "version", buildVersion(), "mode", opts.mode(), "demo_db", isDemo) // DM-12.9
+	if hk.started != nil {
+		hk.started(site)
+	}
+	if !replicas.Enabled() {
+		log.Warn("no replication: a lost disk loses the database (set -backup-bucket)")
+	}
+	log.Info("serving", "addr", *addr, "metrics", *metricsAddr, "db", *dbPath, "version", buildVersion(), "mode", opts.mode(), "demo_db", isDemo, "replicated", replicas.Enabled()) // DM-12.9
 	select {
 	case err = <-served:
 	case <-ctx.Done():
@@ -372,7 +416,7 @@ func serve(args []string) error {
 	<-hubDone
 	stopRunner() // 3. the projectors stop, before the writer closes
 	<-runnerDone
-	return errors.Join(err, w.Close(), db.Close()) // 4. the writer applies what is queued; 5. the database closes
+	return errors.Join(err, closeDB()) // 4. the writer applies what is queued; 5. the replica gets its final sync; 6. the database closes
 }
 
 // demoDatabase refuses to run the demo on a database with content that is
@@ -432,14 +476,16 @@ var debugHandlers func(*http.ServeMux)
 
 // metricsServer serves Prometheus' text format at /metrics: the Go
 // runtime, the process, lith's writer, hub, stream budget, event store and
-// runner, and tickit's own numbers (NFR-76).
-func metricsServer(w *writer.Writer, hub *live.Hub, runner *events.Runner, store *events.Store, site *web.Server, log *slog.Logger) *http.Server {
+// runner, the replica's (tickit_backup_*, enabled 0 without replication)
+// and tickit's own numbers (NFR-76).
+func metricsServer(w *writer.Writer, hub *live.Hub, runner *events.Runner, store *events.Store, site *web.Server, replicas *backup.Manager, log *slog.Logger) *http.Server {
 	reg := prometheus.NewRegistry()
 	reg.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		prom.New("tickit", prom.Sources{Writer: w, Hub: hub, Events: runner, Store: store}),
 		tickSeconds,
+		replicas.Collector("tickit"),
 		prometheus.NewGaugeFunc(prometheus.GaugeOpts{
 			Namespace: "tickit", Name: "build_info", Help: "1, labelled with the running version.",
 			ConstLabels: prometheus.Labels{"version": buildVersion()},
@@ -477,10 +523,10 @@ func sweep(ctx context.Context, w *writer.Writer, auth *tokens.Auth, log *slog.L
 	}
 }
 
-// backup writes a consistent copy of the database (VACUUM INTO, safe while
+// backupCopy writes a consistent copy of the database (VACUUM INTO, safe while
 // the server runs), checks it, and deletes the oldest copies beyond -keep.
 // A copy that fails the check is kept as .bad, and no copy is deleted.
-func backup(args []string) error {
+func backupCopy(args []string) error {
 	f := flags("backup")
 	dbPath := f.String("db", "data/tickit.db", "the SQLite database")
 	dir := f.String("backups", "data/backups", "the directory of the copies")

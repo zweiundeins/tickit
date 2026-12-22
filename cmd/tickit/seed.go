@@ -28,6 +28,7 @@ func seedCommand(args []string) error {
 	f := flags("seed")
 	dbPath := f.String("db", "data/tickit.db", "the SQLite database")
 	force := f.Bool("force", false, "delete the demo's content first, as the nightly reset does; staff accounts stay")
+	rf := addReplicaFlags(f)
 	if err := parse(f, args); err != nil {
 		return err
 	}
@@ -40,7 +41,7 @@ func seedCommand(args []string) error {
 	if err := os.MkdirAll(filepath.Dir(*dbPath), 0o700); err != nil {
 		return err
 	}
-	db, err := sqlite.Open(ctx, *dbPath, sqlite.Options{Migrations: migrations.FS, Readers: 2})
+	db, err := openReplicated(ctx, *dbPath, rf, sqlite.Options{Migrations: migrations.FS, Readers: 2})
 	if err != nil {
 		return err
 	}

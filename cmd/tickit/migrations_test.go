@@ -69,7 +69,7 @@ func TestBackupChecksCopy(t *testing.T) {
 	}
 	db.Close()
 	backups := filepath.Join(dir, "backups")
-	if err := backup([]string{"-db", path, "-backups", backups, "-keep", "2"}); err != nil {
+	if err := backupCopy([]string{"-db", path, "-backups", backups, "-keep", "2"}); err != nil {
 		t.Fatal(err)
 	}
 	copies, _ := filepath.Glob(filepath.Join(backups, "tickit-*.db"))
