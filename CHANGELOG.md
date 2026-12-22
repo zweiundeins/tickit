@@ -6,7 +6,7 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 
 - The API renames pages (`PUT` with `title`) and moves them to the trash (`DELETE`); MCP adds `update_page`, `delete_page` and `update_project`, so agents fix their own mistakes (FR-158.7 to FR-158.9, FR-159.5).
 - Agents add screenshots to pages and issue descriptions: `upload_image` and `POST /api/v1/images/uploads` answer a one-time upload URL to `curl -T` the file to, and the markup that embeds it (FR-151.16). Migration 102 runs at startup.
-- lith v0.5.14 (minify and prom with it): a stream replaced by a newer one ends cleanly, so its page does not reopen it and replace the newer one.
+- lith v0.6.0 (minify and prom with it): a stream replaced by a newer one ends cleanly, and a view many zstd streams watch is compressed once for all of them.
 
 ## v0.8.0 (2026-12-19)
 
