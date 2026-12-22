@@ -10,9 +10,11 @@ tickit runs as one static binary and one SQLite file on the shared host, behind 
 | `/var/lib/tickit/tickit.db` | the unit's `StateDirectory` | the database (with `-wal` and `-shm`), owned by `tickit`, mode 0600 |
 | `/var/lib/tickit/backups/` | `tickit-backup.timer` | the daily copies, the newest 30 |
 | `/var/lib/tickit/backups/pre-deploy/` | `tickit-deploy` | the copies taken before a deploy that migrates, the newest 10 |
+| `/var/lib/tickit/.tickit.db-litestream/`, `tmp/` | Litestream, with a bucket | the WAL segments on their way to the replica; the daily test restore |
 | `/etc/tickit/tickit.env` | `deploy/tickit.env.example` | optional settings, root-owned, mode 0600 |
 | `/etc/systemd/system/tickit.service` | `deploy/tickit.service` | the unit |
 | `/etc/systemd/system/tickit-backup.{service,timer}` | `deploy/` | the daily backup |
+| `/etc/systemd/system/tickit.service.d/replica.conf` | `deploy/tickit-replica.conf` | with a bucket only: the S3 network, `TMPDIR`, a longer stop |
 | `/usr/local/bin/tickit-deploy` | `deploy/tickit-deploy` | deploy and rollback |
 | `/etc/caddy/sites/tickit.caddy` | `deploy/tickit.caddy` | the site block |
 | `/var/log/caddy/tickit-access.log` | Caddy | the access log, JSON, mode 0640, kept 30 days |
@@ -21,7 +23,7 @@ tickit runs as one static binary and one SQLite file on the shared host, behind 
 | `/etc/alloy/tickit.alloy` | `deploy/observability/tickit.alloy` | the journal and the access log, to Loki |
 | `/etc/grafana/provisioning/alerting/rules-tickit.yaml` | `deploy/observability/rules-tickit.yaml` | tickit's alert rules |
 
-The process listens on `127.0.0.1:7105` for Caddy and serves `/metrics` on `127.0.0.1:7205` for Prometheus. The unit allows loopback only, in both directions (`IPAddressDeny=any`, `IPAddressAllow=localhost`), and lets the process bind those two ports and no other. tickit sends no mail and connects nowhere.
+The process listens on `127.0.0.1:7105` for Caddy and serves `/metrics` on `127.0.0.1:7205` for Prometheus. The unit allows loopback only, in both directions (`IPAddressDeny=any`, `IPAddressAllow=localhost`), and lets the process bind those two ports and no other. tickit sends no mail and connects nowhere, unless a bucket is set for [Offsite replication](#offsite-replication), whose drop-in allows the S3 endpoint's network.
 
 ## First install
 
@@ -315,11 +317,84 @@ systemctl start tickit
 curl -fsS http://127.0.0.1:7105/readyz
 ```
 
-`migrations-pending` opens the copy read-only: it prints a number for a copy the binary can run on (and migrates at the start), and fails for one that is not a database or is newer than the binary. Delete `aside/` once the restored database has served for a while.
+`migrations-pending` opens the copy read-only: it prints a number for a copy the binary can run on (and migrates at the start), and fails for one that is not a database or is newer than the binary. Delete `aside/` once the restored database has served for a while. With replication on, leave `.tickit.db-litestream` where it is: the start uploads the copy as a full image, and the replica keeps its older history.
 
 ### A lost database
 
-With the database lost, the latest copy brings back the staff accounts and the moderation log, and the seed brings back the demo content (NFR-72): restore the copy as above, log in as an admin and use "Reset now", or wait for the reset at 04:00.
+With the database lost, the latest copy brings back the staff accounts and the moderation log, and the seed brings back the demo content (NFR-72): restore the copy as above, log in as an admin and use "Reset now", or wait for the reset at 04:00. With replication on, the server restores the database from the replica by itself when the file is missing at its start, also on a new host with the env file, the drop-in and an empty `/var/lib/tickit`.
+
+## Offsite replication
+
+The daily copies die with the host's disk. With `TICKIT_BACKUP_BUCKET` set, the server replicates the database with Litestream, embedded through lith's `backup` module, to S3-compatible storage (NFR-73): every commit reaches the bucket within seconds, under `<prefix>/tickit/` (`TICKIT_BACKUP_PREFIX`, default `tickit`), and a restore reaches any moment of the last 30 days (`-backup-retention`). Without a bucket nothing replicates, the server logs `no replication: a lost disk loses the database` at start, and `tickit_backup_enabled` is 0. The flags are in [Settings](#settings); the defaults suit Infomaniak's native S3 in Geneva (`https://s3.gva2.infomaniak.cloud`, region `gva2`, path style), and there is no default bucket.
+
+- At start the server restores the database from the replica when the file is missing, before it opens it, and logs `backup: restored the database from its replica`.
+- Every hour it prunes history older than the retention window; it takes a snapshot a day.
+- Every day, the first time ten minutes after the start, it restores the replica into `/var/lib/tickit/tmp`, runs `PRAGMA integrity_check`, and logs `backup: restore verified` or `backup: restore verification failed`. A replica that still fails 30 minutes, 2 hours and 6 hours later is one line at ERROR per day, `backup: the replica does not restore`: alert on that line in Loki. Lith's metrics `tickit_backup_*` show the last sync, the last verification and the WAL segments waiting on the disk.
+- A stop drains the writer, then gives the replica its final sync; the drop-in allows 45 s for it (`TimeoutStopSec`).
+- Only one process may replicate the database. `account create`, `seed` and `demo mark|unmark` read the same `TICKIT_BACKUP_*` settings: with them they restore a missing file first, leave the checkpoints to Litestream and attach nothing, and the server uploads what they wrote, at once while it runs or at its next start. Run them with the env file, as below. Without it they open the database as without replication, which is safe while the server is stopped; its next start then uploads the whole database once.
+- The demo's nightly reset is ordinary commits: one transaction that deletes the visitors' content and bumps the epoch, then the seed's commands. Litestream ships them like any other write, so the replica follows the demo through its reset, and a restore to a moment before 04:00 brings back that day's content. `tickit seed -force` and "Reset now" are the same. The public demo needs no replica, since a copy and the seed bring it back (NFR-72); replication is for a private instance.
+
+### The bucket and its keys
+
+The key on the server can delete what it wrote. So that a stolen server or key cannot take the history with it, the bucket keeps every version, and only a second key, kept off the server, reads them back:
+
+1. Create the bucket with Object Lock on. It can only be turned on when the bucket is created, and it turns on versioning. Give it a default retention of at least the replica's retention, 30 days, in compliance mode (no key can shorten it) or governance mode (a key with `s3:BypassGovernanceRetention` can). Every version then stays at least that long after its upload, also once Litestream has pruned it. Where the provider has no Object Lock, turn on versioning and give no key `s3:DeleteObjectVersion`.
+2. Add two lifecycle rules: noncurrent versions expire some days after the lock's retention ends (35 days for a lock of 30), so the bucket does not grow without end, and `AbortIncompleteMultipartUpload` after 1 day for cut-off uploads. On S3 over OpenStack Swift, test that they exist first.
+3. The server's key may use this bucket and nothing else: `s3:ListBucket`, `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:ListBucketMultipartUploads` and `s3:AbortMultipartUpload`. It may not destroy versions or change the bucket: no `s3:DeleteObjectVersion`, `s3:PutBucketVersioning`, `s3:PutLifecycleConfiguration`, `s3:PutBucketObjectLockConfiguration`, `s3:PutBucketPolicy` or `s3:BypassGovernanceRetention`. A delete by this key only adds a delete marker. Its id and secret go into `/etc/tickit/tickit.env`, or the secret into a root-only file for `TICKIT_BACKUP_SECRET_FILE`. Where the provider cannot limit a key to these actions, compliance mode is what protects the versions.
+4. A second key may only list and read versions: `s3:ListBucket`, `s3:ListBucketVersions`, `s3:GetObject` and `s3:GetObjectVersion`. It lives in the password manager, never on the server, and runs `tickit restore -as-of`.
+
+`TICKIT_BACKUP_CONTENT_MD5` (on by default) sends the Content-MD5 header that a bucket with Object Lock wants on every upload. An upload of 5 MiB or more goes up in parts without it, which a provider that wants a checksum on each part refuses: watch the log of the first start, which uploads the whole database.
+
+### Turning it on
+
+As root on the host, with a copy of `deploy/` in the current directory:
+
+```sh
+install -d -m 0755 /etc/systemd/system/tickit.service.d
+install -m 0644 tickit-replica.conf /etc/systemd/system/tickit.service.d/replica.conf
+${EDITOR:-vi} /etc/tickit/tickit.env   # TICKIT_BACKUP_BUCKET, TICKIT_BACKUP_ACCESS_KEY_ID, TICKIT_BACKUP_SECRET_ACCESS_KEY
+systemctl daemon-reload
+systemctl restart tickit
+journalctl -u tickit -n 30 | grep -E 'serving|backup'               # serving ... replicated=true
+curl -s http://127.0.0.1:7205/metrics | grep '^tickit_backup_enabled' # 1
+```
+
+The drop-in lets the unit reach Infomaniak's S3 network (`83.166.128.0/19`; another provider needs its own addresses), puts the daily test restore on disk in `/var/lib/tickit/tmp` instead of the unit's private `/tmp`, and gives the stop 45 s. The first start uploads the whole database and returns once it is in the bucket.
+
+The commands that write the database then run with the unit's settings, as the `tickit` user, while the server runs or is stopped:
+
+```sh
+systemd-run --wait --pipe --collect --uid=tickit --gid=tickit \
+	-p StateDirectory=tickit -p EnvironmentFile=/etc/tickit/tickit.env \
+	/opt/tickit/tickit demo mark -db /var/lib/tickit/tickit.db
+```
+
+`account create` takes the same prefix, with the password on standard input, which `--pipe` passes on.
+
+### A restore drill with -as-of
+
+Once after turning replication on, and again after a change to the bucket or its keys, restore with the read-only key on a machine other than the server, then serve the result as in [A restore, once](#a-restore-once). With the release binary as `./tickit`:
+
+```sh
+D=$(mktemp -d)
+export TICKIT_BACKUP_BUCKET=tickit-backup                        # the bucket's name
+read -rp 'Reader key id: ' TICKIT_BACKUP_ACCESS_KEY_ID; export TICKIT_BACKUP_ACCESS_KEY_ID
+read -rsp 'Reader secret: ' TICKIT_BACKUP_SECRET_ACCESS_KEY; echo; export TICKIT_BACKUP_SECRET_ACCESS_KEY
+./tickit restore -db $D/latest.db                                 # the latest state
+./tickit restore -db $D/then.db -as-of "$(date -u -d '-1 hour' +%Y-%m-%dT%H:%M:%SZ)"
+./tickit restore -db $D/then.db                                   # refused: the file exists
+sqlite3 -readonly $D/then.db 'PRAGMA integrity_check'             # ok
+sqlite3 -readonly $D/latest.db 'SELECT max(position) FROM lith_events'
+sqlite3 -readonly $D/then.db 'SELECT max(position) FROM lith_events'   # smaller, if anything was written in the hour
+unset TICKIT_BACKUP_BUCKET TICKIT_BACKUP_ACCESS_KEY_ID TICKIT_BACKUP_SECRET_ACCESS_KEY   # the drill's server replicates nothing
+./tickit serve -db $D/then.db -addr 127.0.0.1:7199 -metrics '' -operator drill &
+curl -sS http://127.0.0.1:7199/healthz
+kill %1; rm -rf $D
+```
+
+`restore` writes into a path where no database is and refuses one that exists. `-as-of` (RFC 3339, UTC) reads the bucket as it was just before that second, from its object versions and delete markers, so what was deleted, overwritten or added since does not count; it writes nothing to the bucket. `restore` checks the file with `PRAGMA integrity_check` and renames one that fails to `.bad`. Write down the date, the binary, both times and the counts here; the drill has not run against a real bucket yet (NFR-73.8).
+
+After a stolen key, take the first second of the attack from the bucket's `LastModified` times, not the server's clock (`aws s3api list-object-versions --bucket <bucket> --prefix tickit/tickit/` with the read-only key lists the versions and delete markers). Restore `-as-of` that second into a new file, stop `tickit`, move `tickit.db`, `tickit.db-wal`, `tickit.db-shm` and `.tickit.db-litestream` aside, install the restored file as in [Restoring a copy](#restoring-a-copy), give the server a new key and a new `TICKIT_BACKUP_PREFIX`, since the old prefix holds the attacker's writes, and start it. The start uploads the database under the new prefix.
 
 ## The nightly reset
 
@@ -350,7 +425,7 @@ To check the metrics by hand: `curl -s http://127.0.0.1:7205/metrics | grep ^tic
 
 ## Settings
 
-Every flag can also come from the environment as `TICKIT_<FLAG>`, upper case with `-` as `_`: `-session-ttl` is `TICKIT_SESSION_TTL`. A flag on the command line wins over the environment. On the host the unit's command line sets `-addr`, `-metrics`, `-db`, `-secure` and `-streams`; the rest can go into `/etc/tickit/tickit.env`. No setting is a secret, and none has a default that would be one (NFR-05).
+Every flag can also come from the environment as `TICKIT_<FLAG>`, upper case with `-` as `_`: `-session-ttl` is `TICKIT_SESSION_TTL`. A flag on the command line wins over the environment. On the host the unit's command line sets `-addr`, `-metrics`, `-db`, `-secure` and `-streams`; the rest can go into `/etc/tickit/tickit.env`. No flag is a secret, and none has a default that would be one (NFR-05): the S3 secret key of offsite replication comes from `TICKIT_BACKUP_SECRET_ACCESS_KEY` or the file of `-backup-secret-file` only.
 
 `tickit serve` (the default command):
 
@@ -371,6 +446,27 @@ Every flag can also come from the environment as `TICKIT_<FLAG>`, upper case wit
 | `-limits` | `TICKIT_LIMITS` | `demo` | `demo` on libretto | a page's size limits: `demo` (200 KB, 2,000 blocks) or `private` (1 MB, 10,000 blocks; PI-18), apart from `-demo` |
 | `-dev` | `TICKIT_DEV` | `false` | `false` | development: static files as written, not minified; the mode comes from `-demo` or `-operator` as without it |
 | `-debug` | `TICKIT_DEBUG` | `false` | `false` | log at debug level |
+| `-backup-bucket` | `TICKIT_BACKUP_BUCKET` | none | none on libretto | replicate the database with Litestream to this S3 bucket ([Offsite replication](#offsite-replication)); without it (and `-backup-dir`) nothing replicates |
+| `-backup-endpoint` | `TICKIT_BACKUP_ENDPOINT` | `https://s3.gva2.infomaniak.cloud` | | the S3 endpoint; empty for AWS |
+| `-backup-region` | `TICKIT_BACKUP_REGION` | `gva2` | | the S3 region |
+| `-backup-prefix` | `TICKIT_BACKUP_PREFIX` | `tickit` | | the key prefix of the replica in the bucket |
+| `-backup-access-key-id` | `TICKIT_BACKUP_ACCESS_KEY_ID` | none | | the key that writes the replica; with its secret only |
+| (none) | `TICKIT_BACKUP_SECRET_ACCESS_KEY` | none | | its secret, never a flag |
+| `-backup-secret-file` | `TICKIT_BACKUP_SECRET_FILE` | none | | a file that holds the secret, in place of the variable |
+| `-backup-force-path-style` | `TICKIT_BACKUP_FORCE_PATH_STYLE` | `true` | | the bucket in the URL's path, as S3 other than AWS mostly needs |
+| `-backup-content-md5` | `TICKIT_BACKUP_CONTENT_MD5` | `true` | | Content-MD5 on every upload, which Object Lock wants |
+| `-backup-retention` | `TICKIT_BACKUP_RETENTION` | `720h` | | how far back a restore reaches; the bucket's lock must keep versions at least as long |
+| `-backup-snapshot-interval` | `TICKIT_BACKUP_SNAPSHOT_INTERVAL` | `24h` | | the time between two snapshots |
+| `-backup-dir` | `TICKIT_BACKUP_DIR` | none | | replicate to a directory instead of S3: a mounted volume, tests |
+
+`account create`, `seed` and `demo mark|unmark` take the same `-backup-*` flags (see [Offsite replication](#offsite-replication)).
+
+`tickit restore` writes the replica into a new file, with the `-backup-*` flags above and:
+
+| Flag | Variable | Default | What it does |
+| --- | --- | --- | --- |
+| `-db` | `TICKIT_DB` | `data/tickit.db` | where to write the database; it must not exist |
+| `-as-of` | `TICKIT_AS_OF` | none | read the bucket as it was just before this time, RFC 3339 such as `2026-12-22T04:10:00Z`, from its object versions, with a key that may read them |
 
 `tickit backup`:
 

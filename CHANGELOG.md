@@ -2,6 +2,12 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- `serve -backup-bucket` (`TICKIT_BACKUP_BUCKET`) replicates the database offsite with Litestream (lith's `backup` v0.3.13), restores it at a start without the file, and checks a restore every day; off without a bucket, with a warning and `tickit_backup_enabled` 0 (NFR-73).
+- `tickit restore` writes the replica into a new file; `-as-of` reads a versioned or locked bucket as it was before a time, with a read-only key.
+- docs/deploy.md: the bucket with Object Lock, the server's key and the read-only key, the unit's drop-in `deploy/tickit-replica.conf`, and the drill.
+
 ## v0.8.1 (2026-12-22)
 
 - The API renames pages (`PUT` with `title`) and moves them to the trash (`DELETE`); MCP adds `update_page`, `delete_page` and `update_project`, so agents fix their own mistakes (FR-158.7 to FR-158.9, FR-159.5).
