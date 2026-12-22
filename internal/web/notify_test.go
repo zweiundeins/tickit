@@ -191,7 +191,7 @@ func TestHomeAndReactions(t *testing.T) {
 	}
 	project := result(tracker.CreateProject{By: by(them, "p1"), Key: "WEB", Name: "Website", Open: true})
 	result(tracker.CreateIssue{By: by(me, "p2"), Project: project, Type: tracker.Task, Summary: "Mine to start"})
-	home := webtest.Listen(t, c, e.URL+"/stream?tab=tab1&v=home:,activity-home:0", nil)
+	home := webtest.Listen(t, c, e.URL+"/stream?tab=tab1&v=home:,home-scopes:,activity-home:0", nil)
 	webtest.Next(t, home, `id="home-work"`)
 	issue := result(tracker.CreateIssue{By: by(them, "p3"), Project: project, Type: tracker.Bug, Summary: "Broken login"})
 	e.Do(t, tracker.Assign{By: by(them, "p4"), Issue: issue, Seen: 1 << 40, Assignee: me.ID})
@@ -218,11 +218,11 @@ func TestHomeAndReactions(t *testing.T) {
 	feed := webtest.Listen(t, other, e.URL+"/stream?tab=tab2&v=activity-project:"+project, nil)
 	webtest.Next(t, feed, `id="activity-project-`+project+`"`)
 	// NFR-35: an append that no feed shows, such as a commit to a page's
-	// document, renders neither the feeds nor the home page's own view.
+	// document, renders neither the feeds nor the home page's views.
 	feeds := func() map[string]int64 {
 		out := map[string]int64{}
 		for key, n := range e.Hub.Stats().RendersByKey {
-			if strings.HasPrefix(key, "home:") || strings.HasPrefix(key, "activity:") {
+			if strings.HasPrefix(key, "home") || strings.HasPrefix(key, "activity:") {
 				out[key] = n
 			}
 		}
@@ -232,8 +232,8 @@ func TestHomeAndReactions(t *testing.T) {
 	before := feeds()
 	e.Do(t, writer.Func(func(tx *writer.Tx) error { tx.Touch(events.Topic, wiki.DocTopic("p1")); return nil }))
 	time.Sleep(100 * time.Millisecond)
-	if after := feeds(); len(before) != 3 || !maps.Equal(before, after) {
-		t.Errorf("renders of the feeds and the home view before a commit to a document %v, after %v", before, after)
+	if after := feeds(); len(before) != 4 || !maps.Equal(before, after) {
+		t.Errorf("renders of the feeds and the home views before a commit to a document %v, after %v", before, after)
 	}
 	if code, _ := webtest.Get(t, other, e.URL+"/stream?tab=tab3&v=activity-project:nope"); code != http.StatusNotFound {
 		t.Errorf("an unknown project's feed: %d", code)

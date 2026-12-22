@@ -271,8 +271,15 @@
 		gap: var(--tk-space-4);
 		align-items: start;
 
+		/* The parts of the home page that views patch lay out in this grid. */
+		& > .tk-home__part {
+			display: contents;
+		}
+
 		& > .tk-stats,
-		& > .tk-home__wide {
+		& > .tk-home__wide,
+		& > .tk-home__part > .tk-stats,
+		& > .tk-home__part > .tk-home__wide {
 			grid-column: 1 / -1;
 		}
 	}

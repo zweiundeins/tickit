@@ -12,8 +12,8 @@ import (
 )
 
 // Work is the home page's part of one person (FR-59): their open issues,
-// what they changed lately, the projects and spaces they may read. The
-// home view (home:<person>) patches it by HomeWorkID.
+// what they changed and viewed lately. The home view (home:<person>)
+// patches it by HomeWorkID.
 type Work struct {
 	Me       people.Person
 	Now      time.Time
@@ -21,7 +21,13 @@ type Work struct {
 	Total    int             // all the open issues assigned to them
 	Recent   []activity.Entry
 	// Viewed are the issues and pages they viewed lately (FR-59.1).
-	Viewed   []RecentItem
+	Viewed []RecentItem
+}
+
+// Scopes are the projects and spaces of the home page that a reader may
+// read: the view home-scopes patches them by HomeScopesID, one render for
+// all readers of the same rights.
+type Scopes struct {
 	Projects []tracker.Project
 	Spaces   []Space
 }
@@ -48,6 +54,9 @@ type Space struct {
 
 // HomeWorkID is the id of the person's part of the home page.
 const HomeWorkID = "home-work"
+
+// HomeScopesID is the id of the home page's projects and spaces.
+const HomeScopesID = "home-scopes"
 
 // HomePresence is the key of the home page's presence row: everyone on it.
 const HomePresence = "home"

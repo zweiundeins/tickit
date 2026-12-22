@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -34,7 +36,7 @@ import (
 func (s *Server) routesNotify() {
 	s.get("GET /{$}", http.HandlerFunc(s.home), "/", "/?from=50", "/?from=nope")
 	// The stream with this area's views, for the test that GET never writes.
-	s.probes = append(s.probes, "/stream?tab=probe&v=home:,activity-home:0,activity-home:20,activity-project:nope,activity-space:nope")
+	s.probes = append(s.probes, "/stream?tab=probe&v=home:,home-scopes:,activity-home:0,activity-home:20,activity-project:nope,activity-space:nope")
 	s.post("POST /cmd/notify/read", s.notifyAction(func(a action, id int64) writer.Command { return notify.Read{By: a.By, ID: id} }))
 	s.post("POST /cmd/notify/dismiss", s.notifyAction(func(a action, id int64) writer.Command { return notify.Dismiss{By: a.By, ID: id} }))
 	s.post("POST /cmd/notify/read-all", s.notifyAction(func(a action, _ int64) writer.Command { return notify.ReadAll{By: a.By} }))
@@ -42,6 +44,7 @@ func (s *Server) routesNotify() {
 	s.post("POST /cmd/notify/open", s.notifyOpen)
 	s.post("POST /cmd/notify/seen", s.notifySeen)
 	s.views.Register("home", s.homeView)
+	s.views.Register(homeScopesKind, s.homeScopesView)
 	s.routesFeed()
 }
 
@@ -169,8 +172,9 @@ func (s *Server) notifySeen(w http.ResponseWriter, r *http.Request) {
 	s.act(w, r, a, cmd)
 }
 
-// home is the home page (FR-59): the person's work and the feed of what
-// they may read, its window from ?from=n.
+// home is the home page (FR-59): the person's work, the projects and
+// spaces they may read and the feed of what they may read, its window
+// from ?from=n.
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	me := people.Actor(r.Context())
 	from := feedFrom(r)
@@ -181,7 +185,11 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 			return Page{}, err
 		}
 		now := time.Now()
-		work, err := s.work(ctx, q, me, readable, now, seq)
+		work, err := s.work(ctx, q, me, readable, now)
+		if err != nil {
+			return Page{}, err
+		}
+		sc, err := s.scopes(ctx, q, readable, seq)
 		if err != nil {
 			return Page{}, err
 		}
@@ -190,26 +198,19 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 			return Page{}, err
 		}
 		return Page{
-			Views:      []string{"home:", views.FeedSpec(homeFeedKind, "", feed.From)},
+			Views:      []string{"home:", homeScopesKind + ":", views.FeedSpec(homeFeedKind, "", feed.From)},
 			Components: feedComponents,
 			Scripts:    []string{views.FeedScript},
-			Body:       views.Home(work, feed),
+			Body:       views.Home(work, sc, feed),
 		}, nil
 	})
 }
 
-// work reads a person's part of the home page; seq is what the projects'
-// cache may count as read (projectsCache.get).
-func (s *Server) work(ctx context.Context, q sqlite.Querier, me people.Person, readable []access.Scope, now time.Time, seq uint64) (views.Work, error) {
+// work reads a person's part of the home page.
+func (s *Server) work(ctx context.Context, q sqlite.Querier, me people.Person, readable []access.Scope, now time.Time) (views.Work, error) {
 	w := views.Work{Me: me, Now: now}
-	var projects []string
-	for _, sc := range readable {
-		if sc.Kind == access.Project {
-			projects = append(projects, sc.ID)
-		}
-	}
 	res, err := tracker.Search(ctx, q, tracker.Query{
-		Readable: projects, Me: me.ID, Page: 1,
+		Readable: projectsOf(readable), Me: me.ID, Page: 1,
 		Filter: tracker.Filter{Assignees: []string{tracker.Me}, Categories: []tracker.Category{tracker.ToDo, tracker.InProgress}},
 		Sort:   tracker.Sort{By: tracker.SortUpdated, Desc: true},
 	})
@@ -220,33 +221,54 @@ func (s *Server) work(ctx context.Context, q sqlite.Querier, me people.Person, r
 	if w.Recent, err = activity.Mine(ctx, q, me.ID, activity.In(readable), 8); err != nil {
 		return w, err
 	}
-	if w.Viewed, err = recentlyViewed(ctx, q, me, readable); err != nil {
-		return w, err
+	w.Viewed, err = recentlyViewed(ctx, q, me, readable)
+	return w, err
+}
+
+// projectsOf are the ids of the projects among scopes.
+func projectsOf(scopes []access.Scope) []string {
+	var out []string
+	for _, sc := range scopes {
+		if sc.Kind == access.Project {
+			out = append(out, sc.ID)
+		}
 	}
-	if w.Projects, err = s.projects.get(ctx, q, projects, seq); err != nil {
-		return w, err
+	return out
+}
+
+// scopes reads the home page's projects with their open counts and its
+// spaces, of readable alone; seq is what the projects' cache may count as
+// read (projectsCache.get).
+func (s *Server) scopes(ctx context.Context, q sqlite.Querier, readable []access.Scope, seq uint64) (views.Scopes, error) {
+	var sc views.Scopes
+	var err error
+	if sc.Projects, err = s.projects.get(ctx, q, projectsOf(readable), seq); err != nil {
+		return sc, err
 	}
-	for _, sc := range readable {
-		if sc.Kind != access.Space {
+	for _, scope := range readable {
+		if scope.Kind != access.Space {
 			continue
 		}
-		info, err := access.Get(ctx, q, sc)
+		info, err := access.Get(ctx, q, scope)
+		if errors.Is(err, access.ErrNotFound) {
+			continue // gone since the view was made
+		}
 		if err != nil {
-			return w, err
+			return sc, err
 		}
 		if info.Archived {
 			continue
 		}
 		name := info.Key
-		switch n, err := wiki.SpaceName(ctx, q, sc.ID); {
+		switch n, err := wiki.SpaceName(ctx, q, scope.ID); {
 		case err == nil:
 			name = n
 		case !errors.Is(err, access.ErrNotFound):
-			return w, err
+			return sc, err
 		}
-		w.Spaces = append(w.Spaces, views.Space{Key: info.Key, Name: name})
+		sc.Spaces = append(sc.Spaces, views.Space{Key: info.Key, Name: name})
 	}
-	return w, nil
+	return sc, nil
 }
 
 // recentlyViewed are the issues and pages a person viewed lately that
@@ -299,24 +321,28 @@ func recentlyViewed(ctx context.Context, q sqlite.Querier, me people.Person, rea
 	return out, nil
 }
 
-// feedTopics are what the feeds and the home page's own view listen to:
-// the topics of the events they show (issues and their comments, projects,
-// pages with their versions and comments, spaces) and names. Not
-// events.Topic, which every append touches: co-editing appends many
-// commits a second, and a feed shows a page's versions, never its commits.
+// feedTopics are what the feeds listen to: the topics of the events they
+// show (issues and their comments, projects, pages with their versions and
+// comments, spaces) and names. Not events.Topic, which every append
+// touches: co-editing appends many commits a second, and a feed shows a
+// page's versions, never its commits.
 var feedTopics = []string{tracker.IssuesTopic, tracker.ProjectsTopic, wiki.PagesTopic, wiki.SpacesTopic, people.Topic}
 
+// homeScopesKind is the view of the home page's projects and spaces.
+const homeScopesKind = "home-scopes"
+
 // homeView is the person's part of the home page: their issues, what they
-// changed, their projects and spaces. It renders on every change to an
-// issue, a project, a page or a space, as an assignment, a status or a new
-// project changes it, and on the person's own (a membership).
+// changed and what they viewed. It renders on every change to an issue, a
+// project, a page or a space (an assignment, a status, a title), on the
+// person's own topic (a membership) and on what they view. Nothing else
+// of the page reads the person (homeScopesView, activityHomeView).
 func (s *Server) homeView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
 	if arg != "" {
 		return live.View{}, fmt.Errorf("%w: home takes no argument", errBadView)
 	}
 	return live.View{
 		Key:    "home:" + actor.ID,
-		Topics: append(slices.Clone(feedTopics), people.PersonTopic(actor.ID), recent.Topic(actor.ID)),
+		Topics: []string{tracker.IssuesTopic, tracker.ProjectsTopic, wiki.PagesTopic, wiki.SpacesTopic, people.PersonTopic(actor.ID), recent.Topic(actor.ID)},
 		Every:  time.Minute,
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
 			q := querier(ctx, tx)
@@ -324,13 +350,126 @@ func (s *Server) homeView(ctx context.Context, q sqlite.Querier, actor people.Pe
 			if err != nil {
 				return nil, err
 			}
-			w, err := s.work(ctx, q, actor, readable, time.Now(), live.Seq(ctx))
+			w, err := s.work(ctx, q, actor, readable, time.Now())
 			if err != nil {
 				return nil, err
 			}
 			return patch(ctx, views.HomeWork(w))
 		},
 	}, nil
+}
+
+// homeScopesView is the home page's projects and spaces, one view for
+// everyone of the same rights (homeRights): its render reads nothing of
+// the person, only the scopes its key names.
+func (s *Server) homeScopesView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
+	if arg != "" {
+		return live.View{}, fmt.Errorf("%w: %s takes no argument", errBadView, homeScopesKind)
+	}
+	hr, err := homeRightsOf(ctx, q, actor)
+	if err != nil {
+		return live.View{}, err
+	}
+	return live.View{
+		Key:    homeScopesKind + ":" + hr.key(),
+		Topics: []string{tracker.IssuesTopic, tracker.ProjectsTopic, wiki.SpacesTopic},
+		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
+			q := querier(ctx, tx)
+			readable, err := hr.readable(ctx, q)
+			if err != nil {
+				return nil, err
+			}
+			sc, err := s.scopes(ctx, q, readable, live.Seq(ctx))
+			if err != nil {
+				return nil, err
+			}
+			return patch(ctx, views.HomeScopes(sc))
+		},
+	}, nil
+}
+
+// homeRights is what a reader may read of the projects and spaces, as
+// rights is of the projects: the closed scopes they read, and whether they
+// read the open ones, which each render lists anew, so a new open project
+// or space needs no new key. A change of membership makes the view again
+// (rescope).
+type homeRights struct {
+	closed []access.Scope
+	open   bool
+}
+
+// homeRightsOf are the actor's rights now.
+func homeRightsOf(ctx context.Context, q sqlite.Querier, actor people.Person) (homeRights, error) {
+	reads, err := activity.Readable(ctx, q, actor)
+	if err != nil {
+		return homeRights{}, err
+	}
+	open, err := openScopes(ctx, q)
+	if err != nil {
+		return homeRights{}, err
+	}
+	// Everyone who acts here may create a scope (access.SiteCan); a seeded
+	// or a deleted person reads no open scope, even with none yet.
+	hr := homeRights{open: access.SiteCan(actor, access.CreateScope)}
+	for _, sc := range open {
+		if !slices.Contains(reads, sc) {
+			hr.open = false
+		}
+	}
+	for _, sc := range reads {
+		if !slices.Contains(open, sc) {
+			hr.closed = append(hr.closed, sc)
+		}
+	}
+	return hr, nil
+}
+
+// key names the rights in the view's key.
+func (hr homeRights) key() string {
+	if !hr.open {
+		return "x" + activity.Key(hr.closed)
+	}
+	return "r" + activity.Key(hr.closed)
+}
+
+// readable are the scopes the rights read now, sorted as
+// activity.Readable sorts them.
+func (hr homeRights) readable(ctx context.Context, q sqlite.Querier) ([]access.Scope, error) {
+	if !hr.open {
+		return hr.closed, nil
+	}
+	open, err := openScopes(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	out := slices.Clone(hr.closed)
+	for _, sc := range open {
+		if !slices.Contains(out, sc) {
+			out = append(out, sc)
+		}
+	}
+	slices.SortFunc(out, func(a, b access.Scope) int {
+		return cmp.Or(strings.Compare(string(a.Kind), string(b.Kind)), strings.Compare(a.ID, b.ID))
+	})
+	return out, nil
+}
+
+// openScopes are the open projects and spaces (Q14), sorted.
+func openScopes(ctx context.Context, q sqlite.Querier) ([]access.Scope, error) {
+	rows, err := q.QueryContext(ctx, `SELECT kind, id FROM scopes WHERE open = 1 ORDER BY kind, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []access.Scope
+	for rows.Next() {
+		var sc access.Scope
+		if err := rows.Scan(&sc.Kind, &sc.ID); err != nil {
+			return nil, err
+		}
+		out = append(out, sc)
+	}
+	return out, rows.Err()
 }
 
 // feed is a feed's entries with the people they name.
