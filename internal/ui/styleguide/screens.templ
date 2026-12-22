@@ -135,7 +135,7 @@ templ screens(p Props) {
 					@ui.Card(find("WEB-12").card(p.Now, ui.CardRefused, "Sunny Otter moved WEB-12 to In Review first."))
 					@ui.Card(find("WEB-3").card(p.Now, ui.CardIdle, ""))
 				}
-				@ui.Lane(ui.LaneProps{ID: "sg-lane-done", Name: "Done", Category: ui.Done, Count: 2}) {
+				@ui.Lane(ui.LaneProps{ID: "sg-lane-done", Name: "Done", Category: ui.Done, Count: 2, Note: "Resolved in the last 14 days.", NoteLink: "All in the issue list", NoteHref: "#"}) {
 					@ui.Card(find("WEB-21").card(p.Now, ui.CardIdle, ""))
 					@ui.Card(find("WEB-9").card(p.Now, ui.CardIdle, ""))
 				}

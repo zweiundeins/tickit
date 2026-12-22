@@ -273,9 +273,14 @@ func (s *Server) issuePage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		m, err := s.loadIssue(ctx, q, f.k.Issue, time.Now(), can)
+		shown := commentsShown(r.URL.Query().Get("comments"))
+		m, err := s.loadIssue(ctx, q, f.k.Issue, time.Now(), can, shown)
 		if err != nil {
 			return Page{}, err
+		}
+		view := "issue:" + m.ID
+		if shown > tracker.CommentStep {
+			view += "." + strconv.Itoa(shown)
 		}
 		edit, err := access.Can(ctx, q, actor, access.EditIssues, access.ProjectScope(m.ProjectID))
 		if err != nil {
@@ -295,7 +300,7 @@ func (s *Server) issuePage(w http.ResponseWriter, r *http.Request) {
 			Title:      m.Key + " " + m.Summary,
 			Nav:        "projects",
 			Project:    m.ProjectID,
-			Views:      []string{"issue:" + m.ID, "issue-desc:" + m.ID, "issue-typing:" + m.ID},
+			Views:      []string{view, "issue-desc:" + m.ID, "issue-typing:" + m.ID},
 			Scripts:    []string{"editor/sb-rich-editor.min.js"},
 			Components: issueComponents,
 			Body: templ.Join(views.IssuePage(views.IssueFrameProps{
@@ -392,8 +397,17 @@ func issueProject(ctx context.Context, q sqlite.Querier, id string) (string, err
 // issueView is the live view issue:<id>: every region of the issue's page
 // and panel, for everyone who has it open (FR-13, MP-03), keyed by the
 // reader's rights: what the chips of its comments show. Its presence row
-// is the issue's (issuePresence).
+// is the issue's (issuePresence). issue:<id>.<n> shows its n newest
+// comments rather than tracker.CommentStep.
 func (s *Server) issueView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
+	arg, n, more := strings.Cut(arg, ".")
+	shown := tracker.CommentStep
+	if more {
+		if shown = commentsShown(n); n != strconv.Itoa(shown) || shown == tracker.CommentStep {
+			return live.View{}, fmt.Errorf("%w: issue:%s.%s", errBadView, arg, n)
+		}
+		n = "." + n
+	}
 	project, err := readableIssue(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
@@ -403,7 +417,7 @@ func (s *Server) issueView(ctx context.Context, q sqlite.Querier, actor people.P
 		return live.View{}, err
 	}
 	return live.View{
-		Key:    "issue:" + arg + ":" + rt.key(),
+		Key:    "issue:" + arg + n + ":" + rt.key(),
 		Topics: []string{tracker.IssueTopic(arg), people.Topic, tracker.ProjectTopic(project), tracker.HistoryTopic},
 		Every:  issueAgain,
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
@@ -412,7 +426,7 @@ func (s *Server) issueView(ctx context.Context, q sqlite.Querier, actor people.P
 			if err != nil {
 				return nil, err
 			}
-			m, err := s.loadIssue(ctx, q, arg, time.Now(), can)
+			m, err := s.loadIssue(ctx, q, arg, time.Now(), can, shown)
 			if err != nil {
 				return nil, err
 			}
@@ -428,8 +442,15 @@ func (s *Server) issueView(ctx context.Context, q sqlite.Querier, actor people.P
 // issuePresence is the presence row of an issue's views, whatever rights
 // their keys name: issue:<id>, which the issue page's row shows.
 func issuePresence(key string) string {
-	id := strings.Split(key, ":")[1]
+	id, _, _ := strings.Cut(strings.Split(key, ":")[1], ".")
 	return "issue:" + id
+}
+
+// commentsShown is how many comments an issue's URL asks for
+// (?comments=), in steps of tracker.CommentStep up to tracker.CommentMax.
+func commentsShown(v string) int {
+	n, _ := strconv.Atoi(v)
+	return min(max(n/tracker.CommentStep*tracker.CommentStep, tracker.CommentStep), tracker.CommentMax)
 }
 
 // issueAtView is issue-at:<id>.<version>, the issue as it stood then
@@ -497,8 +518,8 @@ func (s *Server) issueTypingView(ctx context.Context, q sqlite.Querier, actor pe
 
 // loadIssue is the package's loadIssue with the server's assignee picker
 // (DM-14.5).
-func (s *Server) loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time, can func(string) bool) (views.Issue, error) {
-	m, err := loadIssue(ctx, q, id, now, can)
+func (s *Server) loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time, can func(string) bool, shown int) (views.Issue, error) {
+	m, err := loadIssue(ctx, q, id, now, can, shown)
 	if err != nil || s.demoOn {
 		return m, err
 	}
@@ -506,8 +527,9 @@ func (s *Server) loadIssue(ctx context.Context, q sqlite.Querier, id string, now
 	return m, err
 }
 
-// loadIssue reads everything the issue's view shows.
-func loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time, can func(string) bool) (views.Issue, error) {
+// loadIssue reads everything the issue's view shows, with its shown
+// newest comments.
+func loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time, can func(string) bool, shown int) (views.Issue, error) {
 	d, err := tracker.IssueDetail(ctx, q, id)
 	if err != nil {
 		return views.Issue{}, err
@@ -554,10 +576,11 @@ func loadIssue(ctx context.Context, q sqlite.Querier, id string, now time.Time, 
 	if m.Others, err = tracker.Recent(ctx, q, project, tracker.PageSize); err != nil {
 		return m, err
 	}
-	comments, err := tracker.Comments(ctx, q, id)
+	comments, count, err := tracker.NewestComments(ctx, q, id, shown)
 	if err != nil {
 		return m, err
 	}
+	m.CommentCount, m.ShownComments = count, shown
 	if m.History, err = tracker.HistoryFor(ctx, q, id, can); err != nil {
 		return m, err
 	}

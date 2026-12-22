@@ -132,6 +132,13 @@
 		list-style: none;
 	}
 
+	.tk-lane__note {
+		margin: 0;
+		padding: 0 var(--tk-space-2) var(--tk-space-2);
+		color: var(--tk-text-2);
+		font-size: var(--tk-text-xs);
+	}
+
 	.tk-slot {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
@@ -1005,6 +1012,13 @@
 		padding: var(--tk-space-3);
 		font-size: var(--tk-text-sm);
 		text-align: center;
+	}
+
+	.tk-blsec__more {
+		margin: 0;
+		padding: 0 var(--tk-space-3) var(--tk-space-3);
+		color: var(--tk-text-2);
+		font-size: var(--tk-text-sm);
 	}
 
 	/* An issue in a line: the parts of a card (FR-45.1). */

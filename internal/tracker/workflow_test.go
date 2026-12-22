@@ -304,7 +304,7 @@ func TestWorkflowCommands(t *testing.T) {
 	e.must(MapStatus{By: e.by(admin), Project: p, Status: "in-qa", Column: StatusInReview})
 	e.must(EditColumn{By: e.by(admin), Project: p, Column: StatusInReview, Name: "Review and QA", Limit: 2})
 	e.must(RemoveColumn{By: e.by(admin), Project: p, Column: cols[len(cols)-1].ID})
-	bd, err := Board(context.Background(), e.DB.R, p, Filter{})
+	bd, err := Board(context.Background(), e.DB.R, p, Filter{}, e.now)
 	if err != nil {
 		t.Fatal(err)
 	}
