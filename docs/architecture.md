@@ -6,7 +6,7 @@ tickit is a multiplayer issue tracker and wiki on lith v0.6.0: one Go binary, on
 
 | Package | Holds | Persistence |
 | --- | --- | --- |
-| `cmd/tickit` | wiring: `serve`, `backup`, `seed`, `--version`; flags and `TICKIT_*` environment | |
+| `cmd/tickit` | wiring: `serve`, `backup`, `restore`, `seed`, `--version`; flags and `TICKIT_*` environment; offsite replication with lith's `backup` (`replicate.go`: `-backup-*` flags, restore at start, attach, the daily verification, `tickit restore -as-of`; NFR-73) | |
 | `internal/people` | persons (guests, accounts, seeded people), the identity middleware, names and faces, login sessions, passwords, site roles, the security log | relational |
 | `internal/tokens` | personal API tokens (FR-153): their commands, the list, `Auth` (the API's `api.Authenticator`, the failures per address, the last uses in memory) | relational |
 | `internal/access` | rights per role (requirements 3.2), scopes (projects and spaces as guard rows), memberships, `Can` | relational, written by commands |
@@ -341,6 +341,10 @@ The old grouping document (`docs/event-driven-grouping-requirements.md` of the o
 | Cache hit and miss ratios | frames kept | one render serves every stream of a view, so `tickit_live_frames_sent_total` over `tickit_live_renders_total` is the frames per render; `tickit_live_renders_deferred_total` counts renders skipped while every watcher still had a frame waiting, `tickit_live_frames_dropped_total` frames a newer one replaced, and `tickit_sse_budget_frames_bytes` the frames kept for views that two or more streams watch |
 
 `TestViewAndStreamMetrics` (`internal/web/metrics_test.go`) checks the view and stream metrics.
+
+## Offsite replication
+
+With `-backup-bucket` (or `-backup-dir`) `serve` embeds Litestream through lith's `backup` module (`cmd/tickit/replicate.go`, NFR-73). The database is one replica, `tickit` under `-backup-prefix`. `serve` restores it before `sqlite.Open` when the file is missing, opens with `sqlite.CheckpointExternal` so Litestream owns the checkpoints, attaches after the writer is made, and at the stop detaches after the writer drains and before the file closes. `replicate` runs the hourly maintenance and the daily restore with `integrity_check`. Commands that write the database (`account create`, `seed`, `demo mark`) go through `openReplicated`: a missing file is restored first, checkpoints stay with Litestream, and nothing attaches, since only one process may replicate; the server uploads their frames. The demo's reset is ordinary commits (DELETEs and the seed's commands), so the replica follows it like any other write. `tickit restore` writes the replica into a new file; `-as-of` sets `backup.Config.AsOf`, which reads a versioned bucket's object versions and writes nothing. The metrics are lith's `tickit_backup_*`, `tickit_backup_enabled` 0 without a bucket.
 
 ## Migrations
 

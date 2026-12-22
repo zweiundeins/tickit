@@ -1603,6 +1603,18 @@ Must · Source: DM-02; analysis decision 4 · Today: missing.
 
 1. With the database lost, a restore of the latest copy brings back staff accounts and the moderation log, and the seed brings back the demo content.
 
+#### NFR-73 Offsite replication
+Should · Source: `lith:skills/lith/references/review.md` (Operations: a stolen key, Object Lock or versioning, `Config.AsOf`); TICK-26 · Today: missing. The daily copies sit on the host's disk.
+
+1. With `-backup-bucket` the server replicates the database with Litestream (lith's `backup`) to S3-compatible storage within seconds of each commit. Without one nothing replicates, the start logs a warning, and `tickit_backup_enabled` is 0. Every setting has a `TICKIT_BACKUP_*` twin; the secret key comes from the environment or a file, never a flag.
+2. A start on a disk without the database restores it from the replica before it opens it.
+3. Commands that write the database (`account create`, `seed`, `demo mark` and `unmark`) leave the checkpoints to Litestream and start no second replicator; the server uploads what they wrote.
+4. Every day the server restores the replica into a scratch file and runs `PRAGMA integrity_check`; each outcome is logged, and a replica that still fails after its retries is one ERROR line per day.
+5. `tickit restore` writes the replica into a new file and refuses to overwrite one.
+6. `tickit restore -as-of <time>` reads a versioned or locked bucket as it was before that time, with a key that may only read versions, so a stolen server key cannot take the history with it. The deploy guide gives the bucket's lock, both keys and the drill.
+7. The demo's nightly reset and `tickit demo mark` work with replication on, and the replica follows them.
+8. The drill of criterion 6 ran once against the instance's bucket, and its outcome is written down.
+
 ### 8.8 Observability
 
 #### NFR-75 Health and readiness
@@ -1716,7 +1728,7 @@ Should · Source: `lith:site/content/docs/guides/monitoring.md` ("The dashboard"
 | Registration and password reset | both | partly works | Could, FR-126 to FR-128 | No mail in production |
 | Account administration | both | partly works | Should, FR-140 to FR-143 | List works, edits do not |
 | Access control per project | both | broken | Must, NFR-01 | APIs without login; roles not enforced |
-| Health, metrics, backups | operations | missing | Must, NFR-75, NFR-76; Should, NFR-70 | `cp` of WAL files as backup |
+| Health, metrics, backups | operations | missing | Must, NFR-75, NFR-76; Should, NFR-70, NFR-73 | `cp` of WAL files as backup |
 
 ### 10.2 Contradictions within tickit's sources
 
@@ -2056,6 +2068,7 @@ Generated from the requirement blocks above: one row per requirement with its pr
 | NFR-70 | Daily copies | Should | `docs/INSTALL.md:277-300`; `lith:site/content/docs/guides/backups.md:9-42` | broken |
 | NFR-71 | A copy before a migrating deploy | Must | `lith:site/content/docs/guides/deploying.md:115` | missing |
 | NFR-72 | Recovery by reseed | Must | DM-02; analysis decision 4 | missing |
+| NFR-73 | Offsite replication | Should | `lith:skills/lith/references/review.md` (Operations); TICK-26 | missing |
 | NFR-75 | Health and readiness | Must | `lith:site/content/docs/guides/monitoring.md:156-165` | missing |
 | NFR-76 | Metrics | Must | `docs/INSTALL.md:256` ("tickit serves no metrics"); `docs/event-driven-grouping-requirements.md:119-132`; `lith:skills/lith/SKILL.md` (`prom`) | missing |
 | NFR-77 | Logs | Must | `lith:site/content/docs/guides/monitoring.md:147-155` | partly works |

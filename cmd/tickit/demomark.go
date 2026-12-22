@@ -30,6 +30,7 @@ func demoCommand(args []string) error {
 	}
 	f := flags("demo " + args[0])
 	dbPath := f.String("db", "data/tickit.db", "the SQLite database, of a stopped server")
+	rf := addReplicaFlags(f)
 	if err := parse(f, args[1:]); err != nil {
 		return err
 	}
@@ -37,7 +38,7 @@ func demoCommand(args []string) error {
 		return err // sqlite.Open would create an empty database
 	}
 	ctx := context.Background()
-	db, err := sqlite.Open(ctx, *dbPath, sqlite.Options{Migrations: migrations.FS, Readers: 1})
+	db, err := openReplicated(ctx, *dbPath, rf, sqlite.Options{Migrations: migrations.FS, Readers: 1})
 	if err != nil {
 		return err
 	}

@@ -37,6 +37,7 @@ func account(args []string) error {
 	username := f.String("username", "", "the account's username, 2 to 50 letters, digits, '.', '-' or '_'")
 	name := f.String("name", "", "the account's full name, shown beside what it does (default: the username)")
 	role := f.String("role", "none", "the site role: none, moderator or admin")
+	rf := addReplicaFlags(f)
 	if err := parse(f, args[1:]); err != nil {
 		return err
 	}
@@ -60,7 +61,7 @@ func account(args []string) error {
 	}
 
 	ctx := context.Background()
-	db, err := sqlite.Open(ctx, *dbPath, sqlite.Options{Migrations: migrations.FS, Readers: 1})
+	db, err := openReplicated(ctx, *dbPath, rf, sqlite.Options{Migrations: migrations.FS, Readers: 1})
 	if err != nil {
 		return err
 	}
