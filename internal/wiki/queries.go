@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -183,6 +184,118 @@ func Tree(ctx context.Context, q sqlite.Querier, space string) ([]*Node, error) 
 		}
 	}
 	return roots, nil
+}
+
+// TreeItem is a current page as a space's tree shows it.
+type TreeItem struct {
+	ID, Parent, Rank, Title string
+	Home                    bool
+	HasChildren             bool // current pages under it
+}
+
+// OpenTree is what a page shows of its space's tree (FR-78.1): the top
+// level, and the children of the page's ancestors and of the home page,
+// in their order. The other branches are closed: their items say only
+// whether they have children.
+type OpenTree struct {
+	Rev      int64                 // TreeRev
+	Path     []string              // the page's ancestors, the top first, and the page when it is current
+	Children map[string][]TreeItem // by parent, "" the top level
+}
+
+// TreeOf reads what page shows of space's tree, through pages_children:
+// the items it shows and no others.
+func TreeOf(ctx context.Context, q sqlite.Querier, space, page string) (OpenTree, error) {
+	t := OpenTree{Children: map[string][]TreeItem{}}
+	var err error
+	if t.Rev, err = TreeRev(ctx, q, space); err != nil {
+		return t, err
+	}
+	if page != "" {
+		if t.Path, err = strings2(ctx, q, `WITH RECURSIVE up(id, parent, depth) AS (
+				SELECT id, parent_id, 0 FROM pages WHERE id = ?1 AND space_id = ?2 AND state = 'current'
+				UNION ALL SELECT p.id, p.parent_id, up.depth + 1 FROM pages p JOIN up ON p.id = up.parent
+				WHERE up.parent != '' AND up.depth < 64 AND p.state = 'current')
+			SELECT id FROM up ORDER BY depth DESC`, page, space); err != nil {
+			return t, err
+		}
+	}
+	parents := []string{""}
+	if len(t.Path) > 1 {
+		parents = append(parents, t.Path[:len(t.Path)-1]...)
+	}
+	top, err := treeItems(ctx, q, space, parents)
+	if err != nil {
+		return t, err
+	}
+	for _, it := range top {
+		t.Children[it.Parent] = append(t.Children[it.Parent], it)
+	}
+	// The home page is open too, wherever the page is.
+	for _, it := range t.Children[""] {
+		if it.Home && it.HasChildren && !slices.Contains(parents, it.ID) {
+			more, err := treeItems(ctx, q, space, []string{it.ID})
+			if err != nil {
+				return t, err
+			}
+			t.Children[it.ID] = more
+		}
+	}
+	for parent, items := range t.Children {
+		slices.SortFunc(items, func(a, b TreeItem) int {
+			if parent == "" && a.Home != b.Home {
+				if a.Home {
+					return -1
+				}
+				return 1
+			}
+			return cmp.Or(cmp.Compare(a.Rank, b.Rank), cmp.Compare(a.ID, b.ID))
+		})
+	}
+	return t, nil
+}
+
+// TreeChildren are the current pages under parent in space, in their
+// order: a closed branch as a page's tree opens it.
+func TreeChildren(ctx context.Context, q sqlite.Querier, space, parent string) ([]TreeItem, error) {
+	items, err := treeItems(ctx, q, space, []string{parent})
+	slices.SortFunc(items, func(a, b TreeItem) int { return cmp.Or(cmp.Compare(a.Rank, b.Rank), cmp.Compare(a.ID, b.ID)) })
+	return items, err
+}
+
+// treeSQL reads the current pages under the parents ?2 of space ?1, and
+// whether each has any, one probe of pages_children each.
+const treeSQL = `SELECT p.id, p.parent_id, p.rank, p.title, p.home,
+	EXISTS (SELECT 1 FROM pages c WHERE c.space_id = p.space_id AND c.parent_id = p.id AND c.state = 'current')
+	FROM pages p WHERE p.space_id = ?1 AND p.parent_id IN (SELECT value FROM json_each(?2)) AND p.state = 'current'`
+
+func treeItems(ctx context.Context, q sqlite.Querier, space string, parents []string) ([]TreeItem, error) {
+	list, _ := json.Marshal(parents)
+	rows, err := q.QueryContext(ctx, treeSQL, space, string(list))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TreeItem
+	for rows.Next() {
+		var it TreeItem
+		if err := rows.Scan(&it.ID, &it.Parent, &it.Rank, &it.Title, &it.Home, &it.HasChildren); err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+// TreeRev changes with every change to a space's tree: a page created,
+// renamed, moved, trashed, restored or deleted.
+func TreeRev(ctx context.Context, q sqlite.Querier, space string) (int64, error) {
+	var rev int64
+	err := q.QueryRowContext(ctx, `SELECT rev FROM page_tree_revs WHERE space_id = ?`, space).Scan(&rev)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return rev, err
 }
 
 // Ancestors are a page's ancestors, the top first.

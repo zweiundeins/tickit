@@ -426,6 +426,22 @@ func TestPageTreeLazy(t *testing.T) {
 	if code, _ := webtest.Get(t, c, e.URL+"/spaces/ENG/tree?parent=nope"); code != http.StatusNotFound {
 		t.Errorf("no such page: %d", code)
 	}
+	// TICK-24: a change deep in a closed branch changes the tree's rev,
+	// so a tab fetches the branches it opened again.
+	rev := regexp.MustCompile(`data-rev="([^"]+)"`)
+	before := rev.FindStringSubmatch(tree)
+	events := webtest.Listen(t, c, e.URL+"/stream?tab=tab1&v=tree:"+a1, nil)
+	webtest.Next(t, events, `id="page-tree"`)
+	if before == nil {
+		t.Fatal("the tree has no rev")
+	}
+	if code, body := act(t, e, c, "/cmd/pages/rename", "tab1", map[string]any{"page": b1, "title": "Inside B renamed"}); code != http.StatusNoContent {
+		t.Fatalf("rename: %d %s", code, body)
+	}
+	frame := webtest.Next(t, events, `id="page-tree"`)
+	if after := rev.FindStringSubmatch(frame); after == nil || after[1] == before[1] || strings.Contains(frame, "Inside B renamed") {
+		t.Errorf("after a rename in a closed branch: %v, was %v", after, before)
+	}
 }
 
 // FR-103.1: the editor's link dialog searches pages through the page

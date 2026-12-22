@@ -7,8 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"hash/fnv"
-	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -602,37 +600,30 @@ func withCreate(body, create templ.Component) templ.Component {
 // ancestors and the home page open (FR-78.1). The other branches are lazy:
 // a tab that opens one asks for its children (treeChildren).
 func spaceTree(ctx context.Context, q sqlite.Querier, sp wiki.Space, current string) (views.TreeProps, error) {
-	nodes, err := wiki.Tree(ctx, q, sp.ID)
+	t, err := wiki.TreeOf(ctx, q, sp.ID, current)
 	if err != nil {
 		return views.TreeProps{}, err
 	}
-	path := map[string]bool{}
-	var find func([]*wiki.Node) bool
-	find = func(ns []*wiki.Node) bool {
-		for _, n := range ns {
-			if n.ID == current || find(n.Children) {
-				path[n.ID] = true
-				return true
-			}
-		}
-		return false
+	open := map[string]bool{}
+	for _, id := range t.Path {
+		open[id] = true
 	}
-	find(nodes)
-	return views.TreeProps{Label: "Pages in " + sp.Name, Space: sp.Key, Rev: treeRev(nodes), Items: treeNodes(sp, nodes, path, current)}, nil
+	return views.TreeProps{Label: "Pages in " + sp.Name, Space: sp.Key, Rev: strconv.FormatInt(t.Rev, 36), Items: treeNodes(sp, t, "", open, current)}, nil
 }
 
-// treeNodes are nodes as tree items: those open (on the path or the home
-// page) with their children, the other branches lazy.
-func treeNodes(sp wiki.Space, ns []*wiki.Node, open map[string]bool, current string) []ui.TreeItem {
+// treeNodes are the items under parent: those open (on the path or the
+// home page) with their children, the other branches lazy.
+func treeNodes(sp wiki.Space, t wiki.OpenTree, parent string, open map[string]bool, current string) []ui.TreeItem {
+	ns := t.Children[parent]
 	out := make([]ui.TreeItem, 0, len(ns))
 	for _, n := range ns {
 		it := ui.TreeItem{ID: n.ID, Label: n.Title, Href: wiki.PageURL(sp.Key, n.ID, n.Title), Current: n.ID == current}
 		if n.Home {
 			it.Icon = "home"
 		}
-		if len(n.Children) > 0 {
+		if n.HasChildren {
 			if (open[n.ID] && n.ID != current) || n.Home {
-				it.Expanded, it.Children = true, treeNodes(sp, n.Children, open, current)
+				it.Expanded, it.Children = true, treeNodes(sp, t, n.ID, open, current)
 			} else {
 				it.Lazy = true
 			}
@@ -640,22 +631,6 @@ func treeNodes(sp wiki.Space, ns []*wiki.Node, open map[string]bool, current str
 		out = append(out, it)
 	}
 	return out
-}
-
-// treeRev changes with anything in the tree, lazy branches included, so a
-// tab fetches the branches it opened again (views.PageTree).
-func treeRev(ns []*wiki.Node) string {
-	h := fnv.New64a()
-	var walk func([]*wiki.Node)
-	walk = func(ns []*wiki.Node) {
-		for _, n := range ns {
-			io.WriteString(h, n.ID+"\x00"+n.Title+"\x00")
-			walk(n.Children)
-			io.WriteString(h, "\x01")
-		}
-	}
-	walk(ns)
-	return strconv.FormatUint(h.Sum64(), 36)
 }
 
 // treeChildren answers a page tree's sb-load: the children of ?parent= as a
@@ -671,25 +646,14 @@ func (s *Server) treeChildren(w http.ResponseWriter, r *http.Request) {
 		if sp.Key != r.PathValue("key") {
 			return access.ErrNotFound
 		}
-		nodes, err := wiki.Tree(ctx, tx, sp.ID)
+		if p.State != wiki.Current {
+			return nil
+		}
+		children, err := wiki.TreeChildren(ctx, tx, sp.ID, p.ID)
 		if err != nil {
 			return err
 		}
-		var find func([]*wiki.Node) *wiki.Node
-		find = func(ns []*wiki.Node) *wiki.Node {
-			for _, n := range ns {
-				if n.ID == p.ID {
-					return n
-				}
-				if m := find(n.Children); m != nil {
-					return m
-				}
-			}
-			return nil
-		}
-		if n := find(nodes); n != nil {
-			items = treeNodes(sp, n.Children, nil, "")
-		}
+		items = treeNodes(sp, wiki.OpenTree{Children: map[string][]wiki.TreeItem{p.ID: children}}, p.ID, nil, "")
 		return nil
 	})
 	if err != nil {
