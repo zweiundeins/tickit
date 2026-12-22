@@ -491,7 +491,7 @@ const commentsSQL = `SELECT ` + commentColumns + `
 	FROM comments c LEFT JOIN page_comment_threads t ON t.comment_id = c.id
 	WHERE c.subject_id = ?1 AND c.subject = 'page' AND coalesce(t.parent_id, '') = ''
 		AND NOT EXISTS (SELECT 1 FROM page_inline i WHERE i.comment_id = c.id)
-	ORDER BY c.created_at DESC, c.rowid DESC LIMIT ?2`
+	ORDER BY c.created_at DESC, c.id DESC LIMIT ?2`
 
 // repliesSQL reads the replies to the threads ?1.
 const repliesSQL = `SELECT ` + commentColumns + `
