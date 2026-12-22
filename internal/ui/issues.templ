@@ -361,7 +361,10 @@ type LaneProps struct {
 	// Lean draws the head's marker and "+" from Glyphs, with the button's
 	// name as its title: for a board's frame (NFR-37.1).
 	Lean bool
-	Attrs       templ.Attributes
+	// Note says what the lane leaves out ("120 more"), and NoteLink, at
+	// NoteHref, where to find it: below the cards.
+	Note, NoteLink, NoteHref string
+	Attrs templ.Attributes
 }
 
 func (p LaneProps) all() int { return max(p.Count, p.Total) }
@@ -395,7 +398,19 @@ templ Lane(p LaneProps) {
 		<ol class="tk-lane__cards" role="list">
 			{ children... }
 		</ol>
+		@laneNote(p)
 	</section>
+}
+
+templ laneNote(p LaneProps) {
+	if p.Note != "" || p.NoteHref != "" {
+		<p class="tk-lane__note">
+			{ p.Note }
+			if p.NoteHref != "" {
+				<a href={ templ.SafeURL(p.NoteHref) }>{ p.NoteLink }</a>
+			}
+		</p>
+	}
 }
 
 templ laneHead(p LaneProps) {
@@ -442,6 +457,7 @@ templ LaneHead(p LaneProps) {
 		{ p.Attrs... }
 	>
 		@laneHead(p)
+		@laneNote(p)
 	</section>
 }
 

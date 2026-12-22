@@ -3,8 +3,10 @@ package tracker
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -288,10 +290,16 @@ func (s Sort) Valid() bool { _, ok := sortColumns[s.By]; return ok }
 
 // orderBy is the ORDER BY clause of a sort, the exact key first.
 func (s Sort) orderBy() string {
+	return " ORDER BY (i.id IN (SELECT issue_id FROM issue_keys WHERE key = ?17)) DESC, " + s.columns()
+}
+
+// columns are the ORDER BY terms of a sort without the exact key: an
+// index on the sort's column gives the rows in this order (Search).
+func (s Sort) columns() string {
 	if !s.Valid() {
 		s = DefaultSort
 	}
-	parts := []string{"(i.id IN (SELECT issue_id FROM issue_keys WHERE key = ?17)) DESC"}
+	var parts []string
 	dir := " ASC"
 	if s.Desc {
 		dir = " DESC"
@@ -304,7 +312,7 @@ func (s Sort) orderBy() string {
 		parts = append(parts, c+dir)
 	}
 	parts = append(parts, "p.key ASC", "i.number ASC")
-	return " ORDER BY " + strings.Join(parts, ", ")
+	return strings.Join(parts, ", ")
 }
 
 // Values is the sort as URL parameters, none for the default.
@@ -374,15 +382,38 @@ func (q Query) Values() url.Values {
 	return v
 }
 
-// Results is a page of a list (FR-54): its issues, how many match, the
-// page it is (a page past the end is the last one) and how many pages
-// there are.
+// Results is a page of a list (FR-54): its issues, how many match (up to
+// CountCap), the page it is (a page past the end is the last one) and how
+// many pages there are.
 type Results struct {
 	Issues []Issue
 	Total  int
+	Capped bool // more than CountCap match: Total is CountCap
 	Page   int
 	Pages  int
+	// TextBounded is set when a text filter read only the TextScan newest
+	// issues that match the other filters.
+	TextBounded bool
 }
+
+// Count is how many match, as a list shows it: "1000+" past CountCap.
+func (r Results) Count() string {
+	if r.Capped {
+		return strconv.Itoa(r.Total) + "+"
+	}
+	return strconv.Itoa(r.Total)
+}
+
+// Bounds of a list's reads (NFR-39): it counts up to CountCap issues, so
+// it has at most CountCap/PageSize pages, and a text filter reads the
+// TextScan newest issues of the other filters. The text filter stays a
+// substring match (FR-52) rather than the search index's word prefixes,
+// which would no longer find "board" in "dashboard" and which a
+// catch-up projector fills after the commit.
+const (
+	CountCap = 1000
+	TextScan = 5000
+)
 
 // filterWhere selects the issues of a filter, with the parameters of
 // filterArgs: one statement for every filter.
@@ -410,7 +441,8 @@ const filterWhere = ` WHERE i.deleted_at IS NULL
 	AND (?19 = 0 OR i.resolved_at < ?19)
 	AND (?20 = '[]' OR i.parent_id IN (SELECT k.issue_id FROM issue_keys k WHERE k.key IN (SELECT value FROM json_each(?20))))
 	AND (?21 = '[]' OR i.ref IN (SELECT value FROM json_each(?21)))
-	AND (?22 = '[]' OR i.session IN (SELECT CASE value WHEN 'none' THEN '' ELSE value END FROM json_each(?22)))`
+	AND (?22 = '[]' OR i.session IN (SELECT CASE value WHEN 'none' THEN '' ELSE value END FROM json_each(?22)))
+	AND (?23 = 0 OR i.created_at >= ?23)`
 
 // byAssignee repeats filterWhere's assignee term on its own, and
 // issueFromByAssignee reads issues by issues_assignee: "assigned to me",
@@ -432,8 +464,9 @@ func jsonList(v []string) string {
 }
 
 // filterArgs are the parameters of filterWhere and orderBy (?17, the
-// exact key) for a normalized filter: ?1 to ?22. A statement's own
-// parameters come after them, from ?23 (filterNext).
+// exact key) for a normalized filter: ?1 to ?23, where ?23, the oldest
+// creation a text filter reads (Search's textFloor), is 0. A statement's
+// own parameters come after them, from ?24 (filterNext).
 func filterArgs(readable []string, f Filter) []any {
 	day := func(d string, next bool) int64 {
 		if d == "" {
@@ -465,12 +498,12 @@ func filterArgs(readable []string, f Filter) []any {
 		jsonList(strs(f.Categories)), jsonList(strs(f.Priorities)), jsonList(assignees), jsonList(f.Reporters),
 		jsonList(f.Labels), jsonList(f.Components), jsonList(sprints), f.DueFrom, f.DueTo,
 		day(f.CreatedFrom, false), day(f.CreatedTo, true), strings.ToLower(f.Text), exact,
-		day(f.ResolvedFrom, false), day(f.ResolvedTo, true), jsonList(f.Parents), jsonList(f.Refs), jsonList(f.Sessions)}
+		day(f.ResolvedFrom, false), day(f.ResolvedTo, true), jsonList(f.Parents), jsonList(f.Refs), jsonList(f.Sessions), int64(0)}
 }
 
 // filterNext is the number of a statement's first parameter after
 // filterArgs'.
-const filterNext = 23
+const filterNext = 24
 
 // issueFrom are the tables of an issue's row.
 const issueFrom = ` FROM issues i JOIN projects p ON p.id = i.project_id
@@ -500,7 +533,9 @@ func Recent(ctx context.Context, q sqlite.Querier, project string, n int) ([]Iss
 // Search returns a page of the issues that match a query (FR-50 to
 // FR-54): of the projects the person may read, archived ones only when
 // the filter names them; an exact key first, then in the query's order,
-// ties by key; 25 a page.
+// ties by key; 25 a page, up to CountCap issues. The exact key is read on
+// its own, so that the created and updated sorts walk their index and
+// stop at the page (issues_created, issues_updated).
 func Search(ctx context.Context, q sqlite.Querier, query Query) (Results, error) {
 	f := query.Filter.Normalize(query.Me)
 	args := filterArgs(query.Readable, f)
@@ -509,27 +544,92 @@ func Search(ctx context.Context, q sqlite.Querier, query Query) (Results, error)
 	if len(f.Assignees) > 0 {
 		from, where = issueFromByAssignee, filterWhere+byAssignee
 	}
-	if err := q.QueryRowContext(ctx, `SELECT count(*)`+from+where+` AND ?17 = ?17`, args...).Scan(&res.Total); err != nil {
-		return res, err
-	}
-	res.Pages = max(1, (res.Total+PageSize-1)/PageSize)
-	res.Page = min(max(query.Page, 1), res.Pages)
-	joins := ``
-	if query.Sort.By == SortAssignee || query.Sort.By == SortReporter {
-		joins = ` LEFT JOIN people pa ON pa.id = i.assignee LEFT JOIN people pr ON pr.id = i.reporter`
-	}
-	rows, err := q.QueryContext(ctx, `SELECT `+issueColumns+from+joins+where+query.Sort.orderBy()+` LIMIT 25 OFFSET ?23`,
-		append(args, (res.Page-1)*PageSize)...)
-	if err != nil {
-		return res, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		i, err := scanIssue(rows)
+	if f.Text != "" {
+		floor, err := textFloor(ctx, q, from, where, args)
 		if err != nil {
 			return res, err
 		}
-		res.Issues = append(res.Issues, i)
+		args[22], res.TextBounded = floor, floor > 0
 	}
-	return res, rows.Err()
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1`+from+where+` AND ?17 = ?17 LIMIT ?24)`,
+		append(args, CountCap+1)...).Scan(&res.Total); err != nil {
+		return res, err
+	}
+	if res.Total > CountCap {
+		res.Total, res.Capped = CountCap, true
+	}
+	res.Pages = max(1, (res.Total+PageSize-1)/PageSize)
+	res.Page = min(max(query.Page, 1), res.Pages)
+	offset, limit := (res.Page-1)*PageSize, PageSize
+	if args[16] != "" {
+		exact, err := scanIssues(q.QueryContext(ctx, `SELECT `+issueColumns+from+where+` AND i.id IN (SELECT issue_id FROM issue_keys WHERE key = ?17) LIMIT 1`, args...))
+		if err != nil {
+			return res, err
+		}
+		if len(exact) > 0 {
+			if res.Page == 1 {
+				res.Issues, limit = exact, PageSize-1
+			} else {
+				offset--
+			}
+		}
+	}
+	if idx := sortIndex[query.Sort.By]; idx != "" && query.Sort.Valid() && !narrow(f) {
+		from = strings.Replace(from, "FROM issues i JOIN", "FROM issues i INDEXED BY "+idx+" JOIN", 1)
+	}
+	rest, err := scanIssues(q.QueryContext(ctx, pageQuery(from, where, query.Sort), append(args, limit, offset)...))
+	res.Issues = append(res.Issues, rest...)
+	return res, err
+}
+
+// sortIndex are the indexes in the order of a sort, which a page walks
+// and stops at its last issue, unless the filter narrows the issues by an
+// index of its own (narrow): then the planner reads those and sorts them.
+var sortIndex = map[string]string{SortCreated: "issues_created", SortUpdated: "issues_updated"}
+
+func narrow(f Filter) bool {
+	return len(f.Assignees)+len(f.Reporters)+len(f.Sprints)+len(f.Parents)+len(f.Refs)+len(f.Sessions) > 0
+}
+
+// pageQuery reads a page of a list but its exact key: ?24 issues from
+// ?25 on.
+func pageQuery(from, where string, s Sort) string {
+	if s.By == SortAssignee || s.By == SortReporter {
+		from += ` LEFT JOIN people pa ON pa.id = i.assignee LEFT JOIN people pr ON pr.id = i.reporter`
+	}
+	return `SELECT ` + issueColumns + from + where + ` AND (?17 = '' OR i.id NOT IN (SELECT issue_id FROM issue_keys WHERE key = ?17))
+		ORDER BY ` + s.columns() + ` LIMIT ?24 OFFSET ?25`
+}
+
+// textFloor is the creation time of the TextScan-th newest issue of a
+// query's other filters, which a text filter reads no further back than,
+// 0 when there are fewer.
+func textFloor(ctx context.Context, q sqlite.Querier, from, where string, args []any) (int64, error) {
+	other := slices.Clone(args)
+	other[15] = ""
+	from = strings.Replace(from, "FROM issues i JOIN", "FROM issues i INDEXED BY issues_created JOIN", 1)
+	var floor int64
+	err := q.QueryRowContext(ctx, `SELECT i.created_at`+from+where+` AND ?17 = ?17 ORDER BY i.created_at DESC LIMIT 1 OFFSET ?24`,
+		append(other, TextScan-1)...).Scan(&floor)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return floor, err
+}
+
+// scanIssues reads the issues of a query's rows.
+func scanIssues(rows *sql.Rows, err error) ([]Issue, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Issue
+	for rows.Next() {
+		i, err := scanIssue(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, i)
+	}
+	return out, rows.Err()
 }

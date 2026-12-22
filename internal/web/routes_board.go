@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -63,7 +64,7 @@ func (s *Server) routesBoard() {
 	s.views.Register("projects", s.projectsView)
 	s.views.Register("board", s.boardView)
 	s.views.RegisterWithPresence("boardhead", s.boardHeadView)
-	s.views.RegisterWithPresence("backlog", s.backlogView)
+	s.views.RegisterWithPresenceOf("backlog", s.backlogView, backlogPresence)
 	s.views.Register("settings", s.settingsView)
 }
 
@@ -473,13 +474,20 @@ func boardFilter(saved []tracker.SavedFilter, id string, quick tracker.Filter) (
 // readLanes reads a board for a quick filter normalized for its viewer,
 // in its swimlanes (FR-44).
 func readLanes(ctx context.Context, q sqlite.Querier, project string, f tracker.Filter, group string) (views.Lanes, error) {
-	b, err := tracker.Board(ctx, q, project, f)
+	now := time.Now()
+	b, err := tracker.Board(ctx, q, project, f, now)
 	if err != nil {
 		return views.Lanes{}, err
 	}
-	l := views.Lanes{Board: b, Now: time.Now(), Group: group}
+	l := views.Lanes{Board: b, Now: now, Group: group}
 	if !f.IsZero() {
-		if l.Totals, err = tracker.BoardCounts(ctx, q, project); err != nil {
+		var since time.Time
+		for _, c := range b.Columns {
+			if !c.Since.IsZero() {
+				since = c.Since
+			}
+		}
+		if l.Totals, err = tracker.BoardCounts(ctx, q, project, since); err != nil {
 			return l, err
 		}
 	}
@@ -707,20 +715,39 @@ func (s *Server) backlogPage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		d, err := readBacklog(ctx, q, p.ID)
+		show := backlogShow(r.URL.Query().Get("show"))
+		d, err := readBacklog(ctx, q, p.ID, show)
 		if err != nil {
 			return Page{}, err
 		}
+		arg := p.Key
+		if show > tracker.BacklogStep {
+			arg += "." + strconv.Itoa(show)
+		}
 		return Page{
-			Title: p.Name + " backlog", Nav: "projects", Project: p.ID, Views: []string{"backlog:" + p.Key}, Components: issueComponents,
+			Title: p.Name + " backlog", Nav: "projects", Project: p.ID, Views: []string{"backlog:" + arg}, Components: issueComponents,
 			Body: views.Backlog(views.BacklogPage{Project: p, Data: d, CanEdit: can(ctx, q, me, access.EditIssues, p.ID), Admin: can(ctx, q, me, access.ArchiveScope, p.ID),
 				Me: me.ID, Moderates: access.SiteCan(me, access.Moderate), Deletes: deletes(ctx, q, me, []string{p.ID})}),
 		}, nil
 	})
 }
 
-func readBacklog(ctx context.Context, q sqlite.Querier, project string) (views.BacklogData, error) {
-	b, err := tracker.Backlog(ctx, q, project)
+// backlogShow is how many issues in no sprint a backlog's URL asks for
+// (?show=), in steps of tracker.BacklogStep up to tracker.BacklogMax.
+func backlogShow(v string) int {
+	n, _ := strconv.Atoi(v)
+	return min(max(n/tracker.BacklogStep*tracker.BacklogStep, tracker.BacklogStep), tracker.BacklogMax)
+}
+
+// backlogPresence is the presence row of a backlog's views, however many
+// issues they show: backlog:<project>.
+func backlogPresence(key string) string {
+	k, _, _ := strings.Cut(key, ".")
+	return k
+}
+
+func readBacklog(ctx context.Context, q sqlite.Querier, project string, show int) (views.BacklogData, error) {
+	b, err := tracker.Backlog(ctx, q, project, show)
 	if err != nil {
 		return views.BacklogData{}, err
 	}
@@ -740,17 +767,29 @@ func readBacklog(ctx context.Context, q sqlite.Querier, project string) (views.B
 	return views.BacklogData{View: b, People: who, Now: time.Now()}, err
 }
 
-// backlogView is a project's backlog: one view for everyone (FR-45.1).
+// backlogView is a project's backlog: one view for everyone (FR-45.1),
+// backlog:<key>, or backlog:<key>.<n> for more issues in no sprint.
 func (s *Server) backlogView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	p, err := readableProject(ctx, q, actor, arg)
+	key, n, more := strings.Cut(arg, ".")
+	show := tracker.BacklogStep
+	if more {
+		if show = backlogShow(n); n != strconv.Itoa(show) || show == tracker.BacklogStep {
+			return live.View{}, fmt.Errorf("%w: backlog:%s", errBadView, arg)
+		}
+	}
+	p, err := readableProject(ctx, q, actor, key)
 	if err != nil {
 		return live.View{}, err
 	}
+	vkey := views.BacklogKey(p.ID)
+	if more {
+		vkey += "." + n
+	}
 	return live.View{
-		Key:    views.BacklogKey(p.ID),
+		Key:    vkey,
 		Topics: []string{tracker.BoardTopic(p.ID), people.Topic},
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
-			d, err := readBacklog(ctx, querier(ctx, tx), p.ID)
+			d, err := readBacklog(ctx, querier(ctx, tx), p.ID, show)
 			if err != nil {
 				return nil, err
 			}

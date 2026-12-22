@@ -391,6 +391,7 @@ Must · Source: inferred (Jira) · Today: missing.
 2. A card shows type icon, key, summary, priority, assignee's avatar, labels, due date and, when set, epic and story points.
 3. A click on a card opens the issue in a side panel (FR-13.2).
 4. The people on the board appear above it (MP-02); with 200 issues the board renders within the budget of NFR-38.
+5. Without an active sprint, a column of Done statuses shows the issues resolved in the last 14 days; a column shows 200 cards at most. A column that leaves cards out says so and links to them in the issue list.
 
 #### FR-41 Move cards
 Must · Source: inferred (Jira); `lith:site/internal/demos/board/how.md:1-17` · Today: missing.
@@ -417,7 +418,7 @@ Could · Source: inferred (Jira) · Today: missing.
 #### FR-45 Backlog
 Should · Source: inferred (Jira) · Today: missing.
 
-1. A project's backlog lists the issues not in the Done category and not in an active sprint, in rank order; a Member drags to rank them, live for everyone.
+1. A project's backlog lists the issues not in the Done category and not in an active sprint, in rank order; a Member drags to rank them, live for everyone. It shows the first 200 issues in no sprint, and "Show more" 200 more, up to 2,000.
 2. Selecting several issues moves them to a sprint or to the top or bottom at once.
 
 #### FR-46 Sprints
@@ -460,6 +461,7 @@ Must · Source: `web/ui/pages/dashboard.templ:53-58`; `docs/event-driven-groupin
 1. The list shows 25 issues a page, the page count and the total; the page number is in the URL.
 2. When other people's changes move issues across page boundaries, every open page shows its new 25 rows in the next frame, without gaps or duplicates.
 3. A page number past the end shows the last page.
+4. The list counts up to 1,000 issues: past that the count reads "1000+" and the pages end at the 1,000th. A text filter looks through the newest 5,000 issues of the other filters and says so when it stops there.
 
 #### FR-55 Filter, sort and page in the URL and the tab
 Must · Source: `wip:web/ui/pages/dashboard.templ`; `web/ui/js/signal_storage.ts:1-2`; analysis §4, decision 9 · Today: partly works. The uncommitted dashboard writes filters to the URL and reloads the whole page on every keystroke.
@@ -511,7 +513,7 @@ Won't for now · Source: inferred (Jira) · Today: missing.
 Must · Source: `web/ui/components/issues.templ:188-198`; analysis decision 13 · Today: stub. A fixed comment by "Max (Agent)" and a form that posts nowhere.
 
 1. Anyone who can read an issue adds a comment of 1 to 10,000 characters with bold, italic, code, links, lists, mentions and issue chips.
-2. The comment appears for everyone viewing the issue in the next frame, newest last, with author, avatar and relative time ("2 minutes ago", in English).
+2. The comment appears for everyone viewing the issue in the next frame, newest last, with author, avatar and relative time ("2 minutes ago", in English). The issue shows its 50 newest comments; "Show older comments" adds 50 more, up to 1,000.
 3. The comment box keeps a draft per issue and tab across a reconnect, and shows "Sunny Otter is typing" to others (MP-07).
 
 #### FR-66 Edit and delete own comments

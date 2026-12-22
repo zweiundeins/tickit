@@ -463,6 +463,11 @@
 		gap: var(--tk-space-3);
 	}
 
+	.tk-issue__older {
+		margin-block-end: var(--tk-space-3);
+		font-size: var(--tk-text-sm);
+	}
+
 	.tk-issue__thread {
 		margin: 0;
 	}

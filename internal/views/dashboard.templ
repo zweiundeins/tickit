@@ -183,7 +183,7 @@ templ gadget(g Gadget, now time.Time, first, last bool) {
 			case g.Missing != "":
 				<p class="muted">{ g.Missing }</p>
 			case g.Kind == dashboards.Filter:
-				<p class="tk-gadget__note">{ issueCount(g.Issues.Total) }</p>
+				<p class="tk-gadget__note">{ issueCount(g.Issues) }</p>
 				@IssueWorklist(g.Issues.Issues, GadgetShown, now, "No issue matches this filter.")
 			case g.Kind == dashboards.Status:
 				@ui.CountBars("Issues of "+g.Title, countBars(g))

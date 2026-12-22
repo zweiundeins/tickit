@@ -119,13 +119,13 @@ templ BacklogRegion(d BacklogData) {
 			</p>
 		}
 		for _, s := range d.View.Sprints {
-			@backlogSection(d, s.Sprint.ID, s.Sprint.Name, sprintMeta(s.Sprint), s.Cards, s.Points, &s.Sprint)
+			@backlogSection(d, s.Sprint.ID, s.Sprint.Name, sprintMeta(s.Sprint), s.Cards, len(s.Cards), s.Points, &s.Sprint)
 		}
-		@backlogSection(d, "", "Backlog", "", d.View.Cards, d.View.Points, nil)
+		@backlogSection(d, "", "Backlog", "", d.View.Cards, d.View.Count, d.View.Points, nil)
 	</div>
 }
 
-templ backlogSection(d BacklogData, id, name, meta string, cards []tracker.Card, pts int, sprint *tracker.Sprint) {
+templ backlogSection(d BacklogData, id, name, meta string, cards []tracker.Card, count, pts int, sprint *tracker.Sprint) {
 	<section
 		class="tk-blsec"
 		data-section={ id }
@@ -140,7 +140,7 @@ templ backlogSection(d BacklogData, id, name, meta string, cards []tracker.Card,
 			if meta != "" {
 				<span class="muted">{ meta }</span>
 			}
-			<span class="tk-count" aria-label={ plural(len(cards), "issue") }>{ strconv.Itoa(len(cards)) }</span>
+			<span class="tk-count" aria-label={ plural(count, "issue") }>{ strconv.Itoa(count) }</span>
 			<span class="muted">{ points(pts) }</span>
 			if sprint != nil && d.View.Active == nil {
 				@ui.Button(ui.ButtonProps{Label: "Start sprint", Size: ui.SizeSM, Class: "tk-blsec__start", Attrs: map[string]any{"data-start": sprint.ID, "data-name": sprint.Name, "data-goal": sprint.Goal, "data-from": sprint.Start, "data-to": sprint.End, "aria-haspopup": "dialog"}})
@@ -160,6 +160,16 @@ templ backlogSection(d BacklogData, id, name, meta string, cards []tracker.Card,
 				</li>
 			}
 		</ol>
+		if sprint == nil && d.View.More() > 0 {
+			<p class="tk-blsec__more">
+				{ strconv.Itoa(len(cards)) } of { strconv.Itoa(count) } shown.
+				if d.View.Shown < tracker.BacklogMax {
+					<a href={ templ.SafeURL(backlogMoreHref(d.View)) }>Show { strconv.Itoa(min(tracker.BacklogStep, d.View.More())) } more</a>
+				} else {
+					<a href={ templ.SafeURL(backlogListHref(d.View)) }>All in the issue list</a>
+				}
+			</p>
+		}
 	</section>
 }
 

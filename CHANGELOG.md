@@ -11,6 +11,9 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 - Search reads at most 500 hits of each kind, best first, and says "500+" past that; open results render again only for the issues they show.
 - A page's tree reads only the pages it shows. Migration 105 runs at startup.
 - A page shows its newest 50 comments and its history the newest 50 versions, with links that show older ones.
+- The board's done column shows the issues resolved in the last 14 days without an active sprint, and a column 200 cards, each with a link to the rest in the issue list (FR-40.5).
+- The backlog shows 200 issues in no sprint and "Show more" (FR-45.1); an issue shows its 50 newest comments and "Show older comments" (FR-65.2).
+- The issue list counts to "1000+", and a text filter looks through the newest 5,000 issues (FR-54.4). Migration 104 runs at startup.
 
 ## v0.8.1 (2026-12-22)
 

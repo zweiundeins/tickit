@@ -197,8 +197,17 @@ type Column struct {
 	WIP      int  // the work-in-progress limit, 0 for none (FR-43)
 	Over     bool // more cards than the limit
 	Cards    []Card
+	Count    int // the column's cards, those past ColumnCap too
 	Points   int // the cards' story points
+	// Since is when the cards of a done column were resolved from, zero
+	// when it shows them all (Board); Earlier says some were resolved
+	// before it.
+	Since   time.Time
+	Earlier bool
 }
+
+// More is how many of the column's cards it leaves out past ColumnCap.
+func (c Column) More() int { return c.Count - len(c.Cards) }
 
 // Board is the column's statuses as the decider holds them.
 func (c Column) Board() BoardColumn {
@@ -669,17 +678,63 @@ type BoardView struct {
 	Project Project
 	Sprint  *Sprint // the active sprint, whose issues alone the board shows (FR-46.2)
 	Columns []Column
-	Total   int // cards on the board
+	Total   int // cards on the board, also those past a column's cap
 	// Rules are the columns a card may go to, by its status (Rules); nil
 	// when the workflow allows every move.
 	Rules map[string][]string
 }
 
-// Board reads a project's board, its cards filtered by quick (FR-42):
-// types, priorities, assignees (with Unassigned), labels and the text
-// count, and what a saved filter adds (Filter.BoardPart, FR-56.2);
+// The bounds of a board (FR-40.5, NFR-39): without an active sprint a
+// column of done statuses shows the issues resolved in the last DoneDays
+// days, and a column shows ColumnCap cards at most.
+const (
+	DoneDays  = 14
+	ColumnCap = 200
+)
+
+// columnRead is the read of a board's column, the cards of one status
+// (one) or of several, all of them or a done column's resolved since ?27
+// (done): its cards in rank order, ?25 at most, or their count. ?24 is
+// the column's statuses, a JSON list, or its one status, ?26 the
+// project. A column of one status walks issues_project_status_rank in
+// rank order; a done column reads its days by issues_project_resolved.
+func columnRead(count, one, done bool) string {
+	index, cond := "issues_project_status_rank", ` AND i.project_id = ?26 AND i.status IN (SELECT value FROM json_each(?24))`
+	if one {
+		cond = ` AND i.project_id = ?26 AND i.status = ?24`
+	}
+	if done {
+		index, cond = "issues_project_resolved", cond+` AND i.resolved_at >= ?27`
+	}
+	from := strings.Replace(cardFrom, "FROM issues i JOIN", "FROM issues i INDEXED BY "+index+" JOIN", 1)
+	if count {
+		return `SELECT count(*)` + from + filterWhere + cond + ` AND ?17 = ?17 AND ?25 = ?25`
+	}
+	return `SELECT ` + cardColumns + from + filterWhere + cond + ` AND ?17 = ?17 ORDER BY i.rank, i.number LIMIT ?25`
+}
+
+// columnReads are columnRead's texts, by count, one and done, made once.
+var columnReads = func() map[[3]bool]string {
+	m := map[[3]bool]string{}
+	for _, c := range []bool{false, true} {
+		for _, o := range []bool{false, true} {
+			for _, d := range []bool{false, true} {
+				m[[3]bool{c, o, d}] = columnRead(c, o, d)
+			}
+		}
+	}
+	return m
+}()
+
+// doneEarlier says whether a done column has cards resolved before ?27.
+const doneEarlier = `SELECT EXISTS (SELECT 1` + issueFrom + filterWhere + ` AND i.project_id = ?26 AND i.status IN (SELECT value FROM json_each(?24))
+	AND i.resolved_at < ?27 AND ?17 = ?17 AND ?25 = ?25)`
+
+// Board reads a project's board at now, its cards filtered by quick
+// (FR-42): types, priorities, assignees (with Unassigned), labels and the
+// text count, and what a saved filter adds (Filter.BoardPart, FR-56.2);
 // normalize quick with the viewer's id for Me first.
-func Board(ctx context.Context, q sqlite.Querier, project string, quick Filter) (BoardView, error) {
+func Board(ctx context.Context, q sqlite.Querier, project string, quick Filter, now time.Time) (BoardView, error) {
 	var b BoardView
 	p, err := ProjectByID(ctx, q, project)
 	if err != nil {
@@ -709,22 +764,54 @@ func Board(ctx context.Context, q sqlite.Querier, project string, quick Filter) 
 		b.Sprint = &sprints[0]
 		f.Sprints = []string{sprints[0].ID}
 	}
-	all, err := cards(ctx, q, `SELECT `+cardColumns+cardFrom+filterWhere+` AND s.board_column != '' AND ?17 = ?17 ORDER BY i.rank, i.number`,
-		filterArgs([]string{project}, f)...)
-	if err != nil {
-		return b, err
+	// A filter by resolution shows what it asks for.
+	since := int64(0)
+	if b.Sprint == nil && f.ResolvedFrom == "" && f.ResolvedTo == "" {
+		since = now.AddDate(0, 0, -DoneDays).UnixMilli()
 	}
+	args := filterArgs([]string{project}, f)
 	for _, c := range cols {
-		for _, card := range all {
-			if slices.ContainsFunc(c.Statuses, func(s Status) bool { return s.ID == card.Status }) {
-				c.Cards = append(c.Cards, card)
-				if card.Points != nil {
-					c.Points += *card.Points
-				}
+		var ids []string
+		done := len(c.Statuses) > 0
+		for _, s := range c.Statuses {
+			ids = append(ids, s.ID)
+			done = done && s.Category == Done
+		}
+		var status any = jsonList(ids)
+		if len(ids) == 1 {
+			status = ids[0]
+		}
+		cut := done && since > 0
+		in := append(slices.Clone(args), status, ColumnCap+1, project)
+		if cut {
+			c.Since = fromMillis(since)
+			in = append(in, since)
+		}
+		if len(ids) > 0 {
+			if c.Cards, err = cards(ctx, q, columnReads[[3]bool{false, len(ids) == 1, cut}], in...); err != nil {
+				return b, err
 			}
 		}
-		c.Over = c.WIP > 0 && len(c.Cards) > c.WIP
-		b.Total += len(c.Cards)
+		c.Count = len(c.Cards)
+		if c.Count > ColumnCap {
+			c.Cards = c.Cards[:ColumnCap]
+			if err := q.QueryRowContext(ctx, columnReads[[3]bool{true, len(ids) == 1, cut}], in...).Scan(&c.Count); err != nil {
+				return b, err
+			}
+		}
+		if cut {
+			in[23] = jsonList(ids)
+			if err := q.QueryRowContext(ctx, doneEarlier, in...).Scan(&c.Earlier); err != nil {
+				return b, err
+			}
+		}
+		for _, card := range c.Cards {
+			if card.Points != nil {
+				c.Points += *card.Points
+			}
+		}
+		c.Over = c.WIP > 0 && c.Count > c.WIP
+		b.Total += c.Count
 		b.Columns = append(b.Columns, c)
 	}
 	return b, nil
@@ -739,54 +826,92 @@ type SprintCards struct {
 
 // BacklogView is a project's backlog (FR-45): the issues not in the Done
 // category and not in the active sprint, in rank order; those in a
-// future sprint under it, the rest below.
+// future sprint under it, the rest below, the first Shown of them.
 type BacklogView struct {
 	Project Project
 	Active  *Sprint
 	Sprints []SprintCards // the future sprints, in order
-	Cards   []Card        // in no sprint
-	Points  int
+	Cards   []Card        // in no sprint, the first Shown
+	Count   int           // the issues in no sprint, those past Shown too
+	Points  int           // their story points
+	Shown   int
 }
 
-// Backlog reads a project's backlog.
-func Backlog(ctx context.Context, q sqlite.Querier, project string) (BacklogView, error) {
+// More is how many issues in no sprint the backlog leaves out.
+func (b BacklogView) More() int { return b.Count - len(b.Cards) }
+
+// The bounds of the backlog (NFR-39): it shows BacklogStep issues in no
+// sprint, and "Show more" as many again, up to BacklogMax; a future
+// sprint shows BacklogMax at most.
+const (
+	BacklogStep = 200
+	BacklogMax  = 2000
+)
+
+// The backlog's reads in rank order: a project's open issues in the
+// future sprints ?2, and those in none of the sprints ?2 (issues_backlog),
+// ?3 at most; and how many of those there are, with their points.
+const (
+	backlogSprints = `SELECT ` + cardColumns + cardFrom + ` WHERE i.project_id = ?1 AND i.deleted_at IS NULL AND i.status_category != 'done'
+		AND i.sprint IN (SELECT value FROM json_each(?2)) ORDER BY i.rank, i.number LIMIT ?3`
+	backlogRest = `SELECT ` + cardColumns + cardFrom + ` WHERE i.project_id = ?1 AND i.deleted_at IS NULL AND i.status_category != 'done'
+		AND i.sprint NOT IN (SELECT value FROM json_each(?2)) ORDER BY i.rank, i.number LIMIT ?3`
+	backlogCount = `SELECT count(*), coalesce(sum(i.points), 0) FROM issues i WHERE i.project_id = ?1 AND i.deleted_at IS NULL AND i.status_category != 'done'
+		AND i.sprint NOT IN (SELECT value FROM json_each(?2))`
+)
+
+// Backlog reads a project's backlog, show issues in no sprint at most
+// (BacklogStep when 0, BacklogMax at most).
+func Backlog(ctx context.Context, q sqlite.Querier, project string, show int) (BacklogView, error) {
 	var b BacklogView
 	p, err := ProjectByID(ctx, q, project)
 	if err != nil {
 		return b, err
 	}
 	b.Project = p
+	b.Shown = min(max(show, BacklogStep), BacklogMax)
 	sprints, err := Sprints(ctx, q, project)
 	if err != nil {
 		return b, err
 	}
-	active := ""
+	var future, planned []string
 	for _, s := range sprints {
 		switch s.State {
 		case SprintActive:
-			b.Active, active = &s, s.ID
+			b.Active = &s
+			planned = append(planned, s.ID)
 		case SprintFuture:
 			b.Sprints = append(b.Sprints, SprintCards{Sprint: s})
+			future = append(future, s.ID)
+			planned = append(planned, s.ID)
 		}
 	}
-	all, err := cards(ctx, q, `SELECT `+cardColumns+cardFrom+` WHERE i.project_id = ? AND i.deleted_at IS NULL
-		AND i.status_category != 'done' AND (? = '' OR i.sprint != ?) ORDER BY i.rank, i.number`, project, active, active)
-	if err != nil {
+	if len(future) > 0 {
+		in, err := cards(ctx, q, backlogSprints, project, jsonList(future), BacklogMax)
+		if err != nil {
+			return b, err
+		}
+		for _, c := range in {
+			i := slices.IndexFunc(b.Sprints, func(s SprintCards) bool { return s.Sprint.ID == c.Sprint })
+			b.Sprints[i].Cards = append(b.Sprints[i].Cards, c)
+			if c.Points != nil {
+				b.Sprints[i].Points += *c.Points
+			}
+		}
+	}
+	if b.Cards, err = cards(ctx, q, backlogRest, project, jsonList(planned), b.Shown+1); err != nil {
 		return b, err
 	}
-	for _, c := range all {
-		pts := 0
+	if len(b.Cards) > b.Shown {
+		b.Cards = b.Cards[:b.Shown]
+		err := q.QueryRowContext(ctx, backlogCount, project, jsonList(planned)).Scan(&b.Count, &b.Points)
+		return b, err
+	}
+	b.Count = len(b.Cards)
+	for _, c := range b.Cards {
 		if c.Points != nil {
-			pts = *c.Points
+			b.Points += *c.Points
 		}
-		i := slices.IndexFunc(b.Sprints, func(s SprintCards) bool { return s.Sprint.ID == c.Sprint })
-		if i < 0 {
-			b.Cards = append(b.Cards, c)
-			b.Points += pts
-			continue
-		}
-		b.Sprints[i].Cards = append(b.Sprints[i].Cards, c)
-		b.Sprints[i].Points += pts
 	}
 	return b, nil
 }
@@ -815,10 +940,41 @@ type Comment struct {
 func (c Comment) IsDeleted() bool { return !c.Deleted.IsZero() }
 func (c Comment) IsHidden() bool  { return !c.Hidden.IsZero() }
 
+const commentColumns = `SELECT id, subject_id, author, body, mentions, created_at, edited_at, deleted_at, deleted_by,
+		hidden_at, hidden_by, hidden_reason, version FROM comments`
+
 // Comments lists an issue's comments, oldest first (FR-65.2).
 func Comments(ctx context.Context, q sqlite.Querier, issue string) ([]Comment, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, subject_id, author, body, mentions, created_at, edited_at, deleted_at, deleted_by,
-		hidden_at, hidden_by, hidden_reason, version FROM comments WHERE subject = 'issue' AND subject_id = ? ORDER BY created_at, id`, issue)
+	return scanComments(q.QueryContext(ctx, commentColumns+` WHERE subject = 'issue' AND subject_id = ? ORDER BY created_at, id`, issue))
+}
+
+// The comments an issue's page shows (FR-65.2, NFR-39): the newest
+// CommentStep, and "Show older comments" as many again, up to
+// CommentMax.
+const (
+	CommentStep = 50
+	CommentMax  = 1000
+)
+
+// NewestComments lists an issue's n newest comments, oldest first, and
+// how many it has in all (comments_subject_order).
+func NewestComments(ctx context.Context, q sqlite.Querier, issue string, n int) ([]Comment, int, error) {
+	list, err := scanComments(q.QueryContext(ctx, commentColumns+` WHERE subject = 'issue' AND subject_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`, issue, n+1))
+	if err != nil {
+		return nil, 0, err
+	}
+	total := len(list)
+	if total > n {
+		list = list[:n]
+		if err := q.QueryRowContext(ctx, `SELECT count(*) FROM comments WHERE subject = 'issue' AND subject_id = ?`, issue).Scan(&total); err != nil {
+			return nil, 0, err
+		}
+	}
+	slices.Reverse(list)
+	return list, total, nil
+}
+
+func scanComments(rows *sql.Rows, err error) ([]Comment, error) {
 	if err != nil {
 		return nil, err
 	}

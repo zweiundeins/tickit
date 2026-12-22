@@ -585,7 +585,7 @@ func screens(p Props) templ.Component {
 						}
 						return nil
 					})
-					templ_7745c5c3_Err = ui.Lane(ui.LaneProps{ID: "sg-lane-done", Name: "Done", Category: ui.Done, Count: 2}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var20), templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = ui.Lane(ui.LaneProps{ID: "sg-lane-done", Name: "Done", Category: ui.Done, Count: 2, Note: "Resolved in the last 14 days.", NoteLink: "All in the issue list", NoteHref: "#"}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var20), templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

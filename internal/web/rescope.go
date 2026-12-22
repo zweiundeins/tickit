@@ -153,6 +153,7 @@ func (s *Server) shows(ctx context.Context, keys []string, project string) bool 
 			}
 		case "issue", "issue-typing":
 			id, _, _ := strings.Cut(rest, ":")
+			id, _, _ = strings.Cut(id, ".")
 			var in int
 			if s.db.R.QueryRowContext(ctx, `SELECT 1 FROM issues WHERE id = ? AND project_id = ?`, id, project).Scan(&in) == nil {
 				return true

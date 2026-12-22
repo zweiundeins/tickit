@@ -32,8 +32,11 @@ type Issue struct {
 	Labels     []string           // the project's, for the autocomplete
 	Epics      []tracker.IssueRef // the epic picker's
 	Others     []tracker.Issue    // issues of the project, for linking by key or summary
-	Comments   []Comment
-	DescHTML   string // the description as it is now, rendered (docnodes.RenderHTML)
+	Comments   []Comment          // the newest ShownComments, oldest first
+	// CommentCount is how many comments the issue has, ShownComments how
+	// many the view asks for (tracker.NewestComments).
+	CommentCount, ShownComments int
+	DescHTML                    string // the description as it is now, rendered (docnodes.RenderHTML)
 	// Pages are the pages whose head document shows the issue as a chip
 	// (FR-101), live: the wiki touches the issue's topic.
 	Pages []wiki.PageRef
@@ -108,6 +111,12 @@ var Zone = func() *time.Location {
 }()
 
 func (m Issue) person(id string) people.Person { return lookup(m.People, id) }
+
+// olderCommentsHref is the issue's page with tracker.CommentStep older
+// comments more (NFR-39).
+func olderCommentsHref(m Issue) string {
+	return "/" + m.Key + "?comments=" + strconv.Itoa(m.ShownComments+tracker.CommentStep) + "#issue-comments"
+}
 
 func lookup(found map[string]people.Person, id string) people.Person {
 	if p, ok := found[id]; ok {

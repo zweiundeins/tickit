@@ -47,9 +47,4 @@ func (p PersonPage) reportedHref() string {
 	return "/issues?" + url.Values{"reporter": {p.Person.ID}}.Encode()
 }
 
-func issueTotal(n int) string {
-	if n == 1 {
-		return "1 issue"
-	}
-	return itoa(n) + " issues"
-}
+func issueTotal(r tracker.Results) string { return issueCount(r) }

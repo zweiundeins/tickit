@@ -219,7 +219,7 @@ func TestMoveConflicts(t *testing.T) {
 	// Rank moves: WEB-4 back to To Do between WEB-1 and WEB-2, WEB-3 to the top.
 	e.must(Move{By: e.by(rainy), Issue: ids[3], Status: StatusToDo, After: ids[0], Before: ids[1], Seen: e.state(ids[3]).Version})
 	e.must(Move{By: e.by(rainy), Issue: ids[2], Before: ids[0], Seen: e.state(ids[2]).Version})
-	b, err := Board(ctx, e.DB.R, p, Filter{})
+	b, err := Board(ctx, e.DB.R, p, Filter{}, e.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -594,7 +594,7 @@ func TestBoardAndBacklog(t *testing.T) {
 	c := e.issue(sunny, CreateIssue{Project: p, Summary: "C", Type: Bug, Assignee: sunny.ID, Points: ptr(2)})
 	d := e.issue(sunny, CreateIssue{Project: p, Summary: "D", Status: StatusDone})
 	e.must(SetWIPLimit{By: e.by(admin), Project: p, Status: StatusToDo, Limit: 1})
-	bd, err := Board(ctx, e.DB.R, p, Filter{})
+	bd, err := Board(ctx, e.DB.R, p, Filter{}, e.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -605,15 +605,15 @@ func TestBoardAndBacklog(t *testing.T) {
 	if len(todo.Cards) != 2 || todo.Cards[0].ID != a || !todo.Over || todo.WIP != 1 || todo.Points != 5 {
 		t.Errorf("To Do: %+v", todo)
 	}
-	q, _ := Board(ctx, e.DB.R, p, Filter{Assignees: []string{Me}}.Normalize(sunny.ID))
+	q, _ := Board(ctx, e.DB.R, p, Filter{Assignees: []string{Me}}.Normalize(sunny.ID), e.now)
 	if q.Total != 1 || q.Columns[1].Cards[0].ID != c {
 		t.Errorf("only my issues: %d", q.Total)
 	}
-	q, _ = Board(ctx, e.DB.R, p, Filter{Labels: []string{"UX"}})
+	q, _ = Board(ctx, e.DB.R, p, Filter{Labels: []string{"UX"}}, e.now)
 	if q.Total != 1 {
 		t.Errorf("label ux: %d", q.Total)
 	}
-	bl, err := Backlog(ctx, e.DB.R, p)
+	bl, err := Backlog(ctx, e.DB.R, p, 0)
 	if err != nil || len(bl.Cards) != 3 || bl.Cards[1].ID != b {
 		t.Errorf("backlog %+v %v", bl.Cards, err)
 	}
@@ -624,16 +624,16 @@ func TestBoardAndBacklog(t *testing.T) {
 		e.must(SetSprint{By: e.by(sunny), Issue: id, Seen: 1 << 40, Sprint: sp})
 	}
 	e.must(SetSprint{By: e.by(sunny), Issue: c, Seen: 1 << 40, Sprint: next})
-	bl, _ = Backlog(ctx, e.DB.R, p)
+	bl, _ = Backlog(ctx, e.DB.R, p, 0)
 	if len(bl.Sprints) != 2 || len(bl.Sprints[0].Cards) != 2 || len(bl.Sprints[1].Cards) != 1 || len(bl.Cards) != 0 {
 		t.Errorf("backlog with sprints: %+v", bl)
 	}
 	e.must(StartSprint{By: e.by(sunny), Project: p, Sprint: sp})
-	bd, _ = Board(ctx, e.DB.R, p, Filter{})
+	bd, _ = Board(ctx, e.DB.R, p, Filter{}, e.now)
 	if bd.Sprint == nil || bd.Sprint.ID != sp || bd.Total != 1 {
 		t.Errorf("the sprint's board: %+v, %d cards", bd.Sprint, bd.Total)
 	}
-	bl, _ = Backlog(ctx, e.DB.R, p)
+	bl, _ = Backlog(ctx, e.DB.R, p, 0)
 	if bl.Active == nil || len(bl.Sprints) != 1 || len(bl.Sprints[0].Cards) != 1 {
 		t.Errorf("backlog with an active sprint: %+v", bl)
 	}

@@ -711,6 +711,15 @@ templ editable(m Issue, f, typ, value string, display templ.Component) {
 
 templ issueComments(m Issue) {
 	<div id="issue-comments" class="tk-issue__comments">
+		if older := m.CommentCount - len(m.Comments); older > 0 {
+			<p class="tk-issue__older">
+				if m.ShownComments < tracker.CommentMax {
+					<a href={ templ.SafeURL(olderCommentsHref(m)) }>Show { counted(min(older, tracker.CommentStep), "older comment", "older comments") }</a>
+				} else {
+					<span class="muted">{ counted(older, "older comment", "older comments") } not shown.</span>
+				}
+			</p>
+		}
 		if len(m.Comments) == 0 {
 			<p class="muted">No comments yet.</p>
 		} else {

@@ -286,12 +286,35 @@ func laneID(column string) string { return "lane-" + column }
 // laneProps is a column as the board draws it: its "+" creates an issue
 // in its first status.
 func laneProps(l Lanes, col tracker.Column) ui.LaneProps {
-	p := ui.LaneProps{ID: laneID(col.ID), Name: col.Name, Category: statusCat(col.Category, col.Attention), Count: len(col.Cards), Total: l.Totals[col.ID], WIP: col.WIP, Lean: true,
+	p := ui.LaneProps{ID: laneID(col.ID), Name: col.Name, Category: statusCat(col.Category, col.Attention), Count: col.Count, Total: l.Totals[col.ID], WIP: col.WIP, Lean: true,
 		Attrs: map[string]any{"data-lane": col.ID, "data-name": col.Name}}
+	p.Note, p.NoteLink, p.NoteHref = laneNote(l, col)
 	if len(col.Statuses) > 0 {
 		p.CreateAttrs = map[string]any{"data-status": col.Statuses[0].ID}
 	}
 	return p
+}
+
+// laneNote says what a column leaves out (FR-40.5): the cards past
+// tracker.ColumnCap, and in a done column those resolved before its
+// cutoff, which the issue list has.
+func laneNote(l Lanes, col tracker.Column) (note, link, href string) {
+	if col.More() == 0 && !col.Earlier {
+		return "", "", ""
+	}
+	var ids []string
+	for _, s := range col.Statuses {
+		ids = append(ids, s.ID)
+	}
+	q := tracker.Query{Filter: tracker.Filter{Projects: []string{l.Board.Project.Key}, Statuses: ids}, Sort: tracker.Sort{By: tracker.SortRank}}
+	if !col.Since.IsZero() {
+		q.Sort = tracker.Sort{By: tracker.SortResolved, Desc: true}
+		note = "Resolved in the last " + strconv.Itoa(tracker.DoneDays) + " days."
+	}
+	if n := col.More(); n > 0 {
+		note = strings.TrimSpace(note + " " + strconv.Itoa(n) + " more.")
+	}
+	return note, "All in the issue list", "/issues?" + q.Values().Encode()
 }
 
 // headProps is a column's head above swimlanes: no drop target.
