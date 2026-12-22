@@ -2,6 +2,10 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- The home page's projects and spaces render once for all readers of the same rights; the person's own parts stay a view of their own.
+
 ## v0.8.1 (2026-12-22)
 
 - The API renames pages (`PUT` with `title`) and moves them to the trash (`DELETE`); MCP adds `update_page`, `delete_page` and `update_project`, so agents fix their own mistakes (FR-158.7 to FR-158.9, FR-159.5).
