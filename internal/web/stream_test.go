@@ -25,6 +25,7 @@ import (
 	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/views"
+	"github.com/zweiundeins/tickit/internal/web"
 	"github.com/zweiundeins/tickit/internal/web/webtest"
 )
 
@@ -238,7 +239,7 @@ func TestStreamViews(t *testing.T) {
 		"secret:1":     http.StatusForbidden,
 		"missing:1":    http.StatusNotFound,
 		"thing:1,nope": http.StatusBadRequest,
-		strings.Repeat("thing:1,", 9) + "thing:2": http.StatusBadRequest,
+		strings.Repeat("thing:1,", web.MaxViews) + "thing:2": http.StatusBadRequest,
 	} {
 		req, _ := http.NewRequestWithContext(t.Context(), "GET", e.URL+"/stream?tab=tab1&v="+v, nil)
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)

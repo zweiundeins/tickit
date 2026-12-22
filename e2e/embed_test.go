@@ -82,6 +82,9 @@ func TestIssueListAndCreateFromPage(t *testing.T) {
 	a.Eval(t, `(() => { const v = document.getElementById('editor').view, $h = v.state.selection.$head;
 		v.dispatch(v.state.tr.setSelection(v.state.selection.constructor.create(v.state.doc, $h.pos - 'signing keys'.length, $h.pos))); return true })()`, nil)
 	a.Wait(t, `!document.querySelector('.wk-sel').hidden`, 5*time.Second)
+	// The lists element's frames, one per commit, keep the saved filters
+	// that pagefilters patched into it.
+	a.Wait(t, `document.querySelectorAll('#wk-lists > #wk-filters > li[data-id]').length > 0`, 5*time.Second)
 	// One bar under the selection: Comment (FR-91) beside Create issue.
 	a.Wait(t, `document.querySelectorAll('.wk-sel').length === 1 && document.querySelector('.wk-sel #wk-ic-add') && document.querySelector('.wk-sel [data-sel-issue]')`, 5*time.Second)
 	a.Eval(t, `document.querySelector('.wk-sel [data-sel-issue]').click(), true`, nil)

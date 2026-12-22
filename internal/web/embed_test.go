@@ -158,13 +158,25 @@ func TestIssueListOnPage(t *testing.T) {
 	if code, html := webtest.Get(t, w.guest, e.URL+wiki.EditURL("ENG", w.page)); code != http.StatusOK || !strings.Contains(html, `lists="wk-lists"`) || !strings.Contains(html, "pagelists:"+w.page) {
 		t.Errorf("the editor page has no lists element: %d", code)
 	}
-	lists := webtest.Listen(t, w.guest, e.URL+"/stream?tab=g3&v=pagelists:"+w.page, nil)
+	lists := webtest.Listen(t, w.guest, e.URL+"/stream?tab=g3&v=pagelists:"+w.page+","+"pagefilters:"+w.page, nil)
 	frame = webtest.Next(t, lists, `id="wk-lists"`)
-	for _, want := range []string{`data-list="` + saved + `||1"`, `data-list="|type=bug&amp;type=task&amp;sort=key&amp;dir=asc|10"`, `<li data-id="` + saved + `">Our bugs</li>`} {
+	for _, want := range []string{`data-list="` + saved + `||1"`, `data-list="|type=bug&amp;type=task&amp;sort=key&amp;dir=asc|10"`, `<ul id="wk-filters" data-filters data-ignore-morph></ul>`} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("the lists element lacks %s", want)
 		}
 	}
+	webtest.Next(t, lists, `<li data-id="`+saved+`">Our bugs</li>`)
+
+	// A commit to the page renders its lists again, not the saved filters.
+	filterRenders := func() int64 { return e.Hub.Stats().RendersByKey["pagefilters"] }
+	before := filterRenders()
+	w.commit(t, "l3", listStep(`{"savedFilter":"`+saved+`","limit":2}`))
+	webtest.Next(t, lists, `data-list="`+saved+`||2"`)
+	if got := filterRenders() - before; got != 0 {
+		t.Errorf("a commit to the page rendered the saved filters %d times", got)
+	}
+	e.Do(t, tracker.RenameFilter{By: wikiBy(w.ada, "f3"), Filter: saved, Name: "All bugs"})
+	webtest.Next(t, lists, `<li data-id="`+saved+`">All bugs</li>`)
 
 	// Versions show the filter, not rows.
 	if code, _ := act(t, e, w.guest, "/cmd/pages/save-version", "tab1", map[string]any{"page": w.page}); code != http.StatusNoContent {
@@ -173,7 +185,7 @@ func TestIssueListOnPage(t *testing.T) {
 	var n int
 	e.DB.R.QueryRow(`SELECT max(number) FROM page_versions WHERE page_id = ?`, w.page).Scan(&n)
 	_, html = webtest.Get(t, w.guest, e.URL+wiki.VersionURL("ENG", w.page, n))
-	if !strings.Contains(html, `Issues of the saved filter <strong>Our bugs</strong>`) || strings.Contains(html, "issue-list__table") {
+	if !strings.Contains(html, `Issues of the saved filter <strong>All bugs</strong>`) || strings.Contains(html, "issue-list__table") {
 		t.Error("a version shows an issue list's rows, or not its filter")
 	}
 }

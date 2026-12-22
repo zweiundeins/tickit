@@ -78,7 +78,7 @@ func everyGetReadOnly(t *testing.T, f *fixture) {
 	// The views no page names: a tab's editor, versions, and the ones
 	// actions add to a stream.
 	for _, p := range []string{page, opage} {
-		for _, k := range []string{"carets", "editchips", "editcomments", "pagetitle", "pagepeople", "history", "tree", "pagedoc", "page", "pagelists"} {
+		for _, k := range []string{"carets", "editchips", "editcomments", "pagetitle", "pagepeople", "history", "tree", "pagedoc", "page", "pagelists", "pagefilters"} {
 			add(k + ":" + p)
 		}
 		add("editor:" + p + ".probe")

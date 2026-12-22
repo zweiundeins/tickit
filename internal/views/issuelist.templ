@@ -68,20 +68,25 @@ templ IssueListEmbed(l EmbeddedList) {
 
 // PageListsRegion is the editor page's lists element (ListsID): hidden,
 // it holds the saved filters and every issue list's rows for the editor's
-// node views, which copy them (FR-104).
+// node views, which copy them (FR-104). Its frames keep the filters, which
+// PageFilters fills.
 templ PageListsRegion(p PageListsProps) {
 	<div id={ ListsID } hidden>
-		<ul data-filters>
-			for _, f := range p.Filters {
-				<li data-id={ f.ID }>{ f.Name }</li>
-			}
-		</ul>
+		<ul id={ FiltersID } data-filters data-ignore-morph></ul>
 		for _, l := range p.Lists {
 			<div data-list={ l.Key }>
 				@templ.Raw(l.HTML)
 			</div>
 		}
 	</div>
+}
+
+// PageFilters is the saved filters in the lists element (FiltersID), the
+// view pagefilters' frame, patched into it.
+templ PageFilters(filters []tracker.SavedFilter) {
+	for _, f := range filters {
+		<li data-id={ f.ID }>{ f.Name }</li>
+	}
 }
 
 // PageIssueUI is "Create issue" on a selection of the page's text

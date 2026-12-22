@@ -12,6 +12,10 @@ import (
 // show (FR-104); the editor's host names it in its lists attribute.
 const ListsID = "wk-lists"
 
+// FiltersID is the saved filters in the lists element, which the view
+// pagefilters:<page> fills, so a commit to the page does not read them.
+const FiltersID = "wk-filters"
+
 // EmbeddedList is what an issue list on a page shows (FR-104): its
 // description, its rows as one reader may see them, and the issue list
 // with its filter.
@@ -40,11 +44,10 @@ type ListRows struct {
 	HTML string
 }
 
-// PageListsProps is the editor page's lists element: the saved filters an
-// issue list may name and the rows of the page's lists.
+// PageListsProps is the editor page's lists element: the rows of the
+// page's lists.
 type PageListsProps struct {
-	Filters []tracker.SavedFilter
-	Lists   []ListRows
+	Lists []ListRows
 }
 
 // PageIssueProps is "Create issue" on a selection of a page's text

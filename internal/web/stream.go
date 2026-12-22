@@ -101,7 +101,8 @@ func (vr *ViewRegistry) hasPresence(specs []string) bool {
 }
 
 // MaxViews is how many views a document may name in its stream's URL.
-const MaxViews = 8
+// The editor's page names 9.
+const MaxViews = 10
 
 var argPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{0,200}$`)
 

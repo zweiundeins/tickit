@@ -17,6 +17,7 @@ import (
 
 	"github.com/zweiundeins/lith/live"
 	"github.com/zweiundeins/lith/sqlite"
+	"github.com/zweiundeins/lith/sse"
 	"github.com/zweiundeins/lith/writer"
 
 	"github.com/zweiundeins/tickit/internal/access"
@@ -41,8 +42,8 @@ import (
 // list shows in the next frame. The rows of one list for one set of
 // readable projects render once per tick whatever page and reader asks
 // (listsCache). In the editor, the view pagelists:<page> patches the
-// page's hidden lists element with every list's rows and the saved
-// filters, which the editor's node views copy. Versions and comparisons
+// page's hidden lists element with every list's rows and pagefilters:<page>
+// the saved filters into it, which the editor's node views copy. Versions and comparisons
 // show a list's description (docnodes.ListDescription) without rows.
 //
 // POST /cmd/pages/issue {tab, op, page, project, summary, find, block,
@@ -53,6 +54,7 @@ import (
 func (s *Server) routesEmbed() {
 	s.post("POST /cmd/pages/issue", s.pageIssue)
 	s.views.Register("pagelists", s.pageListsView)
+	s.views.Register("pagefilters", s.pageFiltersView)
 }
 
 // listTopics are what an issue list's rows depend on beyond names.
@@ -232,9 +234,8 @@ func (c *listsCache) get(ctx context.Context, seq uint64, key string, read func(
 }
 
 // pageListsView is pagelists:<page>, the editor page's lists element: the
-// rows of every issue list of the page's head document and the saved
-// filters, for the editor's node views (FR-104). Its key holds the
-// projects the person may read.
+// rows of every issue list of the page's head document, for the editor's
+// node views (FR-104). Its key holds the projects the person may read.
 func (s *Server) pageListsView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
 	p, _, err := readable(ctx, q, actor, arg)
 	if err != nil {
@@ -250,10 +251,6 @@ func (s *Server) pageListsView(ctx context.Context, q sqlite.Querier, actor peop
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
 			q := querier(ctx, tx)
 			var props views.PageListsProps
-			var err error
-			if props.Filters, err = tracker.SavedFilters(ctx, q, ""); err != nil {
-				return nil, err
-			}
 			h, err := wiki.HeadOf(ctx, q, p.ID)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return nil, err
@@ -275,6 +272,26 @@ func (s *Server) pageListsView(ctx context.Context, q sqlite.Querier, actor peop
 				}
 			}
 			return patch(ctx, views.PageListsRegion(props))
+		},
+	}, nil
+}
+
+// pageFiltersView is pagefilters:<page>, the saved filters an issue list
+// in the editor may name (views.FiltersID): the same for everyone who may
+// read a page, and read again only when a filter changes.
+func (s *Server) pageFiltersView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
+	if _, _, err := readable(ctx, q, actor, arg); err != nil {
+		return live.View{}, err
+	}
+	return live.View{
+		Key:    "pagefilters",
+		Topics: []string{tracker.FiltersTopic},
+		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
+			filters, err := tracker.SavedFilters(ctx, querier(ctx, tx), "")
+			if err != nil {
+				return nil, err
+			}
+			return patch(ctx, views.PageFilters(filters), sse.Patch{Selector: "#" + views.FiltersID, Mode: sse.Inner})
 		},
 	}, nil
 }
