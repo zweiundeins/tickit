@@ -30,7 +30,7 @@ templ PersonRegion(p PersonPage) {
 				<header>
 					<h2 class="tk-eyebrow" id="person-assigned">Assigned, open</h2>
 					if p.Assigned.Total > 0 {
-						<a href={ templ.SafeURL(p.assignedHref()) }>All { issueTotal(p.Assigned.Total) }</a>
+						<a href={ templ.SafeURL(p.assignedHref()) }>All { issueTotal(p.Assigned) }</a>
 					}
 				</header>
 				@IssueWorklist(p.Assigned.Issues, PersonShown, p.Now, "No open issues are assigned to "+p.Person.Name+".")
@@ -39,7 +39,7 @@ templ PersonRegion(p PersonPage) {
 				<header>
 					<h2 class="tk-eyebrow" id="person-reported">Reported</h2>
 					if p.Reported.Total > 0 {
-						<a href={ templ.SafeURL(p.reportedHref()) }>All { issueTotal(p.Reported.Total) }</a>
+						<a href={ templ.SafeURL(p.reportedHref()) }>All { issueTotal(p.Reported) }</a>
 					}
 				</header>
 				@IssueWorklist(p.Reported.Issues, PersonShown, p.Now, p.Person.Name+" has not reported an issue you can see.")

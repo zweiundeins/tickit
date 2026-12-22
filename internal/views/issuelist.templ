@@ -1,8 +1,6 @@
 package views
 
 import (
-	"strconv"
-
 	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/ui"
 )
@@ -57,7 +55,7 @@ templ IssueListEmbed(l EmbeddedList) {
 		<p class="issue-list__more">
 			<a href={ templ.SafeURL(l.Href) }>
 				if l.Results.Total > len(l.Shown()) {
-					{ "All " + strconv.Itoa(l.Results.Total) + " issues in the issue list" }
+					{ "All " + l.Results.Count() + " issues in the issue list" }
 				} else {
 					Open in the issue list
 				}

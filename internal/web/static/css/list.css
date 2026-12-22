@@ -72,6 +72,11 @@
 		font-size: var(--tk-text-xs);
 	}
 
+	.list-note {
+		color: var(--tk-text-2);
+		font-size: var(--tk-text-sm);
+	}
+
 	.list-region {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);

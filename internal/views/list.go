@@ -207,11 +207,11 @@ func due(i tracker.Issue) time.Time {
 	return t
 }
 
-func issueCount(n int) string {
-	if n == 1 {
+func issueCount(r tracker.Results) string {
+	if r.Total == 1 && !r.Capped {
 		return "1 issue"
 	}
-	return strconv.Itoa(n) + " issues"
+	return r.Count() + " issues"
 }
 
 // ListPage is the list's page: the filter form, the saved filters and the

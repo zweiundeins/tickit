@@ -211,7 +211,10 @@ templ IssueListRegion(l IssueList) {
 				@ui.EmptyState(ui.EmptyProps{Icon: "board", Title: "No issues yet", Text: "Issues of the projects you can see show here."})
 			}
 		} else {
-			<p class="list-count">{ issueCount(l.Results.Total) }</p>
+			<p class="list-count">{ issueCount(l.Results) }</p>
+			if l.Results.TextBounded {
+				<p class="list-note">The text filter looks through the newest { strconv.Itoa(tracker.TextScan) } issues of the other filters.</p>
+			}
 			@ui.FaceStyles(l.faces())
 			@ui.Table(ui.TableProps{Caption: "Issues", HideCaption: true, Sticky: true, Class: "list-table"}) {
 				<thead>
@@ -228,7 +231,10 @@ templ IssueListRegion(l IssueList) {
 					}
 				</tbody>
 			}
-			@ui.Pagination(ui.PaginationProps{Page: l.Results.Page, Pages: l.Results.Pages, Total: l.Results.Total, Noun: "issues", Href: l.PageHref})
+			@ui.Pagination(ui.PaginationProps{Page: l.Results.Page, Pages: l.Results.Pages, Total: l.Results.Total, Capped: l.Results.Capped, Noun: "issues", Href: l.PageHref})
+			if l.Results.Capped && l.Results.Page == l.Results.Pages {
+				<p class="list-note">The list goes as far as { strconv.Itoa(tracker.CountCap) } issues. Narrow the filters or sort the other way to see the rest.</p>
+			}
 		}
 	</div>
 }
