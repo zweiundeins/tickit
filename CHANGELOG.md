@@ -8,6 +8,9 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 - `serve -backup-bucket` (`TICKIT_BACKUP_BUCKET`) replicates the database offsite with Litestream (lith's `backup` v0.3.13), restores it at a start without the file, and checks a restore every day; off without a bucket, with a warning and `tickit_backup_enabled` 0 (NFR-73).
 - `tickit restore` writes the replica into a new file; `-as-of` reads a versioned or locked bucket as it was before a time, with a read-only key.
 - docs/deploy.md: the bucket with Object Lock, the server's key and the read-only key, the unit's drop-in `deploy/tickit-replica.conf`, and the drill.
+- Search reads at most 500 hits of each kind, best first, and says "500+" past that; open results render again only for the issues they show.
+- A page's tree reads only the pages it shows. Migration 105 runs at startup.
+- A page shows its newest 50 comments and its history the newest 50 versions, with links that show older ones.
 
 ## v0.8.1 (2026-12-22)
 

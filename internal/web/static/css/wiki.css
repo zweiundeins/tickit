@@ -198,6 +198,16 @@
 		border-block-start: 1px solid var(--tk-border-subtle);
 	}
 
+	.wk-thread-region {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--tk-space-3);
+	}
+
+	.wk-older {
+		margin: 0;
+	}
+
 	.wk-thread,
 	.wk-replies {
 		display: grid;

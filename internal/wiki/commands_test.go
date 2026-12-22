@@ -317,7 +317,10 @@ func TestRestoreVersionTitle(t *testing.T) {
 		t.Errorf("restored: %q, %d versions, %s", s.Title, s.Versions, e.head(p))
 	}
 	var vs []VersionInfo
-	e.View(t, func(tx *sql.Tx) (err error) { vs, err = Versions(context.Background(), tx, p); return err })
+	e.View(t, func(tx *sql.Tx) (err error) {
+		vs, _, err = Versions(context.Background(), tx, p, MaxShown, true)
+		return err
+	})
 	if vs[0].Title != "Notes" || vs[0].Message != "Restored version 1" {
 		t.Errorf("the restore's version %+v", vs[0])
 	}
@@ -345,7 +348,10 @@ func TestVersions(t *testing.T) {
 		t.Errorf("nothing new: %q", msg)
 	}
 	var vs []VersionInfo
-	e.View(t, func(tx *sql.Tx) (err error) { vs, err = Versions(context.Background(), tx, p); return err })
+	e.View(t, func(tx *sql.Tx) (err error) {
+		vs, _, err = Versions(context.Background(), tx, p, MaxShown, true)
+		return err
+	})
 	if len(vs) != 2 || vs[0].Message != "Second" || !slices.Equal(vs[0].Editors, []string{sunny.ID}) || vs[0].Upto != 2 {
 		t.Errorf("versions %+v", vs)
 	}
@@ -354,7 +360,10 @@ func TestVersions(t *testing.T) {
 	if got := e.head(p); got != string(paras("One")) {
 		t.Errorf("restored %s", got)
 	}
-	e.View(t, func(tx *sql.Tx) (err error) { vs, err = Versions(context.Background(), tx, p); return err })
+	e.View(t, func(tx *sql.Tx) (err error) {
+		vs, _, err = Versions(context.Background(), tx, p, MaxShown, true)
+		return err
+	})
 	if vs[0].Number != 3 || vs[0].Message != "Restored version 1" || vs[0].Reason != "restore" {
 		t.Errorf("restore version %+v", vs[0])
 	}
@@ -580,7 +589,7 @@ func TestComments(t *testing.T) {
 	e.must(tracker.HideComment{By: e.by(admin), Comment: r, Hidden: true})
 	e.must(tracker.DeleteComment{By: e.by(viewer), Comment: c})
 	var list []Comment
-	e.View(t, func(tx *sql.Tx) (err error) { list, err = Comments(context.Background(), tx, p); return err })
+	e.View(t, func(tx *sql.Tx) (err error) { list, _, err = Comments(context.Background(), tx, p, Shown); return err })
 	if len(list) != 1 || !list[0].Deleted || len(list[0].Replies) != 1 || !list[0].Replies[0].Hidden {
 		t.Errorf("comments %+v", list)
 	}

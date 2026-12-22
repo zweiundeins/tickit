@@ -53,28 +53,28 @@ templ searchFacets(p SearchPage) {
 	if len(p.Projects) > 0 && prm.Kind != "page" {
 		@facetGroup("Project") {
 			for _, pr := range p.Projects {
-				@facetToggle(pr.Name, p.Counts["project:"+pr.Key], prm, "project", pr.Key)
+				@facetToggle(pr.Name, p.Counts["project:"+pr.Key], p.Results.more(), prm, "project", pr.Key)
 			}
 		}
 	}
 	if len(p.Spaces) > 0 && prm.Kind != "issue" {
 		@facetGroup("Space") {
 			for _, sp := range p.Spaces {
-				@facetToggle(spaceName(p.Results.Spaces, sp), p.Counts["space:"+sp], prm, "space", sp)
+				@facetToggle(spaceName(p.Results.Spaces, sp), p.Counts["space:"+sp], p.Results.more(), prm, "space", sp)
 			}
 		}
 	}
 	if len(p.Labels) > 0 {
 		@facetGroup("Label") {
 			for _, l := range p.Labels {
-				@facetToggle(l, p.Counts["label:"+l], prm, "label", l)
+				@facetToggle(l, p.Counts["label:"+l], p.Results.more(), prm, "label", l)
 			}
 		}
 	}
 	if len(p.People) > 0 {
 		@facetGroup("Person") {
 			for _, id := range p.People {
-				@facetToggle(p.Names[id].Name, p.Counts["person:"+id], prm, "person", id)
+				@facetToggle(p.Names[id].Name, p.Counts["person:"+id], p.Results.more(), prm, "person", id)
 			}
 		}
 	}
@@ -107,8 +107,9 @@ templ facetGroup(label string) {
 }
 
 // facetToggle links to the results with a value of a filter added, or
-// taken off when it is chosen, with how many results have it (US-61).
-templ facetToggle(label string, count int, p SearchParams, name, value string) {
+// taken off when it is chosen, with how many results have it (US-61),
+// at least that many when the results are capped.
+templ facetToggle(label string, count int, more bool, p SearchParams, name, value string) {
 	{{ on := facetOn(p, name, value) }}
 	<li>
 		<a
@@ -125,7 +126,7 @@ templ facetToggle(label string, count int, p SearchParams, name, value string) {
 			</span>
 			{ label }
 			if count > 0 {
-				<span class="tk-count">{ itoa(count) }<span class="visually-hidden"> results</span></span>
+				<span class="tk-count">{ plus(count, more) }<span class="visually-hidden"> results</span></span>
 			}
 		</a>
 	</li>
@@ -139,13 +140,13 @@ templ SearchResultsRegion(r SearchResults) {
 		} else if r.Results.Total == 0 {
 			@ui.EmptyState(ui.EmptyProps{Icon: "search", Title: "Nothing found", Text: "No issue or page matches every word. Try fewer words, or other filters."})
 		} else {
-			<p class="list-count">{ hitCount(r.Results.Total) }</p>
+			<p class="list-count">{ hitCount(r.Results.Total, r.more()) }</p>
 			<ol class="search-hits">
 				for _, h := range r.Results.Hits {
 					@searchHit(r, h)
 				}
 			</ol>
-			@ui.Pagination(ui.PaginationProps{Page: min(max(r.Params.Page, 1), r.pages()), Pages: r.pages(), Total: r.Results.Total, Noun: "results", Href: r.PageHref})
+			@ui.Pagination(ui.PaginationProps{Page: min(max(r.Params.Page, 1), r.pages()), Pages: r.pages(), Total: r.Results.Total, More: r.more(), Noun: "results", Href: r.PageHref})
 		}
 	</div>
 }
@@ -304,8 +305,8 @@ templ searchKinds(p SearchPage) {
 	<nav aria-label="Kinds">
 		<ul class="search-kinds">
 			@facetLink("All", "", prm.Kind == "", prm.Href(func(x *SearchParams) { x.Kind, x.Page = "", 1 }))
-			@facetLink("Issues", countText(counts[search.Issue]), prm.Kind == "issue", prm.Href(func(x *SearchParams) { x.Kind, x.Page = "issue", 1 }))
-			@facetLink("Pages", countText(counts[search.Page]), prm.Kind == "page", prm.Href(func(x *SearchParams) { x.Kind, x.Page = "page", 1 }))
+			@facetLink("Issues", kindCount(counts[search.Issue], p.Results.Results.Capped[search.Issue]), prm.Kind == "issue", prm.Href(func(x *SearchParams) { x.Kind, x.Page = "issue", 1 }))
+			@facetLink("Pages", kindCount(counts[search.Page], p.Results.Results.Capped[search.Page]), prm.Kind == "page", prm.Href(func(x *SearchParams) { x.Kind, x.Page = "page", 1 }))
 		</ul>
 	</nav>
 }

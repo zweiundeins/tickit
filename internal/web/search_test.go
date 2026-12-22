@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -164,6 +165,60 @@ func TestSearchLive(t *testing.T) {
 	frame := webtest.Next(t, events, `id="search-results"`)
 	if got := hits(frame); !slices.Contains(got, "WEB-3") || len(got) != 6 {
 		t.Errorf("after the rename: %v", got)
+	}
+	// TICK-24: an issue the results show renders them again, one they do
+	// not show leaves them be.
+	e.Do(t, tracker.SetPriority{By: e.by(e.bo), Issue: e.ids["WEB-1"], Seen: 1 << 40, Priority: tracker.Critical})
+	if frame := webtest.Next(t, events, `id="search-results"`); !strings.Contains(frame, "Critical") {
+		t.Errorf("the priority of a hit does not follow")
+	}
+	e.issue("APP-2", tracker.CreateIssue{Project: e.app, Summary: "Unrelated"})
+	webtest.Silent(t, events, `id="search-results"`, 300*time.Millisecond) // the same hits
+	key := ""
+	for k := range e.Hub.Stats().RendersByKey {
+		if strings.HasPrefix(k, "search:") {
+			key = k
+		}
+	}
+	before := e.Hub.Stats().RendersByKey[key]
+	e.Do(t, tracker.SetPriority{By: e.by(e.bo), Issue: e.ids["APP-2"], Seen: 1 << 40, Priority: tracker.Low})
+	webtest.Silent(t, events, `id="search-results"`, 300*time.Millisecond)
+	if got := e.Hub.Stats().RendersByKey[key] - before; key == "" || got != 0 {
+		t.Errorf("%d renders of %q for an issue the results do not show", got, key)
+	}
+}
+
+// TICK-24: past search.Cap hits the counts read "500+", and the pages end
+// at the cap.
+func TestSearchCapped(t *testing.T) {
+	e := newSearchEnv(t)
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		for i := range search.Cap + 5 {
+			if err := search.Put(tx, search.Page, search.Doc{ID: "n" + strconv.Itoa(i), Scope: "space-eng", Title: "Note " + strconv.Itoa(i),
+				Body: "the login again", Place: "ENG", Href: "/spaces/ENG/pages/n" + strconv.Itoa(i), Updated: time.Now()}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	c := webtest.Client(t)
+	_, page := webtest.Get(t, c, e.URL+"/search?q=login&kind=page")
+	cap := strconv.Itoa(search.Cap) + "+"
+	for _, want := range []string{cap + " results</p>", "</span> " + cap + " results", `<span class="tk-count">` + cap + `<span class="visually-hidden">results`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %q", want)
+		}
+	}
+	if !regexp.MustCompile(`Issues\s*<span class="tk-count">3</span>`).MatchString(page) {
+		t.Errorf("the issues' count is not exact")
+	}
+	_, page = webtest.Get(t, c, e.URL+"/search?q=login&kind=page&page=99")
+	if !strings.Contains(page, "Page "+strconv.Itoa(search.Cap/search.PageSize)+" of ") {
+		t.Errorf("a page past the cap is not the last")
+	}
+	_, page = webtest.Get(t, c, e.URL+"/search?q=login&kind=issue")
+	if strings.Contains(page, "+ results") {
+		t.Errorf("the issues are not capped")
 	}
 }
 

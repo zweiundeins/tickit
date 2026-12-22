@@ -408,3 +408,69 @@ func TestRebuild(t *testing.T) {
 	}
 	t.Logf("%d searches during the rebuild", asked.Load())
 }
+
+// FR-57.2: a word in more documents of a kind than search.Cap reads the
+// first Cap, best first, and says the kind has more; the exact title and
+// the title matches stay among them.
+func TestCap(t *testing.T) {
+	e := newEnv(t)
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		at := time.Date(2026, 10, 2, 9, 0, 0, 0, time.UTC)
+		for i := range search.Cap + 20 {
+			d := search.Doc{ID: fmt.Sprintf("filler-%d", i), Scope: "eng", Title: fmt.Sprintf("Note %d", i), Body: "a common word",
+				Place: "ENG", Updated: at}
+			switch i {
+			case search.Cap + 10:
+				d.Title = "Common"
+			case search.Cap + 11:
+				d.Title = "A common title"
+			}
+			if err := search.Put(tx, search.Page, d); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	res := e.query("common", func(q *search.Query) { q.Limit = 3 })
+	if res.Total != search.Cap || res.Counts[search.Page] != search.Cap || !res.Capped[search.Page] || res.Capped[search.Issue] {
+		t.Fatalf("total %d, counts %v, capped %v", res.Total, res.Counts, res.Capped)
+	}
+	if !res.More() || !res.More(search.Page) || res.More(search.Issue) {
+		t.Errorf("more: %v", res.Capped)
+	}
+	if got := []string{res.Hits[0].Title, res.Hits[1].Title}; !slices.Equal(got, []string{"Common", "A common title"}) || !res.Hits[0].Exact {
+		t.Errorf("first: %v", got)
+	}
+	if n := res.Facets.Scopes["eng"]; n != search.Cap {
+		t.Errorf("facet of the space: %d", n)
+	}
+	if res := e.query("common", func(q *search.Query) { q.Offset = search.Cap - 1 }); len(res.Hits) != 1 {
+		t.Errorf("the last page: %d hits", len(res.Hits))
+	}
+	if res := e.query("checkout"); res.More() {
+		t.Errorf("a word in few documents: capped %v", res.Capped)
+	}
+}
+
+// The statements of a search read the documents a match finds by their
+// rowids and the comments' subjects by id, and stop at search.Cap.
+func TestPlans(t *testing.T) {
+	e := newEnv(t)
+	for _, k := range search.Kinds {
+		docs, comments := search.KindSQL(k)
+		for _, s := range []string{docs, comments} {
+			if !strings.HasSuffix(s, fmt.Sprintf(" LIMIT %d", search.Cap+1)) {
+				t.Errorf("%s: no fixed limit: %s", k, s)
+			}
+		}
+		args := []any{`"common"`, `{key title} : ("common")`, "[]", "[]", "[]", "[]", "common", ""}
+		for _, s := range []string{docs, comments} {
+			plan := e.Plan(t, s, args...)
+			for _, part := range strings.Split(plan, "; ") {
+				if strings.HasPrefix(part, "SCAN ") && !strings.Contains(part, "VIRTUAL TABLE") && !strings.Contains(part, "json_each") {
+					t.Errorf("%s: %s scans a table: %s", k, s, plan)
+				}
+			}
+		}
+	}
+}

@@ -203,6 +203,11 @@ templ HistoryRegion(p VersionsProps) {
 				}
 			</tbody>
 		}
+		if p.Older != "" {
+			<p class="wk-older">
+				@ui.Button(ui.ButtonProps{Label: "Show older versions", Icon: "chevron-down", Variant: ui.Ghost, Size: ui.SizeSM, Href: p.Older})
+			</p>
+		}
 		if len(p.Versions) > 1 {
 			<div class="cluster">
 				@ui.Button(ui.ButtonProps{Label: "Compare", Type: "submit", Size: ui.SizeSM, Attrs: templ.Attributes{"aria-describedby": HistoryID + "-pair"}})

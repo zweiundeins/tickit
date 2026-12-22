@@ -43,7 +43,7 @@ templ WikiPage(p PageProps) {
 		@PageRefsRegion(p.Refs)
 		<section class="wk-comments" aria-labelledby="comments-title">
 			<h2 class="wk-section-title" id="comments-title">Comments</h2>
-			@CommentsRegion(p.Comments, p.Now)
+			@CommentsRegion(p.Comments, p.OlderComments, p.Now)
 			<p class="wk-problem" role="status" data-text="$_wk.cmod.msg" data-effect={ cmodSettled }></p>
 			@pageCommentForm(p)
 			@commentEditDialog()
@@ -252,27 +252,35 @@ templ PageRefsRegion(r PageRefs) {
 	</aside>
 }
 
-// CommentsRegion is the page's comments with their replies (FR-90).
-templ CommentsRegion(list []CommentItem, now time.Time) {
-	<ol id={ CommentsID } class="wk-thread" role="list">
-		for _, c := range list {
-			<li class="wk-comment" data-author={ c.Author.ID }>
-				@commentBody(c, now, true)
-				if len(c.Replies) > 0 {
-					<ol class="wk-replies" role="list">
-						for _, r := range c.Replies {
-							<li class="wk-comment" data-author={ r.Author.ID }>
-								@commentBody(r, now, false)
-							</li>
-						}
-					</ol>
-				}
-			</li>
+// CommentsRegion is the page's newest comments with their replies
+// (FR-90), and older links to the older ones when there are more.
+templ CommentsRegion(list []CommentItem, older string, now time.Time) {
+	<div id={ CommentsID } class="wk-thread-region">
+		if older != "" {
+			<p class="wk-older">
+				@ui.Button(ui.ButtonProps{Label: "Show older comments", Icon: "chevron-up", Variant: ui.Ghost, Size: ui.SizeSM, Href: older})
+			</p>
 		}
-		if len(list) == 0 {
-			<li class="wk-empty muted">No comments yet.</li>
-		}
-	</ol>
+		<ol class="wk-thread" role="list">
+			for _, c := range list {
+				<li class="wk-comment" data-author={ c.Author.ID }>
+					@commentBody(c, now, true)
+					if len(c.Replies) > 0 {
+						<ol class="wk-replies" role="list">
+							for _, r := range c.Replies {
+								<li class="wk-comment" data-author={ r.Author.ID }>
+									@commentBody(r, now, false)
+								</li>
+							}
+						</ol>
+					}
+				</li>
+			}
+			if len(list) == 0 {
+				<li class="wk-empty muted">No comments yet.</li>
+			}
+		</ol>
+	</div>
 }
 
 templ commentBody(c CommentItem, now time.Time, top bool) {

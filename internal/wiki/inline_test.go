@@ -63,7 +63,7 @@ func TestInlineComment(t *testing.T) {
 		t.Errorf("highlights %v", hs)
 	}
 	var page []Comment
-	e.View(t, func(tx *sql.Tx) (err error) { page, err = Comments(context.Background(), tx, p); return err })
+	e.View(t, func(tx *sql.Tx) (err error) { page, _, err = Comments(context.Background(), tx, p, Shown); return err })
 	if len(page) != 0 {
 		t.Errorf("the page's comments hold the inline one: %+v", page)
 	}

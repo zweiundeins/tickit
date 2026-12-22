@@ -189,9 +189,10 @@ func searchData(ctx context.Context, q sqlite.Querier, sc scopes, p views.Search
 }
 
 // searchView is the results' shared view: it renders again when the index
-// changes, and when issues or names do (statuses, projects).
+// changes, and when an issue it shows or that issue's project does
+// (statuses, names), not on every change to any issue.
 func (s *Server) searchView(sc scopes, p views.SearchParams) live.View {
-	topics := append([]string{search.Topic, tracker.IssuesTopic, people.Topic}, search.ProjectionTopics...)
+	topics := append([]string{search.Topic, people.Topic}, search.ProjectionTopics...)
 	return live.View{
 		Key:    sc.key(p),
 		Topics: topics,
@@ -199,6 +200,9 @@ func (s *Server) searchView(sc scopes, p views.SearchParams) live.View {
 			r, err := searchData(ctx, querier(ctx, tx), sc, p)
 			if err != nil {
 				return nil, err
+			}
+			for id, i := range r.Issues {
+				live.Depends(ctx, tracker.IssueTopic(id), tracker.ProjectTopic(i.ProjectID))
 			}
 			return patch(ctx, views.SearchResultsRegion(r))
 		},

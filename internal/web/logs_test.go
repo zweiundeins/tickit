@@ -120,7 +120,7 @@ func TestLogsHoldNoContent(t *testing.T) {
 	ok("save version", code, body)
 	code, body = act(t, e, c, "/cmd/pages/comment", "tab1", map[string]any{"page": page, "body": "On the page " + marker("pagecomment")})
 	ok("page comment", code, body)
-	pageComments, err := wiki.Comments(context.Background(), e.DB.R, page)
+	pageComments, _, err := wiki.Comments(context.Background(), e.DB.R, page, wiki.Shown)
 	if err != nil || len(pageComments) == 0 {
 		t.Fatalf("page comments: %v %d", err, len(pageComments))
 	}

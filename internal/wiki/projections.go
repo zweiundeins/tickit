@@ -53,13 +53,17 @@ var spacesProjector = events.NewProjector(SpaceStream, "wiki_spaces", spacesVers
 	}),
 ).Tables("spaces")
 
-// pagesProjector keeps pages, page_labels and page_watchers.
+// pagesProjector keeps pages, page_labels, page_watchers and
+// page_tree_revs.
 var pagesProjector = events.NewProjector(PageStream, "wiki_pages", pagesVersion,
 	events.Handle(PageCreatedType, func(tx *writer.Tx, r events.Record[string, PageCreated]) error {
 		e := r.Data
 		if _, err := tx.Exec(`INSERT INTO pages (id, space_id, parent_id, rank, title, home, state, created_by, created_at, edited_by, edited_at, version, search)
 			VALUES (?, ?, ?, ?, ?, ?, 'current', ?, ?, ?, ?, ?, ?)`, r.ID, e.Space, e.Parent, e.Rank, e.Title, e.Home,
 			r.Actor, millis(r.At), r.Actor, millis(r.At), r.Version, strings.ToLower(e.Title)); err != nil {
+			return err
+		}
+		if err := bumpTree(tx, e.Space); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`INSERT INTO page_watchers (page_id, person_id, since) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, r.ID, e.Creator, millis(r.At)); err != nil {
@@ -71,6 +75,9 @@ var pagesProjector = events.NewProjector(PageStream, "wiki_pages", pagesVersion,
 		if err := setPage(tx, r, `title = ?, search = ?, edited_by = ?, edited_at = ?`, r.Data.To, strings.ToLower(r.Data.To), r.Actor, millis(r.At)); err != nil {
 			return err
 		}
+		if err := bumpTreeOf(tx, r.ID); err != nil {
+			return err
+		}
 		return touchRefs(tx, r.ID)
 	}),
 	events.Handle(PageMovedType, func(tx *writer.Tx, r events.Record[string, PageMoved]) error {
@@ -80,6 +87,12 @@ var pagesProjector = events.NewProjector(PageStream, "wiki_pages", pagesVersion,
 			if _, err := tx.Exec(`UPDATE page_labels SET space_id = ? WHERE page_id = ?`, e.Space, r.ID); err != nil {
 				return err
 			}
+			if err := bumpTree(tx, e.FromSpace); err != nil {
+				return err
+			}
+		}
+		if err := bumpTree(tx, e.Space); err != nil {
+			return err
 		}
 		return setPage(tx, r, `space_id = ?, parent_id = ?, rank = ?`, e.Space, e.Parent, e.Rank)
 	}),
@@ -124,6 +137,9 @@ var pagesProjector = events.NewProjector(PageStream, "wiki_pages", pagesVersion,
 			return err
 		}
 		tx.Touch(DocTopic(r.ID))
+		if err := bumpTreeOf(tx, r.ID); err != nil {
+			return err
+		}
 		return touchRefs(tx, r.ID)
 	}),
 	events.Handle(PageRestoredType, func(tx *writer.Tx, r events.Record[string, PageRestored]) error {
@@ -132,6 +148,9 @@ var pagesProjector = events.NewProjector(PageStream, "wiki_pages", pagesVersion,
 			return err
 		}
 		tx.Touch(DocTopic(r.ID))
+		if err := bumpTreeOf(tx, r.ID); err != nil {
+			return err
+		}
 		return touchRefs(tx, r.ID)
 	}),
 	events.Handle(PageDeletedType, func(tx *writer.Tx, r events.Record[string, PageDeleted]) error {
@@ -145,6 +164,9 @@ var pagesProjector = events.NewProjector(PageStream, "wiki_pages", pagesVersion,
 			return err
 		}
 		tx.Touch(DocTopic(r.ID))
+		if err := bumpTreeOf(tx, r.ID); err != nil {
+			return err
+		}
 		return touchRefs(tx, r.ID)
 	}),
 	events.Handle(VersionCutType, func(tx *writer.Tx, r events.Record[string, VersionCut]) error {
@@ -159,7 +181,20 @@ var pagesProjector = events.NewProjector(PageStream, "wiki_pages", pagesVersion,
 		}
 		return setPage(tx, r, `edited_by = ?, edited_at = ?`, by, millis(r.At))
 	}),
-).Tables("pages", "page_labels", "page_watchers")
+).Tables("pages", "page_labels", "page_watchers", "page_tree_revs")
+
+// bumpTree changes a space's tree revision (TreeRev): a page came, went,
+// moved or took another title.
+func bumpTree(tx *writer.Tx, space string) error {
+	_, err := tx.Exec(`INSERT INTO page_tree_revs (space_id, rev) VALUES (?, 1) ON CONFLICT (space_id) DO UPDATE SET rev = rev + 1`, space)
+	return err
+}
+
+// bumpTreeOf bumps the tree of a page's space.
+func bumpTreeOf(tx *writer.Tx, page string) error {
+	_, err := tx.Exec(`INSERT INTO page_tree_revs (space_id, rev) SELECT space_id, 1 FROM pages WHERE id = ? ON CONFLICT (space_id) DO UPDATE SET rev = rev + 1`, page)
+	return err
+}
 
 // setPage updates a page's row, records its stream version and touches
 // what shows it.

@@ -7,8 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"hash/fnv"
-	"io"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -236,7 +235,7 @@ func (s *Server) spaceHome(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		return s.pageView(ctx, q, me, p, sp, "home", feedFrom(r), r.URL.Query().Get("trashed"))
+		return s.pageView(ctx, q, me, p, sp, "home", feedFrom(r), shownOf(r, "comments"), r.URL.Query().Get("trashed"))
 	})
 }
 
@@ -250,7 +249,7 @@ func (s *Server) pagePage(w http.ResponseWriter, r *http.Request) {
 		if url := wiki.PageURL(sp.Key, p.ID, p.Title); r.URL.Path != url {
 			return Page{}, errRedirect{url}
 		}
-		return s.pageView(ctx, q, me, p, sp, "", 0, r.URL.Query().Get("trashed"))
+		return s.pageView(ctx, q, me, p, sp, "", 0, shownOf(r, "comments"), r.URL.Query().Get("trashed"))
 	})
 }
 
@@ -279,7 +278,7 @@ func (s *Server) pageRedirect(w http.ResponseWriter, r *http.Request) {
 // pageView is a page in view (FR-80), and the views its stream watches.
 // trashed names a page of the space the viewer's tab just moved to the
 // trash, which the page then says (FR-94.1).
-func (s *Server) pageView(ctx context.Context, q sqlite.Querier, me people.Person, p wiki.Page, sp wiki.Space, section string, from int, trashed string) (Page, error) {
+func (s *Server) pageView(ctx context.Context, q sqlite.Querier, me people.Person, p wiki.Page, sp wiki.Space, section string, from, shown int, trashed string) (Page, error) {
 	props, err := s.pageProps(ctx, q, me, p, sp)
 	if err != nil {
 		return Page{}, err
@@ -303,7 +302,7 @@ func (s *Server) pageView(ctx context.Context, q sqlite.Querier, me people.Perso
 	if props.Refs, err = pageRefs(ctx, q, p.ID, lf.can); err != nil {
 		return Page{}, err
 	}
-	if props.Comments, err = comments(ctx, q, p.ID, lf.can); err != nil {
+	if props.Comments, props.OlderComments, err = comments(ctx, q, p.ID, shown, lf.can); err != nil {
 		return Page{}, err
 	}
 	if props.Mentionable, err = s.mentionable(ctx, q, sp.ID); err != nil {
@@ -316,7 +315,7 @@ func (s *Server) pageView(ctx context.Context, q sqlite.Querier, me people.Perso
 	if props.Inline, err = s.inlineItems(ctx, q, p.ID, lf.can); err != nil {
 		return Page{}, err
 	}
-	pageViews := []string{"page:" + p.ID, "pagedoc:" + p.ID, "inline:" + p.ID, "pagepeople:" + p.ID, "tree:" + p.ID}
+	pageViews := []string{shownSpec("page", p.ID, shown), "pagedoc:" + p.ID, "inline:" + p.ID, "pagepeople:" + p.ID, "tree:" + p.ID}
 	scripts := []string{inlineScript, views.TreeScript}
 	components := []string{"copy-button", "tree", "toc"}
 	if section == "home" {
@@ -455,13 +454,56 @@ func chipProps(key string, res docnodes.StaticResolver) ui.IssueChipProps {
 	return ui.IssueChipProps{Key: key, Summary: c.Summary, Type: ui.IssueType(c.Type), Status: c.Status, Category: ui.StatusCategory(c.Category), Href: "/" + key}
 }
 
-// comments are a page's comments with their authors and bodies.
-func comments(ctx context.Context, q sqlite.Querier, page string, can func(string) bool) ([]views.CommentItem, error) {
-	list, err := wiki.Comments(ctx, q, page)
+// comments are a page's newest n threads with their authors and bodies,
+// and the address of the next n older ones when there are any.
+func comments(ctx context.Context, q sqlite.Querier, page string, n int, can func(string) bool) ([]views.CommentItem, string, error) {
+	list, more, err := wiki.Comments(ctx, q, page, n)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return commentItems(ctx, q, list, can)
+	items, err := commentItems(ctx, q, list, can)
+	older := olderHref("comments", n, more)
+	if older != "" {
+		older += "#" + views.CommentsID
+	}
+	return items, older, err
+}
+
+// olderHref is the address, on the page in view, that shows n and Shown
+// more of a list; none at the end or at wiki.MaxShown.
+func olderHref(param string, n int, more bool) string {
+	if !more || n >= wiki.MaxShown {
+		return ""
+	}
+	return "?" + param + "=" + strconv.Itoa(n+wiki.Shown)
+}
+
+// shownOf is how many of a list the request asks the page to show.
+func shownOf(r *http.Request, param string) int {
+	n, _ := strconv.Atoi(r.URL.Query().Get(param))
+	return wiki.ClampShown(n)
+}
+
+// shownSpec names a view of a page's id that shows n of a list:
+// "<kind>:<id>", or "<kind>:<id>.<n>" past wiki.Shown.
+func shownSpec(kind, id string, n int) string {
+	if n <= wiki.Shown {
+		return kind + ":" + id
+	}
+	return kind + ":" + id + "." + strconv.Itoa(n)
+}
+
+// shownArg reads a shownSpec's argument.
+func shownArg(arg string) (string, int, error) {
+	id, at, dotted := strings.Cut(arg, ".")
+	if !dotted {
+		return id, wiki.Shown, nil
+	}
+	n, err := strconv.Atoi(at)
+	if err != nil || n != wiki.ClampShown(n) {
+		return "", 0, fmt.Errorf("%w: %q", errBadView, arg)
+	}
+	return id, n, nil
 }
 
 // commentItems are threads of comments with their authors and bodies.
@@ -602,37 +644,30 @@ func withCreate(body, create templ.Component) templ.Component {
 // ancestors and the home page open (FR-78.1). The other branches are lazy:
 // a tab that opens one asks for its children (treeChildren).
 func spaceTree(ctx context.Context, q sqlite.Querier, sp wiki.Space, current string) (views.TreeProps, error) {
-	nodes, err := wiki.Tree(ctx, q, sp.ID)
+	t, err := wiki.TreeOf(ctx, q, sp.ID, current)
 	if err != nil {
 		return views.TreeProps{}, err
 	}
-	path := map[string]bool{}
-	var find func([]*wiki.Node) bool
-	find = func(ns []*wiki.Node) bool {
-		for _, n := range ns {
-			if n.ID == current || find(n.Children) {
-				path[n.ID] = true
-				return true
-			}
-		}
-		return false
+	open := map[string]bool{}
+	for _, id := range t.Path {
+		open[id] = true
 	}
-	find(nodes)
-	return views.TreeProps{Label: "Pages in " + sp.Name, Space: sp.Key, Rev: treeRev(nodes), Items: treeNodes(sp, nodes, path, current)}, nil
+	return views.TreeProps{Label: "Pages in " + sp.Name, Space: sp.Key, Rev: strconv.FormatInt(t.Rev, 36), Items: treeNodes(sp, t, "", open, current)}, nil
 }
 
-// treeNodes are nodes as tree items: those open (on the path or the home
-// page) with their children, the other branches lazy.
-func treeNodes(sp wiki.Space, ns []*wiki.Node, open map[string]bool, current string) []ui.TreeItem {
+// treeNodes are the items under parent: those open (on the path or the
+// home page) with their children, the other branches lazy.
+func treeNodes(sp wiki.Space, t wiki.OpenTree, parent string, open map[string]bool, current string) []ui.TreeItem {
+	ns := t.Children[parent]
 	out := make([]ui.TreeItem, 0, len(ns))
 	for _, n := range ns {
 		it := ui.TreeItem{ID: n.ID, Label: n.Title, Href: wiki.PageURL(sp.Key, n.ID, n.Title), Current: n.ID == current}
 		if n.Home {
 			it.Icon = "home"
 		}
-		if len(n.Children) > 0 {
+		if n.HasChildren {
 			if (open[n.ID] && n.ID != current) || n.Home {
-				it.Expanded, it.Children = true, treeNodes(sp, n.Children, open, current)
+				it.Expanded, it.Children = true, treeNodes(sp, t, n.ID, open, current)
 			} else {
 				it.Lazy = true
 			}
@@ -640,22 +675,6 @@ func treeNodes(sp wiki.Space, ns []*wiki.Node, open map[string]bool, current str
 		out = append(out, it)
 	}
 	return out
-}
-
-// treeRev changes with anything in the tree, lazy branches included, so a
-// tab fetches the branches it opened again (views.PageTree).
-func treeRev(ns []*wiki.Node) string {
-	h := fnv.New64a()
-	var walk func([]*wiki.Node)
-	walk = func(ns []*wiki.Node) {
-		for _, n := range ns {
-			io.WriteString(h, n.ID+"\x00"+n.Title+"\x00")
-			walk(n.Children)
-			io.WriteString(h, "\x01")
-		}
-	}
-	walk(ns)
-	return strconv.FormatUint(h.Sum64(), 36)
 }
 
 // treeChildren answers a page tree's sb-load: the children of ?parent= as a
@@ -671,25 +690,14 @@ func (s *Server) treeChildren(w http.ResponseWriter, r *http.Request) {
 		if sp.Key != r.PathValue("key") {
 			return access.ErrNotFound
 		}
-		nodes, err := wiki.Tree(ctx, tx, sp.ID)
+		if p.State != wiki.Current {
+			return nil
+		}
+		children, err := wiki.TreeChildren(ctx, tx, sp.ID, p.ID)
 		if err != nil {
 			return err
 		}
-		var find func([]*wiki.Node) *wiki.Node
-		find = func(ns []*wiki.Node) *wiki.Node {
-			for _, n := range ns {
-				if n.ID == p.ID {
-					return n
-				}
-				if m := find(n.Children); m != nil {
-					return m
-				}
-			}
-			return nil
-		}
-		if n := find(nodes); n != nil {
-			items = treeNodes(sp, n.Children, nil, "")
-		}
+		items = treeNodes(sp, wiki.OpenTree{Children: map[string][]wiki.TreeItem{p.ID: children}}, p.ID, nil, "")
 		return nil
 	})
 	if err != nil {
@@ -746,7 +754,11 @@ func (s *Server) treeView(ctx context.Context, q sqlite.Querier, actor people.Pe
 // (FR-80, FR-90), and its title as $_wkTitle for the editor (FR-86.2),
 // keyed by the reader's rights: what its chips show.
 func (s *Server) pageHeadView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	p, sp, err := readable(ctx, q, actor, arg)
+	id, shown, err := shownArg(arg)
+	if err != nil {
+		return live.View{}, err
+	}
+	p, sp, err := readable(ctx, q, actor, id)
 	if err != nil {
 		return live.View{}, err
 	}
@@ -755,7 +767,7 @@ func (s *Server) pageHeadView(ctx context.Context, q sqlite.Querier, actor peopl
 		return live.View{}, err
 	}
 	return live.View{
-		Key:    "page:" + p.ID + ":" + rt.key(),
+		Key:    "page:" + p.ID + ":" + rt.key() + ":" + strconv.Itoa(shown),
 		Topics: []string{wiki.PageTopic(p.ID), wiki.SpaceTopic(sp.ID), wiki.ChipsTopic(p.ID), people.Topic},
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
 			q := querier(ctx, tx)
@@ -779,12 +791,12 @@ func (s *Server) pageHeadView(ctx context.Context, q sqlite.Querier, actor peopl
 			if err != nil {
 				return nil, err
 			}
-			list, err := comments(ctx, q, cur.ID, can)
+			list, older, err := comments(ctx, q, cur.ID, shown, can)
 			if err != nil {
 				return nil, err
 			}
 			var out []byte
-			for _, c := range []templ.Component{views.PageHeadRegion(head), views.PageRefsRegion(refs), views.CommentsRegion(list, time.Now())} {
+			for _, c := range []templ.Component{views.PageHeadRegion(head), views.PageRefsRegion(refs), views.CommentsRegion(list, older, time.Now())} {
 				b, err := patch(ctx, c)
 				if err != nil {
 					return nil, err
@@ -968,7 +980,8 @@ func (s *Server) historyPage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
-		vs, err := versionItems(ctx, q, sp, p, staff(me))
+		shown := shownOf(r, "versions")
+		vs, older, err := versionItems(ctx, q, sp, p, shown, staff(me))
 		if err != nil {
 			return Page{}, err
 		}
@@ -977,22 +990,21 @@ func (s *Server) historyPage(w http.ResponseWriter, r *http.Request) {
 			return Page{}, err
 		}
 		return Page{Title: "History of " + p.Title, Nav: "spaces", Sidebar: sidebar, SidebarLabel: "Space",
-			Views: []string{"history:" + p.ID, "tree:" + p.ID}, Components: treeComponents, Scripts: treeScripts, Body: withCreate(views.History(views.VersionsProps{PageProps: props, Versions: vs}), create)}, nil
+			Views: []string{shownSpec("history", p.ID, shown), "tree:" + p.ID}, Components: treeComponents, Scripts: treeScripts,
+			Body: withCreate(views.History(views.VersionsProps{PageProps: props, Versions: vs, Older: older}), create)}, nil
 	})
 }
 
 // staff is a moderator or a site admin, who sees what moderators hid.
 func staff(p people.Person) bool { return access.SiteCan(p, access.Moderate) }
 
-// versionItems are a page's versions, newest first; the hidden ones only
-// for staff (DM-07.1).
-func versionItems(ctx context.Context, q sqlite.Querier, sp wiki.Space, p wiki.Page, staff bool) ([]views.VersionItem, error) {
-	vs, err := wiki.Versions(ctx, q, p.ID)
+// versionItems are a page's newest n versions, newest first, and the
+// address of the next n older ones when there are any; the hidden ones
+// only for staff (DM-07.1).
+func versionItems(ctx context.Context, q sqlite.Querier, sp wiki.Space, p wiki.Page, n int, staff bool) ([]views.VersionItem, string, error) {
+	vs, more, err := wiki.Versions(ctx, q, p.ID, n, staff)
 	if err != nil {
-		return nil, err
-	}
-	if !staff {
-		vs = slices.DeleteFunc(vs, func(v wiki.VersionInfo) bool { return v.Hidden })
+		return nil, "", err
 	}
 	var ids []string
 	for _, v := range vs {
@@ -1000,7 +1012,7 @@ func versionItems(ctx context.Context, q sqlite.Querier, sp wiki.Space, p wiki.P
 	}
 	who, err := people.Lookup(ctx, q, ids...)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	out := make([]views.VersionItem, 0, len(vs))
 	for _, v := range vs {
@@ -1010,15 +1022,19 @@ func versionItems(ctx context.Context, q sqlite.Querier, sp wiki.Space, p wiki.P
 		}
 		out = append(out, it)
 	}
-	return out, nil
+	return out, olderHref("versions", n, more), nil
 }
 
 func (s *Server) historyView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	p, _, err := readable(ctx, q, actor, arg)
+	id, shown, err := shownArg(arg)
 	if err != nil {
 		return live.View{}, err
 	}
-	key, mod := "history:"+p.ID, staff(actor)
+	p, _, err := readable(ctx, q, actor, id)
+	if err != nil {
+		return live.View{}, err
+	}
+	key, mod := "history:"+p.ID+":"+strconv.Itoa(shown), staff(actor)
 	if mod {
 		key += ":staff" // with the versions moderators hid
 	}
@@ -1035,11 +1051,11 @@ func (s *Server) historyView(ctx context.Context, q sqlite.Querier, actor people
 			if err != nil {
 				return nil, err
 			}
-			vs, err := versionItems(ctx, q, sp, cur, mod)
+			vs, older, err := versionItems(ctx, q, sp, cur, shown, mod)
 			if err != nil {
 				return nil, err
 			}
-			return patch(ctx, views.HistoryRegion(views.VersionsProps{PageProps: views.PageProps{Page: cur, Space: sp, Now: time.Now()}, Versions: vs}))
+			return patch(ctx, views.HistoryRegion(views.VersionsProps{PageProps: views.PageProps{Page: cur, Space: sp, Now: time.Now()}, Versions: vs, Older: older}))
 		},
 	}, nil
 }
@@ -1087,14 +1103,13 @@ func (s *Server) oldVersion(w http.ResponseWriter, r *http.Request, from, n int)
 			return Page{}, access.ErrNotFound
 		}
 		vp := views.VersionProps{PageProps: props, Newest: p.Versions, To: n}
-		items, err := versionItems(ctx, q, sp, p, staff(me))
+		who, err := people.Lookup(ctx, q, v.Editors...)
 		if err != nil {
 			return Page{}, err
 		}
-		for _, it := range items {
-			if it.Number == v.Number {
-				vp.Version = it
-			}
+		vp.Version = views.VersionItem{VersionInfo: v, URL: wiki.VersionURL(sp.Key, p.ID, v.Number)}
+		for _, e := range v.Editors {
+			vp.Version.Editors = append(vp.Version.Editors, who[e])
 		}
 		refs := docnodes.References(d)
 		var old prosemirror.Doc

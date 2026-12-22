@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -185,6 +186,118 @@ func Tree(ctx context.Context, q sqlite.Querier, space string) ([]*Node, error) 
 	return roots, nil
 }
 
+// TreeItem is a current page as a space's tree shows it.
+type TreeItem struct {
+	ID, Parent, Rank, Title string
+	Home                    bool
+	HasChildren             bool // current pages under it
+}
+
+// OpenTree is what a page shows of its space's tree (FR-78.1): the top
+// level, and the children of the page's ancestors and of the home page,
+// in their order. The other branches are closed: their items say only
+// whether they have children.
+type OpenTree struct {
+	Rev      int64                 // TreeRev
+	Path     []string              // the page's ancestors, the top first, and the page when it is current
+	Children map[string][]TreeItem // by parent, "" the top level
+}
+
+// TreeOf reads what page shows of space's tree, through pages_children:
+// the items it shows and no others.
+func TreeOf(ctx context.Context, q sqlite.Querier, space, page string) (OpenTree, error) {
+	t := OpenTree{Children: map[string][]TreeItem{}}
+	var err error
+	if t.Rev, err = TreeRev(ctx, q, space); err != nil {
+		return t, err
+	}
+	if page != "" {
+		if t.Path, err = strings2(ctx, q, `WITH RECURSIVE up(id, parent, depth) AS (
+				SELECT id, parent_id, 0 FROM pages WHERE id = ?1 AND space_id = ?2 AND state = 'current'
+				UNION ALL SELECT p.id, p.parent_id, up.depth + 1 FROM pages p JOIN up ON p.id = up.parent
+				WHERE up.parent != '' AND up.depth < 64 AND p.state = 'current')
+			SELECT id FROM up ORDER BY depth DESC`, page, space); err != nil {
+			return t, err
+		}
+	}
+	parents := []string{""}
+	if len(t.Path) > 1 {
+		parents = append(parents, t.Path[:len(t.Path)-1]...)
+	}
+	top, err := treeItems(ctx, q, space, parents)
+	if err != nil {
+		return t, err
+	}
+	for _, it := range top {
+		t.Children[it.Parent] = append(t.Children[it.Parent], it)
+	}
+	// The home page is open too, wherever the page is.
+	for _, it := range t.Children[""] {
+		if it.Home && it.HasChildren && !slices.Contains(parents, it.ID) {
+			more, err := treeItems(ctx, q, space, []string{it.ID})
+			if err != nil {
+				return t, err
+			}
+			t.Children[it.ID] = more
+		}
+	}
+	for parent, items := range t.Children {
+		slices.SortFunc(items, func(a, b TreeItem) int {
+			if parent == "" && a.Home != b.Home {
+				if a.Home {
+					return -1
+				}
+				return 1
+			}
+			return cmp.Or(cmp.Compare(a.Rank, b.Rank), cmp.Compare(a.ID, b.ID))
+		})
+	}
+	return t, nil
+}
+
+// TreeChildren are the current pages under parent in space, in their
+// order: a closed branch as a page's tree opens it.
+func TreeChildren(ctx context.Context, q sqlite.Querier, space, parent string) ([]TreeItem, error) {
+	items, err := treeItems(ctx, q, space, []string{parent})
+	slices.SortFunc(items, func(a, b TreeItem) int { return cmp.Or(cmp.Compare(a.Rank, b.Rank), cmp.Compare(a.ID, b.ID)) })
+	return items, err
+}
+
+// treeSQL reads the current pages under the parents ?2 of space ?1, and
+// whether each has any, one probe of pages_children each.
+const treeSQL = `SELECT p.id, p.parent_id, p.rank, p.title, p.home,
+	EXISTS (SELECT 1 FROM pages c WHERE c.space_id = p.space_id AND c.parent_id = p.id AND c.state = 'current')
+	FROM pages p WHERE p.space_id = ?1 AND p.parent_id IN (SELECT value FROM json_each(?2)) AND p.state = 'current'`
+
+func treeItems(ctx context.Context, q sqlite.Querier, space string, parents []string) ([]TreeItem, error) {
+	list, _ := json.Marshal(parents)
+	rows, err := q.QueryContext(ctx, treeSQL, space, string(list))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TreeItem
+	for rows.Next() {
+		var it TreeItem
+		if err := rows.Scan(&it.ID, &it.Parent, &it.Rank, &it.Title, &it.Home, &it.HasChildren); err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+// TreeRev changes with every change to a space's tree: a page created,
+// renamed, moved, trashed, restored or deleted.
+func TreeRev(ctx context.Context, q sqlite.Querier, space string) (int64, error) {
+	var rev int64
+	err := q.QueryRowContext(ctx, `SELECT rev FROM page_tree_revs WHERE space_id = ?`, space).Scan(&rev)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return rev, err
+}
+
 // Ancestors are a page's ancestors, the top first.
 func Ancestors(ctx context.Context, q sqlite.Querier, page string) ([]Page, error) {
 	var out []Page
@@ -262,12 +375,28 @@ type VersionInfo struct {
 	Hidden  bool            // by a moderator (moderation.go)
 }
 
-// Versions lists a page's versions, the newest first.
-func Versions(ctx context.Context, q sqlite.Querier, page string) ([]VersionInfo, error) {
-	rows, err := q.QueryContext(ctx, `SELECT number, upto, title, editors, message, reason, created_by, created_at, hidden_at IS NOT NULL
-		FROM page_versions WHERE page_id = ? ORDER BY number DESC`, page)
+// A page shows its newest versions and comments in steps of Shown, at
+// most MaxShown (TICK-24).
+const (
+	Shown    = 50
+	MaxShown = 1000
+)
+
+// ClampShown is n as a count of what a page shows: a step of Shown from
+// Shown to MaxShown.
+func ClampShown(n int) int {
+	return min(max(Shown, (n+Shown-1)/Shown*Shown), MaxShown)
+}
+
+const versionsSQL = `SELECT number, upto, title, editors, message, reason, created_by, created_at, hidden_at IS NOT NULL
+	FROM page_versions WHERE page_id = ?1 AND (?2 OR hidden_at IS NULL) ORDER BY number DESC LIMIT ?3`
+
+// Versions lists a page's newest n versions, the newest first, and
+// whether it has older ones; those a moderator hid only with hidden.
+func Versions(ctx context.Context, q sqlite.Querier, page string, n int, hidden bool) ([]VersionInfo, bool, error) {
+	rows, err := q.QueryContext(ctx, versionsSQL, page, hidden, n+1)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
 	var out []VersionInfo
@@ -276,13 +405,16 @@ func Versions(ctx context.Context, q sqlite.Querier, page string) ([]VersionInfo
 		var editors string
 		var at int64
 		if err := rows.Scan(&v.Number, &v.Upto, &v.Title, &editors, &v.Message, &v.Reason, &v.By, &at, &v.Hidden); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		json.Unmarshal([]byte(editors), &v.Editors)
 		v.At = time.UnixMilli(at)
 		out = append(out, v)
 	}
-	return out, rows.Err()
+	if len(out) > n {
+		return out[:n], true, rows.Err()
+	}
+	return out, false, rows.Err()
 }
 
 // Version reads one version with its document.
@@ -315,30 +447,77 @@ type Comment struct {
 	Replies            []Comment
 }
 
-// Comments lists a page's comments in the order they came, each with its
-// replies; the inline ones are InlineComments'.
-func Comments(ctx context.Context, q sqlite.Querier, page string) ([]Comment, error) {
-	list, err := allComments(ctx, q, page)
+// Comments lists a page's newest n threads in the order they came, each
+// with its replies, and whether it has older ones; the inline ones are
+// InlineComments'.
+func Comments(ctx context.Context, q sqlite.Querier, page string, n int) ([]Comment, bool, error) {
+	top, err := scanComments(q.QueryContext(ctx, commentsSQL, page, n+1))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	inline := map[string]bool{}
-	rows, err := q.QueryContext(ctx, `SELECT comment_id FROM page_inline WHERE page_id = ?`, page)
+	more := len(top) > n
+	if more {
+		top = top[:n]
+	}
+	slices.Reverse(top)
+	ids := make([]string, len(top))
+	for i, c := range top {
+		ids[i] = c.ID
+	}
+	list, _ := json.Marshal(ids)
+	replies, err := scanComments(q.QueryContext(ctx, repliesSQL, string(list)))
+	if err != nil {
+		return nil, false, err
+	}
+	slices.SortFunc(replies, func(a, b Comment) int { return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID)) })
+	at := map[string]int{}
+	for i, c := range top {
+		at[c.ID] = i
+	}
+	for _, r := range replies {
+		if i, ok := at[r.Parent]; ok {
+			top[i].Replies = append(top[i].Replies, r)
+		}
+	}
+	return top, more, nil
+}
+
+const commentColumns = `c.id, coalesce(t.parent_id, ''), c.author, coalesce(c.body, ''), c.created_at, coalesce(c.edited_at, 0),
+	c.deleted_at IS NOT NULL, c.hidden_at IS NOT NULL`
+
+// commentsSQL reads a page's ?1 threads that are not inline, the newest
+// first, ?2 of them, through comments_subject.
+const commentsSQL = `SELECT ` + commentColumns + `
+	FROM comments c LEFT JOIN page_comment_threads t ON t.comment_id = c.id
+	WHERE c.subject_id = ?1 AND c.subject = 'page' AND coalesce(t.parent_id, '') = ''
+		AND NOT EXISTS (SELECT 1 FROM page_inline i WHERE i.comment_id = c.id)
+	ORDER BY c.created_at DESC, c.rowid DESC LIMIT ?2`
+
+// repliesSQL reads the replies to the threads ?1.
+const repliesSQL = `SELECT ` + commentColumns + `
+	FROM page_comment_threads t JOIN comments c ON c.id = t.comment_id
+	WHERE t.parent_id IN (SELECT value FROM json_each(?1))`
+
+func scanComments(rows *sql.Rows, err error) ([]Comment, error) {
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	var out []Comment
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var c Comment
+		var body string
+		var created, edited int64
+		if err := rows.Scan(&c.ID, &c.Parent, &c.Author, &body, &created, &edited, &c.Deleted, &c.Hidden); err != nil {
 			return nil, err
 		}
-		inline[id] = true
+		c.Body, c.CreatedAt = json.RawMessage(body), time.UnixMilli(created)
+		if edited > 0 {
+			c.EditedAt = time.UnixMilli(edited)
+		}
+		out = append(out, c)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(list, func(c Comment) bool { return inline[c.ID] }), nil
+	return out, rows.Err()
 }
 
 // allComments are a page's comments, inline ones too.
