@@ -2,6 +2,12 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- The board's done column shows the issues resolved in the last 14 days without an active sprint, and a column 200 cards, each with a link to the rest in the issue list (FR-40.5).
+- The backlog shows 200 issues in no sprint and "Show more" (FR-45.1); an issue shows its 50 newest comments and "Show older comments" (FR-65.2).
+- The issue list counts to "1000+", and a text filter looks through the newest 5,000 issues (FR-54.4). Migration 104 runs at startup.
+
 ## v0.8.1 (2026-12-22)
 
 - The API renames pages (`PUT` with `title`) and moves them to the trash (`DELETE`); MCP adds `update_page`, `delete_page` and `update_project`, so agents fix their own mistakes (FR-158.7 to FR-158.9, FR-159.5).
