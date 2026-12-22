@@ -368,7 +368,7 @@ func TestGoneTokens(t *testing.T) {
 	auth := tokens.NewAuth(e.DB.R, false)
 	fctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	go auth.Follow(fctx, e.W)
+	go auth.Follow(fctx, e.W)()
 	keep := func(id int64, person string) {
 		e.Do(t, writer.Func(func(tx *writer.Tx) error {
 			_, err := tx.Exec(`INSERT INTO api_idempotency (token, person, key, route, body_hash, status, response, at) VALUES (?, ?, 'k', 'POST /x', x'00', 200, x'7b7d', ?)`,

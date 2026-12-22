@@ -112,15 +112,20 @@ func (a *Auth) LastUsed(id int64) time.Time {
 	return a.used[id]
 }
 
-// Follow forgets the last uses of tokens that go (Gone) until ctx ends
-// or the writer stops. Should it miss one, Uses drops it: its row is gone.
-func (a *Auth) Follow(ctx context.Context, w *writer.Writer) {
-	for g := range w.Subscribe[Gone](ctx, 64) {
-		a.mu.Lock()
-		for _, id := range g.Tokens {
-			delete(a.used, id)
+// Follow subscribes to the tokens that go (Gone) and returns the loop
+// that forgets their last uses until ctx ends or the writer stops. The
+// subscription starts before Follow returns, so no Gone committed after
+// it is missed. Should one be missed, Uses drops it: its row is gone.
+func (a *Auth) Follow(ctx context.Context, w *writer.Writer) func() {
+	gone := w.Subscribe[Gone](ctx, 64)
+	return func() {
+		for g := range gone {
+			a.mu.Lock()
+			for _, id := range g.Tokens {
+				delete(a.used, id)
+			}
+			a.mu.Unlock()
 		}
-		a.mu.Unlock()
 	}
 }
 
