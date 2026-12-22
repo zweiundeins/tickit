@@ -631,7 +631,7 @@ Must · Source: inferred (Confluence); `lith:skills/lith/SKILL.md` rule 5 · Tod
 Must · Source: inferred (Confluence); analysis decision 13 · Today: missing.
 
 1. A page keeps versions: under Q18's proposal, a new version is cut when nobody has edited for 60 seconds, when the last editor leaves, and when someone clicks "Save version" with an optional message.
-2. The page's history lists every version with number, editors, time and message.
+2. The page's history lists every version with number, editors, time and message, the newest 50 first, and "Show older versions" adds 50 more.
 3. Any version opens read-only, with its number and "This is an old version" and a link to the current one.
 
 #### FR-88 Compare versions
@@ -648,6 +648,7 @@ Should · Source: inferred (Confluence) · Today: missing.
 Should · Source: inferred (Confluence) · Today: missing.
 
 1. Below the page, people comment and reply one level deep, as FR-65 and FR-66 say for issues.
+2. The page shows its newest 50 threads; "Show older comments" adds 50 more.
 
 #### FR-91 Inline comments
 Could · Source: inferred (Confluence) · Today: missing.

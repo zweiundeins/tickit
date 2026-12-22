@@ -6,6 +6,7 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 
 - Search reads at most 500 hits of each kind, best first, and says "500+" past that; open results render again only for the issues they show.
 - A page's tree reads only the pages it shows. Migration 105 runs at startup.
+- A page shows its newest 50 comments and its history the newest 50 versions, with links that show older ones.
 
 ## v0.8.1 (2026-12-22)
 

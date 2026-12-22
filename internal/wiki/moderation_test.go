@@ -29,7 +29,10 @@ func TestHideVersion(t *testing.T) {
 	e.must(HideVersion{By: e.by(moderator), Page: p, Number: 2, Hidden: true, Reason: "spam"})
 	hidden := func() map[int]bool {
 		var vs []VersionInfo
-		e.View(t, func(tx *sql.Tx) (err error) { vs, err = Versions(context.Background(), tx, p); return err })
+		e.View(t, func(tx *sql.Tx) (err error) {
+			vs, _, err = Versions(context.Background(), tx, p, MaxShown, true)
+			return err
+		})
 		m := map[int]bool{}
 		for _, v := range vs {
 			m[v.Number] = v.Hidden

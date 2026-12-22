@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -507,5 +508,59 @@ func TestPickIssuesReadable(t *testing.T) {
 	}))
 	if _, body := webtest.Get(t, g, e.URL+"/wiki/pick?kind=issue&q=web-1"); strings.Contains(body, "WEB-1") || strings.Contains(body, summary) {
 		t.Errorf("a closed project's issue offered to a guest: %s", body)
+	}
+}
+
+// TICK-24: a page shows its newest wiki.Shown threads and its history the
+// newest wiki.Shown versions, each with a link that shows older ones too
+// and a view that follows new ones.
+func TestPageShowsNewest(t *testing.T) {
+	e := startWiki(t)
+	c := webtest.Client(t)
+	webtest.Get(t, c, e.URL+"/")
+	space, home := wikiSpace(t, e, c, "ENG")
+	page := wikiPage(t, e, c, space, home, "Notes")
+	ada := people.Seeded[0]
+	e.Do(t, people.SeedPeople{At: time.Now()})
+	for i := range wiki.Shown + 2 {
+		e.Do(t, wiki.AddComment{By: wikiBy(ada, fmt.Sprint("c", i)), Page: page, Body: tracker.PlainDoc(fmt.Sprintf("Remark %03d", i))})
+	}
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		for n := 2; n <= wiki.Shown+3; n++ {
+			if _, err := tx.Exec(`INSERT INTO page_versions (page_id, number, upto, title, doc, reason, created_by, created_at)
+				VALUES (?, ?, 1, 'Notes', '{"type":"doc","content":[{"type":"paragraph"}]}', 'save', ?, ?)`, page, n, ada.ID, n); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	url := wiki.PageURL("ENG", page, "Notes")
+	_, html := webtest.Get(t, c, e.URL+url)
+	older := `href="?comments=` + strconv.Itoa(2*wiki.Shown) + `#page-comments"`
+	if strings.Contains(html, "Remark 000") || strings.Contains(html, "Remark 001") || !strings.Contains(html, "Remark 002") || !strings.Contains(html, older) {
+		t.Errorf("the newest comments and a link to older ones: %v %v", strings.Contains(html, "Remark 001"), strings.Contains(html, older))
+	}
+	_, html = webtest.Get(t, c, e.URL+url+"?comments="+strconv.Itoa(2*wiki.Shown))
+	if !strings.Contains(html, "Remark 000") || strings.Contains(html, "Show older comments") || !strings.Contains(html, `page:`+page+`.`+strconv.Itoa(2*wiki.Shown)) {
+		t.Errorf("all comments: %v", strings.Contains(html, "Remark 000"))
+	}
+	events := webtest.Listen(t, c, e.URL+"/stream?tab=t1&v=page:"+page+"."+strconv.Itoa(2*wiki.Shown), nil)
+	webtest.Next(t, events, `id="page-comments"`)
+	e.Do(t, wiki.AddComment{By: wikiBy(ada, "late"), Page: page, Body: tracker.PlainDoc("A late remark")})
+	if frame := webtest.Next(t, events, "A late remark"); !strings.Contains(frame, "Remark 000") {
+		t.Errorf("the wider view lost the oldest")
+	}
+
+	_, html = webtest.Get(t, c, e.URL+"/spaces/ENG/pages/"+page+"/history")
+	if n := strings.Count(html, `name="from"`); n != wiki.Shown || !strings.Contains(html, `href="?versions=`+strconv.Itoa(2*wiki.Shown)+`"`) ||
+		strings.Contains(html, "Compare from version 1\"") || !strings.Contains(html, "_wk: {cmp: {from: &#39;"+strconv.Itoa(wiki.Shown+2)) {
+		t.Errorf("the history shows %d versions", n)
+	}
+	_, html = webtest.Get(t, c, e.URL+"/spaces/ENG/pages/"+page+"/history?versions="+strconv.Itoa(2*wiki.Shown))
+	if n := strings.Count(html, `name="from"`); n != wiki.Shown+3 || strings.Contains(html, "Show older versions") {
+		t.Errorf("all of the history: %d versions", n)
+	}
+	if code, _ := webtest.Get(t, c, e.URL+"/stream?tab=t2&v=history:"+page+".7"); code != http.StatusBadRequest {
+		t.Errorf("a count off the steps: %d", code)
 	}
 }

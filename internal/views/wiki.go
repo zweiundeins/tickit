@@ -68,6 +68,8 @@ type PageProps struct {
 	Body     PageBody
 	Refs     PageRefs
 	Comments []CommentItem
+	// OlderComments is the address that shows older threads too, if any.
+	OlderComments string
 	// Inline are the page's inline comments (FR-91).
 	Inline []InlineItem
 	// Spaces and Pages are the targets of the Move dialog.
@@ -339,6 +341,8 @@ func (h EditorHost) label() string {
 type VersionsProps struct {
 	PageProps
 	Versions []VersionItem
+	// Older is the address that shows older versions too, if any.
+	Older string
 }
 
 // VersionItem is a version in the history.

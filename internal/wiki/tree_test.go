@@ -3,9 +3,12 @@ package wiki
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/zweiundeins/lith/writer"
 )
 
 // FR-78.1, TICK-24: a page's tree reads the top level, its ancestors'
@@ -99,6 +102,93 @@ func TestTreePlans(t *testing.T) {
 		if !strings.Contains(plan, "pages_children") && strings.Contains(c.query, "FROM pages") {
 			t.Errorf("no index: %s", plan)
 		}
+		for _, part := range strings.Split(plan, "; ") {
+			if strings.HasPrefix(part, "SCAN ") && !strings.Contains(part, "json_each") || strings.Contains(part, "TEMP B-TREE") {
+				t.Errorf("%s: %s", c.query, plan)
+			}
+		}
+	}
+}
+
+// TICK-24: a page's history and comments read their newest Shown and say
+// there are more; ClampShown keeps a count to steps of Shown.
+func TestShown(t *testing.T) {
+	e := newEnv(t)
+	sp, _ := e.space("ENG", true)
+	p := e.page(sunny, CreatePage{Space: sp, Title: "Notes", Doc: paras("One")})
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		for n := 2; n <= Shown+5; n++ {
+			hidden := any(nil)
+			if n == Shown+5 {
+				hidden = 1
+			}
+			if _, err := tx.Exec(`INSERT INTO page_versions (page_id, number, upto, title, doc, reason, created_by, created_at, hidden_at)
+				VALUES (?, ?, 1, 'Notes', '{"type":"doc"}', 'save', ?, ?, ?)`, p, n, sunny.ID, n, hidden); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	versions := func(n int, hidden bool) (vs []VersionInfo, more bool) {
+		e.View(t, func(tx *sql.Tx) (err error) {
+			vs, more, err = Versions(context.Background(), tx, p, n, hidden)
+			return err
+		})
+		return vs, more
+	}
+	if vs, more := versions(Shown, true); len(vs) != Shown || !more || vs[0].Number != Shown+5 || !vs[0].Hidden {
+		t.Errorf("staff: %d, more %v, first %+v", len(vs), more, vs[0])
+	}
+	if vs, more := versions(Shown, false); len(vs) != Shown || !more || vs[0].Number != Shown+4 {
+		t.Errorf("readers: %d, more %v, first %d", len(vs), more, vs[0].Number)
+	}
+	if vs, more := versions(2*Shown, false); len(vs) != Shown+4 || more || vs[len(vs)-1].Number != 1 {
+		t.Errorf("all: %d, more %v", len(vs), more)
+	}
+
+	var first, last string
+	for i := range Shown + 3 {
+		id := e.result(AddComment{By: e.by(viewer), Page: p, Body: paras(fmt.Sprint("Comment ", i))})["id"]
+		if i == 0 {
+			first = id
+		}
+		last = id
+	}
+	e.result(AddComment{By: e.by(member), Page: p, Parent: last, Body: paras("A reply")})
+	e.result(AddComment{By: e.by(member), Page: p, Parent: first, Body: paras("An old reply")})
+	comments := func(n int) (list []Comment, more bool) {
+		e.View(t, func(tx *sql.Tx) (err error) { list, more, err = Comments(context.Background(), tx, p, n); return err })
+		return list, more
+	}
+	list, more := comments(Shown)
+	if len(list) != Shown || !more || list[len(list)-1].ID != last || len(list[len(list)-1].Replies) != 1 {
+		t.Fatalf("the newest: %d, more %v", len(list), more)
+	}
+	if !list[0].CreatedAt.Before(list[1].CreatedAt) && list[0].CreatedAt != list[1].CreatedAt {
+		t.Errorf("not in the order they came")
+	}
+	if list, more := comments(2 * Shown); len(list) != Shown+3 || more || list[0].ID != first || len(list[0].Replies) != 1 {
+		t.Errorf("all: %d, more %v", len(list), more)
+	}
+	for in, want := range map[int]int{0: Shown, 1: Shown, Shown + 1: 2 * Shown, 1 << 30: MaxShown} {
+		if got := ClampShown(in); got != want {
+			t.Errorf("ClampShown(%d) = %d, want %d", in, got, want)
+		}
+	}
+}
+
+// TICK-24: the reads of a page's history and comments go through indexes.
+func TestShownPlans(t *testing.T) {
+	e := newEnv(t)
+	for _, c := range []struct {
+		query string
+		args  []any
+	}{
+		{commentsSQL, []any{"p", 51}},
+		{repliesSQL, []any{`["a", "b"]`}},
+		{versionsSQL, []any{"p", false, 51}},
+	} {
+		plan := e.Plan(t, c.query, c.args...)
 		for _, part := range strings.Split(plan, "; ") {
 			if strings.HasPrefix(part, "SCAN ") && !strings.Contains(part, "json_each") || strings.Contains(part, "TEMP B-TREE") {
 				t.Errorf("%s: %s", c.query, plan)

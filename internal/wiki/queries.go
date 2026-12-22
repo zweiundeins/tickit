@@ -375,12 +375,28 @@ type VersionInfo struct {
 	Hidden  bool            // by a moderator (moderation.go)
 }
 
-// Versions lists a page's versions, the newest first.
-func Versions(ctx context.Context, q sqlite.Querier, page string) ([]VersionInfo, error) {
-	rows, err := q.QueryContext(ctx, `SELECT number, upto, title, editors, message, reason, created_by, created_at, hidden_at IS NOT NULL
-		FROM page_versions WHERE page_id = ? ORDER BY number DESC`, page)
+// A page shows its newest versions and comments in steps of Shown, at
+// most MaxShown (TICK-24).
+const (
+	Shown    = 50
+	MaxShown = 1000
+)
+
+// ClampShown is n as a count of what a page shows: a step of Shown from
+// Shown to MaxShown.
+func ClampShown(n int) int {
+	return min(max(Shown, (n+Shown-1)/Shown*Shown), MaxShown)
+}
+
+const versionsSQL = `SELECT number, upto, title, editors, message, reason, created_by, created_at, hidden_at IS NOT NULL
+	FROM page_versions WHERE page_id = ?1 AND (?2 OR hidden_at IS NULL) ORDER BY number DESC LIMIT ?3`
+
+// Versions lists a page's newest n versions, the newest first, and
+// whether it has older ones; those a moderator hid only with hidden.
+func Versions(ctx context.Context, q sqlite.Querier, page string, n int, hidden bool) ([]VersionInfo, bool, error) {
+	rows, err := q.QueryContext(ctx, versionsSQL, page, hidden, n+1)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
 	var out []VersionInfo
@@ -389,13 +405,16 @@ func Versions(ctx context.Context, q sqlite.Querier, page string) ([]VersionInfo
 		var editors string
 		var at int64
 		if err := rows.Scan(&v.Number, &v.Upto, &v.Title, &editors, &v.Message, &v.Reason, &v.By, &at, &v.Hidden); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		json.Unmarshal([]byte(editors), &v.Editors)
 		v.At = time.UnixMilli(at)
 		out = append(out, v)
 	}
-	return out, rows.Err()
+	if len(out) > n {
+		return out[:n], true, rows.Err()
+	}
+	return out, false, rows.Err()
 }
 
 // Version reads one version with its document.
@@ -428,30 +447,77 @@ type Comment struct {
 	Replies            []Comment
 }
 
-// Comments lists a page's comments in the order they came, each with its
-// replies; the inline ones are InlineComments'.
-func Comments(ctx context.Context, q sqlite.Querier, page string) ([]Comment, error) {
-	list, err := allComments(ctx, q, page)
+// Comments lists a page's newest n threads in the order they came, each
+// with its replies, and whether it has older ones; the inline ones are
+// InlineComments'.
+func Comments(ctx context.Context, q sqlite.Querier, page string, n int) ([]Comment, bool, error) {
+	top, err := scanComments(q.QueryContext(ctx, commentsSQL, page, n+1))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	inline := map[string]bool{}
-	rows, err := q.QueryContext(ctx, `SELECT comment_id FROM page_inline WHERE page_id = ?`, page)
+	more := len(top) > n
+	if more {
+		top = top[:n]
+	}
+	slices.Reverse(top)
+	ids := make([]string, len(top))
+	for i, c := range top {
+		ids[i] = c.ID
+	}
+	list, _ := json.Marshal(ids)
+	replies, err := scanComments(q.QueryContext(ctx, repliesSQL, string(list)))
+	if err != nil {
+		return nil, false, err
+	}
+	slices.SortFunc(replies, func(a, b Comment) int { return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID)) })
+	at := map[string]int{}
+	for i, c := range top {
+		at[c.ID] = i
+	}
+	for _, r := range replies {
+		if i, ok := at[r.Parent]; ok {
+			top[i].Replies = append(top[i].Replies, r)
+		}
+	}
+	return top, more, nil
+}
+
+const commentColumns = `c.id, coalesce(t.parent_id, ''), c.author, coalesce(c.body, ''), c.created_at, coalesce(c.edited_at, 0),
+	c.deleted_at IS NOT NULL, c.hidden_at IS NOT NULL`
+
+// commentsSQL reads a page's ?1 threads that are not inline, the newest
+// first, ?2 of them, through comments_subject.
+const commentsSQL = `SELECT ` + commentColumns + `
+	FROM comments c LEFT JOIN page_comment_threads t ON t.comment_id = c.id
+	WHERE c.subject_id = ?1 AND c.subject = 'page' AND coalesce(t.parent_id, '') = ''
+		AND NOT EXISTS (SELECT 1 FROM page_inline i WHERE i.comment_id = c.id)
+	ORDER BY c.created_at DESC, c.rowid DESC LIMIT ?2`
+
+// repliesSQL reads the replies to the threads ?1.
+const repliesSQL = `SELECT ` + commentColumns + `
+	FROM page_comment_threads t JOIN comments c ON c.id = t.comment_id
+	WHERE t.parent_id IN (SELECT value FROM json_each(?1))`
+
+func scanComments(rows *sql.Rows, err error) ([]Comment, error) {
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	var out []Comment
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var c Comment
+		var body string
+		var created, edited int64
+		if err := rows.Scan(&c.ID, &c.Parent, &c.Author, &body, &created, &edited, &c.Deleted, &c.Hidden); err != nil {
 			return nil, err
 		}
-		inline[id] = true
+		c.Body, c.CreatedAt = json.RawMessage(body), time.UnixMilli(created)
+		if edited > 0 {
+			c.EditedAt = time.UnixMilli(edited)
+		}
+		out = append(out, c)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(list, func(c Comment) bool { return inline[c.ID] }), nil
+	return out, rows.Err()
 }
 
 // allComments are a page's comments, inline ones too.
