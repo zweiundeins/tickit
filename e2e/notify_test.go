@@ -14,6 +14,7 @@ import (
 	"github.com/zweiundeins/lith/writer"
 
 	"github.com/zweiundeins/tickit/internal/browsertest"
+	"github.com/zweiundeins/tickit/internal/demo"
 	"github.com/zweiundeins/tickit/internal/notify"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tabs"
@@ -260,5 +261,49 @@ func TestNotifyShots(t *testing.T) {
 			}
 			page.Close(t)
 		}
+	}
+}
+
+// FR-59, NFR-56: the home page's parts that two views patch (the
+// person's, #home-work, and the projects and spaces, #home-scopes) lay out
+// as one grid: on a desktop the counts and the person's lists span it and
+// projects and spaces sit side by side, on a phone everything stacks.
+func TestHomeLayout(t *testing.T) {
+	d := webtest.Start(t)
+	if _, err := demo.Seed(context.Background(), d.W, d.Server.Demo().Content(), time.Now(), 1); err != nil {
+		t.Fatal(err)
+	}
+	b := browsertest.Start(t)
+	for _, size := range []struct {
+		w, h  int
+		phone bool
+	}{{1280, 800, false}, {390, 844, true}} {
+		p := b.NewPage(t, size.w, size.h)
+		p.Navigate(t, d.URL+"/")
+		ready(t, p, `document.querySelector('#home-scopes a[href^="/projects/"]') && document.querySelector('#home-scopes a[href^="/spaces/"]')`)
+		var g struct {
+			Work, Stats, Assigned, Viewed, Projects, Spaces struct{ Left, Top, Width, Bottom float64 }
+		}
+		p.Eval(t, `(() => {
+			const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return {Left: b.left, Top: b.top, Width: b.width, Bottom: b.bottom} }
+			return {Work: r('.tk-home__work'), Stats: r('#home-work > .tk-stats'), Assigned: r('[aria-labelledby="home-assigned"]'), Viewed: r('[aria-labelledby="home-viewed"]'),
+				Projects: r('[aria-labelledby="home-projects"]'), Spaces: r('[aria-labelledby="home-spaces"]')}
+		})()`, &g)
+		near := func(a, b float64) bool { return a-b < 1 && b-a < 1 }
+		for name, w := range map[string]float64{"counts": g.Stats.Width, "assigned": g.Assigned.Width, "viewed": g.Viewed.Width} {
+			if !near(w, g.Work.Width) {
+				t.Errorf("%dpx: %s is %.0fpx wide in a grid of %.0fpx", size.w, name, w, g.Work.Width)
+			}
+		}
+		if g.Projects.Top < g.Viewed.Bottom {
+			t.Errorf("%dpx: projects start above the person's lists end", size.w)
+		}
+		switch {
+		case size.phone && (!near(g.Projects.Width, g.Work.Width) || g.Spaces.Top < g.Projects.Bottom):
+			t.Errorf("%dpx: projects and spaces do not stack: %+v %+v", size.w, g.Projects, g.Spaces)
+		case !size.phone && (!near(g.Projects.Top, g.Spaces.Top) || g.Projects.Width > g.Work.Width*0.6):
+			t.Errorf("%dpx: projects and spaces are not side by side: %+v %+v", size.w, g.Projects, g.Spaces)
+		}
+		noErrors(t, p)
 	}
 }
