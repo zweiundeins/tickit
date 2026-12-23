@@ -198,6 +198,7 @@ var statusIDs = map[string]string{
 	"In Review":                tracker.StatusInReview,
 	"Blocked":                  tracker.StatusBlocked,
 	"Done":                     tracker.StatusDone,
+	"Won't Do":                 tracker.StatusWontDo,
 }
 
 var linkTypes = map[string]tracker.LinkType{"blocks": tracker.Blocks, "relates to": tracker.RelatesTo, "duplicates": tracker.Duplicates}

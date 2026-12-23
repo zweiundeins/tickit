@@ -20,7 +20,7 @@ var files embed.FS
 // The default workflow (section 4.2), in order, and the other fixed lists.
 var (
 	Types      = []string{"Epic", "Story", "Task", "Bug", "Subtask"}
-	Statuses   = []string{"Backlog", "Selected for Development", "To Do", "In Progress", "In Review", "Blocked", "Done"}
+	Statuses   = []string{"Backlog", "Selected for Development", "To Do", "In Progress", "In Review", "Blocked", "Done", "Won't Do"}
 	Priorities = []string{"Low", "Medium", "High", "Critical"}
 	LinkTypes  = []string{"blocks", "relates to", "duplicates"}
 	ImageKinds = []string{"diagram", "screenshot", "photo"}
@@ -34,7 +34,7 @@ func Category(status string) string {
 		return "To Do"
 	case "In Progress", "In Review", "Blocked":
 		return "In Progress"
-	case "Done":
+	case "Done", "Won't Do":
 		return "Done"
 	}
 	return ""
@@ -505,14 +505,14 @@ func (c *Content) Page(space, title string) *Page {
 	return &c.Pages[i]
 }
 
-// Resolved returns when the issue entered Done for the last time, if it is
-// done.
+// Resolved returns when the issue entered the Done category for the last
+// time, if it is done.
 func (is *Issue) Resolved() (When, bool) {
-	if is.Status != "Done" {
+	if Category(is.Status) != "Done" {
 		return When{}, false
 	}
 	for i := len(is.History) - 1; i >= 0; i-- {
-		if h := is.History[i]; h.Field == "status" && h.To == "Done" {
+		if h := is.History[i]; h.Field == "status" && Category(h.To) == "Done" {
 			return h.At, true
 		}
 	}

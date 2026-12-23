@@ -223,7 +223,7 @@ func (c *Content) checkIssue(is *Issue) []error {
 			fail("history ends with %s %q, the issue has %q", f, cur[f], is.Value(f))
 		}
 	}
-	if _, ok := is.Resolved(); ok != (is.Status == "Done") {
+	if _, ok := is.Resolved(); ok != (Category(is.Status) == "Done") {
 		fail("resolved does not match status %s", is.Status)
 	}
 

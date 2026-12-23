@@ -76,7 +76,7 @@ func TestIssueCounts(t *testing.T) {
 			if len(is.Labels) > 0 {
 				labelled++
 			}
-			if is.Due != nil && *is.Due < 0 && is.Status != "Done" {
+			if is.Due != nil && *is.Due < 0 && Category(is.Status) != "Done" {
 				overdue++
 			}
 			if is.Type == "Story" && is.Points != nil {
@@ -99,7 +99,7 @@ func TestIssueCounts(t *testing.T) {
 			got  map[string]int
 		}{{"type", Types, types}, {"status", Statuses, statuses}, {"priority", Priorities, priorities}} {
 			for _, w := range list.want {
-				if list.got[w] == 0 {
+				if list.got[w] == 0 && w != "Won't Do" { // two duplicates in WEB and APP have it
 					t.Errorf("%s: no issue with %s %s", p.Key, list.name, w)
 				}
 			}

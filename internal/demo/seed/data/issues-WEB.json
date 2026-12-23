@@ -1322,7 +1322,7 @@
       "key": "WEB-39",
       "type": "Bug",
       "summary": "Customers report socks as sold out",
-      "status": "Done",
+      "status": "Won't Do",
       "priority": "High",
       "assignee": "",
       "reporter": "s-priya",
@@ -1337,7 +1337,7 @@
       "created": "-19d 06:50",
       "description": "",
       "history": [
-        {"at": "-19d 07:10", "by": "s-lena", "field": "status", "from": "To Do", "to": "Done"}
+        {"at": "-19d 07:10", "by": "s-lena", "field": "status", "from": "To Do", "to": "Won't Do"}
       ],
       "links": [
         {"type": "duplicates", "key": "WEB-38", "by": "s-lena", "at": "-19d 07:10"}

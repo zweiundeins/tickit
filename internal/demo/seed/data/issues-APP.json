@@ -1030,7 +1030,7 @@
       "key": "APP-33",
       "type": "Bug",
       "summary": "App checkout total differs from the web shop by 0.05",
-      "status": "Done",
+      "status": "Won't Do",
       "priority": "Medium",
       "assignee": "",
       "reporter": "s-lena",
@@ -1045,7 +1045,7 @@
       "created": "-11d 15:00",
       "description": "",
       "history": [
-        {"at": "-11d 15:20", "by": "s-mateo", "field": "status", "from": "To Do", "to": "Done"}
+        {"at": "-11d 15:20", "by": "s-mateo", "field": "status", "from": "To Do", "to": "Won't Do"}
       ],
       "links": [
         {"type": "duplicates", "key": "WEB-44", "by": "s-mateo", "at": "-11d 15:20"}
