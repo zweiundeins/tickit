@@ -119,7 +119,7 @@ Moderators and site admins also hold the rights of their roles in each project a
 - Priorities, in order of severity: Low, Medium (the default), High, Critical (`internal/issues/model.go:31-45`).
 - The version counts the events of the issue's stream; a page sends the version it showed with each change (MP-08).
 
-**Workflow and status.** Each project has one workflow: an ordered list of statuses, each with a category (To Do, In Progress or Done), and the allowed transitions. The default workflow holds tickit's seven statuses (`internal/issues/model.go:9-29`): Backlog, Selected for Development and To Do in the To Do category; In Progress, In Review and Blocked in In Progress; Done in Done. Every transition is allowed. A new issue starts in To Do (`internal/issues/commands.go:122`). Entering the Done category sets resolved at; leaving it clears it.
+**Workflow and status.** Each project has one workflow: an ordered list of statuses, each with a category (To Do, In Progress or Done), and the allowed transitions. The default workflow holds tickit's seven statuses (`internal/issues/model.go:9-29`): Backlog, Selected for Development and To Do in the To Do category; In Progress, In Review and Blocked in In Progress; Done and Won't Do in Done (Won't Do is dropped, FR-157.10). Every transition is allowed. A new issue starts in To Do (`internal/issues/commands.go:122`). Entering the Done category sets resolved at; leaving it clears it.
 
 **Issue link.** Two issues and a link type: blocks and is blocked by, relates to, duplicates and is duplicated by. Shown on both issues with the inverse wording. No link to itself, no duplicate pair.
 
@@ -362,7 +362,7 @@ Won't for now · Source: `web/ui/pages/create_ticket.templ:33`; `internal/routes
 #### FR-35 Default workflow
 Must · Source: `internal/issues/model.go:9-29`; `internal/issues/commands.go:92-119` · Today: partly works. The seven statuses exist and are validated; there are no categories and no transition rules.
 
-1. Every project starts with the default workflow of section 4.2: seven statuses in three categories, every transition allowed.
+1. Every project starts with the default workflow of section 4.2: eight statuses in three categories, every transition allowed.
 2. A status not in the project's workflow is refused.
 3. Lists sort statuses in workflow order, not alphabetically.
 
@@ -388,7 +388,7 @@ Should · Source: inferred (Jira) · Today: missing.
 #### FR-40 Kanban board
 Must · Source: inferred (Jira) · Today: missing.
 
-1. Every project has a board with one column per status of the To Do, In Progress and Done categories except Backlog, in workflow order; each column shows its issue count.
+1. Every project has a board with one column per status of the To Do, In Progress and Done categories except Backlog, in workflow order (a dropped status shares the column of Done, FR-157.10); each column shows its issue count.
 2. A card shows type icon, key, summary, priority, assignee's avatar, labels, due date and, when set, epic and story points.
 3. A click on a card opens the issue in a side panel (FR-13.2).
 4. The people on the board appear above it (MP-02); with 200 issues the board renders within the budget of NFR-38.
@@ -1001,6 +1001,8 @@ Should · Source: a private instance, where coding agents and nightly checks kee
 7. An issue may have a session, the name of the agent session that owns it: the one that comes back to it, and to which reminders of its due date and answers to its questions go (on the owner's instance, many sessions act with one token, so the person alone does not tell them apart). A session has 1 to 64 letters, digits and the characters `. _ : -`, and is not `none`; a malformed one is refused on `session`. It is a field of the issue like the due date: set by `POST /api/v1/issues`, `PATCH` and the upsert of FR-157.4 (`null` clears it), checked against `If-Match` (FR-151.7), changed on the issue page and the panel as "Session" with MP-08's conflict check, and in the issue's history. The issue page and the panel show it when the issue has one, its project has a default session, or another issue of the project has one, so a project that uses none (the demo's) shows no empty field.
 8. A project may have a default session, by the same rules: set by its Admin in the settings' Details (which show the field without the demo, or once it is set, since the demo has no API to use it), by `POST /api/v1/projects` and `create_project`, and by `PATCH /api/v1/projects/{key}` (`default_session`, `null` clears it); `GET /api/v1/projects` and `list_projects` show it. An issue created in the project without a session gets the default, in the command that creates it, through the pages, the API and the upsert alike; a change of the default changes no issue.
 9. `GET /api/v1/issues?session=` and `search_issues` with `session` filter by session, exactly: several names, repeated or separated by commas, match any of them, and `none` matches the issues without one. The issue list takes `session=` too and offers a Session filter under "More filters" once an issue it can show has a session. The API's issues and `search_issues`' and `get_issue`'s answers show `session`; the MCP tools `create_issue`, `update_issue` and `upsert_issue` take it, and the server's instructions say in one sentence what it is.
+10. A status of the Done category may be dropped: it closes an issue without doing it, as Won't Do. The default workflow ends in Won't Do, dropped, after Done and in Done's board column, with the id `wont-do` that adding the name gives in any project. A dropped status shows with the neutral lozenge, muted and with a cross for a marker, wherever statuses show; its issue's key is struck through as a done one's (FR-11.4). A project's Admin sets the flag in the workflow settings ("Dropped"), which refuse it on a status outside Done, and `POST /api/v1/projects` takes `dropped` on each status. A dropped issue is resolved (FR-38) and counts as resolved and closed everywhere, but its story points count in neither the sprint's points nor its points done (FR-46.2). `GET /api/v1/projects` and `list_projects` show `dropped`.
+11. `POST /api/v1/projects/{key}/statuses` with a name, a category, `attention`, `dropped` and an optional `column` (a board column by id or name) adds the status to an existing project's workflow as the settings do, in that column or one of its own, in one command with the project Admin's right, and answers it with 201. A name the workflow has, in any case, answers that status with 200 and changes nothing. There is no MCP tool for it.
 
 #### FR-158 Wiki pages through the API and MCP
 Should · Source: the owner's work log, a page per project that sessions append to (18 December 2026) · Today: missing.

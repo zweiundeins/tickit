@@ -2,6 +2,11 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- Won't Do: a Done status can be dropped, shown neutral instead of green and left out of a sprint's points; new projects end their workflow in Won't Do (FR-157.10). Migration 106 runs at startup.
+- `POST /api/v1/projects/{key}/statuses` adds a status to an existing project, idempotent by name, so existing projects get Won't Do (FR-157.11).
+
 ## v0.9.0 (2026-12-23)
 
 - A done issue's key is struck through wherever it shows (FR-11.4).
