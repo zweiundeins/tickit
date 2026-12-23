@@ -285,7 +285,7 @@ templ issueTable(p Props, n int) {
 					<td>
 						@ui.TypeIcon(s.Type)
 					</td>
-					<td class="tk-key">{ s.Key }</td>
+					<td class="tk-key" data-done?={ s.Cat == ui.Done }>{ s.Key }</td>
 					<td class="tk-grow"><a href={ templ.SafeURL("/" + s.Key) }>{ s.Summary }</a></td>
 					<td>
 						@ui.StatusLozenge(s.Status, s.Cat)
@@ -371,10 +371,13 @@ templ issueParts(p Props) {
 					@ui.StatusLozenge("Blocked", ui.Attention)
 				</div>
 			}
-			@spec("Issue chips (FR-100): live, deleted, unknown, compact", "@ui.IssueChip(ui.IssueChipProps{Key, Summary, Type, Status, Category, Href})") {
+			@spec("Issue chips (FR-100): live, done, deleted, unknown, compact", "@ui.IssueChip(ui.IssueChipProps{Key, Summary, Type, Status, Category, Href})") {
 				<div class="stack">
 					<div>
 						@ui.IssueChip(find("WEB-12").chip())
+					</div>
+					<div>
+						@ui.IssueChip(find("WEB-9").chip())
 					</div>
 					<div class="cluster">
 						@ui.IssueChip(ui.IssueChipProps{Key: "WEB-4", Href: "/WEB-4", State: ui.ChipDeleted})

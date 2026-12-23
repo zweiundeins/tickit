@@ -25,7 +25,10 @@ templ BoardCard(p CardProps) {
 		}
 		{ p.SlotAttrs... }
 	>
-		<i></i><i data-type={ string(p.Type) } role="img" aria-label={ p.Type.Name() }></i><span class="tk-card__key">{ p.Key }</span>
+		<i></i><i data-type={ string(p.Type) } role="img" aria-label={ p.Type.Name() }></i><span class="tk-card__key" data-done?={ p.Done }>{ p.Key }</span>
+		if p.Done {
+			@DoneNote()
+		}
 		if p.Parent != "" {
 			<span class="tk-card__parent"><span class="visually-hidden">Subtask of </span>{ p.Parent }</span>
 		}

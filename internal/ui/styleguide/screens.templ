@@ -396,7 +396,7 @@ templ home(p Props) {
 				for _, s := range issues[:5] {
 					<li>
 						@ui.TypeIcon(s.Type)
-						<span class="tk-key mono">{ s.Key }</span>
+						<span class="tk-key mono" data-done?={ s.Cat == ui.Done }>{ s.Key }</span>
 						<a class="truncate" href={ templ.SafeURL("/" + s.Key) }>{ s.Summary }</a>
 						@ui.StatusLozenge(s.Status, s.Cat)
 					</li>

@@ -75,6 +75,12 @@ templ StatusGlyph(name string, c StatusCategory) {
 	<span class="tk-lozenge" data-cat={ c.attr() }><i data-cat={ c.attr() }></i> { name }</span>
 }
 
+// DoneNote says done to a screen reader after a struck key (data-done,
+// FR-11.4) whose status does not show beside it.
+templ DoneNote() {
+	<span class="visually-hidden">, done</span>
+}
+
 // ChipState is what became of the issue a chip names.
 type ChipState string
 
@@ -101,6 +107,12 @@ type IssueChipProps struct {
 	// Glyph draws the type as a mask of Glyphs, for rows that repeat
 	// chips many times a frame (a feed's window, NFR-37).
 	Glyph bool
+	// Done strikes the key (FR-11.4); a Category of Done does too.
+	Done bool
+}
+
+func (p IssueChipProps) done() bool {
+	return p.State == ChipLive && (p.Done || p.Category == Done)
 }
 
 // IssueChip is the chip documents render (a.issue-chip, docs/editor.md):
@@ -128,7 +140,10 @@ templ IssueChip(p IssueChipProps) {
 			@raw(typeSVG("", "tk-type", ""))
 		}
 		if p.Key != "" {
-			<span class="issue-chip__key">{ p.Key }</span>
+			<span class="issue-chip__key" data-done?={ p.done() }>{ p.Key }</span>
+			if p.done() && p.Status == "" {
+				@DoneNote()
+			}
 		}
 		switch p.State {
 			case ChipDeleted:
@@ -223,6 +238,8 @@ type CardProps struct {
 	Key, Summary, Href string
 	Type               IssueType
 	Priority           Priority
+	// Done: the issue's status is in the Done category (FR-11.4).
+	Done bool
 	// Assignee is nil when nobody is assigned. InRow leaves the face and
 	// "Unassigned" out, for a row that names its person (FR-44).
 	Assignee *Person
@@ -284,7 +301,10 @@ templ Card(p CardProps) {
 			<span class="tk-card__grip" aria-hidden="true"></span>
 			<div class="tk-card__top">
 				@TypeIcon(p.Type)
-				<span class="tk-card__key">{ p.Key }</span>
+				<span class="tk-card__key" data-done?={ p.Done }>{ p.Key }</span>
+				if p.Done {
+					@DoneNote()
+				}
 				if p.Parent != "" {
 					<span class="tk-card__parent"><span class="visually-hidden">Subtask of </span>{ p.Parent }</span>
 				}
@@ -355,6 +375,10 @@ type LaneProps struct {
 	WIP int
 	// Target lights the lane a dragged card is over.
 	Target bool
+	// Done marks every card's key in the lane as done (data-done-keys,
+	// FR-11.4): a column of Done statuses alone, whose name says so, in
+	// fewer bytes than a mark on each card (NFR-37.1).
+	Done bool
 	// CreateAttrs wire the lane's "+" (Create issue in this status); nil
 	// leaves the button out.
 	CreateAttrs templ.Attributes
@@ -395,7 +419,7 @@ templ Lane(p LaneProps) {
 		{ p.Attrs... }
 	>
 		@laneHead(p)
-		<ol class="tk-lane__cards" role="list">
+		<ol class="tk-lane__cards" role="list" data-done-keys?={ p.Done }>
 			{ children... }
 		</ol>
 		@laneNote(p)
@@ -465,7 +489,7 @@ templ LaneHead(p LaneProps) {
 // and the place a card drops into. Name, the column's, labels its list.
 templ LaneCell(p LaneProps) {
 	<div class="tk-lane" { p.Attrs... }>
-		<ol class="tk-lane__cards" role="list" aria-label={ p.Name }>
+		<ol class="tk-lane__cards" role="list" aria-label={ p.Name } data-done-keys?={ p.Done }>
 			{ children... }
 		</ol>
 	</div>

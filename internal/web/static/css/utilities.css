@@ -44,4 +44,13 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+
+	/* The key of an issue whose status is in the Done category, wherever
+	 * it shows, and the keys of a done column's cards (FR-11.4). The line
+	 * stays in forced colours. */
+	[data-done],
+	[data-done-keys] .tk-card__key {
+		color: var(--tk-text-muted);
+		text-decoration: line-through 2px currentColor;
+	}
 }

@@ -220,7 +220,7 @@ Plain tables (NFR-50). In cells: `.tk-key` for keys, `.tk-grow` for the column t
 @ui.Progress(5, 8, "Board v1")
 ```
 
-`IssueChipProps.Glyph` draws the type as a mask of `ui.Glyphs`, for rows that repeat chips (a feed's window). `IssueChip`, `Mention` and `PageLink` render the same elements as documents (`a.issue-chip[data-key]`, `a.mention[data-person]`, `a.page-link[data-page]`, see docs/editor.md), so one stylesheet serves both. A chip of a deleted or unknown issue says so (`State: ui.ChipDeleted`).
+The key of an issue whose status is in the Done category carries `data-done`, wherever it shows: chips (`IssueChipProps.Done`, or a `Category` of Done), cards (`CardProps.Done`), crumbs (`Crumb.Done`), table cells and lists. A board's column of Done statuses alone marks its list instead (`LaneProps.Done`, `data-done-keys`), which costs a frame of a hundred cards a few bytes rather than one mark a card (NFR-37.1). One rule in `utilities.css` strikes it and mutes it, the type icon stays as it is (FR-11.4). The strike is visual only: where the status does not show beside the key, `ui.DoneNote()` after it says ", done" to a screen reader. `IssueChipProps.Glyph` draws the type as a mask of `ui.Glyphs`, for rows that repeat chips (a feed's window). `IssueChip`, `Mention` and `PageLink` render the same elements as documents (`a.issue-chip[data-key]`, `a.mention[data-person]`, `a.page-link[data-page]`, see docs/editor.md), so one stylesheet serves both. A chip of a deleted or unknown issue says so (`State: ui.ChipDeleted`).
 
 ### Board
 

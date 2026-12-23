@@ -81,7 +81,7 @@ func (s issue) card(now time.Time, state ui.CardState, note string) ui.CardProps
 	c := ui.CardProps{
 		Key: s.Key, Summary: s.Summary, Href: "/" + s.Key, Type: s.Type, Priority: s.Prio,
 		Assignee: s.Who, Labels: s.Labels, Epic: s.Epic, Points: s.Points, Now: now,
-		State: state, Note: note, MenuID: "sg-card-menu", Overdue: s.Overdue,
+		State: state, Note: note, MenuID: "sg-card-menu", Overdue: s.Overdue, Done: s.Cat == ui.Done,
 	}
 	if s.DueIn != 0 {
 		c.Due = now.AddDate(0, 0, s.DueIn)

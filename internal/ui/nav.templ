@@ -77,6 +77,8 @@ type Crumb struct {
 	Label string
 	Href  string
 	Icon  string
+	// Done strikes an issue's key (FR-11.4).
+	Done bool
 }
 
 // Breadcrumbs is the trail to the current page; a last crumb without
@@ -95,12 +97,15 @@ templ Breadcrumbs(items []Crumb) {
 							{ c.Label }
 						</span>
 					} else {
-						<a href={ templ.SafeURL(c.Href) }>
+						<a href={ templ.SafeURL(c.Href) } data-done?={ c.Done }>
 							if c.Icon != "" {
 								@Icon(c.Icon)
 							}
 							{ c.Label }
 						</a>
+						if c.Done {
+							@DoneNote()
+						}
 					}
 				</li>
 			}
