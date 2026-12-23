@@ -124,6 +124,8 @@ func TestRebuild(t *testing.T) {
 	e.must(SetStatusCategory{By: e.by(admin), Project: e.web, Status: "in-qa", Category: Done})
 	e.must(SetStatusAttention{By: e.by(admin), Project: e.web, Status: StatusInReview, Attention: true})
 	e.must(SetStatusAttention{By: e.by(admin), Project: e.web, Status: "in-qa", Attention: true})
+	e.must(SetStatusDropped{By: e.by(admin), Project: e.web, Status: "in-qa", Dropped: true}) // FR-157.10
+	e.result(AddStatus{By: e.by(admin), Project: e.web, Name: "Duplicate", Category: Done, Dropped: true, Column: StatusDone})
 	e.must(RenameStatus{By: e.by(admin), Project: e.web, Status: StatusInReview, Name: "Code review"})
 	e.must(MoveStatus{By: e.by(admin), Project: e.web, Status: StatusToDo, Earlier: true})
 	e.must(SetTransitionRule{By: e.by(admin), Project: e.web, Status: StatusDone, From: []string{StatusInReview, StatusBlocked}})

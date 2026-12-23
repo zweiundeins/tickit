@@ -52,11 +52,11 @@ func TestWorkflowDeciders(t *testing.T) {
 	att.When(SetStatusAttention{Status: "nope", Attention: true}).ThenError(t, errNoStatus)
 
 	mv := eventstest.For(moveStatus).Given(webCreated)
-	order := []string{StatusBacklog, StatusToDo, StatusSelected, StatusInProgress, StatusInReview, StatusBlocked, StatusDone}
+	order := []string{StatusBacklog, StatusToDo, StatusSelected, StatusInProgress, StatusInReview, StatusBlocked, StatusDone, StatusWontDo}
 	mv.When(MoveStatus{Status: StatusToDo, Earlier: true}).
 		Then(t, StatusesOrdered{Order: order}, ColumnsOrdered{Order: []string{StatusToDo, StatusSelected, StatusInProgress, StatusInReview, StatusBlocked, StatusDone}})
 	mv.When(MoveStatus{Status: StatusBacklog, Earlier: true}).Then(t) // first already
-	mv.When(MoveStatus{Status: StatusDone}).Then(t)                   // last already
+	mv.When(MoveStatus{Status: StatusWontDo}).Then(t)                 // last already
 	// Columns an Admin put out of workflow order stay where they are.
 	custom := []string{StatusDone, StatusSelected, StatusToDo, StatusInProgress, StatusInReview, StatusBlocked}
 	mv.Given(ColumnsOrdered{Order: custom}).When(MoveStatus{Status: StatusToDo, Earlier: true}).Then(t, StatusesOrdered{Order: order})
@@ -149,7 +149,7 @@ func TestColumnDeciders(t *testing.T) {
 	for _, e := range []ProjectEvent{webCreated, StatusMapped{Status: StatusBacklog, Column: StatusDone}, StatusMapped{Status: StatusBlocked, Column: StatusDone}} {
 		s = evolveProject(s, e)
 	}
-	if c, _ := s.Column(StatusDone); !slices.Equal(c.Statuses, []string{StatusBacklog, StatusBlocked, StatusDone}) {
+	if c, _ := s.Column(StatusDone); !slices.Equal(c.Statuses, []string{StatusBacklog, StatusBlocked, StatusDone, StatusWontDo}) {
 		t.Errorf("the column holds %v, in workflow order", c.Statuses)
 	}
 	if c, _ := s.Column(StatusBlocked); len(c.Statuses) != 0 {
@@ -240,7 +240,7 @@ func TestWorkflowCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ws) != 6 || slices.ContainsFunc(ws, func(s WorkflowStatus) bool { return s.ID == StatusBlocked }) {
+	if len(ws) != 7 || slices.ContainsFunc(ws, func(s WorkflowStatus) bool { return s.ID == StatusBlocked }) {
 		t.Errorf("statuses after the removal: %v", ws)
 	}
 	cols, _ := BoardColumns(context.Background(), e.DB.R, p)
@@ -328,7 +328,7 @@ func TestWorkflowCommands(t *testing.T) {
 	}
 	// The default workflow's other projects stay as they were (FR-35.1).
 	other := e.project("APP", true)
-	if ws, _ := Statuses(context.Background(), e.DB.R, other); len(ws) != 7 || !ws[0].Any {
+	if ws, _ := Statuses(context.Background(), e.DB.R, other); len(ws) != 8 || !ws[0].Any {
 		t.Errorf("a new project's workflow: %v", ws)
 	}
 }

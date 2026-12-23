@@ -147,7 +147,7 @@ type WorkflowStatus struct {
 
 // Statuses lists a project's workflow in order (FR-35.3).
 func Statuses(ctx context.Context, q sqlite.Querier, project string) ([]WorkflowStatus, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, name, category, attention, position, board_column, follows FROM statuses
+	rows, err := q.QueryContext(ctx, `SELECT id, name, category, attention, dropped, position, board_column, follows FROM statuses
 		WHERE project_id = ? AND removed = 0 ORDER BY position`, project)
 	if err != nil {
 		return nil, err
@@ -157,7 +157,7 @@ func Statuses(ctx context.Context, q sqlite.Querier, project string) ([]Workflow
 	for rows.Next() {
 		var c WorkflowStatus
 		var follows string
-		if err := rows.Scan(&c.ID, &c.Name, &c.Category, &c.Attention, &c.Position, &c.Column, &follows); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Category, &c.Attention, &c.Dropped, &c.Position, &c.Column, &follows); err != nil {
 			return nil, err
 		}
 		c.Any = follows == ""
@@ -221,7 +221,7 @@ func (c Column) Board() BoardColumn {
 // BoardColumns lists a project's board columns in order, each with its
 // statuses.
 func BoardColumns(ctx context.Context, q sqlite.Querier, project string) ([]Column, error) {
-	rows, err := q.QueryContext(ctx, `SELECT c.id, c.name, c.position, c.wip_limit, coalesce(s.id, ''), coalesce(s.name, ''), coalesce(s.category, ''), coalesce(s.attention, 0)
+	rows, err := q.QueryContext(ctx, `SELECT c.id, c.name, c.position, c.wip_limit, coalesce(s.id, ''), coalesce(s.name, ''), coalesce(s.category, ''), coalesce(s.attention, 0), coalesce(s.dropped, 0)
 		FROM board_columns c LEFT JOIN statuses s ON s.project_id = c.project_id AND s.board_column = c.id AND s.removed = 0
 		WHERE c.project_id = ? ORDER BY c.position, s.position`, project)
 	if err != nil {
@@ -232,13 +232,13 @@ func BoardColumns(ctx context.Context, q sqlite.Querier, project string) ([]Colu
 	for rows.Next() {
 		var c Column
 		var st Status
-		if err := rows.Scan(&c.ID, &c.Name, &c.Position, &c.WIP, &st.ID, &st.Name, &st.Category, &st.Attention); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Position, &c.WIP, &st.ID, &st.Name, &st.Category, &st.Attention, &st.Dropped); err != nil {
 			return nil, err
 		}
 		if n := len(out); n == 0 || out[n-1].ID != c.ID {
 			c.Category = ToDo
 			if st.ID != "" {
-				c.Category, c.Attention = st.Category, st.Attention
+				c.Category, c.Attention, c.Dropped = st.Category, st.Attention, st.IsDropped()
 			}
 			out = append(out, c)
 		}
@@ -303,6 +303,7 @@ type Issue struct {
 	StatusOrder int // its position in the workflow
 	Category    Category
 	Attention   bool // its status needs attention: the warning lozenge
+	Dropped     bool // its status is a dropped Done one: the neutral lozenge
 	Priority    Priority
 	Assignee    string // a person id, or empty
 	Reporter    string
@@ -339,7 +340,7 @@ func (i Issue) Overdue(now time.Time) bool {
 const issueColumns = `i.id, i.project_id, i.project_key, p.name, i.key, i.number, i.type, i.summary, i.status, coalesce(s.name, i.status),
 	coalesce(s.position, 0), i.status_category, i.priority, i.assignee, i.reporter, i.parent_id, i.epic_id, i.labels, i.components,
 	i.due, i.points, i.estimate, i.remaining, i.rank, i.sprint, i.created_at, i.updated_at, i.resolved_at, i.deleted_at,
-	i.deleted_by, i.hidden_at IS NOT NULL, i.hidden_reason, i.version, coalesce(s.attention, 0), coalesce(i.ref, ''), i.session`
+	i.deleted_by, i.hidden_at IS NOT NULL, i.hidden_reason, i.version, coalesce(s.attention, 0), coalesce(s.dropped, 0) AND i.status_category = 'done', coalesce(i.ref, ''), i.session`
 
 func scanIssue(r scanner) (Issue, error) {
 	var i Issue
@@ -349,7 +350,7 @@ func scanIssue(r scanner) (Issue, error) {
 	err := r.Scan(&i.ID, &i.ProjectID, &i.ProjectKey, &i.ProjectName, &i.Key, &i.Number, &i.Type, &i.Summary, &i.Status, &i.StatusName,
 		&i.StatusOrder, &i.Category, &i.Priority, &i.Assignee, &i.Reporter, &i.ParentID, &i.EpicID, &labels, &comps,
 		&i.Due, &points, &estimate, &remaining, &i.Rank, &i.Sprint, &created, &updated, &resolved, &deleted,
-		&i.DeletedBy, &i.Hidden, &i.HiddenReason, &i.Version, &i.Attention, &i.Ref, &i.Session)
+		&i.DeletedBy, &i.Hidden, &i.HiddenReason, &i.Version, &i.Attention, &i.Dropped, &i.Ref, &i.Session)
 	if err != nil {
 		return i, err
 	}
@@ -414,6 +415,7 @@ type IssueRef struct {
 	StatusName string
 	Category   Category
 	Attention  bool
+	Dropped    bool
 	Priority   Priority
 	Assignee   string
 	Points     *int
@@ -430,14 +432,14 @@ func (r IssueRef) Restrict() IssueRef {
 	return IssueRef{ID: r.ID, ProjectID: r.ProjectID, Restricted: true}
 }
 
-const refColumns = `i.id, i.key, i.summary, i.type, i.status, coalesce(s.name, i.status), i.status_category, i.priority, i.assignee, i.points, i.deleted_at IS NOT NULL, i.project_id, coalesce(s.attention, 0)`
+const refColumns = `i.id, i.key, i.summary, i.type, i.status, coalesce(s.name, i.status), i.status_category, i.priority, i.assignee, i.points, i.deleted_at IS NOT NULL, i.project_id, coalesce(s.attention, 0), coalesce(s.dropped, 0) AND i.status_category = 'done'`
 
 const refFrom = ` FROM issues i LEFT JOIN statuses s ON s.project_id = i.project_id AND s.id = i.status`
 
 func scanRef(r scanner) (IssueRef, error) {
 	var x IssueRef
 	var points sql.NullInt64
-	err := r.Scan(&x.ID, &x.Key, &x.Summary, &x.Type, &x.Status, &x.StatusName, &x.Category, &x.Priority, &x.Assignee, &points, &x.Deleted, &x.ProjectID, &x.Attention)
+	err := r.Scan(&x.ID, &x.Key, &x.Summary, &x.Type, &x.Status, &x.StatusName, &x.Category, &x.Priority, &x.Assignee, &points, &x.Deleted, &x.ProjectID, &x.Attention, &x.Dropped)
 	x.Points = intPtr(points)
 	return x, err
 }
@@ -557,7 +559,7 @@ func IssueDetail(ctx context.Context, q sqlite.Querier, id string) (Detail, erro
 		var l LinkRef
 		var points sql.NullInt64
 		x := &l.Issue
-		if err := rows.Scan(&l.Type, &l.Outward, &x.ID, &x.Key, &x.Summary, &x.Type, &x.Status, &x.StatusName, &x.Category, &x.Priority, &x.Assignee, &points, &x.Deleted, &x.ProjectID, &x.Attention); err != nil {
+		if err := rows.Scan(&l.Type, &l.Outward, &x.ID, &x.Key, &x.Summary, &x.Type, &x.Status, &x.StatusName, &x.Category, &x.Priority, &x.Assignee, &points, &x.Deleted, &x.ProjectID, &x.Attention, &x.Dropped); err != nil {
 			rows.Close()
 			return d, err
 		}

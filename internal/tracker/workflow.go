@@ -52,6 +52,12 @@ type (
 		Status    string `json:"status"`
 		Attention bool   `json:"attention,omitempty"`
 	}
+	// StatusDroppedSet marks a Done status as closing issues without
+	// doing them, or no longer: its lozenge is the neutral one.
+	StatusDroppedSet struct {
+		Status  string `json:"status"`
+		Dropped bool   `json:"dropped,omitempty"`
+	}
 	// StatusesOrdered is the workflow's new order, every status once.
 	StatusesOrdered struct {
 		Order []string `json:"order"`
@@ -97,6 +103,7 @@ func (StatusAdded) projectEvent()        {}
 func (StatusRenamed) projectEvent()      {}
 func (StatusCategorySet) projectEvent()  {}
 func (StatusAttentionSet) projectEvent() {}
+func (StatusDroppedSet) projectEvent()   {}
 func (StatusesOrdered) projectEvent()    {}
 func (StatusRemoved) projectEvent()      {}
 func (TransitionRuleSet) projectEvent()  {}
@@ -112,6 +119,7 @@ var (
 	StatusRenamedType      = defineProject[StatusRenamed]("project.status_renamed")
 	StatusCategorySetType  = defineProject[StatusCategorySet]("project.status_category_set")
 	StatusAttentionSetType = defineProject[StatusAttentionSet]("project.status_attention_set")
+	StatusDroppedSetType   = defineProject[StatusDroppedSet]("project.status_dropped_set")
 	StatusesOrderedType    = defineProject[StatusesOrdered]("project.statuses_ordered")
 	StatusRemovedType      = defineProject[StatusRemoved]("project.status_removed")
 	TransitionRuleSetType  = defineProject[TransitionRuleSet]("project.transition_rule_set")
@@ -169,6 +177,8 @@ func evolveWorkflow(s ProjectState, e ProjectEvent) ProjectState {
 		status(e.Status, func(st *Status) { st.Category = e.Category })
 	case StatusAttentionSet:
 		status(e.Status, func(st *Status) { st.Attention = e.Attention })
+	case StatusDroppedSet:
+		status(e.Status, func(st *Status) { st.Dropped = e.Dropped })
 	case StatusesOrdered:
 		var order []Status
 		for _, id := range e.Order {
@@ -302,6 +312,9 @@ func newStatusID(s ProjectState, name string) string {
 		if b.Len() >= 30 {
 			break
 		}
+		if r == '\'' || r == '’' { // "Won't Do" is "wont-do"
+			continue
+		}
 		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
 			if dash && b.Len() > 0 {
 				b.WriteByte('-')
@@ -349,13 +362,16 @@ func workflowCommand[C any](tx *writer.Tx, by tabs.By, project string, d events.
 }
 
 // AddStatus appends a status to a project's workflow (FR-36.1), in a
-// board column of its own (FR-36.3). Its result is the status's id as
-// JSON: {"id": "in-qa"}.
+// board column of its own (FR-36.3), or in Column, an existing one, when
+// set (FR-157.10). Its result is the status's id as JSON: {"id": "in-qa"}.
 type AddStatus struct {
-	By       tabs.By
-	Project  string
-	Name     string
-	Category Category
+	By        tabs.By
+	Project   string
+	Name      string
+	Category  Category
+	Attention bool
+	Dropped   bool // a Done status's only
+	Column    string
 }
 
 func (c AddStatus) Validate() error { return checkBy(c.By) }
@@ -383,8 +399,17 @@ var addStatusDecider = projectDecider(func(c addStatus, s ProjectState) ([]Proje
 	if len(s.Workflow.Statuses) >= MaxStatuses {
 		return nil, tabs.Refuse("name", fmt.Sprintf("A workflow has at most %d statuses.", MaxStatuses))
 	}
-	st := Status{ID: newStatusID(s, name), Name: name, Category: c.Category}
+	if c.Dropped && c.Category != Done {
+		return nil, errDroppedNotDone
+	}
+	st := Status{ID: newStatusID(s, name), Name: name, Category: c.Category, Attention: c.Attention, Dropped: c.Dropped}
 	*c.id = st.ID
+	if c.Column != "" {
+		if _, ok := s.Column(c.Column); !ok {
+			return nil, errNoColumn
+		}
+		return []ProjectEvent{StatusAdded{Status: st, Column: c.Column}}, nil
+	}
 	if len(s.Board) >= MaxColumns {
 		return []ProjectEvent{StatusAdded{Status: st}}, nil
 	}
@@ -532,6 +557,40 @@ var setStatusAttention = projectDecider(func(c SetStatusAttention, s ProjectStat
 
 func (c SetStatusAttention) Apply(tx *writer.Tx) error {
 	return workflowCommand(tx, c.By, c.Project, setStatusAttention, c)
+}
+
+// SetStatusDropped marks a Done status as closing its issues without
+// doing them, or no longer (FR-157.10): it shows with the neutral lozenge,
+// and its issues' points count in no sprint's progress.
+type SetStatusDropped struct {
+	By      tabs.By
+	Project string
+	Status  string
+	Dropped bool
+}
+
+func (c SetStatusDropped) Validate() error { return checkBy(c.By) }
+
+var errDroppedNotDone = tabs.Refuse("dropped", "Only a status of the Done category closes an issue without doing it.")
+
+var setStatusDropped = projectDecider(func(c SetStatusDropped, s ProjectState) ([]ProjectEvent, error) {
+	if !s.Exists {
+		return nil, errNoProject
+	}
+	st, ok := s.Workflow.Status(c.Status)
+	switch {
+	case !ok:
+		return nil, errNoStatus
+	case st.Dropped == c.Dropped:
+		return nil, nil
+	case c.Dropped && st.Category != Done:
+		return nil, errDroppedNotDone
+	}
+	return []ProjectEvent{StatusDroppedSet{Status: st.ID, Dropped: c.Dropped}}, nil
+})
+
+func (c SetStatusDropped) Apply(tx *writer.Tx) error {
+	return workflowCommand(tx, c.By, c.Project, setStatusDropped, c)
 }
 
 // MoveStatus moves a status one place earlier or later in the workflow
@@ -888,7 +947,8 @@ func (c MapStatus) Apply(tx *writer.Tx) error {
 
 // columnStatus is the status a card dropped in a column takes: the one it
 // has when the column holds it, else the column's first status the
-// workflow lets it go to (FR-43.1, FR-37.1).
+// workflow lets it go to (FR-43.1, FR-37.1). A dropped status is taken
+// only as the column's first, so a refused Done never ends in Won't Do.
 func columnStatus(w Workflow, col BoardColumn, from string) (string, error) {
 	if slices.Contains(col.Statuses, from) {
 		return from, nil
@@ -896,7 +956,10 @@ func columnStatus(w Workflow, col BoardColumn, from string) (string, error) {
 	if len(col.Statuses) == 0 {
 		return "", tabs.Refuse(FieldMove, "This column holds no status.")
 	}
-	for _, st := range col.Statuses {
+	for i, st := range col.Statuses {
+		if s, _ := w.Status(st); i > 0 && s.IsDropped() {
+			continue
+		}
 		if w.Allows(from, st) {
 			return st, nil
 		}
@@ -929,9 +992,9 @@ func Rules(w Workflow, board []BoardColumn) map[string][]string {
 var workflowHandlers = []events.Handler[string, ProjectEvent]{
 	events.Handle(StatusAddedType, func(tx *writer.Tx, r events.Record[string, StatusAdded]) error {
 		st := r.Data.Status
-		_, err := tx.Exec(`INSERT INTO statuses (project_id, id, name, category, position, board_column, attention)
-			VALUES (?1, ?2, ?3, ?4, (SELECT coalesce(max(position), 0) + 1 FROM statuses WHERE project_id = ?1), ?5, ?6)`,
-			r.ID, st.ID, st.Name, string(st.Category), r.Data.Column, st.Attention)
+		_, err := tx.Exec(`INSERT INTO statuses (project_id, id, name, category, position, board_column, attention, dropped)
+			VALUES (?1, ?2, ?3, ?4, (SELECT coalesce(max(position), 0) + 1 FROM statuses WHERE project_id = ?1), ?5, ?6, ?7)`,
+			r.ID, st.ID, st.Name, string(st.Category), r.Data.Column, st.Attention, st.Dropped)
 		touchWorkflow(tx, r.ID)
 		return err
 	}),
@@ -947,6 +1010,11 @@ var workflowHandlers = []events.Handler[string, ProjectEvent]{
 	}),
 	events.Handle(StatusAttentionSetType, func(tx *writer.Tx, r events.Record[string, StatusAttentionSet]) error {
 		_, err := tx.Exec(`UPDATE statuses SET attention = ? WHERE project_id = ? AND id = ?`, r.Data.Attention, r.ID, r.Data.Status)
+		touchWorkflow(tx, r.ID)
+		return err
+	}),
+	events.Handle(StatusDroppedSetType, func(tx *writer.Tx, r events.Record[string, StatusDroppedSet]) error {
+		_, err := tx.Exec(`UPDATE statuses SET dropped = ? WHERE project_id = ? AND id = ?`, r.Data.Dropped, r.ID, r.Data.Status)
 		touchWorkflow(tx, r.ID)
 		return err
 	}),

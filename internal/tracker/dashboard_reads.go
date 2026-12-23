@@ -17,13 +17,14 @@ type StatusCount struct {
 	Name      string
 	Category  Category
 	Attention bool
+	Dropped   bool
 	Count     int
 }
 
 // StatusCounts are a project's issues by status, in workflow order, every
 // status of the workflow included.
 func StatusCounts(ctx context.Context, q sqlite.Querier, project string) ([]StatusCount, error) {
-	rows, err := q.QueryContext(ctx, `SELECT s.id, s.name, s.category, s.attention,
+	rows, err := q.QueryContext(ctx, `SELECT s.id, s.name, s.category, s.attention, s.dropped AND s.category = 'done',
 		(SELECT count(*) FROM issues i WHERE i.project_id = s.project_id AND i.status = s.id AND i.deleted_at IS NULL)
 		FROM statuses s WHERE s.project_id = ? AND s.removed = 0 ORDER BY s.position`, project)
 	if err != nil {
@@ -33,7 +34,7 @@ func StatusCounts(ctx context.Context, q sqlite.Querier, project string) ([]Stat
 	var out []StatusCount
 	for rows.Next() {
 		var c StatusCount
-		if err := rows.Scan(&c.Status, &c.Name, &c.Category, &c.Attention, &c.Count); err != nil {
+		if err := rows.Scan(&c.Status, &c.Name, &c.Category, &c.Attention, &c.Dropped, &c.Count); err != nil {
 			return nil, err
 		}
 		out = append(out, c)

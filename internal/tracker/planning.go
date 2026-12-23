@@ -244,7 +244,8 @@ func BoardCounts(ctx context.Context, q sqlite.Querier, project string, since ti
 }
 
 // SprintProgress is how far a sprint is (FR-46.2): its issues, those not
-// done, their story points and those of the done ones.
+// done, their story points and those of the done ones. A dropped status's
+// issues are done, and their points count in neither sum (FR-157.10).
 type SprintProgress struct {
 	Issues, Open, Points, Done int
 }
@@ -252,8 +253,11 @@ type SprintProgress struct {
 // ProgressOf reads a sprint's progress.
 func ProgressOf(ctx context.Context, q sqlite.Querier, sprint string) (SprintProgress, error) {
 	var p SprintProgress
-	err := q.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE status_category != 'done'), coalesce(sum(points), 0),
-		coalesce(sum(points) FILTER (WHERE status_category = 'done'), 0) FROM issues WHERE sprint = ? AND deleted_at IS NULL`, sprint).
+	err := q.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE i.status_category != 'done'),
+		coalesce(sum(i.points) FILTER (WHERE i.status_category != 'done' OR NOT coalesce(s.dropped, 0)), 0),
+		coalesce(sum(i.points) FILTER (WHERE i.status_category = 'done' AND NOT coalesce(s.dropped, 0)), 0)
+		FROM issues i LEFT JOIN statuses s ON s.project_id = i.project_id AND s.id = i.status
+		WHERE i.sprint = ? AND i.deleted_at IS NULL`, sprint).
 		Scan(&p.Issues, &p.Open, &p.Points, &p.Done)
 	return p, err
 }

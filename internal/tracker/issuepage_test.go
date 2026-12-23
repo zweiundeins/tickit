@@ -18,7 +18,7 @@ func TestProjectWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(wf.Statuses) != 7 || wf.Start != StatusToDo || !wf.Allows(StatusToDo, StatusDone) {
+	if len(wf.Statuses) != 8 || wf.Start != StatusToDo || !wf.Allows(StatusToDo, StatusDone) {
 		t.Errorf("workflow %+v", wf)
 	}
 	if _, err := ProjectWorkflow(context.Background(), e.DB.R, NewID()); err == nil {

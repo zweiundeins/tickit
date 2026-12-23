@@ -45,7 +45,10 @@ func NewWorkflow(w Workflow) (Workflow, error) {
 				return Workflow{}, tabs.Refuse("statuses", "The workflow has two statuses with the id "+id+".")
 			}
 		}
-		s.Workflow.Statuses = append(s.Workflow.Statuses, Status{ID: id, Name: name, Category: st.Category, Attention: st.Attention})
+		if st.Dropped && st.Category != Done {
+			return Workflow{}, tabs.Refuse("statuses", name+": only a status of the Done category is dropped.")
+		}
+		s.Workflow.Statuses = append(s.Workflow.Statuses, Status{ID: id, Name: name, Category: st.Category, Attention: st.Attention, Dropped: st.Dropped})
 	}
 	out := s.Workflow
 	start := strings.TrimSpace(w.Start)

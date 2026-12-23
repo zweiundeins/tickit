@@ -702,7 +702,7 @@ func TestProjects(t *testing.T) {
 		t.Errorf("by key: %+v %v", pr, err)
 	}
 	cols, _ := Statuses(ctx, e.DB.R, pr.ID)
-	if len(cols) != 7 || cols[6].Category != Done {
+	if len(cols) != 8 || cols[6].Category != Done || cols[7].ID != StatusWontDo || !cols[7].IsDropped() || cols[7].Column != StatusDone {
 		t.Errorf("FR-35.1: %+v", cols)
 	}
 	name := "Shop"

@@ -106,13 +106,21 @@ func (c Category) Name() string {
 // Status is a status of a workflow: a stable id, which issues and URLs
 // hold, a name, which pages show and an Admin may change later (FR-36),
 // and its category. Attention marks a status that needs someone's
-// attention, such as Blocked: it shows with the warning lozenge.
+// attention, such as Blocked: it shows with the warning lozenge. Dropped
+// marks a Done status whose issues were closed without being done, such
+// as Won't Do: its lozenge is the neutral one, and its points count in no
+// sprint's progress.
 type Status struct {
 	ID        string   `json:"id"`
 	Name      string   `json:"name"`
 	Category  Category `json:"category"`
 	Attention bool     `json:"attention,omitempty"`
+	Dropped   bool     `json:"dropped,omitempty"`
 }
+
+// IsDropped reports whether the status closes an issue without doing it:
+// Dropped counts in the Done category only.
+func (s Status) IsDropped() bool { return s.Dropped && s.Category == Done }
 
 // Workflow is a project's ordered statuses and the rules of which may
 // follow which (FR-35 to FR-37): Follows maps a status to those an issue
@@ -132,11 +140,14 @@ const (
 	StatusInReview   = "inreview"
 	StatusBlocked    = "blocked"
 	StatusDone       = "done"
+	// StatusWontDo is the id AddStatus gives "Won't Do", so a project
+	// that adds it later has the same id.
+	StatusWontDo = "wont-do"
 )
 
 // DefaultWorkflow is the workflow every project starts with (FR-35.1):
-// seven statuses in three categories, every transition allowed, new
-// issues in To Do.
+// eight statuses in three categories, every transition allowed, new
+// issues in To Do. Won't Do is a dropped Done status.
 func DefaultWorkflow() Workflow {
 	return Workflow{
 		Statuses: []Status{
@@ -147,6 +158,7 @@ func DefaultWorkflow() Workflow {
 			{ID: StatusInReview, Name: "In Review", Category: InProgress},
 			{ID: StatusBlocked, Name: "Blocked", Category: InProgress},
 			{ID: StatusDone, Name: "Done", Category: Done},
+			{ID: StatusWontDo, Name: "Won't Do", Category: Done, Dropped: true},
 		},
 		Start: StatusToDo,
 	}
@@ -194,10 +206,25 @@ type BoardColumn struct {
 
 // DefaultBoard is the board a project starts with (FR-40.1): a column
 // per status of its workflow but Backlog, keyed and named as its status.
+// A dropped status goes in the column of the first Done status that is
+// not, when there is one before it (FR-157.10): Won't Do is in Done's.
 func DefaultBoard(w Workflow) []BoardColumn {
 	var out []BoardColumn
 	for _, s := range w.Statuses {
-		if s.ID != StatusBacklog && len(out) < MaxColumns {
+		if s.ID == StatusBacklog {
+			continue
+		}
+		if s.IsDropped() {
+			i := slices.IndexFunc(out, func(c BoardColumn) bool {
+				st, _ := w.Status(c.Statuses[0])
+				return st.Category == Done && !st.Dropped
+			})
+			if i >= 0 {
+				out[i].Statuses = append(out[i].Statuses, s.ID)
+				continue
+			}
+		}
+		if len(out) < MaxColumns {
 			out = append(out, BoardColumn{ID: s.ID, Name: s.Name, Statuses: []string{s.ID}})
 		}
 	}

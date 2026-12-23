@@ -15,7 +15,7 @@ import (
 // The projectors' versions: bump one when its handlers change, and the
 // runner rebuilds its tables from the events.
 const (
-	projectsVersion = 3
+	projectsVersion = 4
 	issuesVersion   = 1
 	commentsVersion = 1
 )
@@ -32,11 +32,11 @@ var projectsProjector = events.NewProjector(ProjectStream, "tracker_projects", p
 		board := DefaultBoard(e.Workflow)
 		for i, s := range e.Workflow.Statuses {
 			col := ""
-			if slices.ContainsFunc(board, func(c BoardColumn) bool { return c.ID == s.ID }) {
-				col = s.ID
+			if i := slices.IndexFunc(board, func(c BoardColumn) bool { return slices.Contains(c.Statuses, s.ID) }); i >= 0 {
+				col = board[i].ID
 			}
-			if _, err := tx.Exec(`INSERT INTO statuses (project_id, id, name, category, position, board_column, attention) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-				r.ID, s.ID, s.Name, string(s.Category), i+1, col, s.Attention); err != nil {
+			if _, err := tx.Exec(`INSERT INTO statuses (project_id, id, name, category, position, board_column, attention, dropped) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+				r.ID, s.ID, s.Name, string(s.Category), i+1, col, s.Attention, s.Dropped); err != nil {
 				return err
 			}
 		}
