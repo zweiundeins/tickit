@@ -92,6 +92,7 @@ type Service interface {
 	UpsertIssue(ctx context.Context, c Caller, project, ref string, in IssueUpsert) (i Issue, created bool, err error)
 	PageService     // the wiki's spaces and pages (FR-158), pages.go
 	CategoryService // the projects' categories (FR-159), categories.go
+	WorkflowService // a status added to a workflow (FR-157.10), statuses.go
 	ImageService    // upload URLs for images (FR-151.16), images.go
 }
 
@@ -156,6 +157,7 @@ type Status struct {
 	Name      string `json:"name"`
 	Category  string `json:"category"`
 	Attention bool   `json:"attention,omitempty"` // shows as a warning
+	Dropped   bool   `json:"dropped,omitempty"`   // a Done status that closes without doing (FR-157.10)
 }
 
 type Person struct {
@@ -285,6 +287,7 @@ type NewStatus struct {
 	Name      string `json:"name"`
 	Category  string `json:"category"`
 	Attention bool   `json:"attention,omitempty"`
+	Dropped   bool   `json:"dropped,omitempty"`
 }
 
 type NewIssue struct {

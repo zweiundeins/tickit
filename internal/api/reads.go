@@ -99,7 +99,7 @@ func projectsOf(ctx context.Context, q sqlite.Querier, ids []string) ([]Project,
 		pr := Project{Key: p.Key, Name: p.Name, Lead: personPtr(names, p.Lead), Statuses: []Status{}, OpenIssues: p.OpenIssues, Repo: p.Repo, Category: p.CategoryName,
 			DefaultSession: p.DefaultSession}
 		for _, st := range sts {
-			pr.Statuses = append(pr.Statuses, Status{ID: st.ID, Name: st.Name, Category: string(st.Category), Attention: st.Attention})
+			pr.Statuses = append(pr.Statuses, statusOf(st.Status))
 		}
 		out = append(out, pr)
 	}
@@ -319,7 +319,7 @@ func summary(i tracker.Issue, names map[string]people.Person) IssueSummary {
 	}
 	return IssueSummary{
 		Key: i.Key, Summary: i.Summary, Type: string(i.Type),
-		Status:   Status{ID: i.Status, Name: i.StatusName, Category: string(i.Category), Attention: i.Attention},
+		Status:   Status{ID: i.Status, Name: i.StatusName, Category: string(i.Category), Attention: i.Attention, Dropped: i.Dropped},
 		Priority: string(i.Priority), Assignee: personPtr(names, i.Assignee), Labels: labels, Due: i.Due, Ref: i.Ref, Session: i.Session, Updated: i.Updated.UTC(),
 	}
 }

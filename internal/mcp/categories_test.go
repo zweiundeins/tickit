@@ -21,6 +21,11 @@ func (f *fakeService) UpdateProject(_ context.Context, c api.Caller, key string,
 	return api.Project{Key: key}, f.record("UpdateProject", c, key, in)
 }
 
+// AddStatus has no tool (FR-157.10: the JSON API's alone).
+func (f *fakeService) AddStatus(_ context.Context, c api.Caller, key string, in api.StatusIn) (api.Status, bool, error) {
+	return api.Status{}, false, f.record("AddStatus", c, key, in)
+}
+
 // FR-07.5: no tool changes a key; update_project refuses one.
 func TestUpdateProjectTakesNoKey(t *testing.T) {
 	f := start(t, Options{})

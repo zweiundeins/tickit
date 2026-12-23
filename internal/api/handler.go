@@ -130,6 +130,7 @@ func (h *Handler) register() {
 	h.write("PUT "+Prefix+"projects/{key}/issues/by-ref/{ref...}", ClassWrite, h.upsertIssue) // FR-157.4
 	h.registerPages()
 	h.registerCategories() // FR-159.4
+	h.registerStatuses()   // FR-157.10
 	h.registerImages()     // FR-151.16
 }
 

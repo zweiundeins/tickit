@@ -244,6 +244,7 @@ func spec() oaMap {
 	oaCategories(paths, schemas) // openapi_categories.go
 	oaImages(paths, schemas)     // openapi_images.go
 	oaSessions(paths, schemas)   // openapi_sessions.go
+	oaStatuses(paths, schemas)   // openapi_statuses.go
 	return oaMap{
 		"openapi": "3.1.0",
 		"info": oaMap{"title": "tickit", "version": "1",

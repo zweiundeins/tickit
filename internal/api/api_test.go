@@ -142,7 +142,7 @@ func TestAPIReadable(t *testing.T) {
 	w := newWorld(t, worldOptions{})
 	var ps struct{ Projects []api.Project }
 	w.get("/api/v1/projects", tokOther, 200, &ps)
-	if len(ps.Projects) != 1 || ps.Projects[0].Key != "OPN" || ps.Projects[0].OpenIssues != 2 || len(ps.Projects[0].Statuses) != 7 {
+	if len(ps.Projects) != 1 || ps.Projects[0].Key != "OPN" || ps.Projects[0].OpenIssues != 2 || len(ps.Projects[0].Statuses) != 8 {
 		t.Errorf("other's projects: %+v", ps.Projects)
 	}
 	w.get("/api/v1/projects", tokMember, 200, &ps)

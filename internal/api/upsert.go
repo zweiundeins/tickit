@@ -29,7 +29,7 @@ func newWorkflow(in NewProject) (*tracker.Workflow, error) {
 	}
 	w := &tracker.Workflow{Start: in.Start}
 	for _, st := range in.Statuses {
-		w.Statuses = append(w.Statuses, tracker.Status{ID: st.ID, Name: st.Name, Category: tracker.Category(strings.ToLower(strings.TrimSpace(st.Category))), Attention: st.Attention})
+		w.Statuses = append(w.Statuses, tracker.Status{ID: st.ID, Name: st.Name, Category: tracker.Category(strings.ToLower(strings.TrimSpace(st.Category))), Attention: st.Attention, Dropped: st.Dropped})
 	}
 	return w, nil
 }
