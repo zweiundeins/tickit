@@ -163,7 +163,7 @@ func linkName(r tracker.IssueRef) string {
 }
 
 func chip(r tracker.IssueRef) ui.IssueChipProps {
-	p := ui.IssueChipProps{Key: r.Key, Summary: r.Summary, Type: uiType(r.Type), Status: r.StatusName, Category: statusCat(r.Category, r.Attention), Href: issueHref(r.Key)}
+	p := ui.IssueChipProps{Key: r.Key, Summary: r.Summary, Type: uiType(r.Type), Status: r.StatusName, Category: statusCat(r.Category, r.Attention), Done: r.Category == tracker.Done, Href: issueHref(r.Key)}
 	switch {
 	case r.Restricted && r.Key == "": // a link's issue: no key as written to show (NFR-01.2)
 		p = ui.IssueChipProps{State: ui.ChipRestricted}

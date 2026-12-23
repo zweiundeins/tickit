@@ -75,6 +75,7 @@ type Subject struct {
 	ID    string
 	Label string // the issue key or the page title, as it was then
 	Href  string
+	Done  bool // an issue whose status is in the Done category now (FR-11.4)
 }
 
 // IssueHref is an issue's address: /WEB-12 (FR-12).
@@ -174,7 +175,8 @@ func HasUnread(ctx context.Context, q sqlite.Querier, person, subject string) (b
 	return err == nil, err
 }
 
-const columns = `id, recipient, kind, subject_kind, subject_id, subject_label, href, actor, text, detail, created_at, updated_at, read_at IS NOT NULL`
+const columns = `id, recipient, kind, subject_kind, subject_id, subject_label, href, actor, text, detail, created_at, updated_at, read_at IS NOT NULL,
+	coalesce((SELECT i.status_category = 'done' FROM issues i WHERE i.id = subject_id AND subject_kind = 'issue'), 0)`
 
 type scanner interface{ Scan(...any) error }
 
@@ -182,7 +184,7 @@ func scan(r scanner) (Notification, error) {
 	var n Notification
 	var detail string
 	var created, updated int64
-	err := r.Scan(&n.ID, &n.Recipient, &n.Kind, &n.Subject.Kind, &n.Subject.ID, &n.Subject.Label, &n.Subject.Href, &n.Actor, &n.Text, &detail, &created, &updated, &n.Read)
+	err := r.Scan(&n.ID, &n.Recipient, &n.Kind, &n.Subject.Kind, &n.Subject.ID, &n.Subject.Label, &n.Subject.Href, &n.Actor, &n.Text, &detail, &created, &updated, &n.Read, &n.Subject.Done)
 	if err != nil {
 		return n, err
 	}

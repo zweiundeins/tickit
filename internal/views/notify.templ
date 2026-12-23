@@ -46,7 +46,10 @@ templ notificationItem(b Bell, n notify.Notification) {
 	{{ before, after := n.Phrase() }}
 	@ui.FeedItem(ui.FeedItemProps{Person: UIPerson(actor), At: n.Updated, Now: b.Now, Unread: !n.Read, Href: n.Subject.Href, Attrs: templ.Attributes{"id": notificationDOMID(n.ID)}}) {
 		<b>{ actor.Name }</b> { before } { " " }
-		<a class="tk-notif__subject" href={ templ.SafeURL(n.Subject.Href) } data-id={ itoa64(n.ID) } data-on:click={ openOne } data-on:datastar-fetch={ openFailed }>{ n.Subject.Label }</a>
+		<a class="tk-notif__subject" href={ templ.SafeURL(n.Subject.Href) } data-id={ itoa64(n.ID) } data-on:click={ openOne } data-on:datastar-fetch={ openFailed } data-done?={ n.Subject.Done }>{ n.Subject.Label }</a>
+		if n.Subject.Done {
+			@ui.DoneNote()
+		}
 		if after != "" {
 			{ " " + after }
 		}

@@ -292,6 +292,26 @@ func laneProps(l Lanes, col tracker.Column) ui.LaneProps {
 	if len(col.Statuses) > 0 {
 		p.CreateAttrs = map[string]any{"data-status": col.Statuses[0].ID}
 	}
+	p.Done = doneColumn(col)
+	return p
+}
+
+// doneColumn is a column of Done statuses alone: its lane marks its
+// cards' keys, so they need no mark of their own (FR-11.4).
+func doneColumn(col tracker.Column) bool {
+	for _, s := range col.Statuses {
+		if s.Category != tracker.Done {
+			return false
+		}
+	}
+	return len(col.Statuses) > 0
+}
+
+// boardCard is a card in its column: in a done column the lane marks it.
+func boardCard(p ui.CardProps, col tracker.Column) ui.CardProps {
+	if doneColumn(col) {
+		p.Done = false
+	}
 	return p
 }
 
@@ -327,13 +347,13 @@ func headProps(l Lanes, col tracker.Column) ui.LaneProps {
 // cellProps is a column's cell in a swimlane: the drop target, named by
 // its list's label.
 func cellProps(col tracker.Column) ui.LaneProps {
-	return ui.LaneProps{Name: col.Name, Attrs: map[string]any{"data-lane": col.ID}}
+	return ui.LaneProps{Name: col.Name, Done: doneColumn(col), Attrs: map[string]any{"data-lane": col.ID}}
 }
 
 // rowCard is a card in a swimlane: its row names its epic or its
 // assignee, so the card leaves that out (NFR-37.1).
 func rowCard(l Lanes, col tracker.Column, c tracker.Card) ui.CardProps {
-	p := cardProps(c, l.People, l.Now, CardMenuID, laneStatus(l, col, c))
+	p := boardCard(cardProps(c, l.People, l.Now, CardMenuID, laneStatus(l, col, c)), col)
 	switch l.Group {
 	case LanesEpic:
 		p.Epic = ""
@@ -458,7 +478,7 @@ func shortID(id string) string {
 func cardProps(c tracker.Card, who map[string]people.Person, now time.Time, menu, status string) ui.CardProps {
 	p := ui.CardProps{
 		ID: CardID(c.Key), Key: c.Key, Summary: c.Summary, Href: "/" + c.Key, LinkAttrs: map[string]any{"data-i": shortID(c.ID)},
-		Type: ui.IssueType(c.Type), Priority: ui.Priority(c.Priority), Labels: c.Labels, LabelHref: LabelHref, Now: now, MenuID: menu,
+		Type: ui.IssueType(c.Type), Priority: ui.Priority(c.Priority), Done: c.Category == tracker.Done, Labels: c.Labels, LabelHref: LabelHref, Now: now, MenuID: menu,
 		SlotAttrs: map[string]any{"data-v": strconv.FormatInt(c.Version, 10)},
 	}
 	if status != "" {

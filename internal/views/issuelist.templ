@@ -29,7 +29,7 @@ templ IssueListEmbed(l EmbeddedList) {
 							<td class="issue-list__key">
 								<a href={ templ.SafeURL("/" + i.Key) }>
 									@ui.TypeIcon(ui.IssueType(i.Type))
-									<span>{ i.Key }</span>
+									<span data-done?={ i.Category == tracker.Done }>{ i.Key }</span>
 								</a>
 							</td>
 							<td>{ i.Summary }</td>

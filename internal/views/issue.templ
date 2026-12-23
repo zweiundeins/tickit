@@ -223,7 +223,7 @@ templ issueMain(m Issue) {
 		}
 		<p class="cluster tk-issue__key">
 			@ui.TypeLabel(uiType(m.Type))
-			<span class="mono tk-issue__keytext">{ m.Key }</span>
+			<span class="mono tk-issue__keytext" data-done?={ m.Category == tracker.Done }>{ m.Key }</span>
 			@ui.CopyButton(ui.CopyProps{Label: "Copy link to " + m.Key, Path: "/" + m.Key, Copied: "Link copied"})
 		</p>
 		<div class="tk-issue__titlerow" { showIf(fieldExpr(editHidden, "summary"))... }>
@@ -281,7 +281,7 @@ func crumbs(m Issue) []ui.Crumb {
 		out = append(out, ui.Crumb{Label: m.Epic.Summary, Href: issueHref(m.Epic.Key)})
 	}
 	if m.Parent != nil && (m.Epic == nil || m.Parent.ID != m.Epic.ID) {
-		out = append(out, ui.Crumb{Label: m.Parent.Key, Href: issueHref(m.Parent.Key)})
+		out = append(out, ui.Crumb{Label: m.Parent.Key, Href: issueHref(m.Parent.Key), Done: m.Parent.Category == tracker.Done})
 	}
 	return out
 }

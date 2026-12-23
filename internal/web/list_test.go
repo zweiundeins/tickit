@@ -77,7 +77,7 @@ func (e *listEnv) issue(key string, c tracker.CreateIssue) {
 	e.ids[key] = e.result(c)
 }
 
-var rowKey = regexp.MustCompile(`<td class="tk-key">([A-Z]+-[0-9]+)</td>`)
+var rowKey = regexp.MustCompile(`<td class="tk-key"(?: data-done)?>([A-Z]+-[0-9]+)</td>`)
 
 // keys are the issue keys a list shows, in order.
 func keys(page string) []string {

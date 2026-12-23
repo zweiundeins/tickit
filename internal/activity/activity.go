@@ -57,6 +57,7 @@ type Subject struct {
 	Label   string // the issue key or the page title, as it is now
 	Summary string // an issue's summary
 	Type    string // an issue's type: "story", "bug"
+	Done    bool   // an issue's status is in the Done category, as it is now
 	Href    string
 	Scope   access.Scope // the project or space it belongs to
 }

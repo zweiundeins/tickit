@@ -180,7 +180,7 @@ templ backlogRow(c tracker.Card, who map[string]people.Person, now time.Time) {
 		<i class="tk-card__grip"></i>
 		<input class="tk-check__box tk-blrow__check" type="checkbox" aria-label={ "Select " + c.Key } data-preserve-attr="checked"/>
 		<i data-type={ string(c.Type) } role="img" aria-label={ ui.IssueType(c.Type).Name() }></i>
-		<span class="tk-card__key">{ c.Key }</span>
+		<span class="tk-card__key" data-done?={ c.Category == tracker.Done }>{ c.Key }</span>
 		<a class="tk-blrow__summary" href={ templ.SafeURL("/" + c.Key) } { IssueLinkAttrs(c.ID)... }>{ c.Summary }</a>
 		if c.Epic != nil {
 			<span class="tk-card__epic" data-hue={ strconv.Itoa(ui.HueOf(c.Epic.Summary)) }><span class="visually-hidden">Epic: </span>{ c.Epic.Summary }</span>

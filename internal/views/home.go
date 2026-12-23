@@ -40,6 +40,7 @@ type RecentItem struct {
 	Title string
 	Key   string
 	Type  tracker.IssueType
+	Done  bool // an issue whose status is in the Done category (FR-11.4)
 	Space string
 	At    time.Time
 }

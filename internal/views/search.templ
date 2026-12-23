@@ -2,6 +2,7 @@ package views
 
 import (
 	"github.com/zweiundeins/tickit/internal/search"
+	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/ui"
 )
 
@@ -161,7 +162,7 @@ templ searchHit(r SearchResults, h search.Hit) {
 				@ui.Icon("issues")
 			}
 			<p class="search-hit__title">
-				<span class="search-hit__key">{ h.Key }</span>
+				<span class="search-hit__key" data-done?={ ok && i.Category == tracker.Done }>{ h.Key }</span>
 				<a href={ templ.SafeURL(h.Href) } { IssueLinkAttrs(h.ID)... }>{ h.Title }</a>
 			</p>
 			@snippet(h)
@@ -223,7 +224,10 @@ templ SearchSuggest(s Suggestions) {
 				for _, h := range s.Issues {
 					<li>
 						<a class="search-suggest__item" href={ templ.SafeURL(h.Href) } { IssueLinkAttrs(h.ID)... }>
-							<span class="search-hit__key">{ h.Key }</span>
+							<span class="search-hit__key" data-done?={ s.Done[h.ID] }>{ h.Key }</span>
+							if s.Done[h.ID] {
+								@ui.DoneNote()
+							}
 							<span class="search-suggest__title">{ h.Title }</span>
 						</a>
 					</li>

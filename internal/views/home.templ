@@ -61,7 +61,10 @@ templ HomeWork(w Work) {
 								<a class="truncate" href={ templ.SafeURL(e.Subject.Href) }>{ e.Subject.Label }</a>
 							} else {
 								@ui.TypeIcon(ui.IssueType(e.Subject.Type))
-								<span class="tk-key mono">{ e.Subject.Label }</span>
+								<span class="tk-key mono" data-done?={ e.Subject.Done }>{ e.Subject.Label }</span>
+								if e.Subject.Done {
+									@ui.DoneNote()
+								}
 								<a class="truncate" href={ templ.SafeURL(e.Subject.Href) }>{ e.Subject.Summary }</a>
 							}
 							@ui.RelativeTime(e.At, w.Now)
@@ -86,7 +89,10 @@ templ HomeWork(w Work) {
 								<span class="muted nowrap">{ v.Space }</span>
 							} else {
 								@ui.TypeIcon(ui.IssueType(v.Type))
-								<span class="tk-key mono">{ v.Key }</span>
+								<span class="tk-key mono" data-done?={ v.Done }>{ v.Key }</span>
+								if v.Done {
+									@ui.DoneNote()
+								}
 								<a class="truncate" href={ templ.SafeURL(v.Href) }>{ v.Title }</a>
 							}
 							@ui.RelativeTime(v.At.In(Zone), w.Now)

@@ -156,5 +156,5 @@ templ activityText(e activity.Entry, who people.Person, glyph bool) {
 }
 
 templ activityIssue(e activity.Entry, glyph bool) {
-	@ui.IssueChip(ui.IssueChipProps{Key: e.Subject.Label, Summary: e.Subject.Summary, Type: ui.IssueType(e.Subject.Type), Href: e.Subject.Href, Glyph: glyph})
+	@ui.IssueChip(ui.IssueChipProps{Key: e.Subject.Label, Summary: e.Subject.Summary, Type: ui.IssueType(e.Subject.Type), Href: e.Subject.Href, Glyph: glyph, Done: e.Subject.Done})
 }

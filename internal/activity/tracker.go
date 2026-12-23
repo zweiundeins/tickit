@@ -137,7 +137,7 @@ func issueSubjects(ctx context.Context, q sqlite.Querier, ids []string) (map[str
 		return out, nil
 	}
 	list, _ := json.Marshal(ids)
-	rows, err := q.QueryContext(ctx, `SELECT id, project_id, key, summary, type FROM issues
+	rows, err := q.QueryContext(ctx, `SELECT id, project_id, key, summary, type, status_category = 'done' FROM issues
 		WHERE id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL`, string(list))
 	if err != nil {
 		return nil, err
@@ -146,7 +146,7 @@ func issueSubjects(ctx context.Context, q sqlite.Querier, ids []string) (map[str
 	for rows.Next() {
 		var s Subject
 		var project string
-		if err := rows.Scan(&s.ID, &project, &s.Label, &s.Summary, &s.Type); err != nil {
+		if err := rows.Scan(&s.ID, &project, &s.Label, &s.Summary, &s.Type, &s.Done); err != nil {
 			return nil, err
 		}
 		s.Kind, s.Href, s.Scope = tracker.SubjectIssue, "/"+s.Label, access.ProjectScope(project)

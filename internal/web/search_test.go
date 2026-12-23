@@ -47,7 +47,7 @@ func newSearchEnv(t *testing.T) *listEnv {
 	return e
 }
 
-var hitTitle = regexp.MustCompile(`<p class="search-hit__title">(?:<span class="search-hit__key">([A-Z]+-[0-9]+)</span> )?<a href="[^"]*"[^>]*>([^<]*)</a>`)
+var hitTitle = regexp.MustCompile(`<p class="search-hit__title">(?:<span class="search-hit__key"(?: data-done)?>([A-Z]+-[0-9]+)</span> )?<a href="[^"]*"[^>]*>([^<]*)</a>`)
 
 // hits are a results page's hits as keys or titles.
 func hits(page string) []string {
@@ -138,7 +138,7 @@ func TestSearchSuggest(t *testing.T) {
 		t.Errorf("the way to every result: %s", body)
 	}
 	_, body = webtest.Get(t, c, e.URL+"/search/suggest?q=web-3")
-	if i := strings.Index(body, `class="search-hit__key"`); i < 0 || !strings.HasPrefix(body[i:], `class="search-hit__key">WEB-3<`) {
+	if i := strings.Index(body, `class="search-hit__key"`); i < 0 || !strings.HasPrefix(body[i:], `class="search-hit__key" data-done>WEB-3<`) {
 		t.Errorf("web-3 is not first: %s", body)
 	}
 	if code, body := webtest.Get(t, c, e.URL+"/search/suggest"); code != http.StatusOK || !strings.Contains(body, "No issues or pages match") {

@@ -248,7 +248,7 @@ templ listRow(l IssueList, i tracker.Issue) {
 		<td>
 			@ui.TypeGlyph(ui.IssueType(i.Type))
 		</td>
-		<td class="tk-key">{ i.Key }</td>
+		<td class="tk-key" data-done?={ i.Category == tracker.Done }>{ i.Key }</td>
 		<td class="tk-grow">
 			if len(i.Labels) == 0 {
 				<a href={ templ.SafeURL("/" + i.Key) } { IssueLinkAttrs(i.ID)... }>{ i.Summary }</a>

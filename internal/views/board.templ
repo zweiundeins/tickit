@@ -166,7 +166,7 @@ templ BoardLanes(l Lanes) {
 			for _, col := range l.Board.Columns {
 				@ui.Lane(laneProps(l, col)) {
 					for _, c := range col.Cards {
-						@ui.BoardCard(cardProps(c, l.People, l.Now, CardMenuID, laneStatus(l, col, c)))
+						@ui.BoardCard(boardCard(cardProps(c, l.People, l.Now, CardMenuID, laneStatus(l, col, c)), col))
 					}
 				}
 			}

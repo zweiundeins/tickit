@@ -134,6 +134,7 @@ type SearchPage struct {
 type Suggestions struct {
 	Q      string
 	Issues []search.Hit
+	Done   map[string]bool // the issues among Issues in the Done category, by id (FR-11.4)
 	Pages  []search.Hit
 	Spaces map[string]string // space key to name
 }

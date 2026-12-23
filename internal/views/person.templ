@@ -65,7 +65,7 @@ templ IssueWorklist(list []tracker.Issue, n int, now time.Time, none string) {
 				if i < n {
 					<li>
 						@ui.TypeIcon(ui.IssueType(is.Type))
-						<span class="tk-key mono">{ is.Key }</span>
+						<span class="tk-key mono" data-done?={ is.Category == tracker.Done }>{ is.Key }</span>
 						<a class="truncate" href={ templ.SafeURL("/" + is.Key) }>{ is.Summary }</a>
 						if is.Due != "" {
 							@ui.Due(dueDate(is.Due, now), now, is.Overdue(now))

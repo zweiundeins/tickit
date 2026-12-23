@@ -334,6 +334,18 @@ func (s *Server) searchSuggest(w http.ResponseWriter, r *http.Request) {
 			}
 			if k == search.Issue {
 				sg.Issues = res.Hits
+				ids := make([]string, len(res.Hits))
+				for i, h := range res.Hits {
+					ids[i] = h.ID
+				}
+				found, err := tracker.IssuesByID(ctx, tx, ids)
+				if err != nil {
+					return err
+				}
+				sg.Done = map[string]bool{}
+				for id, i := range found {
+					sg.Done[id] = i.Category == tracker.Done
+				}
 			} else {
 				sg.Pages = res.Hits
 			}

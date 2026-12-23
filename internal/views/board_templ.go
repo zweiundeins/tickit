@@ -850,7 +850,7 @@ func BoardLanes(l Lanes) templ.Component {
 						}
 						ctx = templ.InitializeContext(ctx)
 						for _, c := range col.Cards {
-							templ_7745c5c3_Err = ui.BoardCard(cardProps(c, l.People, l.Now, CardMenuID, laneStatus(l, col, c))).Render(ctx, templ_7745c5c3_Buffer)
+							templ_7745c5c3_Err = ui.BoardCard(boardCard(cardProps(c, l.People, l.Now, CardMenuID, laneStatus(l, col, c)), col)).Render(ctx, templ_7745c5c3_Buffer)
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
 							}

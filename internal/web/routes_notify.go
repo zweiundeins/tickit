@@ -301,7 +301,7 @@ func recentlyViewed(ctx context.Context, q sqlite.Querier, me people.Person, rea
 		case recent.Issue:
 			i, ok := issues[v.Subject]
 			if ok && keep(access.ProjectScope(i.ProjectID)) {
-				out = append(out, views.RecentItem{Kind: v.Kind, Href: "/" + i.Key, Title: i.Summary, Key: i.Key, Type: i.Type, At: v.At})
+				out = append(out, views.RecentItem{Kind: v.Kind, Href: "/" + i.Key, Title: i.Summary, Key: i.Key, Type: i.Type, Done: i.Category == tracker.Done, At: v.At})
 			}
 		case recent.Page:
 			p, err := wiki.PageByID(ctx, q, v.Subject)
