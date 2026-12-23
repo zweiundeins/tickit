@@ -2,19 +2,12 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
-## Unreleased
+## v0.9.0 (2026-12-23)
 
-- The key of a done issue is struck through and muted wherever it shows, like a resolved issue's link in Jira (FR-11.4).
-- The home page's projects and spaces render once for all readers of the same rights; the person's own parts stay a view of their own.
-- `serve -backup-bucket` (`TICKIT_BACKUP_BUCKET`) replicates the database offsite with Litestream (lith's `backup` v0.3.13), restores it at a start without the file, and checks a restore every day; off without a bucket, with a warning and `tickit_backup_enabled` 0 (NFR-73).
-- `tickit restore` writes the replica into a new file; `-as-of` reads a versioned or locked bucket as it was before a time, with a read-only key.
-- docs/deploy.md: the bucket with Object Lock, the server's key and the read-only key, the unit's drop-in `deploy/tickit-replica.conf`, and the drill.
-- Search reads at most 500 hits of each kind, best first, and says "500+" past that; open results render again only for the issues they show.
-- A page's tree reads only the pages it shows. Migration 105 runs at startup.
-- A page shows its newest 50 comments and its history the newest 50 versions, with links that show older ones.
-- The board's done column shows the issues resolved in the last 14 days without an active sprint, and a column 200 cards, each with a link to the rest in the issue list (FR-40.5).
-- The backlog shows 200 issues in no sprint and "Show more" (FR-45.1); an issue shows its 50 newest comments and "Show older comments" (FR-65.2).
-- The issue list counts to "1000+", and a text filter looks through the newest 5,000 issues (FR-54.4). Migration 104 runs at startup.
+- A done issue's key is struck through wherever it shows (FR-11.4).
+- `serve -backup-bucket` replicates the database offsite with Litestream, restores it at a start without the file and test-restores it daily (NFR-73). `tickit restore -as-of` reads a locked bucket as it was before a time; docs/deploy.md has the setup and the drill.
+- Long lists are bounded and read through indexes: the board's done column (the last 14 days) and 200 cards a column, the backlog, an issue's and a page's comments, page history, the issue list ("1000+"), search ("500+") and the page tree. Migrations 104 and 105 run at startup.
+- The home page renders projects and spaces once for all readers with the same rights.
 
 ## v0.8.1 (2026-12-22)
 
