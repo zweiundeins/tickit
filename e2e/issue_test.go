@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -193,7 +194,7 @@ func TestStatusMenuRefused(t *testing.T) {
 	p.Wait(t, focused+` === 'Backlog'`, 2*time.Second)
 	var rows []struct{ Name, Role, Checked string }
 	p.Eval(t, menuRows("issue-status")+`.map(r => ({name: r.querySelector('.label').textContent.trim(), role: r.getAttribute('role'), checked: r.getAttribute('aria-checked')}))`, &rows)
-	want := []string{"Backlog", "Selected for Development", "To Do", "In Progress", "In Review", "Blocked", "Done"}
+	want := []string{"Backlog", "Selected for Development", "To Do", "In Progress", "In Review", "Blocked", "Done", "Won't Do"}
 	if len(rows) != len(want) {
 		t.Fatalf("the rows: %+v", rows)
 	}
@@ -241,14 +242,14 @@ func TestStatusMenuRefused(t *testing.T) {
 		found = radios == len(want)
 	}
 	if !found {
-		t.Error(`the AX tree has no group "Move to" with the seven rows`)
+		t.Error(`the AX tree has no group "Move to" with the eight rows`)
 	}
 
 	// Up wraps from the first row to the last, Down back, Home and End
 	// land on rows; the heading never takes the focus.
-	for _, k := range []struct{ key, want string }{{"ArrowUp", "Done"}, {"ArrowDown", "Backlog"}, {"End", "Done"}, {"Home", "Backlog"}} {
+	for _, k := range []struct{ key, want string }{{"ArrowUp", "Won't Do"}, {"ArrowDown", "Backlog"}, {"End", "Won't Do"}, {"Home", "Backlog"}} {
 		p.Press(t, k.key)
-		p.Wait(t, focused+` === '`+k.want+`'`, time.Second)
+		p.Wait(t, focused+` === `+strconv.Quote(k.want), time.Second)
 	}
 	typeKey(t, p, "d")
 	p.Wait(t, focused+` === 'Done'`, time.Second)

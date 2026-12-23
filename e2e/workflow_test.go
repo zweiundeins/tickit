@@ -48,7 +48,7 @@ func TestWorkflowRuleLive(t *testing.T) {
 		document.querySelector('#wf-statuses tr[data-status="done"] [aria-label="Rules: which statuses Done may follow"]').click()
 		return true
 	})()`, nil)
-	admin.Wait(t, `document.getElementById('wf-rule').open && document.querySelectorAll('#wf-rule-from input').length === 6`, 3*time.Second)
+	admin.Wait(t, `document.getElementById('wf-rule').open && document.querySelectorAll('#wf-rule-from input').length === 7`, 3*time.Second)
 	admin.Eval(t, `(document.getElementById('wf-any').click(), true)`, nil)
 	admin.Wait(t, `!document.querySelector('#wf-rule .tk-wf__from').disabled`, 2*time.Second)
 	admin.Eval(t, `(() => {
