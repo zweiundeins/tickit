@@ -1554,7 +1554,7 @@ func statusMenu(m Issue) templ.Component {
 }
 
 func crumbs(m Issue) []ui.Crumb {
-	out := []ui.Crumb{{Label: m.Project.Name, Href: "/" + m.Project.Key, Icon: "folder"}}
+	out := []ui.Crumb{{Label: m.Project.Name, Href: projectHref(m.Project.Key), Icon: "folder"}}
 	if m.Epic != nil && m.Epic.ID != m.ID {
 		out = append(out, ui.Crumb{Label: m.Epic.Summary, Href: issueHref(m.Epic.Key)})
 	}
