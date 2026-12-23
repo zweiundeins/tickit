@@ -4,6 +4,7 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 
 ## Unreleased
 
+- The key of a done issue is struck through and muted wherever it shows, like a resolved issue's link in Jira (FR-11.4).
 - The home page's projects and spaces render once for all readers of the same rights; the person's own parts stay a view of their own.
 - `serve -backup-bucket` (`TICKIT_BACKUP_BUCKET`) replicates the database offsite with Litestream (lith's `backup` v0.3.13), restores it at a start without the file, and checks a restore every day; off without a bucket, with a warning and `tickit_backup_enabled` 0 (NFR-73).
 - `tickit restore` writes the replica into a new file; `-as-of` reads a versioned or locked bucket as it was before a time, with a read-only key.

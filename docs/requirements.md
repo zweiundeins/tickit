@@ -240,6 +240,7 @@ Must · Source: `internal/issues/model.go:51`, `:63-66`; analysis §1 · Today: 
 1. The first issue of a project gets number 1, each next one the number after the highest ever given in that project.
 2. Two issues created in the same project at the same moment get different numbers; a uniqueness constraint on project and number holds.
 3. A deleted issue's number is not given again.
+4. Wherever an issue's key shows, the key of an issue whose status is in the Done category is struck through and muted, its type icon unchanged, and a screen reader hears "done" where the status does not show beside it.
 
 #### FR-12 Open an issue by key
 Must · Source: `internal/routes/pages.go:53-96`; `web/ui/components/issues.templ:83` · Today: broken. The route lowercases the key's project part while keys are stored in upper case (`internal/routes/pages.go:61`).
