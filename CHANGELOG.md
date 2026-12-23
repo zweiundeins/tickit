@@ -2,10 +2,10 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
-## Unreleased
+## v0.9.1 (2026-12-23)
 
-- Won't Do: a Done status can be dropped, shown neutral instead of green and left out of a sprint's points; new projects end their workflow in Won't Do (FR-157.10). Migration 106 runs at startup.
-- `POST /api/v1/projects/{key}/statuses` adds a status to an existing project, idempotent by name, so existing projects get Won't Do (FR-157.11).
+- Won't Do: new projects get a grey Done status for issues closed without doing them, which a sprint's points leave out; any Done status can be marked so in the workflow settings (FR-157.10). Migration 106 runs at startup.
+- `POST /api/v1/projects/{key}/statuses` adds a status to an existing project, idempotent by name (FR-157.11).
 
 ## v0.9.0 (2026-12-23)
 
