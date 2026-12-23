@@ -2,6 +2,10 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## v0.9.2 (2026-12-23)
+
+- The project in an issue's breadcrumb links to the project instead of a page that is not there.
+
 ## v0.9.1 (2026-12-23)
 
 - Won't Do: new projects get a grey Done status for issues closed without doing them, which a sprint's points leave out; any Done status can be marked so in the workflow settings (FR-157.10). Migration 106 runs at startup.
