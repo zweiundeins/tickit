@@ -707,7 +707,7 @@ func (r *docResolver) Issue(key string) (docnodes.Chip, bool) {
 	case ref.Category == tracker.InProgress:
 		cat = "progress"
 	}
-	return docnodes.Chip{Summary: ref.Summary, Status: ref.StatusName, Category: cat, Type: string(ref.Type), Deleted: ref.Deleted, Key: now}, true
+	return docnodes.Chip{Summary: ref.Summary, Status: ref.StatusName, Category: cat, Type: string(ref.Type), Done: ref.Category == tracker.Done, Deleted: ref.Deleted, Key: now}, true
 }
 
 func (r *docResolver) Person(id string) (string, bool) {

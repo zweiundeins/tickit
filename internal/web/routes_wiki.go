@@ -451,7 +451,7 @@ func chipProps(key string, res docnodes.StaticResolver) ui.IssueChipProps {
 	case c.Deleted:
 		return ui.IssueChipProps{Key: key, Href: "/" + key, State: ui.ChipDeleted}
 	}
-	return ui.IssueChipProps{Key: key, Summary: c.Summary, Type: ui.IssueType(c.Type), Status: c.Status, Category: ui.StatusCategory(c.Category), Href: "/" + key}
+	return ui.IssueChipProps{Key: key, Summary: c.Summary, Type: ui.IssueType(c.Type), Status: c.Status, Category: ui.StatusCategory(c.Category), Done: c.Done, Href: "/" + key}
 }
 
 // comments are a page's newest n threads with their authors and bodies,

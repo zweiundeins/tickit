@@ -168,7 +168,11 @@ func chipsJSON(ctx context.Context, q sqlite.Querier, d prosemirror.Doc, can fun
 		case c.Deleted:
 			out[k] = withKey(map[string]string{"state": "deleted"}, c.Key)
 		default:
-			out[k] = withKey(map[string]string{"summary": c.Summary, "status": c.Status, "category": c.Category, "type": c.Type}, c.Key)
+			m := map[string]string{"summary": c.Summary, "status": c.Status, "category": c.Category, "type": c.Type}
+			if c.Done {
+				m["done"] = "1"
+			}
+			out[k] = withKey(m, c.Key)
 		}
 	}
 	ppl := map[string]any{}

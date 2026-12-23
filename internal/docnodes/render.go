@@ -16,6 +16,7 @@ type Chip struct {
 	Status   string
 	Category string // the status category: todo, progress or done
 	Type     string // the issue type: bug, task, story, epic
+	Done     bool   // its status is in the Done category, whatever Category says (FR-11.4)
 	Deleted  bool
 	// Key is the issue's key now, when the chip names it by an old one
 	// (FR-07.2): the chip shows and links it.
@@ -459,7 +460,7 @@ func dynamicKey(r Resolver, n *prosemirror.Node) string {
 		return "t" + o.key
 	case "issue_chip":
 		c, ok := r.Issue(n.AttrString("key"))
-		return "c" + strconv.FormatBool(ok) + "\x00" + c.Key + "\x00" + c.Summary + "\x00" + c.Status + "\x00" + c.Category + "\x00" + c.Type + "\x00" + strconv.FormatBool(c.Deleted) + strconv.FormatBool(c.Restricted)
+		return "c" + strconv.FormatBool(ok) + "\x00" + c.Key + "\x00" + c.Summary + "\x00" + c.Status + "\x00" + c.Category + "\x00" + c.Type + "\x00" + strconv.FormatBool(c.Deleted) + strconv.FormatBool(c.Restricted) + strconv.FormatBool(c.Done)
 	case "mention":
 		id := n.AttrString("personId")
 		name, ok := r.Person(id)
@@ -572,7 +573,11 @@ func chip(w *writer, key string) {
 	if g, ok := typeGlyphs[c.Type]; ok {
 		w.Raw(`<svg class="tk-type" data-type="` + c.Type + `" viewBox="0 0 16 16" aria-hidden="true"><path class="tk-type__tile" d="` + typeTile + `"></path><path class="tk-type__glyph" d="` + g + `"></path></svg>`)
 	}
-	w.Raw(`<span class="issue-chip__key">`)
+	if c.Done {
+		w.Raw(`<span class="issue-chip__key" data-done>`)
+	} else {
+		w.Raw(`<span class="issue-chip__key">`)
+	}
 	w.Text(key)
 	w.Raw(`</span>`)
 	if c.Summary != "" {

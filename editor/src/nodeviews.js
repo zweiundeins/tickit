@@ -97,7 +97,7 @@ export class IssueChipView extends AtomView {
 		else delete d.dataset.state
 		const kids = []
 		if (info?.type && GLYPHS[info.type]) kids.push(typeIcon(info.type))
-		kids.push(el('span', { class: 'issue-chip__key' }, now))
+		kids.push(el('span', { class: 'issue-chip__key', 'data-done': !info?.state && !!info?.done }, now))
 		if (info?.state === 'deleted') kids.push(el('span', { class: 'issue-chip__summary' }, 'deleted issue'))
 		else if (info?.state === 'unknown') kids.push(el('span', { class: 'issue-chip__summary' }, 'unknown issue'))
 		else if (info?.state === 'restricted') kids.push(el('span', { class: 'issue-chip__summary' }, 'restricted'))
