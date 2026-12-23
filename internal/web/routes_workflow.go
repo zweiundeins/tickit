@@ -16,6 +16,7 @@ import (
 //	/cmd/projects/status/rename     {project, status, name}
 //	/cmd/projects/status/category   {project, status, category}
 //	/cmd/projects/status/attention  {project, status, attention}
+//	/cmd/projects/status/dropped    {project, status, dropped}
 //	/cmd/projects/status/move       {project, status, earlier}
 //	/cmd/projects/status/remove     {project, status, move_to}
 //	/cmd/projects/status/rule       {project, status, any, from}
@@ -36,6 +37,9 @@ func (s *Server) routesWorkflow() {
 	}))
 	s.post("POST /cmd/projects/status/attention", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.SetStatusAttention{By: a.By, Project: project, Status: q.Status, Attention: q.Attention}
+	}))
+	s.post("POST /cmd/projects/status/dropped", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
+		return tracker.SetStatusDropped{By: a.By, Project: project, Status: q.Status, Dropped: q.Dropped}
 	}))
 	s.post("POST /cmd/projects/status/move", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.MoveStatus{By: a.By, Project: project, Status: q.Status, Earlier: q.Earlier}
@@ -73,6 +77,7 @@ type workflowRequest struct {
 	Category  string   `json:"category"`
 	Earlier   bool     `json:"earlier"`
 	Attention bool     `json:"attention"`
+	Dropped   bool     `json:"dropped"`
 	MoveTo    string   `json:"move_to"`
 	Any       bool     `json:"any"`
 	From      []string `json:"from"`

@@ -360,14 +360,14 @@ templ issueParts(p Props) {
 					}
 				</div>
 			}
-			@spec("Status lozenges: the name and the category's marker; a status that needs attention has the warning one, whatever its category", "@ui.StatusLozenge(\"In Review\", ui.InProgress)") {
+			@spec("Status lozenges: the name and the category's marker; a status that needs attention has the warning one, whatever its category, and a dropped Done status (Won't Do) the neutral one with a cross", "@ui.StatusLozenge(\"In Review\", ui.InProgress)") {
 				<div class="cluster">
 					@ui.StatusLozenge("Backlog", ui.ToDo)
 					@ui.StatusLozenge("To Do", ui.ToDo)
 					@ui.StatusLozenge("In Progress", ui.InProgress)
 					@ui.StatusLozenge("In Review", ui.InProgress)
 					@ui.StatusLozenge("Done", ui.Done)
-					@ui.StatusLozenge("Won't do", ui.Done)
+					@ui.StatusLozenge("Won't Do", ui.Dropped)
 					@ui.StatusLozenge("Blocked", ui.Attention)
 				</div>
 			}

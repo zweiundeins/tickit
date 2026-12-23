@@ -1380,9 +1380,21 @@ var prioGlyphs = map[string]string{
 
 // catMarkers are the status categories' markers, on a grid of 10: a
 // hollow square for To Do, a half-filled one for In Progress, a filled one
-// with a tick knocked out for Done, and a filled one with "!" knocked out
-// for a status that needs attention.
+// with a tick knocked out for Done, a filled one with "!" knocked out
+// for a status that needs attention, and a filled one with a cross
+// knocked out for a dropped Done status.
 var catMarkers = map[string]string{
+	"dropped": `
+##########
+##########
+##..##..##
+###....###
+####..####
+####..####
+###....###
+##..##..##
+##########
+##########`,
 	"attention": `
 ##########
 ##########

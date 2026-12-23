@@ -704,6 +704,8 @@ func (r *docResolver) Issue(key string) (docnodes.Chip, bool) {
 	switch {
 	case ref.Attention:
 		cat = "attention"
+	case ref.Dropped:
+		cat = "dropped"
 	case ref.Category == tracker.InProgress:
 		cat = "progress"
 	}

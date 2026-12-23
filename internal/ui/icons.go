@@ -229,6 +229,10 @@ const (
 	// attention (Blocked) shows with the warning lozenge whatever its
 	// category.
 	Attention StatusCategory = "attention"
+	// Dropped is no category either: a Done status that closes an issue
+	// without doing it (Won't Do) shows with the neutral lozenge and a
+	// cross, not the green tick (FR-157.10).
+	Dropped StatusCategory = "dropped"
 )
 
 // Name is the category's name.
@@ -240,6 +244,8 @@ func (c StatusCategory) Name() string {
 		return "Done"
 	case Attention:
 		return "Needs attention"
+	case Dropped:
+		return "Closed, not done"
 	}
 	return "To do"
 }

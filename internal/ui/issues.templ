@@ -107,12 +107,12 @@ type IssueChipProps struct {
 	// Glyph draws the type as a mask of Glyphs, for rows that repeat
 	// chips many times a frame (a feed's window, NFR-37).
 	Glyph bool
-	// Done strikes the key (FR-11.4); a Category of Done does too.
+	// Done strikes the key (FR-11.4); a Category of Done or Dropped does too.
 	Done bool
 }
 
 func (p IssueChipProps) done() bool {
-	return p.State == ChipLive && (p.Done || p.Category == Done)
+	return p.State == ChipLive && (p.Done || p.Category == Done || p.Category == Dropped)
 }
 
 // IssueChip is the chip documents render (a.issue-chip, docs/editor.md):

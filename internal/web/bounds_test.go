@@ -73,7 +73,7 @@ func TestBoardDoneCutoff(t *testing.T) {
 	})
 	_, page := webtest.Get(t, webtest.Client(t), e.URL+"/projects/WEB/board")
 	if strings.Contains(page, "Shipped long ago") || !strings.Contains(page, "Resolved in the last 14 days.") ||
-		!strings.Contains(page, `href="/issues?dir=desc&amp;project=WEB&amp;sort=resolved&amp;status=done"`) {
+		!strings.Contains(page, `href="/issues?dir=desc&amp;project=WEB&amp;sort=resolved&amp;status=done&amp;status=wont-do"`) {
 		t.Errorf("the done column: %s", lane(page, "done"))
 	}
 }

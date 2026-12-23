@@ -286,7 +286,7 @@ func laneID(column string) string { return "lane-" + column }
 // laneProps is a column as the board draws it: its "+" creates an issue
 // in its first status.
 func laneProps(l Lanes, col tracker.Column) ui.LaneProps {
-	p := ui.LaneProps{ID: laneID(col.ID), Name: col.Name, Category: statusCat(col.Category, col.Attention), Count: col.Count, Total: l.Totals[col.ID], WIP: col.WIP, Lean: true,
+	p := ui.LaneProps{ID: laneID(col.ID), Name: col.Name, Category: statusCat(col.Category, col.Attention, col.Dropped), Count: col.Count, Total: l.Totals[col.ID], WIP: col.WIP, Lean: true,
 		Attrs: map[string]any{"data-lane": col.ID, "data-name": col.Name}}
 	p.Note, p.NoteLink, p.NoteHref = laneNote(l, col)
 	if len(col.Statuses) > 0 {

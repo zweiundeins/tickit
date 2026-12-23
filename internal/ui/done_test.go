@@ -30,6 +30,7 @@ func TestDoneKeys(t *testing.T) {
 	}{
 		{"chip with its status", IssueChip(IssueChipProps{Key: "WEB-9", Type: Story, Status: "Done", Category: Done, Href: "/WEB-9"}), `<span class="issue-chip__key" data-done>WEB-9</span>`, true, false},
 		{"chip without a status", IssueChip(IssueChipProps{Key: "WEB-9", Type: Story, Href: "/WEB-9", Glyph: true, Done: true}), `<span class="issue-chip__key" data-done>WEB-9</span>`, true, true},
+		{"dropped chip", IssueChip(IssueChipProps{Key: "WEB-8", Type: Bug, Status: "Won't Do", Category: Dropped, Href: "/WEB-8"}), `<span class="issue-chip__key" data-done>WEB-8</span>`, true, false},
 		{"open chip", IssueChip(IssueChipProps{Key: "WEB-7", Type: Task, Status: "To Do", Category: ToDo, Href: "/WEB-7"}), `<span class="issue-chip__key">WEB-7</span>`, false, false},
 		{"deleted chip", IssueChip(IssueChipProps{Key: "WEB-4", Href: "/WEB-4", State: ChipDeleted, Done: true}), `<span class="issue-chip__key">WEB-4</span>`, false, false},
 		{"card", Card(CardProps{Key: "WEB-9", Summary: "s", Href: "/WEB-9", Type: Story, Priority: Low, Done: true}), `<span class="tk-card__key" data-done>WEB-9</span>`, true, true},
@@ -44,5 +45,26 @@ func TestDoneKeys(t *testing.T) {
 		if strings.Contains(got, note) != tc.said {
 			t.Errorf("%s: says done %v, want %v: %s", tc.name, !tc.said, tc.said, got)
 		}
+	}
+}
+
+// FR-157.10: a dropped Done status's lozenge is the neutral one with a
+// cross, not Done's tick, in lozenges, glyph rows and menus.
+func TestDroppedLozenge(t *testing.T) {
+	got := renderHTML(t, StatusLozenge("Won't Do", Dropped))
+	if !strings.Contains(got, `<span class="tk-lozenge" data-cat="dropped"><svg class="tk-cat"`) || !strings.Contains(got, catPaths["dropped"]) || strings.Contains(got, catPaths["done"]) {
+		t.Errorf("the lozenge: %s", got)
+	}
+	if catPaths["dropped"] == "" || catPaths["dropped"] == catPaths["done"] {
+		t.Error("Dropped has no marker of its own")
+	}
+	if got := renderHTML(t, StatusGlyph("Won't Do", Dropped)); !strings.Contains(got, `data-cat="dropped"><i data-cat="dropped">`) {
+		t.Errorf("the glyph row: %s", got)
+	}
+	if !strings.Contains(glyphSheet(), `i[data-cat="dropped"]::before`) {
+		t.Error("the glyph sheet has no dropped marker")
+	}
+	if Dropped.Name() != "Closed, not done" {
+		t.Errorf("the name: %q", Dropped.Name())
 	}
 }

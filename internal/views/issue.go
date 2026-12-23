@@ -138,10 +138,14 @@ func uiCat(c tracker.Category) ui.StatusCategory {
 }
 
 // statusCat is the lozenge of a status: the warning one for a status that
-// needs attention, else its category's.
-func statusCat(c tracker.Category, attention bool) ui.StatusCategory {
-	if attention {
+// needs attention, the neutral one with a cross for a dropped Done status
+// (FR-157.10), else its category's.
+func statusCat(c tracker.Category, attention, dropped bool) ui.StatusCategory {
+	switch {
+	case attention:
 		return ui.Attention
+	case dropped && c == tracker.Done:
+		return ui.Dropped
 	}
 	return uiCat(c)
 }
@@ -149,7 +153,7 @@ func statusCat(c tracker.Category, attention bool) ui.StatusCategory {
 // wfCat is statusCat for a status of a workflow, by its id.
 func wfCat(w tracker.Workflow, id string, c tracker.Category) ui.StatusCategory {
 	st, _ := w.Status(id)
-	return statusCat(c, st.Attention)
+	return statusCat(c, st.Attention, st.Dropped)
 }
 
 func issueHref(key string) string { return "/" + key }
@@ -163,7 +167,7 @@ func linkName(r tracker.IssueRef) string {
 }
 
 func chip(r tracker.IssueRef) ui.IssueChipProps {
-	p := ui.IssueChipProps{Key: r.Key, Summary: r.Summary, Type: uiType(r.Type), Status: r.StatusName, Category: statusCat(r.Category, r.Attention), Done: r.Category == tracker.Done, Href: issueHref(r.Key)}
+	p := ui.IssueChipProps{Key: r.Key, Summary: r.Summary, Type: uiType(r.Type), Status: r.StatusName, Category: statusCat(r.Category, r.Attention, r.Dropped), Done: r.Category == tracker.Done, Href: issueHref(r.Key)}
 	switch {
 	case r.Restricted && r.Key == "": // a link's issue: no key as written to show (NFR-01.2)
 		p = ui.IssueChipProps{State: ui.ChipRestricted}
@@ -470,7 +474,7 @@ func priorityChoices() []ui.Choice {
 func statusChoices(m Issue) []ui.Choice {
 	out := []ui.Choice{ui.ChoiceHeading("Move to")}
 	for _, c := range m.transitions() {
-		out = append(out, ui.StatusChoice(c.ID, c.Name, statusCat(c.Category, c.Attention)))
+		out = append(out, ui.StatusChoice(c.ID, c.Name, statusCat(c.Category, c.Attention, c.Dropped)))
 	}
 	return out
 }

@@ -2176,6 +2176,16 @@
 		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h10v1h-10zM0 1h10v1h-10zM0 2h4v1h-4zM6 2h4v1h-4zM0 3h4v1h-4zM6 3h4v1h-4zM0 4h4v1h-4zM6 4h4v1h-4zM0 5h4v1h-4zM6 5h4v1h-4zM0 6h10v1h-10zM0 7h4v1h-4zM6 7h4v1h-4zM0 8h10v1h-10zM0 9h10v1h-10z'/%3E%3C/svg%3E") center / contain no-repeat;
 	}
 
+	/* A dropped Done status (Won't Do) drawn so: ui.Dropped's cross. */
+	.tk-lozenge[data-cat="dropped"]:not(:has(> svg, > i))::before {
+		content: "";
+		flex: none;
+		inline-size: 10px;
+		block-size: 10px;
+		background: currentColor;
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h10v1h-10zM0 1h10v1h-10zM0 2h2v1h-2zM4 2h2v1h-2zM8 2h2v1h-2zM0 3h3v1h-3zM7 3h3v1h-3zM0 4h4v1h-4zM6 4h4v1h-4zM0 5h4v1h-4zM6 5h4v1h-4zM0 6h3v1h-3zM7 6h3v1h-3zM0 7h2v1h-2zM4 7h2v1h-2zM8 7h2v1h-2zM0 8h10v1h-10zM0 9h10v1h-10z'/%3E%3C/svg%3E") center / contain no-repeat;
+	}
+
 	.tk-lane__head .tk-cat,
 	.tk-menu__item .tk-cat {
 		color: var(--tk-text-muted);
@@ -2729,6 +2739,7 @@
 		 * system would paint Canvas: they keep the text colour instead. */
 		i:is([data-type], [data-prio], [data-cat])::before,
 		.tk-lozenge[data-cat="attention"]::before,
+		.tk-lozenge[data-cat="dropped"]::before,
 		.tk-icon-glyph::before,
 		.tk-av[data-face]::before,
 		.tk-board--flat .tk-card > button::before,

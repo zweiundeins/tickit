@@ -8,10 +8,12 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zweiundeins/lith/sqlite"
 
 	"github.com/zweiundeins/tickit/internal/people"
+	"github.com/zweiundeins/tickit/internal/tabs"
 	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/views"
 	"github.com/zweiundeins/tickit/internal/web"
@@ -248,5 +250,44 @@ func TestStatusAttention(t *testing.T) {
 	webtest.Next(t, settings, `"a2":{"ok":true`)
 	if _, page := webtest.Get(t, guest, e.URL+"/"+blocked); strings.Contains(page, `data-cat="attention"`) {
 		t.Error("Blocked still needs attention")
+	}
+}
+
+// FR-157.10: Won't Do is dropped from the start, and an issue in it shows
+// with the neutral lozenge on the issue, in its status menu and in the
+// list; an Admin unsets and sets the flag in the settings, which refuse
+// it on a status outside Done.
+func TestStatusDropped(t *testing.T) {
+	e, pr := boardEnv(t, 8)
+	e.Account(t, "ada@example.com", "correct horse battery", people.Admin)
+	admin := webtest.Client(t)
+	e.Login(t, admin, "ada@example.com", "correct horse battery")
+	settings := webtest.Listen(t, admin, e.URL+"/stream?tab=adm&v=settings:WEB", nil)
+	f := webtest.Next(t, settings, `id="`+views.WorkflowID+`"`)
+	if !regexp.MustCompile(`id="wf-drop-wont-do"[^>]* checked`).MatchString(f) || regexp.MustCompile(`id="wf-drop-done"[^>]* checked`).MatchString(f) {
+		t.Error("the settings' Dropped boxes: Won't Do unchecked or Done checked")
+	}
+	if !regexp.MustCompile(`id="wf-drop-blocked"[^>]* disabled`).MatchString(f) {
+		t.Error("the Dropped box of Blocked, an In Progress status, is enabled")
+	}
+	key := pr.Keys[1]
+	e.Do(t, tracker.SetStatus{By: tabs.By{Actor: people.Seeded[0], Op: "wd", At: time.Now()}, Issue: pr.IDs[key], Seen: 1 << 40, Status: tracker.StatusWontDo})
+	guest := webtest.Client(t)
+	_, page := webtest.Get(t, guest, e.URL+"/"+key)
+	if !strings.Contains(page, `value="wont-do"><span part="hue lozenge status-dropped"`) {
+		t.Error("the issue's status menu shows Won't Do without the neutral lozenge")
+	}
+	if _, list := webtest.Get(t, guest, e.URL+"/issues?project=WEB&status=wont-do"); !strings.Contains(list, `<span class="tk-lozenge" data-cat="dropped">`) {
+		t.Error("the list's Won't Do has no neutral lozenge")
+	}
+
+	webtest.Post(t, admin, e.URL+"/cmd/projects/status/dropped", `{"tab":"adm","op":"d1","project":"WEB","status":"wont-do","dropped":false}`)
+	webtest.Next(t, settings, `"d1":{"ok":true`)
+	if _, page := webtest.Get(t, guest, e.URL+"/"+key); !strings.Contains(page, `value="wont-do"><span part="hue lozenge status-done"`) {
+		t.Error("Won't Do unset is not a Done lozenge")
+	}
+	webtest.Post(t, admin, e.URL+"/cmd/projects/status/dropped", `{"tab":"adm","op":"d2","project":"WEB","status":"blocked","dropped":true}`)
+	if f := webtest.Next(t, settings, `"d2":`); !strings.Contains(f, `Only a status of the Done category`) {
+		t.Errorf("the refusal on Blocked: %s", f)
 	}
 }

@@ -14,7 +14,7 @@ import (
 type Chip struct {
 	Summary  string
 	Status   string
-	Category string // the status category: todo, progress or done
+	Category string // the status category: todo, progress or done; attention or dropped for a flagged status
 	Type     string // the issue type: bug, task, story, epic
 	Done     bool   // its status is in the Done category, whatever Category says (FR-11.4)
 	Deleted  bool

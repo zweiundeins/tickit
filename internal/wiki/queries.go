@@ -631,7 +631,7 @@ func Resolve(ctx context.Context, q sqlite.Querier, refs docnodes.Refs, can func
 		var c docnodes.Chip
 		var deleted bool
 		var project, now string
-		err := q.QueryRowContext(ctx, `SELECT i.summary, coalesce(s.name, i.status), iif(coalesce(s.attention, 0), 'attention', i.status_category), i.status_category = 'done', i.type, i.deleted_at IS NOT NULL OR i.hidden_at IS NOT NULL, i.project_id, i.key
+		err := q.QueryRowContext(ctx, `SELECT i.summary, coalesce(s.name, i.status), CASE WHEN coalesce(s.attention, 0) THEN 'attention' WHEN coalesce(s.dropped, 0) AND i.status_category = 'done' THEN 'dropped' ELSE i.status_category END, i.status_category = 'done', i.type, i.deleted_at IS NOT NULL OR i.hidden_at IS NOT NULL, i.project_id, i.key
 			FROM issue_keys k JOIN issues i ON i.id = k.issue_id LEFT JOIN statuses s ON s.project_id = i.project_id AND s.id = i.status
 			WHERE k.key = ?`, k).Scan(&c.Summary, &c.Status, &c.Category, &c.Done, &c.Type, &deleted, &project, &now)
 		switch {

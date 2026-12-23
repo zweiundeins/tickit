@@ -1060,7 +1060,7 @@ func backlogRow(c tracker.Card, who map[string]people.Person, now time.Time) tem
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = ui.StatusLozenge(c.StatusName, statusCat(c.Category, c.Attention)).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = ui.StatusLozenge(c.StatusName, statusCat(c.Category, c.Attention, c.Dropped)).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

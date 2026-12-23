@@ -185,7 +185,7 @@ templ backlogRow(c tracker.Card, who map[string]people.Person, now time.Time) {
 		if c.Epic != nil {
 			<span class="tk-card__epic" data-hue={ strconv.Itoa(ui.HueOf(c.Epic.Summary)) }><span class="visually-hidden">Epic: </span>{ c.Epic.Summary }</span>
 		}
-		@ui.StatusLozenge(c.StatusName, statusCat(c.Category, c.Attention))
+		@ui.StatusLozenge(c.StatusName, statusCat(c.Category, c.Attention, c.Dropped))
 		<i data-prio={ string(c.Priority) } role="img" aria-label={ ui.Priority(c.Priority).Name() + " priority" }></i>
 		if c.Points != nil {
 			@ui.Points(strconv.Itoa(*c.Points))

@@ -90,6 +90,7 @@ var (
 	wfAddColumn = `$_wf.cname.trim() && ` + Act("_wf.op", "/cmd/projects/column", "project: "+settingsProject+", name: $_wf.cname")
 	wfCategory  = Act("_wf.op", "/cmd/projects/status/category", "project: "+settingsProject+", status: "+wfRow+".status, category: el.value")
 	wfAttention = Act("_wf.op", "/cmd/projects/status/attention", "project: "+settingsProject+", status: "+wfRow+".status, attention: el.checked")
+	wfDropped   = Act("_wf.op", "/cmd/projects/status/dropped", "project: "+settingsProject+", status: "+wfRow+".status, dropped: el.checked")
 	wfMap       = Act("_wf.op", "/cmd/projects/status/column", "project: "+settingsProject+", status: "+wfRow+".status, column: el.value")
 	wfMove      = Act("_wf.op", "/cmd/projects/status/move", "project: "+settingsProject+", status: "+wfRow+".status, earlier: el.dataset.earlier === '1'")
 	wfColMove   = Act("_wf.op", "/cmd/projects/column/move", "project: "+settingsProject+", column: "+wfRow+".column, earlier: el.dataset.earlier === '1'")

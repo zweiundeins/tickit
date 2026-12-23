@@ -380,11 +380,14 @@
 	[data-panel="note"] { --h: var(--tk-hue-purple); }
 
 	/* To do is neutral: the surface and the second text colour. So are a
-	 * grey text and a neutral status. */
+	 * grey text and a neutral status, and a dropped Done status (Won't
+	 * Do), whose text is muted. */
 	[data-color="grey"],
 	[data-color="neutral"],
 	[data-cat="todo"],
-	sb-dropdown::part(status-todo) {
+	[data-cat="dropped"],
+	sb-dropdown::part(status-todo),
+	sb-dropdown::part(status-dropped) {
 		--h: var(--tk-hue-todo);
 		--tk-hue-text: var(--tk-text-2);
 		--tk-hue-fill: var(--tk-text-muted);
@@ -392,5 +395,10 @@
 		--tk-hue-edge: var(--tk-border-strong);
 		--tk-hue-tile: var(--tk-surface-2);
 		--tk-hue-chart: var(--tk-text-muted);
+	}
+
+	[data-cat="dropped"],
+	sb-dropdown::part(status-dropped) {
+		--tk-hue-text: var(--tk-text-muted);
 	}
 }

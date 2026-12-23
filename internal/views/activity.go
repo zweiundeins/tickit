@@ -117,8 +117,11 @@ func (f ActivityFeed) person(id string) people.Person {
 // uiCategory is a status category as internal/ui names it.
 // entryCat is the lozenge of an entry's status.
 func entryCat(e activity.Entry) ui.StatusCategory {
-	if e.Attention {
+	switch {
+	case e.Attention:
 		return ui.Attention
+	case e.Dropped:
+		return ui.Dropped
 	}
 	return uiCategory(e.Category)
 }

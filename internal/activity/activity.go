@@ -73,7 +73,9 @@ type Entry struct {
 	Category string // and its category: "todo", "inprogress", "done"
 	// Attention: the status needs attention (the warning lozenge).
 	Attention bool
-	Text      string // a comment's start
+	// Dropped: the status is a dropped Done one (the neutral lozenge).
+	Dropped bool
+	Text    string // a comment's start
 	// From and To are a key change's old and new key.
 	From, To string
 	// Edits counts the edits of a page one person made within EditWindow

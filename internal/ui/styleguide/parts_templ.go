@@ -1805,7 +1805,7 @@ func issueParts(p Props) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = ui.StatusLozenge("Won't do", ui.Done).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.StatusLozenge("Won't Do", ui.Dropped).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1819,7 +1819,7 @@ func issueParts(p Props) templ.Component {
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = spec("Status lozenges: the name and the category's marker; a status that needs attention has the warning one, whatever its category", "@ui.StatusLozenge(\"In Review\", ui.InProgress)").Render(templ.WithChildren(ctx, templ_7745c5c3_Var61), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = spec("Status lozenges: the name and the category's marker; a status that needs attention has the warning one, whatever its category, and a dropped Done status (Won't Do) the neutral one with a cross", "@ui.StatusLozenge(\"In Review\", ui.InProgress)").Render(templ.WithChildren(ctx, templ_7745c5c3_Var61), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
