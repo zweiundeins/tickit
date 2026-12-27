@@ -179,13 +179,22 @@ func openReplicated(ctx context.Context, path string, rf *replicaFlags, opts sql
 	if err != nil {
 		return nil, err
 	}
-	if err := m.RestoreIfMissing(ctx, replicaName, path); err != nil {
+	if err := restoreMissing(ctx, m, path); err != nil {
 		return nil, err
 	}
 	if m.Enabled() {
 		opts.Checkpoint = sqlite.CheckpointExternal
 	}
 	return sqlite.Open(ctx, path, opts)
+}
+
+// restoreMissing restores a missing database file from the replica. One it
+// cannot restore stops the start, so no empty database takes its place.
+func restoreMissing(ctx context.Context, m *backup.Manager, path string) error {
+	if err := m.RestoreIfMissing(ctx, replicaName, path); err != nil {
+		return fmt.Errorf("%s is missing and the replica does not restore it, so tickit does not start with an empty database in its place (docs/deploy.md, \"A replica that does not restore\"): %w", path, err)
+	}
+	return nil
 }
 
 // restoreCommand is "tickit restore": it writes the replica's latest state,

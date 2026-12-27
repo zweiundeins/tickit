@@ -398,6 +398,19 @@ kill %1; rm -rf $D
 
 After a stolen key, take the first second of the attack from the bucket's `LastModified` times, not the server's clock (`aws s3api list-object-versions --bucket <bucket> --prefix tickit/tickit/` with the read-only key lists the versions and delete markers). Restore `-as-of` that second into a new file, stop `tickit`, move `tickit.db`, `tickit.db-wal`, `tickit.db-shm` and `.tickit.db-litestream` aside, install the restored file as in [Restoring a copy](#restoring-a-copy), give the server a new key and a new `TICKIT_BACKUP_PREFIX`, since the old prefix holds the attacker's writes, and start it. The start uploads the database under the new prefix.
 
+### A replica that does not restore
+
+When the database file is missing at the start and the replica holds WAL segments but no full image they start from, the restore fails, and so does the start. A new database in its place would replace what is left of the replica. `serve`, `account create`, `seed` and `demo mark|unmark` then stop with `tickit.db is missing and the replica does not restore it, so tickit does not start with an empty database in its place`, followed by lith's reason, `the replica holds WAL segments but no full image they start from`, and systemd starts the unit again every second until the file is back. The failed starts write nothing to the bucket. Then:
+
+1. Stop the unit: `systemctl stop tickit`.
+2. Restore the replica as it was before its full images went, with the read-only key and `tickit restore -as-of` as in [A restore drill with -as-of](#a-restore-drill-with--as-of). The bucket's versions keep the deleted images for the retention period.
+3. If that restore fails as well, take the latest daily copy instead.
+4. Install the file as [Restoring a copy](#restoring-a-copy) says, with a new `TICKIT_BACKUP_PREFIX` if you do not trust the old one, and start `tickit`. The start uploads the database as a full image.
+
+To give the old replica up and start empty on purpose, set a new `TICKIT_BACKUP_PREFIX`; there is no flag that starts empty on a replica that still holds data.
+
+The first start with backup v0.3.12 or later uploads the whole database once. tickit attaches in the background, so `/healthz` answers during that upload and `tickit-deploy`'s `HEALTH_TIMEOUT` of 30 s needs no change. A restore at the start, as on a new host, happens before tickit listens: if `tickit-deploy` runs that start, raise `HEALTH_TIMEOUT` for it, or a large database makes it time out and go back.
+
 ## The nightly reset
 
 The demo resets every night at 04:00 Europe/Zurich (DM-03). The app schedules it itself, so the host needs no timer or cron job for it. Ten minutes before, every open page says "The demo resets in 10 minutes. Your changes will be deleted."; while it runs, actions answer 503 and pages say "The demo is resetting". It deletes every visitor's issues, pages, comments, notifications, tab state, events and guests, keeps the staff accounts with their logins, the display preferences of every session, the security log, the moderation log and the blocks, then writes the seed again. It takes well under a second (`benchmarks/RESULTS.md`). The reset counts itself in `tickit_resets_total{outcome}`, both outcomes from 0 on, which the alert rules read, and its duration in `tickit_reset_seconds`; a failed reset is logged at ERROR with its cause, and the admin page's Demo tab lists the last resets.

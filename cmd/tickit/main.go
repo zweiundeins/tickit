@@ -256,7 +256,7 @@ func serveWith(ctx context.Context, args []string, hk hooks) error {
 	tracker.Bind(store)
 	wiki.Bind(store)
 	// A lost disk gets the replica's state before the open creates a file.
-	if err := replicas.RestoreIfMissing(ctx, replicaName, *dbPath); err != nil {
+	if err := restoreMissing(ctx, replicas, *dbPath); err != nil {
 		return err
 	}
 	db, err := sqlite.Open(ctx, *dbPath, sqlite.Options{
