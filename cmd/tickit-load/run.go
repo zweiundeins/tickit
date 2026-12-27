@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -189,6 +190,7 @@ func run(args []string) error {
 	if err := copyFile(*base, db); err != nil {
 		return err
 	}
+	markDemo(*bin, db)
 	logPath := filepath.Join(*dir, "server.log")
 	os.Remove(logPath)
 	srv := &server{bin: *bin, db: db, addr: *addr, metrics: *metricsAddr, cpus: *cpus, logPath: logPath}
@@ -862,4 +864,13 @@ func (l *load) sustain(r *Results, db string, d time.Duration) error {
 	r.AnonMaxSustain = l.srv.maxAnon
 	l.srv.mu.Unlock()
 	return nil
+}
+
+// markDemo marks the run's copy as a demo's, which `serve -demo` needs
+// (DM-13.2) and a base.db generated before the mark lacks. A binary from
+// before the mark has no such command, and needs none.
+func markDemo(bin, db string) {
+	if out, err := exec.Command(bin, "demo", "mark", "-db", db).CombinedOutput(); err != nil {
+		slog.Warn("demo mark", "err", err, "out", strings.TrimSpace(string(out)))
+	}
 }
