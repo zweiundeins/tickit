@@ -353,6 +353,7 @@ type HideComment struct {
 	Comment string
 	Hidden  bool
 	Reason  string
+	Demo    bool // the server runs the demo, whose moderators' hides only staff undo (DM-12.5)
 }
 
 func (c HideComment) Validate() error { return checkBy(c.By) }
@@ -381,7 +382,7 @@ func (c HideComment) Apply(tx *writer.Tx) error {
 	if err := requireOn(tx, c.By, access.HideComment, s); err != nil {
 		return err
 	}
-	if s.Hidden && !c.Hidden && !access.SiteCan(c.By.Actor, access.Moderate) {
+	if c.Demo && s.Hidden && !c.Hidden && !access.SiteCan(c.By.Actor, access.Moderate) {
 		if err := keepStaffHide(tx, c.Comment); err != nil {
 			return err
 		}

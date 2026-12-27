@@ -152,7 +152,7 @@ func init() {
 	RegisterModerated(Moderated{
 		Kind: "comment", Name: "Comment",
 		Hide: func(by tabs.By, id string, hidden bool, reason string) writer.Command {
-			return tracker.HideComment{By: by, Comment: id, Hidden: hidden, Reason: reason}
+			return tracker.HideComment{By: by, Comment: id, Hidden: hidden, Reason: reason, Demo: true}
 		},
 		Delete: func(by tabs.By, id string) writer.Command { return tracker.DeleteComment{By: by, Comment: id} },
 		Label: func(tx *writer.Tx, id string) (string, error) {

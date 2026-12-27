@@ -996,7 +996,7 @@ func (s *Server) issueCommand(ctx context.Context, a action, id, field string, r
 				}
 				return demo.Moderate{By: by, Action: action, Kind: "comment", ID: req.Ref, Reason: req.Reason}, nil
 			}
-			return tracker.HideComment{By: by, Comment: req.Ref, Hidden: v != "show", Reason: req.Reason}, nil
+			return tracker.HideComment{By: by, Comment: req.Ref, Hidden: v != "show", Reason: req.Reason, Demo: s.demoOn}, nil
 		}
 		body, err := s.parseText(ctx, v, markup.Comment)
 		if err != nil {
@@ -1012,7 +1012,7 @@ func (s *Server) issueCommand(ctx context.Context, a action, id, field string, r
 		if !tracker.ValidID(v) {
 			return nil, fmt.Errorf("%w: page id", errField)
 		}
-		return linkPage{By: by, Issue: id, Page: v, Unlink: field == "pageunlink"}, nil
+		return linkPage{By: by, Issue: id, Page: v, Unlink: field == "pageunlink", Demo: s.demoOn}, nil
 	}
 	return nil, fmt.Errorf("%w %q", errField, field)
 }
@@ -1332,6 +1332,7 @@ type linkPage struct {
 	Issue  string
 	Page   string
 	Unlink bool
+	Demo   bool // the server runs the demo (DM-12.5)
 }
 
 func (c linkPage) Apply(tx *writer.Tx) error {
@@ -1339,7 +1340,7 @@ func (c linkPage) Apply(tx *writer.Tx) error {
 		return err
 	}
 	title := ""
-	switch p, _, err := readable(tx.Context(), tx, c.By.Actor, c.Page); {
+	switch p, _, err := readablePage(tx.Context(), tx, c.By.Actor, c.Page, c.Demo); {
 	case err == nil && p.State == wiki.Current:
 		title = p.Title
 	case c.Unlink && (err == nil || errors.Is(err, access.ErrNotFound)):

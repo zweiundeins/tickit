@@ -111,7 +111,12 @@ func canIn(ctx context.Context, q sqlite.Querier, actor people.Person, r access.
 }
 
 // readable is a page the actor may read, with its space.
-func readable(ctx context.Context, q sqlite.Querier, actor people.Person, id string) (wiki.Page, wiki.Space, error) {
+func (s *Server) readable(ctx context.Context, q sqlite.Querier, actor people.Person, id string) (wiki.Page, wiki.Space, error) {
+	return readablePage(ctx, q, actor, id, s.demoOn)
+}
+
+// readablePage is readable, with the demo's moderation on or off.
+func readablePage(ctx context.Context, q sqlite.Querier, actor people.Person, id string, demoOn bool) (wiki.Page, wiki.Space, error) {
 	p, err := wiki.PageByID(ctx, q, id)
 	if err != nil {
 		return p, wiki.Space{}, err
@@ -120,8 +125,8 @@ func readable(ctx context.Context, q sqlite.Querier, actor people.Person, id str
 	if err != nil {
 		return p, sp, err
 	}
-	if p.State == wiki.Trashed && !access.SiteCan(actor, access.Moderate) {
-		// A page a moderator hid shows to staff alone (DM-07.1).
+	if demoOn && p.State == wiki.Trashed && !access.SiteCan(actor, access.Moderate) {
+		// A page a moderator hid shows to staff alone (DM-07.1, DM-12.5).
 		staff, err := people.Staff(ctx, q, p.TrashedBy)
 		if err != nil {
 			return p, sp, err
@@ -242,7 +247,7 @@ func (s *Server) spaceHome(w http.ResponseWriter, r *http.Request) {
 func (s *Server) pagePage(w http.ResponseWriter, r *http.Request) {
 	me := people.Actor(r.Context())
 	s.renderOrRedirect(w, r, func(ctx context.Context, q sqlite.Querier) (Page, error) {
-		p, sp, err := readable(ctx, q, me, r.PathValue("id"))
+		p, sp, err := s.readable(ctx, q, me, r.PathValue("id"))
 		if err != nil {
 			return Page{}, err
 		}
@@ -258,7 +263,7 @@ func (s *Server) pageRedirect(w http.ResponseWriter, r *http.Request) {
 	me := people.Actor(r.Context())
 	var to string
 	err := s.db.View(r.Context(), func(tx *sql.Tx) error {
-		p, sp, err := readable(r.Context(), tx, me, r.PathValue("id"))
+		p, sp, err := s.readable(r.Context(), tx, me, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
@@ -284,7 +289,7 @@ func (s *Server) pageView(ctx context.Context, q sqlite.Querier, me people.Perso
 		return Page{}, err
 	}
 	if trashed != "" {
-		if t, tsp, err := readable(ctx, q, me, trashed); err == nil && tsp.ID == sp.ID && t.State == wiki.Trashed {
+		if t, tsp, err := s.readable(ctx, q, me, trashed); err == nil && tsp.ID == sp.ID && t.State == wiki.Trashed {
 			props.Trashed = &t
 		}
 	}
@@ -339,7 +344,7 @@ func (s *Server) pageView(ctx context.Context, q sqlite.Querier, me people.Perso
 // pageProps is what every view of a page shows: its head, the viewer's
 // rights, the dialogs' choices.
 func (s *Server) pageProps(ctx context.Context, q sqlite.Querier, me people.Person, p wiki.Page, sp wiki.Space) (views.PageProps, error) {
-	head, err := pageHead(ctx, q, p, sp)
+	head, err := s.pageHead(ctx, q, p, sp)
 	if err != nil {
 		return views.PageProps{}, err
 	}
@@ -381,7 +386,7 @@ func (s *Server) pageProps(ctx context.Context, q sqlite.Querier, me people.Pers
 }
 
 // pageHead is the shared head of a page.
-func pageHead(ctx context.Context, q sqlite.Querier, p wiki.Page, sp wiki.Space) (views.PageHead, error) {
+func (s *Server) pageHead(ctx context.Context, q sqlite.Querier, p wiki.Page, sp wiki.Space) (views.PageHead, error) {
 	anc, err := wiki.Ancestors(ctx, q, p.ID)
 	if err != nil {
 		return views.PageHead{}, err
@@ -400,7 +405,7 @@ func pageHead(ctx context.Context, q sqlite.Querier, p wiki.Page, sp wiki.Space)
 		return views.PageHead{}, err
 	}
 	hidden := false
-	if p.State == wiki.Trashed {
+	if s.demoOn && p.State == wiki.Trashed { // DM-12.5: a moderator's hide is the demo's
 		if hidden, err = people.Staff(ctx, q, p.TrashedBy); err != nil {
 			return views.PageHead{}, err
 		}
@@ -683,7 +688,7 @@ func (s *Server) treeChildren(w http.ResponseWriter, r *http.Request) {
 	ctx, me := r.Context(), people.Actor(r.Context())
 	var items []ui.TreeItem
 	err := s.db.View(ctx, func(tx *sql.Tx) error {
-		p, sp, err := readable(ctx, tx, me, r.URL.Query().Get("parent"))
+		p, sp, err := s.readable(ctx, tx, me, r.URL.Query().Get("parent"))
 		if err != nil {
 			return err
 		}
@@ -724,7 +729,7 @@ func treePresence(key string) string {
 // (FR-78.3).
 // Its key names the space too, for its presence row (treePresence).
 func (s *Server) treeView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	p, sp, err := readable(ctx, q, actor, arg)
+	p, sp, err := s.readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
@@ -758,7 +763,7 @@ func (s *Server) pageHeadView(ctx context.Context, q sqlite.Querier, actor peopl
 	if err != nil {
 		return live.View{}, err
 	}
-	p, sp, err := readable(ctx, q, actor, id)
+	p, sp, err := s.readable(ctx, q, actor, id)
 	if err != nil {
 		return live.View{}, err
 	}
@@ -779,7 +784,7 @@ func (s *Server) pageHeadView(ctx context.Context, q sqlite.Querier, actor peopl
 			if err != nil {
 				return nil, err
 			}
-			head, err := pageHead(ctx, q, cur, space)
+			head, err := s.pageHead(ctx, q, cur, space)
 			if err != nil {
 				return nil, err
 			}
@@ -892,7 +897,7 @@ func outlineOf(d prosemirror.Doc, name string) []views.OutlineEntry {
 // readerView is pagedoc:<page>, keyed by the reader's rights: what its
 // chips and issue lists show (FR-100, FR-104).
 func (s *Server) readerView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	p, _, err := readable(ctx, q, actor, arg)
+	p, _, err := s.readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
@@ -914,7 +919,7 @@ func (s *Server) readerView(ctx context.Context, q sqlite.Querier, actor people.
 		Topics: topics,
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
 			q := querier(ctx, tx)
-			if !seesHidden {
+			if !seesHidden && s.demoOn {
 				if cur, err := wiki.PageByID(ctx, q, p.ID); err == nil && cur.State == wiki.Trashed {
 					if hidden, err := people.Staff(ctx, q, cur.TrashedBy); err != nil || hidden {
 						return patch(ctx, templ.Join(views.PageOutlineRegion(views.PageBody{}), views.PageBodyRegion(views.PageBody{})))
@@ -938,7 +943,7 @@ func (s *Server) readerView(ctx context.Context, q sqlite.Querier, actor people.
 // have it open in the editor marked "editing" (MP-07.3, FR-86.3): those
 // whose tabs watch the page's carets view.
 func (s *Server) pagePeopleView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	p, _, err := readable(ctx, q, actor, arg)
+	p, _, err := s.readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
@@ -972,7 +977,7 @@ func (s *Server) pagePeopleView(ctx context.Context, q sqlite.Querier, actor peo
 func (s *Server) historyPage(w http.ResponseWriter, r *http.Request) {
 	me := people.Actor(r.Context())
 	s.render(w, r, http.StatusOK, func(ctx context.Context, q sqlite.Querier) (Page, error) {
-		p, sp, err := readable(ctx, q, me, r.PathValue("id"))
+		p, sp, err := s.readable(ctx, q, me, r.PathValue("id"))
 		if err != nil {
 			return Page{}, err
 		}
@@ -1030,7 +1035,7 @@ func (s *Server) historyView(ctx context.Context, q sqlite.Querier, actor people
 	if err != nil {
 		return live.View{}, err
 	}
-	p, _, err := readable(ctx, q, actor, id)
+	p, _, err := s.readable(ctx, q, actor, id)
 	if err != nil {
 		return live.View{}, err
 	}
@@ -1087,7 +1092,7 @@ func (s *Server) comparePage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) oldVersion(w http.ResponseWriter, r *http.Request, from, n int) {
 	me := people.Actor(r.Context())
 	s.render(w, r, http.StatusOK, func(ctx context.Context, q sqlite.Querier) (Page, error) {
-		p, sp, err := readable(ctx, q, me, r.PathValue("id"))
+		p, sp, err := s.readable(ctx, q, me, r.PathValue("id"))
 		if err != nil {
 			return Page{}, err
 		}
@@ -1338,7 +1343,7 @@ func (s *Server) hidePage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) trashAndGo(w http.ResponseWriter, r *http.Request, a action, page string, cmd writer.Command) {
 	to := ""
 	s.db.View(r.Context(), func(tx *sql.Tx) error {
-		p, sp, err := readable(r.Context(), tx, a.By.Actor, page)
+		p, sp, err := s.readable(r.Context(), tx, a.By.Actor, page)
 		if err != nil {
 			return err
 		}
@@ -1371,7 +1376,7 @@ func (s *Server) restorePage(w http.ResponseWriter, r *http.Request) {
 		s.moderated(w, res.Result, ok, demo.ActRestore)
 		return
 	}
-	s.act(w, r, a, wiki.RestorePage{By: a.By, Page: req.Page})
+	s.act(w, r, a, wiki.RestorePage{By: a.By, Page: req.Page, Demo: s.demoOn})
 }
 
 // hiddenPage reports whether a page is in the trash by a moderator's or a
@@ -1637,7 +1642,7 @@ func (s *Server) hideComment(w http.ResponseWriter, r *http.Request) {
 		s.moderated(w, res.Result, ok, action)
 		return
 	}
-	s.act(w, r, a, tracker.HideComment{By: a.By, Comment: req.Comment, Hidden: req.Hidden, Reason: req.Reason})
+	s.act(w, r, a, tracker.HideComment{By: a.By, Comment: req.Comment, Hidden: req.Hidden, Reason: req.Reason, Demo: s.demoOn})
 }
 
 // newClient is the id an editing tab's caret shows to others: random,

@@ -304,6 +304,13 @@ func TestAccess(t *testing.T) {
 		check("hide a comment", c.p, c.want, func(by tabs.By) writer.Command { return HideComment{By: by, Comment: cc, Hidden: true} })
 		e.must(HideComment{By: e.by(siteAdmin), Comment: cc, Hidden: false}) // a moderator's hide, only staff undo (DM-07.1)
 	}
+	// DM-07.1, DM-12.5: a site admin's hide is staff's to undo in the demo
+	// alone; without it, the project's Admin shows the comment again.
+	e.must(HideComment{By: e.by(siteAdmin), Comment: cc, Hidden: true})
+	if err := e.do(HideComment{By: e.by(admin), Comment: cc, Demo: true}); !isDenied(err) {
+		t.Errorf("the demo: an Admin undoes a site admin's hide: %v", err)
+	}
+	e.must(HideComment{By: e.by(admin), Comment: cc})
 	for _, c := range []struct {
 		p    people.Person
 		want outcome

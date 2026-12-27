@@ -65,7 +65,7 @@ func (s *Server) Editing(page string) bool { return len(s.hub.Watchers(caretsKey
 func (s *Server) editorPage(w http.ResponseWriter, r *http.Request) {
 	me := people.Actor(r.Context())
 	s.renderOrRedirect(w, r, func(ctx context.Context, q sqlite.Querier) (Page, error) {
-		p, sp, err := readable(ctx, q, me, r.PathValue("id"))
+		p, sp, err := s.readable(ctx, q, me, r.PathValue("id"))
 		if err != nil {
 			return Page{}, err
 		}
@@ -376,7 +376,7 @@ func (s *Server) editorView(ctx context.Context, q sqlite.Querier, actor people.
 	if !wiki.ValidID(page) || !validID(tab) {
 		return live.View{}, access.ErrNotFound
 	}
-	if _, _, err := readable(ctx, q, actor, page); err != nil {
+	if _, _, err := s.readable(ctx, q, actor, page); err != nil {
 		return live.View{}, err
 	}
 	return live.View{
@@ -454,7 +454,7 @@ func editorHost(ctx context.Context, q sqlite.Querier, actor people.Person, page
 // $_edchips, which each host's chips attribute follows: one render a
 // commit for every tab.
 func (s *Server) editorChipsView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	p, _, err := readable(ctx, q, actor, arg)
+	p, _, err := s.readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
@@ -495,7 +495,7 @@ func chipsSignal(ctx context.Context, q sqlite.Querier, d prosemirror.Doc, can f
 // comments attribute follows; their version places them whichever frame
 // comes first.
 func (s *Server) editorCommentsView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	p, _, err := readable(ctx, q, actor, arg)
+	p, _, err := s.readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
@@ -523,7 +523,7 @@ func (s *Server) editorCommentsView(ctx context.Context, q sqlite.Querier, actor
 // (each editor leaves out its own). Its watchers are the page's editing
 // tabs: a tab that goes takes its caret with it (Presence).
 func (s *Server) caretsView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	p, _, err := readable(ctx, q, actor, arg)
+	p, _, err := s.readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
@@ -589,7 +589,7 @@ func (s *Server) caretsSignal(ctx context.Context, q sqlite.Querier, key string,
 // titleView brings the editors the page's title as $_wkTitle, which the
 // title field takes while the person is not typing in it (FR-86.2).
 func (s *Server) titleView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	p, _, err := readable(ctx, q, actor, arg)
+	p, _, err := s.readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}

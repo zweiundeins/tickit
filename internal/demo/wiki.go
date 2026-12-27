@@ -39,7 +39,7 @@ func init() {
 			if hidden {
 				return wiki.TrashPage{By: by, Page: id}
 			}
-			return wiki.RestorePage{By: by, Page: id}
+			return wiki.RestorePage{By: by, Page: id, Demo: true}
 		},
 		Delete: func(by tabs.By, id string) writer.Command {
 			return writer.Func(func(tx *writer.Tx) error {

@@ -154,7 +154,7 @@ func (s *Server) notifySeen(w http.ResponseWriter, r *http.Request) {
 				_, err := readableIssue(ctx, tx, a.By.Actor, req.Subject)
 				return err
 			case recent.Page:
-				_, _, err := readable(ctx, tx, a.By.Actor, req.Subject)
+				_, _, err := s.readable(ctx, tx, a.By.Actor, req.Subject)
 				return err
 			}
 			return errField
