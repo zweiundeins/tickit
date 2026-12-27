@@ -425,6 +425,7 @@ func pageRefs(ctx context.Context, q sqlite.Querier, page string, can func(strin
 	if err != nil {
 		return refs, err
 	}
+	written := len(keys)
 	linked, err := wiki.IssuesLinkedTo(ctx, q, page) // FR-102
 	if err != nil {
 		return refs, err
@@ -438,8 +439,18 @@ func pageRefs(ctx context.Context, q sqlite.Querier, page string, can func(strin
 	if err != nil {
 		return refs, err
 	}
-	for _, k := range keys {
-		refs.Issues = append(refs.Issues, chipProps(k, res))
+	var shown []string // the keys now, once each (FR-07.2)
+	for i, k := range keys {
+		c := chipProps(k, res)
+		switch {
+		case i >= written && c.State == ui.ChipRestricted: // a link has no key as written: its key now names the project (NFR-01.2)
+			c = ui.IssueChipProps{State: ui.ChipRestricted}
+		case c.State != ui.ChipRestricted && slices.Contains(shown, c.Key):
+			continue
+		case c.State != ui.ChipRestricted:
+			shown = append(shown, c.Key)
+		}
+		refs.Issues = append(refs.Issues, c)
 	}
 	refs.LinkedFrom, err = wiki.LinkedFrom(ctx, q, page)
 	return refs, err
@@ -455,6 +466,9 @@ func chipProps(key string, res docnodes.StaticResolver) ui.IssueChipProps {
 		return ui.IssueChipProps{Key: key, Href: "/" + key, State: ui.ChipRestricted}
 	case c.Deleted:
 		return ui.IssueChipProps{Key: key, Href: "/" + key, State: ui.ChipDeleted}
+	}
+	if c.Key != "" { // an old key: the chip shows the key now (FR-07.2)
+		key = c.Key
 	}
 	return ui.IssueChipProps{Key: key, Summary: c.Summary, Type: ui.IssueType(c.Type), Status: c.Status, Category: ui.StatusCategory(c.Category), Done: c.Done, Href: "/" + key}
 }
