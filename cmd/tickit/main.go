@@ -273,14 +273,13 @@ func serveWith(ctx context.Context, args []string, hk hooks) error {
 	if err != nil {
 		return errors.Join(err, db.Close())
 	}
-	detach, err := replicas.Attach(ctx, replicaName, *dbPath)
-	if err != nil {
-		return errors.Join(err, w.Close(), db.Close())
-	}
+	// The first sync runs beside the server, so a failing or slow replica
+	// never keeps it from listening (NFR-73).
+	att := attachLater(replicas, *dbPath, log)
 	// The writer drains, the replica gets its final sync, then the file closes.
 	closeDB := func() error {
 		err := w.Close()
-		err = errors.Join(err, detach(context.Background()))
+		err = errors.Join(err, att.close(context.Background()))
 		return errors.Join(err, db.Close())
 	}
 	notify.Bind(w) // the reactions' commands
@@ -380,7 +379,7 @@ func serveWith(ctx context.Context, args []string, hk hooks) error {
 
 	var metricsSrv *http.Server
 	if metricsLn != nil {
-		metricsSrv = metricsServer(w, hub, runner, store, site, replicas, log)
+		metricsSrv = metricsServer(w, hub, runner, store, site, replicas, att, log)
 		go metricsSrv.Serve(metricsLn)
 	}
 
@@ -476,9 +475,10 @@ var debugHandlers func(*http.ServeMux)
 
 // metricsServer serves Prometheus' text format at /metrics: the Go
 // runtime, the process, lith's writer, hub, stream budget, event store and
-// runner, the replica's (tickit_backup_*, enabled 0 without replication)
+// runner, the replica's (tickit_backup_*, enabled 0 without replication,
+// attached 0 until the first sync)
 // and tickit's own numbers (NFR-76).
-func metricsServer(w *writer.Writer, hub *live.Hub, runner *events.Runner, store *events.Store, site *web.Server, replicas *backup.Manager, log *slog.Logger) *http.Server {
+func metricsServer(w *writer.Writer, hub *live.Hub, runner *events.Runner, store *events.Store, site *web.Server, replicas *backup.Manager, att *attachment, log *slog.Logger) *http.Server {
 	reg := prometheus.NewRegistry()
 	reg.MustRegister(
 		collectors.NewGoCollector(),
@@ -486,6 +486,14 @@ func metricsServer(w *writer.Writer, hub *live.Hub, runner *events.Runner, store
 		prom.New("tickit", prom.Sources{Writer: w, Hub: hub, Events: runner, Store: store}),
 		tickSeconds,
 		replicas.Collector("tickit"),
+		prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+			Namespace: "tickit", Name: "backup_attached", Help: "1 once the database replicates, 0 while its first sync fails or runs.",
+		}, func() float64 {
+			if att.attached.Load() {
+				return 1
+			}
+			return 0
+		}),
 		prometheus.NewGaugeFunc(prometheus.GaugeOpts{
 			Namespace: "tickit", Name: "build_info", Help: "1, labelled with the running version.",
 			ConstLabels: prometheus.Labels{"version": buildVersion()},

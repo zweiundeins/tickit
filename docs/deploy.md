@@ -356,10 +356,10 @@ ${EDITOR:-vi} /etc/tickit/tickit.env   # TICKIT_BACKUP_BUCKET, TICKIT_BACKUP_ACC
 systemctl daemon-reload
 systemctl restart tickit
 journalctl -u tickit -n 30 | grep -E 'serving|backup'               # serving ... replicated=true
-curl -s http://127.0.0.1:7205/metrics | grep '^tickit_backup_enabled' # 1
+curl -s http://127.0.0.1:7205/metrics | grep -E '^tickit_backup_(enabled|attached)' # 1, and 1 once the first sync is done
 ```
 
-The drop-in lets the unit reach Infomaniak's S3 network (`83.166.128.0/19`; another provider needs its own addresses), puts the daily test restore on disk in `/var/lib/tickit/tmp` instead of the unit's private `/tmp`, and gives the stop 45 s. The first start uploads the whole database and returns once it is in the bucket.
+The drop-in lets the unit reach Infomaniak's S3 network (`83.166.128.0/19`; another provider needs its own addresses), puts the daily test restore on disk in `/var/lib/tickit/tmp` instead of the unit's private `/tmp`, and gives the stop 45 s. The first start uploads the whole database beside the server, which listens at once: `tickit_backup_attached` is 0 until the database is in the bucket. A replica that refuses (a rotated key, no route) does not stop the server either; it logs `backup: attach failed` at ERROR and tries again, after 10 s and then up to every 5 minutes, and the WAL grows until it attaches.
 
 The commands that write the database then run with the unit's settings, as the `tickit` user, while the server runs or is stopped:
 

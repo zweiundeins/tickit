@@ -217,6 +217,46 @@ func TestReplicationAndRestore(t *testing.T) {
 	}
 }
 
+// NFR-73.2: a replica that fails its first sync keeps the server from
+// nothing; it serves, logs the failure, and attaches once the replica works.
+func TestAttachRetries(t *testing.T) {
+	retry, max := attachRetry, attachRetryMax
+	attachRetry, attachRetryMax = 50*time.Millisecond, 100*time.Millisecond
+	t.Cleanup(func() { attachRetry, attachRetryMax = retry, max })
+	dir := t.TempDir()
+	db, block := filepath.Join(dir, "tickit.db"), filepath.Join(dir, "rep")
+	s := startServe(t, "-db", db, "-operator", operator) // the database, before it replicates
+	if err := s.stop(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(block, nil, 0o600); err != nil { // the replica's directory cannot be made
+		t.Fatal(err)
+	}
+	rep := filepath.Join(block, "replica")
+	s = startServe(t, "-db", db, "-backup-dir", rep, "-operator", operator)
+	if v := metric(t, s.metrics, "tickit_backup_attached"); v != 0 {
+		t.Errorf("tickit_backup_attached %v while the replica fails, want 0", v)
+	}
+	if err := os.Remove(block); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(20 * time.Second); metric(t, s.metrics, "tickit_backup_attached") != 1; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("not attached once the replica works\n%s", s.log)
+		}
+	}
+	if err := s.stop(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(s.log.String(), "attach failed") {
+		t.Errorf("no log line of the failed attach:\n%s", s.log)
+	}
+	other := filepath.Join(dir, "restored.db")
+	if err := restoreCommand([]string{"-db", other, "-backup-dir", rep}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // versionedBucket is gofakes3 with the versioned bucket "lith" and a clock
 // an hour behind that tick moves on by whole seconds.
 func versionedBucket(t *testing.T) (endpoint string, clock gofakes3.TimeSourceAdvancer) {

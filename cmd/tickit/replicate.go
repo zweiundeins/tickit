@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/zweiundeins/lith/backup"
@@ -113,6 +114,55 @@ func replicate(ctx context.Context, m *backup.Manager, log *slog.Logger) {
 	}
 	m.RunVerifyLoop(ctx, opts)
 	<-done
+}
+
+// attachRetry is the first wait before Attach runs again; it doubles up
+// to attachRetryMax. Tests shorten it.
+var attachRetry, attachRetryMax = 10 * time.Second, 5 * time.Minute
+
+// attachment is the replica's Attach, retried in the background until it
+// succeeds or close.
+type attachment struct {
+	cancel   context.CancelFunc
+	done     chan struct{}
+	detach   func(context.Context) error
+	attached atomic.Bool
+}
+
+func attachLater(m *backup.Manager, path string, log *slog.Logger) *attachment {
+	ctx, cancel := context.WithCancel(context.Background())
+	a := &attachment{cancel: cancel, done: make(chan struct{})}
+	go func() {
+		defer close(a.done)
+		for wait := attachRetry; ; wait = min(2*wait, attachRetryMax) {
+			detach, err := m.Attach(ctx, replicaName, path)
+			if err == nil {
+				a.detach = detach
+				a.attached.Store(m.Enabled())
+				return
+			}
+			if ctx.Err() != nil {
+				return
+			}
+			log.Error("backup: attach failed, the database does not replicate", "err", err, "retry", wait)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(wait):
+			}
+		}
+	}()
+	return a
+}
+
+// close stops a pending Attach, or gives an attached replica its final sync.
+func (a *attachment) close(ctx context.Context) error {
+	a.cancel()
+	<-a.done
+	if a.detach == nil {
+		return nil
+	}
+	return a.detach(ctx)
 }
 
 // openReplicated opens the database for a command that writes it beside
