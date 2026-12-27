@@ -107,6 +107,32 @@ func TestMustChangeEverywhere(t *testing.T) {
 	webtest.Next(t, events, `"_outcomes"`)
 }
 
+// FR-141.1, FR-125: an account with a first password opens /account's own
+// views, as its page does, and changes the password there.
+func TestMustChangeOnAccountPage(t *testing.T) {
+	e := webtest.StartWith(t, webtest.Options{Private: true, API: true})
+	e.Account(t, "ada@example.com", "correct horse battery", people.Admin)
+	admin := webtest.Client(t)
+	e.Login(t, admin, "ada@example.com", "correct horse battery")
+	if code, body := webtest.Post(t, admin, e.URL+"/cmd/admin/create", `{"tab":"tab1","op":"c1","email":"bea@example.com","username":"bea","name":"Bea","role":"none","password":"first password"}`); code != http.StatusNoContent {
+		t.Fatalf("create: %d %s", code, body)
+	}
+	bea := webtest.Client(t)
+	e.Login(t, bea, "bea@example.com", "first password")
+	_, page := webtest.Get(t, bea, e.URL+web.PasswordPath)
+	v := regexp.MustCompile(`account:[0-9a-f]{64},api-tokens:`).FindString(page)
+	if v == "" {
+		t.Fatal("the account page names no views of its own")
+	}
+	events := webtest.Listen(t, bea, e.URL+"/stream?tab=tab7&v="+v, nil)
+	webtest.Next(t, events, `"_outcomes"`)
+	if code, body := webtest.Post(t, bea, e.URL+"/cmd/account/password", `{"tab":"tab7","op":"p1","current":"first password","password":"a better password","again":"a better password"}`); code != http.StatusNoContent {
+		t.Fatalf("change: %d %s", code, body)
+	}
+	again := webtest.Client(t)
+	e.Login(t, again, "bea@example.com", "a better password")
+}
+
 // status is the status of a GET, which a stream answers at once.
 func status(t *testing.T, c *http.Client, url string) int {
 	t.Helper()
