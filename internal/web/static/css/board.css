@@ -689,6 +689,11 @@
 		&.is-dragging {
 			cursor: grabbing;
 			user-select: none;
+
+			/* The drag's edge scroll moves in small steps, which a snap undoes. */
+			& .tk-board {
+				scroll-snap-type: none;
+			}
 		}
 
 		& .tk-tabnav {
@@ -1342,7 +1347,7 @@
 	}
 
 	/* The board can't query its own width, so the snap goes by the
-	 * screen's; a drag scrolls in small steps that a snap would undo. */
+	 * screen's; a drag turns it off (.is-dragging). */
 	@media (width < 30rem) {
 		.tk-board {
 			scroll-snap-type: x mandatory;

@@ -134,6 +134,56 @@ func TestBoardTouchDrag(t *testing.T) {
 	}
 }
 
+// NFR-56.1: on a phone, where the board snaps to its columns, a card held
+// at the board's edge scrolls it to a column off screen and drops there.
+func TestBoardTouchDragPhone(t *testing.T) {
+	noTouchInFirefox(t)
+	e := webtest.Start(t)
+	pr := trackertest.Board(t, e.W, "WEB", 24)
+	b := browsertest.Start(t)
+	p := touchPage(t, b, 390, 844)
+	p.Navigate(t, e.URL+"/projects/WEB/board")
+	p.Wait(t, `document.querySelector('[id^="presence-boardhead"] [data-who]') && document.getElementById('board-lanes').dataset.rev !== ''`, 5*time.Second)
+	key := pr.Keys[1] // in To Do, the first column
+	const to = "done"
+	var r struct{ X, Y, Edge float64 }
+	p.Eval(t, `(() => {
+		const c = document.getElementById('c-`+key+`')
+		c.scrollIntoView({block: 'nearest', behavior: 'instant'})
+		const box = c.getBoundingClientRect(), s = document.getElementById('board-lanes').getBoundingClientRect()
+		return {x: box.left + 7, y: box.top + box.height / 2, edge: s.right - 10}
+	})()`, &r)
+	inView := `(() => { const l = document.querySelector('.tk-lane[data-lane="` + to + `"]').getBoundingClientRect(); return l.left + l.width / 2 < innerWidth - 60 })()`
+	var seen bool
+	p.Eval(t, inView, &seen)
+	if seen {
+		t.Fatal("the target column is on screen before the drag")
+	}
+	p.Wait(t, `document.elementFromPoint(`+jsNum(r.X)+`, `+jsNum(r.Y)+`)?.closest('#c-`+key+`')`, 3*time.Second)
+	touch(t, p, "touchStart", r.X, r.Y)
+	p.Wait(t, `!document.querySelector('.tk-bd__ghost').hidden`, 2*time.Second)
+	for i := 0; i < 400 && !seen; i++ {
+		touch(t, p, "touchMove", r.Edge-float64(i%2), r.Y)
+		time.Sleep(8 * time.Millisecond)
+		if i%10 == 9 {
+			p.Eval(t, inView, &seen)
+		}
+	}
+	if !seen {
+		touch(t, p, "touchEnd", 0, 0)
+		t.Fatal("a card held at the edge does not scroll the board to the column")
+	}
+	var tx float64
+	p.Eval(t, `(() => { const l = document.querySelector('.tk-lane[data-lane="`+to+`"]').getBoundingClientRect(); return l.left + l.width / 2 })()`, &tx)
+	touch(t, p, "touchMove", tx, r.Y)
+	time.Sleep(16 * time.Millisecond)
+	touch(t, p, "touchEnd", 0, 0)
+	p.Wait(t, laneOf(key)+` === '`+to+`' && !document.querySelector('#c-`+key+`').dataset.state`, 3*time.Second)
+	if errs := p.Errors(); len(errs) > 0 {
+		t.Errorf("the page reported: %q", errs)
+	}
+}
+
 // NFR-56.1: the page editor on a touch screen takes typing, a list from
 // the toolbar and a link from its dialog, by taps alone, and the server
 // stores them.
