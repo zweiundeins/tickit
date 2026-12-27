@@ -359,7 +359,7 @@ func (s *Server) pageProps(ctx context.Context, q sqlite.Querier, me people.Pers
 		Page: p, Space: sp, URL: wiki.PageURL(sp.Key, p.ID, p.Title), Me: me, Head: head, Watching: watching, Watchers: len(watchers), Labels: labels,
 		CanEdit:   canIn(ctx, q, me, access.EditIssues, sp.ID),
 		CanAdmin:  canIn(ctx, q, me, access.TrashPage, sp.ID),
-		Moderates: access.SiteCan(me, access.Moderate),
+		Moderates: s.moderates(me),
 		Templates: wiki.Templates(), Now: time.Now(),
 		CanConfigure: canIn(ctx, q, me, access.Configure, sp.ID),
 	}
