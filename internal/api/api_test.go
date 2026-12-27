@@ -649,6 +649,8 @@ func TestAPIIdempotency(t *testing.T) {
 func TestAPIIssueFilters(t *testing.T) {
 	w := newWorld(t, worldOptions{})
 	w.e.Do(t, tracker.SetStatus{By: w.by("owner"), Issue: w.ids["story"], Seen: tracker.AnyVersion, Status: "inprogress"})
+	w.e.Do(t, tracker.SetStatus{By: w.by("owner"), Issue: w.ids["sec1"], Seen: tracker.AnyVersion, Status: "inprogress"})
+	w.e.Do(t, tracker.RenameStatus{By: w.by("owner"), Project: w.ids["sec"], Status: "inprogress", Name: "QA"})
 	keys := func(q string) []string {
 		t.Helper()
 		var page api.IssuePage
@@ -671,6 +673,9 @@ func TestAPIIssueFilters(t *testing.T) {
 		"project=OPN&assignee=" + w.p["owner"].ID:    {"OPN-2"},
 		"project=OPN&reporter=me&type=epic":          {"OPN-1"},
 		"project=OPN&q=":                             {"OPN-1", "OPN-2"},
+		// A status is resolved in each project: SEC's QA is not OPN's In Progress.
+		"status=QA":         {"SEC-1"},
+		"status=inprogress": {"OPN-2", "SEC-1"},
 	} {
 		if got := keys(q); !slices.Equal(got, want) {
 			t.Errorf("%s: %v, want %v", q, got, want)
