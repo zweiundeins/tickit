@@ -308,7 +308,7 @@ templ AdminSecurityTab(s AdminSecurity) {
 			}
 			{{ kind := ui.FieldProps{ID: "sec-kind", Label: "Kind", HideLabel: true} }}
 			@ui.Field(kind) {
-				@ui.Select(ui.SelectProps{ID: kind.ID, Name: "kind", Size: ui.SizeSM, Options: kindOptions(s.Filter.Kind)})
+				@ui.Select(ui.SelectProps{ID: kind.ID, Name: "kind", Size: ui.SizeSM, Options: kindOptions(s.Filter.Kind, s.Kinds)})
 			}
 			<p class="muted tk-admin__note">Entries go after 90 days.</p>
 		</form>
@@ -368,9 +368,9 @@ func accountOptions(s AdminSecurity) []ui.Option {
 	return out
 }
 
-func kindOptions(cur string) []ui.Option {
+func kindOptions(cur string, kinds []string) []ui.Option {
 	out := []ui.Option{{Value: "", Label: "Every kind", Selected: cur == ""}}
-	for _, k := range append(people.SecurityKinds, demo.EventReset) {
+	for _, k := range kinds {
 		out = append(out, ui.Option{Value: k, Label: kindLabel(k), Selected: cur == k})
 	}
 	return out
@@ -398,6 +398,8 @@ func kindLabel(k string) string {
 		return "API token"
 	case demo.EventReset:
 		return "Demo reset"
+	case demo.EventMark:
+		return "Demo mark"
 	}
 	return k
 }

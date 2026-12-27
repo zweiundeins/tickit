@@ -133,6 +133,35 @@ func TestMustChangeOnAccountPage(t *testing.T) {
 	e.Login(t, again, "bea@example.com", "a better password")
 }
 
+// FR-156.2, DM-12.3: the security log filters by every kind it holds, the
+// demo's alone with the demo, and names each.
+func TestSecurityLogKinds(t *testing.T) {
+	e := startPrivate(t)
+	e.Account(t, "ada@example.com", "correct horse battery", people.Admin)
+	bea := e.Account(t, "bea@example.com", "correct horse battery", people.NoRole)
+	admin := webtest.Client(t)
+	e.Login(t, admin, "ada@example.com", "correct horse battery")
+	if code, body := webtest.Post(t, admin, e.URL+"/cmd/admin/erase", `{"tab":"tab1","op":"e1","account":"`+bea+`"}`); code != http.StatusNoContent {
+		t.Fatalf("erase: %d %s", code, body)
+	}
+	e.Do(t, demo.Mark{Off: true, By: "host", At: time.Now()})
+	for kind, label := range map[string]string{people.EventErased: "Account erased", demo.EventMark: "Demo mark"} {
+		_, page := webtest.Get(t, admin, e.URL+"/admin/security?kind="+kind)
+		if !strings.Contains(page, "<td>"+label+"</td>") || strings.Contains(page, "<td>Login</td>") {
+			t.Errorf("?kind=%s does not filter to %q", kind, label)
+		}
+		if !strings.Contains(page, `value="`+kind+`" selected`) {
+			t.Errorf("?kind=%s is not the selected kind", kind)
+		}
+	}
+	_, page := webtest.Get(t, admin, e.URL+"/admin/security")
+	for _, kind := range []string{people.EventModeration, demo.EventReset} {
+		if strings.Contains(page, `value="`+kind+`"`) {
+			t.Errorf("without the demo, the filter offers %s", kind)
+		}
+	}
+}
+
 // status is the status of a GET, which a stream answers at once.
 func status(t *testing.T, c *http.Client, url string) int {
 	t.Helper()

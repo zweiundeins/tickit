@@ -153,6 +153,8 @@ type AdminSecurity struct {
 	Entries []people.SecurityEntry
 	People  map[string]people.Person
 	Filter  people.SecurityFilter
+	// Kinds are the kinds to filter by.
+	Kinds []string
 	// Accounts are the accounts to filter by.
 	Accounts []people.AccountRow
 	Now      time.Time

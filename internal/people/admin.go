@@ -404,7 +404,7 @@ func SecurityLog(ctx context.Context, q sqlite.Querier, f SecurityFilter) ([]Sec
 }
 
 // SecurityKinds are the kinds of the security log, for its filter.
-var SecurityKinds = []string{EventLogin, EventLogout, EventAccountCreated, EventRoleChanged, EventPassword, EventDeactivated, EventModeration, EventToken}
+var SecurityKinds = []string{EventLogin, EventLogout, EventAccountCreated, EventRoleChanged, EventPassword, EventDeactivated, EventModeration, EventErased, EventToken}
 
 // GuestRow is a guest who acted lately (FR-140.2).
 type GuestRow struct {
