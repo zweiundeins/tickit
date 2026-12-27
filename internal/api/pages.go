@@ -510,6 +510,10 @@ func (s *Svc) ReplacePage(ctx context.Context, c Caller, id string, in PageRepla
 		if err != nil {
 			return nil, err
 		}
+		// The right first, as SetDocument checks it, so a reader is told 403 before any 409 or 422.
+		if err := wiki.DocEditable(tx, by, id); errors.As(err, new(*access.Denial)) {
+			return nil, err
+		}
 		v, head, err := wiki.DocNow(tx, id)
 		if err != nil {
 			return nil, err

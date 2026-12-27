@@ -336,6 +336,10 @@ func (p issuePatch) apply(tx *writer.Tx, id string) error {
 	cmd := p.cmd
 	cmd.Issue = id
 	cmd.Edits = slices.Clone(cmd.Edits)
+	// The right first, as the command checks it, so a reader is told 403 before any 422.
+	if err := tracker.DescriptionEditable(tx, cmd.By, id); errors.As(err, new(*access.Denial)) {
+		return err
+	}
 	if p.parent != nil {
 		e := tracker.FieldEdit{Field: tracker.FieldParent}
 		if *p.parent != "" {

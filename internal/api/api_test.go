@@ -16,10 +16,12 @@ import (
 
 	"github.com/zweiundeins/lith/writer"
 
+	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/api"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/web/webtest"
+	"github.com/zweiundeins/tickit/internal/wiki"
 )
 
 // FR-151.1: without -api every path under /api/ answers 404, and no
@@ -972,5 +974,27 @@ func TestAPIWriteFailureLogged(t *testing.T) {
 	}
 	if !strings.Contains(w.e.Logs(), `err="disk on fire"`) {
 		t.Errorf("the failure is not logged:\n%s", w.e.Logs())
+	}
+}
+
+// FR-151.3: a write without the right answers 403 before the API checks
+// the description's exactness, a page's body or a parent.
+func TestAPIRightBeforeRefusal(t *testing.T) {
+	w := pageWorld(t)
+	ghost := json.RawMessage(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"mention","attrs":{"personId":"a-00000000-0000-7000-8000-000000000000","label":"Ghost"}}]}]}`)
+	w.e.Do(t, tracker.SetDescription{By: w.by("owner"), Issue: w.ids["sec1"], Description: ghost})
+	w.e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		return access.SetMember(tx, access.ProjectScope(w.ids["sec"]), w.p["member"].ID, access.Viewer, w.p["owner"].ID, time.Now())
+	}))
+	for _, body := range []string{`{"description":"Mine"}`, `{"parent":"NOPE-1"}`} {
+		if res, b := w.call("PATCH", "/api/v1/issues/SEC-1", tokMember, body); res.StatusCode != 403 {
+			t.Errorf("%s by a reader: %d %s", body, res.StatusCode, b)
+		}
+	}
+	w.e.Do(t, wiki.SetDocument{By: w.by("owner"), Page: w.ids["plans"], Doc: ghost})
+	for _, h := range [][]string{nil, {"If-Match", `"0"`}} {
+		if res, b := w.call("PUT", "/api/v1/pages/"+w.ids["plans"], tokMember, `{"body":"Plain"}`, h...); res.StatusCode != 403 {
+			t.Errorf("a reader's PUT %v: %d %s", h, res.StatusCode, b)
+		}
 	}
 }
