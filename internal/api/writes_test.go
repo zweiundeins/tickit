@@ -646,6 +646,35 @@ func TestLookupFailureIsNoNotFound(t *testing.T) {
 	}
 }
 
+// FR-151.5: a lookup that fails while a write parses its markup is an
+// error, not a reference left as text or a refusal.
+func TestParseLookupFailure(t *testing.T) {
+	db, err := sql.Open("sqlite", "file::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	r := &textResolver{ctx: context.Background(), q: db, me: mia}
+	if r.Issue("WEB-1") || r.err == nil {
+		t.Errorf("a closed database: %v", r.err)
+	}
+	e := newWenv(t)
+	ctx := context.Background()
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		_, err := tx.Exec(`ALTER TABLE uploads RENAME TO uploads_gone`)
+		return err
+	}))
+	_, err = e.w.CreateIssue(ctx, e.caller(mia), NewIssue{Project: "WEB", Type: "Task", Summary: "Fix it",
+		Description: "![A diagram](lib:up-" + strings.Repeat("a", 26) + ")"})
+	var ae *Error
+	if err == nil || errors.As(err, &ae) {
+		t.Errorf("a failed lookup: %v", err)
+	}
+	if res := (&textResolver{ctx: ctx, q: e.DB.R, me: mia}); res.Issue("WEB-9") || res.err != nil {
+		t.Errorf("an unknown key is no failure: %v", res.err)
+	}
+}
+
 // FR-151.7: If-Match is the strong ETag, quoted as HTTP sends it or bare
 // as get_issue's version; a weak one or another form is refused.
 func TestIfMatchStrongOnly(t *testing.T) {

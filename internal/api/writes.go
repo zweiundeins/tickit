@@ -660,8 +660,17 @@ func (s *Writes) parse(ctx context.Context, actor people.Person, text string, mo
 		return nil, nil
 	}
 	doc, err := s.db.ViewValue(ctx, func(tx *sql.Tx) (json.RawMessage, error) {
-		return markup.ParseMode(text, Resolver(ctx, tx, actor), mode)
+		res := &textResolver{ctx: ctx, q: tx, me: actor}
+		doc, err := markup.ParseMode(text, res, mode)
+		if res.err != nil {
+			return nil, &lookupError{res.err}
+		}
+		return doc, err
 	})
+	var lookup *lookupError
+	if errors.As(err, &lookup) {
+		return nil, lookup.err
+	}
 	if err != nil {
 		msg := err.Error()
 		if i := strings.Index(msg, ": "); strings.HasPrefix(msg, "line ") && i > 0 {
@@ -671,6 +680,11 @@ func (s *Writes) parse(ctx context.Context, actor people.Person, text string, mo
 	}
 	return doc, nil
 }
+
+// lookupError is a lookup that failed while parsing: no refusal (K6).
+type lookupError struct{ err error }
+
+func (e *lookupError) Error() string { return e.err.Error() }
 
 // markdown is a document as Markdown, its chips as the person may read them.
 func (s *Writes) markdown(ctx context.Context, actor people.Person, raw json.RawMessage) (string, error) {
@@ -797,7 +811,7 @@ func markupExact(ctx context.Context, q sqlite.Querier, actor people.Person, raw
 		return false
 	}
 	again, err := markup.ParseMode(text, res, markup.Text)
-	if err != nil {
+	if err != nil || res.err != nil {
 		return false
 	}
 	a, err := unlabeled(raw)
