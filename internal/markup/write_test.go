@@ -1,6 +1,7 @@
 package markup_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -112,5 +113,27 @@ func TestParseNewNodes(t *testing.T) {
 		if _, err := markup.Parse(bad, r); err == nil {
 			t.Errorf("%s accepted", bad)
 		}
+	}
+}
+
+// FR-151.4: an image's alt with brackets or backslashes, or none, as the
+// editor's uploads give it, reads back as Write wrote it.
+func TestImageAltRoundTrip(t *testing.T) {
+	for _, alt := range []string{"Diagram [draft]", "[", `C:\path\]`, ""} {
+		doc := `{"type":"doc","content":[{"type":"image","attrs":{"imageId":"up-x","src":"/img/lib/up-x","alt":` + strconv.Quote(alt) + `}}]}`
+		text, err := markup.Write([]byte(doc), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := markup.ParseMode(text, nil, markup.Text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(again) != doc {
+			t.Errorf("%q wrote %s, read back %s", alt, text, again)
+		}
+	}
+	if _, err := markup.Parse("![](lib:up-x)", nil); err == nil {
+		t.Error("Strict takes an image without alt text")
 	}
 }

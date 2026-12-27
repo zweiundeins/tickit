@@ -52,7 +52,7 @@ var (
 	issueKeyRe  = regexp.MustCompile(`^[A-Z]{2,6}-[1-9][0-9]*$`)
 	issueKeyCI  = regexp.MustCompile(`^[A-Za-z]{2,6}-[1-9][0-9]*$`)
 	mentionRe   = regexp.MustCompile(`^@(s-[a-z]+|g-[a-z2-7]{20}|a-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`)
-	imageLineRe = regexp.MustCompile(`^!\[([^\]]*)\]\(lib:([a-z0-9-]+)\)$`)
+	imageLineRe = regexp.MustCompile(`^!\[((?:[^\]\\]|\\.)*)\]\(lib:([a-z0-9-]+)\)$`)
 	headingRe   = regexp.MustCompile(`^(#{1,6}) (.*)$`)
 	orderedRe   = regexp.MustCompile(`^([0-9]{1,3})\. `)
 	sepCellRe   = regexp.MustCompile(`^:?-{3,}:?$`)
@@ -352,8 +352,8 @@ func (p *parser) image(l line) (*node, error) {
 	if m == nil {
 		return nil, errAt(l, "an image is a line of its own: ![alt text](lib:image-id)")
 	}
-	alt, id := strings.TrimSpace(m[1]), m[2]
-	if alt == "" {
+	alt, id := altUnescape.Replace(strings.TrimSpace(m[1])), m[2]
+	if alt == "" && !p.lenient() {
 		return nil, errAt(l, "image %s has no alt text", id)
 	}
 	if p.resolve != nil && !p.resolve.Image(id) {
@@ -364,6 +364,9 @@ func (p *parser) image(l line) (*node, error) {
 	}
 	return &node{Type: "image", Attrs: attrs{{"imageId", id}, {"src", "/img/lib/" + id}, {"alt", alt}}}, nil
 }
+
+// altUnescape reads the escapes Write puts in an alt; other backslashes stay.
+var altUnescape = strings.NewReplacer(`\\`, `\`, `\[`, "[", `\]`, "]")
 
 func (p *parser) fence(ls []line, i int) (*node, int, error) {
 	open := ls[i]
