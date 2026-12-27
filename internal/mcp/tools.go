@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"reflect"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -479,7 +478,6 @@ func (h *handler) writeTools(s *sdk.Server) {
 		Description: "Comments on an issue, to report progress or ask; an @mention notifies. Returns key, comment id and url.",
 	}, api.ClassWrite, func(in commentIn) (string, write) {
 		b := api.CommentIn{Body: in.Body}
-		key := strings.ToUpper(strings.TrimSpace(in.Key))
 		return in.IdempotencyKey, write{
 			route: "POST /api/v1/issues/" + url.PathEscape(in.Key) + "/comments", status: http.StatusCreated, body: b,
 			out: func(site string, body []byte) (any, error) {
@@ -487,7 +485,7 @@ func (h *handler) writeTools(s *sdk.Server) {
 				if err := json.Unmarshal(body, &cm); err != nil {
 					return nil, err
 				}
-				return commentWriteOut{Key: key, Comment: cm.ID, URL: issueURL(site, key)}, nil
+				return commentWriteOut{Key: cm.Issue, Comment: cm.ID, URL: issueURL(site, cm.Issue)}, nil // the key now (FR-07.5)
 			},
 			do: func(ctx context.Context, c api.Caller) (any, error) { return h.svc.AddComment(ctx, c, in.Key, b) },
 		}

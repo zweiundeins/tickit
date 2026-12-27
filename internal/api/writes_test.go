@@ -646,6 +646,21 @@ func TestLookupFailureIsNoNotFound(t *testing.T) {
 	}
 }
 
+// FR-07.5: a comment's answer names the issue's key now, after a rekey.
+func TestAddCommentKeyNow(t *testing.T) {
+	e := newWenv(t)
+	ctx := context.Background()
+	is, err := e.w.CreateIssue(ctx, e.caller(mia), NewIssue{Project: "WEB", Type: "Task", Summary: "Fix it"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Do(t, tracker.ChangeProjectKey{By: e.by(adam), Project: e.open, Key: "SITE"})
+	cm, err := e.w.AddComment(ctx, e.caller(mia), is.Key, CommentIn{Body: "Done."})
+	if err != nil || cm.Issue != "SITE-1" {
+		t.Errorf("the comment's issue %q: %v", cm.Issue, err)
+	}
+}
+
 // FR-151.5: a lookup that fails while a write parses its markup is an
 // error, not a reference left as text or a refusal.
 func TestParseLookupFailure(t *testing.T) {

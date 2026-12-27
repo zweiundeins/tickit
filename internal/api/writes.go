@@ -402,12 +402,14 @@ func (s *Writes) AddComment(ctx context.Context, c Caller, key string, in Commen
 		return Comment{}, writeRefused("body", "Write something first.")
 	}
 	by := callerBy(c)
+	var now string
 	res, err := s.do(ctx, func(tx *writer.Tx) ([]byte, error) {
-		id, err := readableIssueID(tx, by.Actor, key)
+		l, err := readableIssue(tx, by.Actor, key)
 		if err != nil {
 			return nil, err
 		}
-		cmd := tracker.AddComment{By: by, Issue: id, Body: body}
+		now = l.Key
+		cmd := tracker.AddComment{By: by, Issue: l.Issue, Body: body}
 		if err := cmd.Validate(); err != nil {
 			return nil, err
 		}
@@ -420,7 +422,7 @@ func (s *Writes) AddComment(ctx context.Context, c Caller, key string, in Commen
 	if err := json.Unmarshal(res, &m); err != nil {
 		return Comment{}, err
 	}
-	out := Comment{ID: m["id"], Author: Person{ID: by.Actor.ID, Name: by.Actor.Name}, Created: by.At.UTC().Truncate(time.Millisecond)} // as the reads give it
+	out := Comment{ID: m["id"], Issue: now, Author: Person{ID: by.Actor.ID, Name: by.Actor.Name}, Created: by.At.UTC().Truncate(time.Millisecond)} // as the reads give it
 	out.Body, err = s.db.ViewValue(ctx, func(tx *sql.Tx) (string, error) {
 		return markup.Write(body, (&textResolver{ctx: ctx, q: tx, me: by.Actor}).pageRef)
 	})
@@ -707,18 +709,24 @@ func (s *Writes) markdown(ctx context.Context, actor people.Person, raw json.Raw
 // readableIssueID resolves an issue key the actor may read, an old key too
 // (FR-12); any other answers access.ErrNotFound.
 func readableIssueID(tx *writer.Tx, actor people.Person, key string) (string, error) {
+	l, err := readableIssue(tx, actor, key)
+	return l.Issue, err
+}
+
+// readableIssue is readableIssueID's lookup, with the issue's key now.
+func readableIssue(tx *writer.Tx, actor people.Person, key string) (tracker.KeyLookup, error) {
 	l, err := tracker.IssueByKey(tx.Context(), tx, key)
 	if err != nil {
-		return "", err
+		return tracker.KeyLookup{}, err
 	}
 	ok, err := access.Can(tx.Context(), tx, actor, access.Read, access.ProjectScope(l.Project))
 	if err != nil {
-		return "", err
+		return tracker.KeyLookup{}, err
 	}
 	if !ok || l.Hidden && !access.SiteCan(actor, access.Moderate) {
-		return "", access.ErrNotFound
+		return tracker.KeyLookup{}, access.ErrNotFound
 	}
-	return l.Issue, nil
+	return l, nil
 }
 
 // otherIssue resolves a key a write names besides its issue: one the
