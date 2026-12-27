@@ -49,7 +49,7 @@ templ Board(p BoardPage) {
 		@ui.TabNav("Project", ProjectTabs(p.Project.Key, "board", p.Admin))
 		<div class="tk-boardbar">
 			<div class="tk-bd__filters" role="group" aria-label="Quick filters">
-				@ui.Input(ui.InputProps{ID: "board-q", Type: "search", Icon: "search", Placeholder: "Filter cards", Size: ui.SizeSM, MaxLength: 60, Class: "tk-bd__q",
+				@ui.Input(ui.InputProps{ID: "board-q", Value: p.Filter.Text, Type: "search", Icon: "search", Placeholder: "Filter cards", Size: ui.SizeSM, MaxLength: 60, Class: "tk-bd__q",
 					Attrs: map[string]any{"aria-label": "Filter cards by text", "data-bind": "_bf.text", "data-on:input__debounce.300ms": textApply, "data-on:search": textApply}})
 				<span class="tk-bd__group">
 					<span class="tk-bd__glabel" id="bf-who-label">Assignee</span>

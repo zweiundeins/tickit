@@ -224,7 +224,7 @@ templ personMenu(s Shell) {
 			{{ f := ui.FieldProps{ID: "rename-name", Label: "Your name"} }}
 			@ui.Field(f) {
 				<div class="tk-rename__row">
-					@ui.Input(ui.InputProps{ID: f.ID, Autocomplete: "nickname", MaxLength: people.MaxName, Size: ui.SizeSM, DescribedBy: f.DescribedBy() + " rename-outcome", Attrs: templ.Attributes{"data-name": s.Me.Name, "data-init": renameInit, "data-bind": "_rename.name", "data-attr:readonly": Pending("_rename.op"), "data-attr:aria-invalid": "$_rename.msg && !$_rename.ok ? 'true' : false"}})
+					@ui.Input(ui.InputProps{ID: f.ID, Value: s.Me.Name, Autocomplete: "nickname", MaxLength: people.MaxName, Size: ui.SizeSM, DescribedBy: f.DescribedBy() + " rename-outcome", Attrs: templ.Attributes{"data-bind": "_rename.name", "data-attr:readonly": Pending("_rename.op"), "data-attr:aria-invalid": "$_rename.msg && !$_rename.ok ? 'true' : false"}})
 					@ui.Button(ui.ButtonProps{Label: "Change", Type: "submit", Size: ui.SizeSM, Attrs: templ.Attributes{"data-attr:aria-busy": Busy("_rename.op")}})
 				</div>
 			}

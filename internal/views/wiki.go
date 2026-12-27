@@ -433,9 +433,9 @@ var pageMentionPick = `((t) => t && ` + pageMentions.Pick("t") + `)(evt.target.c
 // ids reach them through data attributes, never inside an expression
 // (NFR-13).
 var (
-	wikiSignals = `{_wk: {create: {op: '', title: '', template: '', parent: '', under: '', msg: ''}, space: {op: '', key: '', name: '', description: '', msg: '', keyed: false},` +
-		` move: {op: '', target: '', place: 'last', msg: ''}, label: {op: '', name: '', msg: ''}, watch: {op: ''}, trash: {op: '', msg: ''},` +
-		` comment: {op: '', body: '', to: '', toName: '', msg: '', mq: false}, cmod: {op: '', msg: ''}, chide: {op: '', id: '', hidden: true, reason: '', msg: ''}, phide: {op: '', reason: '', msg: ''}, cedit: {op: '', id: '', body: '', msg: ''}, version: {op: '', message: '', msg: ''}, restore: {op: '', msg: ''}}}`
+	wikiSignals = `{_wk: {create: {op: '', template: '', parent: '', under: '', msg: ''}, space: {op: '', msg: '', keyed: false},` +
+		` move: {op: '', target: '', place: 'last', msg: ''}, label: {op: '', msg: ''}, watch: {op: ''}, trash: {op: '', msg: ''},` +
+		` comment: {op: '', to: '', toName: '', msg: '', mq: false}, cmod: {op: '', msg: ''}, chide: {op: '', id: '', hidden: true, msg: ''}, phide: {op: '', msg: ''}, cedit: {op: '', id: '', msg: ''}, version: {op: '', msg: ''}, restore: {op: '', msg: ''}}}`
 
 	createSpace = Act("_wk.space.op", "/cmd/spaces/create", "key: $_wk.space.key, name: $_wk.space.name, description: $_wk.space.description")
 	// spaceKeyFromName proposes a key from the name (US-74), the initials
@@ -457,7 +457,7 @@ var (
 	childOf = `$_wk.create.parent = el.dataset.parent, $_wk.create.under = el.dataset.under, $_wk.create.title = '', $_wk.create.template = '', $_wk.create.msg = '', @get('/pages/' + el.dataset.from + '/templates', {requestCancellation: 'auto'})`
 	// createPageSignals are the create dialog's, for a page of the space
 	// without the rest of the wiki's (the trash, the settings).
-	createPageSignals = `{_wk: {create: {op: '', title: '', template: '', parent: '', under: '', msg: ''}}}`
+	createPageSignals = `{_wk: {create: {op: '', template: '', parent: '', under: '', msg: ''}}}`
 
 	movePage        = Act("_wk.move.op", "/cmd/pages/move", "page: el.dataset.page, target: $_wk.move.target, place: $_wk.move.place")
 	movePageSettled = Settle("_wk.move.op", "o.ok ? document.getElementById('move').close() : ($_wk.move.msg = o.msg)")

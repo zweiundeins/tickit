@@ -109,6 +109,13 @@ const (
 // would lose to a reload.
 const typed = `$_dirty = true`
 
+// typedEarly is _dirty's first value (lith's template): whether a field
+// that data-bind binds holds other than what the server rendered, typed
+// before Datastar ran or restored by the browser.
+const typedEarly = `[...document.querySelectorAll('input, textarea, select')].some(e => [...e.attributes].some(a => a.name.startsWith('data-bind')) &&
+	((form, state) => (form.append(e.cloneNode(true)), form.reset(), state(form.firstChild) !== state(e)))(
+		document.createElement('form'), f => [f.checked, f.value, ...[...f.selectedOptions ?? []].map(o => o.value)].join()))`
+
 // follow goes where an action's answer says ($_goto, writer.OnceResult).
 const follow = `$_goto && location.assign($_goto)`
 
@@ -197,9 +204,6 @@ const problem = `(evt.detail.type === 'retries-failed' ? 'The connection is down
 
 // The rename form of the person menu (FR-121).
 var (
-	// renameInit puts the person's name in the field as its value, not as
-	// a placeholder that reads as empty.
-	renameInit    = `$_rename.name || ($_rename.name = el.dataset.name)`
 	rename        = Act("_rename.op", "/cmd/people/rename", "name: $_rename.name")
 	renameSettled = Settle("_rename.op", "$_rename.ok = o.ok, $_rename.msg = o.ok ? 'Saved. Pages show it from their next load.' : o.msg")
 	renameKind    = `$_rename.msg ? ($_rename.ok ? 'ok' : 'refused') : false`
@@ -224,7 +228,7 @@ var (
 	loginFailed  = `evt.detail.el === el && ` + Ended + ` && ($_login.op = '', $_login.problem = ` + problem + `)`
 	loginBusy    = Busy("_login.op")
 	loginKind    = `$_login.problem && !$_login.field ? 'refused' : false`
-	loginSignals = `{_login: {op: '', email: '', password: '', problem: '', field: ''}}`
+	loginSignals = `{_login: {op: '', problem: '', field: ''}}`
 )
 
 // The display menu (theme, style, density) posts one preference; the

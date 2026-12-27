@@ -26,7 +26,7 @@ const tokenAgain = "Token created. If you did not copy it, revoke it and create 
 // action's answer as $_tok.secret (never in a frame or the tab's row),
 // and "I copied it" clears it from the page.
 var (
-	tokSignals = `{_tok: {op: '', kind: '', ok: false, msg: '', field: '', name: '', perm: 'read', expiry: '90', secret: '', again: false}}`
+	tokSignals = `{_tok: {op: '', kind: '', ok: false, msg: '', field: '', perm: 'read', expiry: '90', secret: '', again: false}}`
 	tokCreate  = tokIdle + `($_tok.field = '', $_tok.msg = '', $_tok.secret = '', $_tok.again = false, $_tok.kind = 'create', ` +
 		Act("_tok.op", "/cmd/tokens/create", "name: $_tok.name, write: $_tok.perm === 'write', expiry: $_tok.expiry") + `)`
 	tokSettled = Settle("_tok.op", "$_tok.ok = o.ok, $_tok.msg = o.ok ? ($_tok.kind === 'revoke' ? 'Token revoked. Its next call is refused.' : '') : o.msg, "+

@@ -54,9 +54,9 @@ func SpaceSettingsPage(s SpaceSettings) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var3 string
-		templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(`{_sd: {op: '', msg: '', name: ` + jsString(s.Space.Name) + `, description: ` + jsString(s.Space.Description) + `}, _sa: {op: '', msg: ''}, _sm: {op: '', msg: '', person: '', role: 'member'}, _st: {op: '', msg: '', id: '', name: ''}, _stab: 0}`).Resolve(ctx)
+		templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(`{_sd: {op: '', msg: ''}, _sa: {op: '', msg: ''}, _sm: {op: '', msg: '', person: '', role: 'member'}, _st: {op: '', msg: '', id: ''}, _stab: 0}`).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/space.templ`, Line: 17, Col: 261}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/space.templ`, Line: 17, Col: 161}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
 		if templ_7745c5c3_Err != nil {
@@ -221,7 +221,7 @@ func SpaceSettingsPage(s SpaceSettings) templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: name.ID, MaxLength: wiki.MaxSpaceName, Required: true, Disabled: s.Space.Archived, Attrs: map[string]any{"data-bind": "_sd.name", "data-attr:readonly": Pending("_sd.op")}}).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: name.ID, Value: s.Space.Name, MaxLength: wiki.MaxSpaceName, Required: true, Disabled: s.Space.Archived, Attrs: map[string]any{"data-bind": "_sd.name", "data-attr:readonly": Pending("_sd.op")}}).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -244,7 +244,7 @@ func SpaceSettingsPage(s SpaceSettings) templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = ui.Textarea(ui.TextareaProps{ID: desc.ID, Rows: 3, MaxLength: wiki.MaxDescription, Disabled: s.Space.Archived, Attrs: map[string]any{"data-bind": "_sd.description", "data-attr:readonly": Pending("_sd.op")}}).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = ui.Textarea(ui.TextareaProps{ID: desc.ID, Value: s.Space.Description, Rows: 3, MaxLength: wiki.MaxDescription, Disabled: s.Space.Archived, Attrs: map[string]any{"data-bind": "_sd.description", "data-attr:readonly": Pending("_sd.op")}}).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

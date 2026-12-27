@@ -84,7 +84,7 @@ func columnStatuses(c tracker.Column) string {
 const wfRow = `el.closest('tr').dataset`
 
 var (
-	wfSignals = `{_wf: {op: '', msg: '', ok: false, status: '', column: '', was: '', name: '', held: 0, to: '', any: true, limit: '', sname: '', scat: 'todo', cname: ''}}`
+	wfSignals = `{_wf: {op: '', msg: '', ok: false, status: '', column: '', was: '', held: 0, to: '', any: true, limit: document.getElementById('wf-cedit-limit')?.value ?? '', scat: 'todo'}}`
 
 	wfAddStatus = `$_wf.sname.trim() && ` + Act("_wf.op", "/cmd/projects/status", "project: "+settingsProject+", name: $_wf.sname, category: $_wf.scat")
 	wfAddColumn = `$_wf.cname.trim() && ` + Act("_wf.op", "/cmd/projects/column", "project: "+settingsProject+", name: $_wf.cname")

@@ -296,8 +296,8 @@ func adminHidden(r people.AccountRow, me string) string {
 
 // The admin's and the moderator's actions: one pending op each page.
 var (
-	adminSignals = `{_admin: {op: '', ok: false, msg: '', field: '', email: '', username: '', name: '', role: 'none', password: ''}, ` +
-		`_cat: {op: '', ok: false, msg: '', field: '', name: '', description: ''}, _cated: {op: '', msg: '', field: '', id: '', was: '', name: '', description: ''}}`
+	adminSignals = `{_admin: {op: '', ok: false, msg: '', field: '', role: 'none'}, ` +
+		`_cat: {op: '', ok: false, msg: '', field: ''}, _cated: {op: '', msg: '', field: '', id: '', was: ''}}`
 	adminSettled = Settle("_admin.op", "$_admin.ok = o.ok, $_admin.msg = o.ok ? 'Done.' : o.msg, $_admin.field = o.ok ? '' : (o.field || ''), o.ok && ($_admin.password = '')")
 	adminFailed  = Failed("_admin.op")
 	adminBusy    = Busy("_admin.op")
@@ -323,7 +323,7 @@ var (
 	catEdited  = Settle("_cated.op", "o.ok ? document.getElementById('"+CategoryEditID+"').close() : ($_cated.msg = o.msg, $_cated.field = o.field || '')")
 	catDelete  = Ask("Delete this category? Its projects stay, without a category.", "Delete", Act("_admin.op", "/cmd/admin/categories/delete", "category: el.dataset.category"))
 	adminReset = Ask("Reset the demo now? Every visitor's changes are deleted, and every open page shows the fresh demo.", "Reset now", Act("_admin.op", "/cmd/admin/reset", ""))
-	modSignals = `{_mod: {op: '', ok: false, msg: '', field: '', reason: '', action: '', kind: '', id: '', person: '', label: ''}}`
+	modSignals = `{_mod: {op: '', ok: false, msg: '', field: '', action: '', kind: '', id: '', person: '', label: ''}}`
 	modSettled = Settle("_mod.op", "$_mod.ok = o.ok, $_mod.msg = o.ok ? 'Done.' : o.msg, $_mod.field = o.ok ? '' : (o.field || ''), $_mod.field === 'reason' || document.getElementById('"+ModAskID+"').close()")
 	modFailed  = Failed("_mod.op")
 	modBusy    = Busy("_mod.op")
@@ -342,14 +342,14 @@ var (
 	modDismiss  = Act("_mod.op", "/cmd/moderation/dismiss", "report: +el.dataset.report")
 	// The report dialog (DM-08), which a Report button opens with its
 	// thing's kind and id in data-report-kind and data-report-id.
-	reportSignals = `{_report: {op: '', kind: '', id: '', reason: '', msg: '', ok: false}}`
+	reportSignals = `{_report: {op: '', kind: '', id: '', msg: '', ok: false}}`
 	reportOpen    = `$_report.kind = el.dataset.reportKind, $_report.id = el.dataset.reportId, $_report.reason = '', $_report.msg = '', $_report.ok = false, el.closest('[popover]')?.hidePopover(), document.getElementById('` + ReportID + `').showModal()`
 	reportTitle   = `'Report this ' + ({issue: 'issue', page: 'page', comment: 'comment', image: 'image', upload: 'image', version: 'page version'}[$_report.kind] || 'content')`
 	reportSend    = Act("_report.op", "/cmd/report", "kind: $_report.kind, id: $_report.id, reason: $_report.reason")
 	// A report sent leaves the thanks and Close: the focus goes there.
 	reportSettled  = Settle("_report.op", "$_report.ok = o.ok, $_report.msg = o.ok ? 'Thank you. A moderator will look at it.' : o.msg, o.ok && el.querySelector('.tk-dialog__close [commandfor="+ReportID+"]').focus()")
 	reportFailed   = Failed("_report.op")
-	accountSignals = `{_pw: {op: '', ok: false, msg: '', field: '', current: '', password: '', again: ''}}`
+	accountSignals = `{_pw: {op: '', ok: false, msg: '', field: ''}}`
 	pwChange       = `$_pw.field = '', ` + Act("_pw.op", "/cmd/account/password", "current: $_pw.current, password: $_pw.password, again: $_pw.again")
 	pwSettled      = Settle("_pw.op", "$_pw.ok = o.ok, $_pw.msg = o.ok ? 'Your password is changed. Your other sessions ended.' : o.msg, $_pw.field = o.ok ? '' : (o.field || ''), o.ok && ($_pw.current = '', $_pw.password = '', $_pw.again = ''), o.field && document.getElementById({current: 'pw-current', password: 'pw-new', again: 'pw-again'}[o.field])?.focus()")
 	pwFailed       = `evt.detail.el === el && ` + Ended + ` && ($_pw.op = '', $_pw.ok = false, $_pw.msg = ` + problem + `)`

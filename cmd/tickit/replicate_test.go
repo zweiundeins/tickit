@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -438,5 +439,32 @@ func TestDemoResetReplicated(t *testing.T) {
 	defer d.Close()
 	if on, err := demo.IsDemo(context.Background(), d.R); err != nil || on {
 		t.Errorf("the replica's mark: demo %v %v, want unmarked", on, err)
+	}
+}
+
+// NFR-73.3: a replica that lost its full images but kept WAL segments does
+// not restore, and the start fails instead of serving an empty database.
+func TestRestoreWithoutTheImage(t *testing.T) {
+	dir, rep := t.TempDir(), t.TempDir()
+	db := filepath.Join(dir, "tickit.db")
+	flags := []string{"-db", db, "-backup-dir", rep, "-operator", operator}
+	s := startServe(t, flags...)
+	if err := s.stop(); err != nil {
+		t.Fatal(err)
+	}
+	lose(t, db)
+	images, err := filepath.Glob(filepath.Join(rep, "*", replicaName, "ltx", "9"))
+	if err != nil || len(images) != 1 {
+		t.Fatalf("the replica's full images: %v %v", images, err)
+	}
+	if err := os.RemoveAll(images[0]); err != nil {
+		t.Fatal(err)
+	}
+	err = serveWith(context.Background(), append([]string{"-addr", freeAddr(t), "-metrics", freeAddr(t)}, flags...), hooks{log: &logBuf{}})
+	if err == nil || !strings.Contains(err.Error(), "full image") || !strings.Contains(err.Error(), "does not start with an empty database") {
+		t.Errorf("start on a replica without a full image: %v", err)
+	}
+	if _, err := os.Stat(db); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the failed start left a database: %v", err)
 	}
 }

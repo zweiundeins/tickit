@@ -103,7 +103,7 @@ func pressed(b bool) string {
 // The Filters page's actions: the buttons carry the filter's id and name
 // (data-id, data-name), which the script reads from the element.
 var (
-	filtersSignals = `{_filters: {op: '', id: '', name: '', star: false, msg: ''}}`
+	filtersSignals = `{_filters: {op: '', id: '', star: false, msg: ''}}`
 	filtersClick   = `((b) => { if (!b) return false; $_filters.id = b.dataset.id; $_filters.name = b.dataset.name || ''; $_filters.msg = ''; $_filters.star = b.getAttribute('aria-pressed') !== 'true'; if (b.dataset.act !== 'star') { document.getElementById(b.dataset.act + '-filter').showModal(); return false } return true })(evt.target.closest('button[data-act]')) && ` +
 		Act("_filters.op", "/cmd/filters/star", "filter: $_filters.id, star: $_filters.star")
 	renameFilter   = `$_filters.name.trim() && ` + Act("_filters.op", "/cmd/filters/rename", "filter: $_filters.id, name: $_filters.name")

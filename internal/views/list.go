@@ -453,7 +453,7 @@ const listCounts = `document.getElementById('` + ListFormID + `').querySelectorA
 const listPickers = `el.querySelectorAll('sb-select[name], sb-date-picker[name]').forEach(c => c.value = c.hasAttribute('multiple') ? p.getAll(c.getAttribute('name')) : (p.get(c.getAttribute('name')) ?? ''))`
 
 var (
-	listSignals = `{_list: {query: ''}, _save: {op: '', name: '', msg: ''}, _toasts: [], ` + bulkSignal + `}`
+	listSignals = `{_list: {query: ''}, _save: {op: '', msg: ''}, _toasts: [], ` + bulkSignal + `}`
 	// listInput: a changed filter shows its first page (FR-51.3); typing
 	// replaces the history entry, other changes add one.
 	listInput  = `(evt.target.name !== 'page' && (el.elements.page.value = ''), ` + listCounts + `, ` + listSend(`evt.target.type !== 'search'`) + `)`

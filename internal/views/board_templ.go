@@ -296,7 +296,7 @@ func Board(p BoardPage) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: "board-q", Type: "search", Icon: "search", Placeholder: "Filter cards", Size: ui.SizeSM, MaxLength: 60, Class: "tk-bd__q",
+		templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: "board-q", Value: p.Filter.Text, Type: "search", Icon: "search", Placeholder: "Filter cards", Size: ui.SizeSM, MaxLength: 60, Class: "tk-bd__q",
 			Attrs: map[string]any{"aria-label": "Filter cards by text", "data-bind": "_bf.text", "data-on:input__debounce.300ms": textApply, "data-on:search": textApply}}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err

@@ -13,7 +13,7 @@ import (
 // description for an issue's description (an id the server made).
 const (
 	editorSignals = `{_editor: {status: 'saved', stopped: '', unsaved: 0, problem: '', reason: ''}, _carets: '[]', _edchips: '{}', _edcomments: '', _wkTitle: '',` +
-		` _title: {focus: false, op: '', msg: ''}, _pick: {kind: '', q: '', label: ''}}`
+		` _title: {focus: false, op: '', msg: ''}, _pick: {kind: '', label: ''}}`
 	// A commit's tab and ref go in the Tab-Id and Op-Id headers too, so that
 	// a rate limit's notice reaches the tab before the body is read; the
 	// status of its answer, which editorFetch keeps, goes to posted().

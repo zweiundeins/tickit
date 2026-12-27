@@ -67,6 +67,8 @@ systemctl reload caddy
 
 `caddy validate` runs as the caddy user: run as root, it creates the access log owned by root and the next reload fails. The block only proxies: tickit compresses and serves everything itself and sets its own security headers, so the block has no `encode` and no file handlers.
 
+The access log keeps no secret. Its filter hashes the tab id (`/stream?tab=`, `/pace?tab=`) and the one-time image upload URL's token (`/api/v1/images/uploads?token=`, FR-151.16) in the address, and deletes the `Tab-Id`, `Page-Path` and `Referer` headers; Caddy leaves `Authorization` and `Cookie` out by itself. tickit's own log names a request's path without its query. A new route that takes a secret in its address needs a `hash` line in that filter.
+
 ### Monitoring drop-ins
 
 ```sh
@@ -395,6 +397,19 @@ kill %1; rm -rf $D
 `restore` writes into a path where no database is and refuses one that exists. `-as-of` (RFC 3339, UTC) reads the bucket as it was just before that second, from its object versions and delete markers, so what was deleted, overwritten or added since does not count; it writes nothing to the bucket. `restore` checks the file with `PRAGMA integrity_check` and renames one that fails to `.bad`. Write down the date, the binary, both times and the counts here; the drill has not run against a real bucket yet (NFR-73.8).
 
 After a stolen key, take the first second of the attack from the bucket's `LastModified` times, not the server's clock (`aws s3api list-object-versions --bucket <bucket> --prefix tickit/tickit/` with the read-only key lists the versions and delete markers). Restore `-as-of` that second into a new file, stop `tickit`, move `tickit.db`, `tickit.db-wal`, `tickit.db-shm` and `.tickit.db-litestream` aside, install the restored file as in [Restoring a copy](#restoring-a-copy), give the server a new key and a new `TICKIT_BACKUP_PREFIX`, since the old prefix holds the attacker's writes, and start it. The start uploads the database under the new prefix.
+
+### A replica that does not restore
+
+When the database file is missing at the start and the replica holds WAL segments but no full image they start from, the restore fails, and so does the start. A new database in its place would replace what is left of the replica. `serve`, `account create`, `seed` and `demo mark|unmark` then stop with `tickit.db is missing and the replica does not restore it, so tickit does not start with an empty database in its place`, followed by lith's reason, `the replica holds WAL segments but no full image they start from`, and systemd starts the unit again every second until the file is back. The failed starts write nothing to the bucket. Then:
+
+1. Stop the unit: `systemctl stop tickit`.
+2. Restore the replica as it was before its full images went, with the read-only key and `tickit restore -as-of` as in [A restore drill with -as-of](#a-restore-drill-with--as-of). The bucket's versions keep the deleted images for the retention period.
+3. If that restore fails as well, take the latest daily copy instead.
+4. Install the file as [Restoring a copy](#restoring-a-copy) says, with a new `TICKIT_BACKUP_PREFIX` if you do not trust the old one, and start `tickit`. The start uploads the database as a full image.
+
+To give the old replica up and start empty on purpose, set a new `TICKIT_BACKUP_PREFIX`; there is no flag that starts empty on a replica that still holds data.
+
+The first start with backup v0.3.12 or later uploads the whole database once. tickit attaches in the background, so `/healthz` answers during that upload and `tickit-deploy`'s `HEALTH_TIMEOUT` of 30 s needs no change. A restore at the start, as on a new host, happens before tickit listens: if `tickit-deploy` runs that start, raise `HEALTH_TIMEOUT` for it, or a large database makes it time out and go back.
 
 ## The nightly reset
 

@@ -14,7 +14,7 @@ templ SpaceSettingsPage(s SpaceSettings) {
 	<div
 		class="tk-settings stack"
 		data-space={ s.Space.Key }
-		data-signals={ `{_sd: {op: '', msg: '', name: ` + jsString(s.Space.Name) + `, description: ` + jsString(s.Space.Description) + `}, _sa: {op: '', msg: ''}, _sm: {op: '', msg: '', person: '', role: 'member'}, _st: {op: '', msg: '', id: '', name: ''}, _stab: 0}` }
+		data-signals={ `{_sd: {op: '', msg: ''}, _sa: {op: '', msg: ''}, _sm: {op: '', msg: '', person: '', role: 'member'}, _st: {op: '', msg: '', id: ''}, _stab: 0}` }
 	>
 		<div class="tk-pagehead">
 			<div class="tk-bdhead__title">
@@ -36,11 +36,11 @@ templ SpaceSettingsPage(s SpaceSettings) {
 					<form class="stack" data-on:submit__prevent={ spaceSaveDetails } data-on:datastar-fetch={ Failed("_sd.op") }>
 						{{ name := ui.FieldProps{ID: "sd-name", Label: "Name", Required: true} }}
 						@ui.Field(name) {
-							@ui.Input(ui.InputProps{ID: name.ID, MaxLength: wiki.MaxSpaceName, Required: true, Disabled: s.Space.Archived, Attrs: map[string]any{"data-bind": "_sd.name", "data-attr:readonly": Pending("_sd.op")}})
+							@ui.Input(ui.InputProps{ID: name.ID, Value: s.Space.Name, MaxLength: wiki.MaxSpaceName, Required: true, Disabled: s.Space.Archived, Attrs: map[string]any{"data-bind": "_sd.name", "data-attr:readonly": Pending("_sd.op")}})
 						}
 						{{ desc := ui.FieldProps{ID: "sd-description", Label: "Description", Optional: true} }}
 						@ui.Field(desc) {
-							@ui.Textarea(ui.TextareaProps{ID: desc.ID, Rows: 3, MaxLength: wiki.MaxDescription, Disabled: s.Space.Archived, Attrs: map[string]any{"data-bind": "_sd.description", "data-attr:readonly": Pending("_sd.op")}})
+							@ui.Textarea(ui.TextareaProps{ID: desc.ID, Value: s.Space.Description, Rows: 3, MaxLength: wiki.MaxDescription, Disabled: s.Space.Archived, Attrs: map[string]any{"data-bind": "_sd.description", "data-attr:readonly": Pending("_sd.op")}})
 						}
 						<div class="cluster">
 							@ui.Button(ui.ButtonProps{Label: "Save", Variant: ui.Primary, Type: "submit", Disabled: s.Space.Archived, Attrs: map[string]any{"data-attr:aria-busy": Busy("_sd.op")}})

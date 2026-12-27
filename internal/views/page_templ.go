@@ -928,7 +928,7 @@ func pageActions(p PageProps) templ.Component {
 		}
 		if p.CanConfigure && p.Page.State == wiki.Current {
 			templ_7745c5c3_Err = ui.Button(ui.ButtonProps{Label: "Save as template", Icon: "document", Size: ui.SizeSM, Variant: ui.Ghost, Command: "show-modal", CommandFor: "save-template",
-				Attrs: templ.Attributes{"data-signals": `{_tp: {op: '', msg: '', ok: false, name: ` + jsString(p.Page.Title) + `}}`, "data-on:click": "$_tp.msg = ''"}}).Render(ctx, templ_7745c5c3_Buffer)
+				Attrs: templ.Attributes{"data-signals": `{_tp: {op: '', msg: '', ok: false}}`, "data-on:click": "$_tp.msg = ''"}}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -2441,7 +2441,7 @@ func saveTemplateDialog(p PageProps) templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: f.ID, Required: true, MaxLength: wiki.MaxTemplateName, Autocomplete: "off", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_tp.name", "data-attr:readonly": Pending("_tp.op"), "autofocus": true}}).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: f.ID, Value: p.Page.Title, Required: true, MaxLength: wiki.MaxTemplateName, Autocomplete: "off", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_tp.name", "data-attr:readonly": Pending("_tp.op"), "autofocus": true}}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
