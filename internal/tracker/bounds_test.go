@@ -265,6 +265,33 @@ func TestBacklogBounds(t *testing.T) {
 	}
 }
 
+// FR-45.1, NFR-39: each future sprint shows BacklogMax cards at most,
+// counting the rest, so a full sprint cuts no other.
+func TestBacklogSprintBounds(t *testing.T) {
+	e := newEnv(t)
+	p := e.project("WEB", true)
+	a := e.result(CreateSprint{By: e.by(sunny), Project: p, Name: "A"})["id"]
+	b := e.result(CreateSprint{By: e.by(sunny), Project: p, Name: "B"})["id"]
+	full := e.issue(sunny, CreateIssue{Project: p, Summary: "Full", Points: ptr(1)})
+	e.must(SetSprint{By: e.by(sunny), Issue: full, Seen: 1 << 40, Sprint: a})
+	e.clones(full, BacklogMax, nil)
+	other := e.issue(sunny, CreateIssue{Project: p, Summary: "Other"})
+	e.must(SetSprint{By: e.by(sunny), Issue: other, Seen: 1 << 40, Sprint: b})
+	bl, err := Backlog(ctx, e.DB.R, p, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bl.Sprints) != 2 {
+		t.Fatalf("%d sprints", len(bl.Sprints))
+	}
+	if s := bl.Sprints[0]; len(s.Cards) != BacklogMax || s.Count != BacklogMax+1 || s.Points != BacklogMax+1 {
+		t.Errorf("the full sprint: %d of %d, %d points", len(s.Cards), s.Count, s.Points)
+	}
+	if s := bl.Sprints[1]; len(s.Cards) != 1 || s.Count != 1 || s.Cards[0].ID != other {
+		t.Errorf("the other sprint: %d of %d", len(s.Cards), s.Count)
+	}
+}
+
 // FR-65.2, NFR-39: an issue's page reads its newest comments, oldest
 // first, and how many it has.
 func TestNewestComments(t *testing.T) {

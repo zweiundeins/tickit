@@ -119,7 +119,7 @@ templ BacklogRegion(d BacklogData) {
 			</p>
 		}
 		for _, s := range d.View.Sprints {
-			@backlogSection(d, s.Sprint.ID, s.Sprint.Name, sprintMeta(s.Sprint), s.Cards, len(s.Cards), s.Points, &s.Sprint)
+			@backlogSection(d, s.Sprint.ID, s.Sprint.Name, sprintMeta(s.Sprint), s.Cards, s.Count, s.Points, &s.Sprint)
 		}
 		@backlogSection(d, "", "Backlog", "", d.View.Cards, d.View.Count, d.View.Points, nil)
 	</div>
@@ -160,6 +160,12 @@ templ backlogSection(d BacklogData, id, name, meta string, cards []tracker.Card,
 				</li>
 			}
 		</ol>
+		if sprint != nil && count > len(cards) {
+			<p class="tk-blsec__more">
+				{ strconv.Itoa(len(cards)) } of { strconv.Itoa(count) } shown.
+				<a href={ templ.SafeURL(sprintListHref(d.View, sprint.ID)) }>All in the issue list</a>
+			</p>
+		}
 		if sprint == nil && d.View.More() > 0 {
 			<p class="tk-blsec__more">
 				{ strconv.Itoa(len(cards)) } of { strconv.Itoa(count) } shown.

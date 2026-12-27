@@ -55,3 +55,10 @@ func backlogListHref(b tracker.BacklogView) string {
 	q := tracker.Query{Filter: tracker.Filter{Projects: []string{b.Project.Key}, Categories: []tracker.Category{tracker.ToDo, tracker.InProgress}, Sprints: []string{tracker.NoSprint}}, Sort: tracker.Sort{By: tracker.SortRank}}
 	return "/issues?" + q.Values().Encode()
 }
+
+// sprintListHref is the issue list of a future sprint's open issues in
+// rank order.
+func sprintListHref(b tracker.BacklogView, sprint string) string {
+	q := tracker.Query{Filter: tracker.Filter{Projects: []string{b.Project.Key}, Categories: []tracker.Category{tracker.ToDo, tracker.InProgress}, Sprints: []string{sprint}}, Sort: tracker.Sort{By: tracker.SortRank}}
+	return "/issues?" + q.Values().Encode()
+}
