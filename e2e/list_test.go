@@ -315,7 +315,8 @@ func TestListPanel(t *testing.T) {
 
 // FR-13.2 (UI review, Side panel): the panel is titled with the issue's
 // key, shows it nowhere else, and puts the details right under the
-// status, before the description; a phone's issue page does the same.
+// status, before the description; a phone's issue page does the same,
+// with the details folded under a toggle.
 func TestIssueDetailsFirst(t *testing.T) {
 	e := seeded(t)
 	b := browsertest.Start(t)
@@ -336,10 +337,35 @@ func TestIssueDetailsFirst(t *testing.T) {
 	above := `document.querySelector('#ROOT #issue-side').getBoundingClientRect().top < document.querySelector('#ROOT #issue-desc').getBoundingClientRect().top && document.querySelector('#ROOT #issue-side').getBoundingClientRect().top < document.querySelector('#ROOT .tk-issue__head').getBoundingClientRect().bottom + 120`
 	p.Wait(t, strings.ReplaceAll(above, "#ROOT", "#issue-panel"), time.Second)
 
+	// A phone folds the details under a toggle above the description,
+	// which starts within the first screen; the toggle opens them, and
+	// they stay open while another client's change redraws them.
 	phone := b.NewPage(t, 390, 844)
 	phone.Navigate(t, e.URL+"/"+key)
 	phone.Wait(t, `document.getElementById('reconnecting')?.hidden`, 5*time.Second)
 	phone.Wait(t, strings.ReplaceAll(above, "#ROOT", "#issue"), time.Second)
+	fold := `document.querySelector('#issue .tk-issue__fold')`
+	props := `document.querySelector('#issue #issue-props')`
+	phone.Wait(t, fold+`?.checkVisibility() && `+fold+`.getAttribute('aria-expanded') === 'false' && `+fold+`.getAttribute('aria-controls') === 'issue-props' && !`+props+`.checkVisibility()`, 2*time.Second)
+	var got struct {
+		Toggle, Desc, Screen, Height float64
+		Text                         string
+	}
+	phone.Eval(t, `(() => { const f = `+fold+`.getBoundingClientRect(); return {toggle: f.bottom, desc: document.querySelector('#issue #issue-desc').getBoundingClientRect().top, screen: innerHeight, height: f.height, text: `+fold+`.textContent.replace(/\s+/g, ' ')} })()`, &got)
+	if got.Toggle > got.Desc || got.Desc >= got.Screen || got.Height < 44 {
+		t.Errorf("toggle ends at %v, %v tall; the description starts at %v of %v", got.Toggle, got.Height, got.Desc, got.Screen)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(got.Text), "Details") {
+		t.Errorf("the toggle reads %q", got.Text)
+	}
+	phone.Wait(t, fold+`.querySelector('.tk-typed--prio')?.checkVisibility() && (`+fold+`.querySelector('.tk-av')?.checkVisibility() || `+fold+`.textContent.includes('Unassigned'))`, time.Second)
+	phone.Eval(t, `(`+fold+`.click(), true)`, nil)
+	phone.Wait(t, fold+`.getAttribute('aria-expanded') === 'true' && `+props+`.checkVisibility()`, time.Second)
+	p.Eval(t, `(document.querySelector('#issue-panel h1.tk-issue__title').click(), true)`, nil)
+	p.Wait(t, `document.activeElement?.id === 'issue-edit-summary'`, 2*time.Second)
+	p.Eval(t, `(() => { const i = document.getElementById('issue-edit-summary'); i.value = 'Folded details stay open'; i.dispatchEvent(new Event('input', {bubbles: true})); i.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); return true })()`, nil)
+	phone.Wait(t, `document.getElementById('issue-summary-text')?.textContent === 'Folded details stay open'`, 3*time.Second)
+	phone.Wait(t, fold+`.getAttribute('aria-expanded') === 'true' && `+props+`.checkVisibility()`, time.Second)
 	for _, pg := range []*browsertest.Page{p, phone} {
 		if errs := pg.Errors(); len(errs) > 0 {
 			t.Errorf("the page reported: %q", errs)
