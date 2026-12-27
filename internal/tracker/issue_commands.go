@@ -177,7 +177,7 @@ func decideCreate(c newIssue, s IssueState) ([]IssueEvent, error) {
 	if err := sprintRule(c.Sprint, p.Sprints); err != nil {
 		return nil, err
 	}
-	if c.Ref != "" {
+	if strings.TrimSpace(c.Ref) != "" {
 		if e.Ref, err = refRule(c.Ref, c.holder); err != nil {
 			return nil, err
 		}

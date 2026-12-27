@@ -34,11 +34,20 @@ type textResolver struct {
 	ctx context.Context
 	q   sqlite.Querier
 	me  people.Person
+	err error // the first lookup that failed, which is no "not found" (K6)
+}
+
+// failed records a lookup's error and reports whether there was one.
+func (r *textResolver) failed(err error) bool {
+	if err != nil && r.err == nil {
+		r.err = err
+	}
+	return err != nil
 }
 
 func (r *textResolver) Issue(key string) bool {
 	ref, err := tracker.RefByKey(r.ctx, r.q, key)
-	return err == nil && ref != nil
+	return !r.failed(err) && ref != nil
 }
 
 func (r *textResolver) Person(id string) (string, bool) {
@@ -46,7 +55,7 @@ func (r *textResolver) Person(id string) (string, bool) {
 		return "", false
 	}
 	p, err := people.Get(r.ctx, r.q, id)
-	if err != nil || p.Kind == people.Deleted {
+	if r.failed(err) || p.Kind == people.Deleted {
 		return "", false
 	}
 	return p.Name, true
@@ -61,10 +70,10 @@ func (r *textResolver) Page(ref string) (string, bool) {
 	err := r.q.QueryRowContext(r.ctx, `SELECT p.id, p.space_id FROM spaces s JOIN page_titles t ON t.space_id = s.id
 		JOIN pages p ON p.id = t.page_id WHERE s.key = ? AND t.title_key = ? AND p.state = 'current'`,
 		strings.ToUpper(space), strings.ToLower(title)).Scan(&id, &spaceID)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) || r.failed(err) {
 		return "", false
 	}
-	if ok, err := access.Can(r.ctx, r.q, r.me, access.Read, access.SpaceScope(spaceID)); err != nil || !ok {
+	if ok, err := access.Can(r.ctx, r.q, r.me, access.Read, access.SpaceScope(spaceID)); r.failed(err) || !ok {
 		return "", false
 	}
 	return id, true
@@ -75,7 +84,7 @@ func (r *textResolver) Image(id string) bool {
 		return true
 	}
 	ok, err := images.Exists(r.ctx, r.q, id)
-	return err == nil && ok
+	return !r.failed(err) && ok
 }
 
 // pageRef names a linked page as Resolver reads it back: "SPACE/Title",
@@ -94,10 +103,10 @@ func (r *textResolver) page(id string) (title, spaceKey string, ok bool) {
 	var spaceID string
 	err := r.q.QueryRowContext(r.ctx, `SELECT p.title, s.key, s.id FROM pages p JOIN spaces s ON s.id = p.space_id
 		WHERE p.id = ? AND p.state = 'current'`, id).Scan(&title, &spaceKey, &spaceID)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) || r.failed(err) {
 		return "", "", false
 	}
-	if can, err := access.Can(r.ctx, r.q, r.me, access.Read, access.SpaceScope(spaceID)); err != nil || !can {
+	if can, err := access.Can(r.ctx, r.q, r.me, access.Read, access.SpaceScope(spaceID)); r.failed(err) || !can {
 		return "", "", false
 	}
 	return title, spaceKey, true

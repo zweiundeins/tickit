@@ -214,7 +214,7 @@ func spec() oaMap {
 		"Issue":        oaObj([]string{"key", "summary", "type", "status", "priority", "labels", "updated", "project", "children", "links", "created", "description", "description_markdown", "description_exact", "comments", "history", "version"}, issueProps),
 		"IssueLink":    oaObj([]string{"kind", "issue"}, oaMap{"kind": oaStr("blocks, is blocked by, relates to, duplicates or is duplicated by"), "issue": oaStr("The other issue's key")}),
 		"IssuePage":    oaObj([]string{"issues"}, oaMap{"issues": oaArr(oaRef("IssueSummary")), "next": oaStr("The cursor of the next page")}),
-		"Comment": oaObj([]string{"id", "author", "created", "body", "body_markdown"}, oaMap{"id": oaStr("The comment's id"), "author": oaRef("Person"),
+		"Comment": oaObj([]string{"id", "author", "created", "body", "body_markdown"}, oaMap{"id": oaStr("The comment's id"), "issue": oaStr("The issue's key now, in the answer of a new comment"), "author": oaRef("Person"),
 			"created": oaMap{"type": "string", "format": "date-time"}, "body": oaStr("Markup, written by people"), "body_markdown": oaStr("Markdown, for display")}),
 		"CommentPage": oaObj([]string{"comments"}, oaMap{"comments": oaArr(oaRef("Comment")), "next": oaStr("The cursor of older comments")}),
 		"HistoryEntry": oaObj([]string{"at", "person", "field", "from", "to"}, oaMap{"at": oaMap{"type": "string", "format": "date-time"}, "person": oaRef("Person"),

@@ -520,6 +520,25 @@ func TestWritesDescriptionExact(t *testing.T) {
 	}
 }
 
+// FR-151.4: exactness reads markup in the writes' mode, where a delimiter
+// beside a space is text; mentions of one person under two labels are exact.
+func TestMarkupExactAsWritesRead(t *testing.T) {
+	e := newWenv(t)
+	ctx := context.Background()
+	for _, d := range []string{
+		`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Fix "},{"type":"text","marks":[{"type":"strong"}],"text":"this "},{"type":"text","text":"now"}]}]}`,
+		`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Fix"},{"type":"text","marks":[{"type":"strike"}],"text":" this"},{"type":"text","text":" now"}]}]}`,
+	} {
+		if markupExact(ctx, e.DB.R, mia, json.RawMessage(d)) {
+			t.Errorf("a mark with a boundary space counts as exact: %s", d)
+		}
+	}
+	two := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"mention","attrs":{"personId":"` + adam.ID + `","label":"Adam Before"}},{"type":"text","text":" and "},{"type":"mention","attrs":{"personId":"` + adam.ID + `","label":"Adam After"}}]}]}`
+	if !markupExact(ctx, e.DB.R, mia, json.RawMessage(two)) {
+		t.Error("two labels of one person are not exact")
+	}
+}
+
 // FR-16, FR-65, FR-67, FR-22: transitions by status id or name, comments
 // with mentions, links by the issue's wording.
 func TestWritesTransitionCommentLink(t *testing.T) {
@@ -624,6 +643,50 @@ func TestLookupFailureIsNoNotFound(t *testing.T) {
 	}
 	if _, err := r.project("not a key!"); !errors.As(err, &e) || e.Status != http.StatusNotFound {
 		t.Errorf("a malformed key: %v", err)
+	}
+}
+
+// FR-07.5: a comment's answer names the issue's key now, after a rekey.
+func TestAddCommentKeyNow(t *testing.T) {
+	e := newWenv(t)
+	ctx := context.Background()
+	is, err := e.w.CreateIssue(ctx, e.caller(mia), NewIssue{Project: "WEB", Type: "Task", Summary: "Fix it"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Do(t, tracker.ChangeProjectKey{By: e.by(adam), Project: e.open, Key: "SITE"})
+	cm, err := e.w.AddComment(ctx, e.caller(mia), is.Key, CommentIn{Body: "Done."})
+	if err != nil || cm.Issue != "SITE-1" {
+		t.Errorf("the comment's issue %q: %v", cm.Issue, err)
+	}
+}
+
+// FR-151.5: a lookup that fails while a write parses its markup is an
+// error, not a reference left as text or a refusal.
+func TestParseLookupFailure(t *testing.T) {
+	db, err := sql.Open("sqlite", "file::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	r := &textResolver{ctx: context.Background(), q: db, me: mia}
+	if r.Issue("WEB-1") || r.err == nil {
+		t.Errorf("a closed database: %v", r.err)
+	}
+	e := newWenv(t)
+	ctx := context.Background()
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		_, err := tx.Exec(`ALTER TABLE uploads RENAME TO uploads_gone`)
+		return err
+	}))
+	_, err = e.w.CreateIssue(ctx, e.caller(mia), NewIssue{Project: "WEB", Type: "Task", Summary: "Fix it",
+		Description: "![A diagram](lib:up-" + strings.Repeat("a", 26) + ")"})
+	var ae *Error
+	if err == nil || errors.As(err, &ae) {
+		t.Errorf("a failed lookup: %v", err)
+	}
+	if res := (&textResolver{ctx: ctx, q: e.DB.R, me: mia}); res.Issue("WEB-9") || res.err != nil {
+		t.Errorf("an unknown key is no failure: %v", res.err)
 	}
 }
 

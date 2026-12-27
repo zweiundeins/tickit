@@ -107,7 +107,7 @@ func (w *writer) block(n wnode, first, rest string) {
 	case "horizontal_rule":
 		w.line(first, "---")
 	case "image":
-		w.line(first, "!["+strings.NewReplacer("]", "\\]", "[", "\\[").Replace(n.str("alt"))+"](lib:"+n.str("imageId")+")")
+		w.line(first, "!["+strings.NewReplacer(`\`, `\\`, "]", `\]`, "[", `\[`).Replace(n.str("alt"))+"](lib:"+n.str("imageId")+")")
 	case "bullet_list", "ordered_list", "task_list":
 		order := n.num("order")
 		if order < 1 {

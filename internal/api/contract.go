@@ -220,6 +220,7 @@ type IssueLink struct {
 
 type Comment struct {
 	ID       string    `json:"id"`
+	Issue    string    `json:"issue,omitempty"` // the issue's key now, in a write's answer (FR-07.5)
 	Author   Person    `json:"author"`
 	Created  time.Time `json:"created"`
 	Body     string    `json:"body"`          // markup

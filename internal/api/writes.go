@@ -402,12 +402,14 @@ func (s *Writes) AddComment(ctx context.Context, c Caller, key string, in Commen
 		return Comment{}, writeRefused("body", "Write something first.")
 	}
 	by := callerBy(c)
+	var now string
 	res, err := s.do(ctx, func(tx *writer.Tx) ([]byte, error) {
-		id, err := readableIssueID(tx, by.Actor, key)
+		l, err := readableIssue(tx, by.Actor, key)
 		if err != nil {
 			return nil, err
 		}
-		cmd := tracker.AddComment{By: by, Issue: id, Body: body}
+		now = l.Key
+		cmd := tracker.AddComment{By: by, Issue: l.Issue, Body: body}
 		if err := cmd.Validate(); err != nil {
 			return nil, err
 		}
@@ -420,7 +422,7 @@ func (s *Writes) AddComment(ctx context.Context, c Caller, key string, in Commen
 	if err := json.Unmarshal(res, &m); err != nil {
 		return Comment{}, err
 	}
-	out := Comment{ID: m["id"], Author: Person{ID: by.Actor.ID, Name: by.Actor.Name}, Created: by.At.UTC().Truncate(time.Millisecond)} // as the reads give it
+	out := Comment{ID: m["id"], Issue: now, Author: Person{ID: by.Actor.ID, Name: by.Actor.Name}, Created: by.At.UTC().Truncate(time.Millisecond)} // as the reads give it
 	out.Body, err = s.db.ViewValue(ctx, func(tx *sql.Tx) (string, error) {
 		return markup.Write(body, (&textResolver{ctx: ctx, q: tx, me: by.Actor}).pageRef)
 	})
@@ -660,8 +662,17 @@ func (s *Writes) parse(ctx context.Context, actor people.Person, text string, mo
 		return nil, nil
 	}
 	doc, err := s.db.ViewValue(ctx, func(tx *sql.Tx) (json.RawMessage, error) {
-		return markup.ParseMode(text, Resolver(ctx, tx, actor), mode)
+		res := &textResolver{ctx: ctx, q: tx, me: actor}
+		doc, err := markup.ParseMode(text, res, mode)
+		if res.err != nil {
+			return nil, &lookupError{res.err}
+		}
+		return doc, err
 	})
+	var lookup *lookupError
+	if errors.As(err, &lookup) {
+		return nil, lookup.err
+	}
 	if err != nil {
 		msg := err.Error()
 		if i := strings.Index(msg, ": "); strings.HasPrefix(msg, "line ") && i > 0 {
@@ -671,6 +682,11 @@ func (s *Writes) parse(ctx context.Context, actor people.Person, text string, mo
 	}
 	return doc, nil
 }
+
+// lookupError is a lookup that failed while parsing: no refusal (K6).
+type lookupError struct{ err error }
+
+func (e *lookupError) Error() string { return e.err.Error() }
 
 // markdown is a document as Markdown, its chips as the person may read them.
 func (s *Writes) markdown(ctx context.Context, actor people.Person, raw json.RawMessage) (string, error) {
@@ -693,18 +709,24 @@ func (s *Writes) markdown(ctx context.Context, actor people.Person, raw json.Raw
 // readableIssueID resolves an issue key the actor may read, an old key too
 // (FR-12); any other answers access.ErrNotFound.
 func readableIssueID(tx *writer.Tx, actor people.Person, key string) (string, error) {
+	l, err := readableIssue(tx, actor, key)
+	return l.Issue, err
+}
+
+// readableIssue is readableIssueID's lookup, with the issue's key now.
+func readableIssue(tx *writer.Tx, actor people.Person, key string) (tracker.KeyLookup, error) {
 	l, err := tracker.IssueByKey(tx.Context(), tx, key)
 	if err != nil {
-		return "", err
+		return tracker.KeyLookup{}, err
 	}
 	ok, err := access.Can(tx.Context(), tx, actor, access.Read, access.ProjectScope(l.Project))
 	if err != nil {
-		return "", err
+		return tracker.KeyLookup{}, err
 	}
 	if !ok || l.Hidden && !access.SiteCan(actor, access.Moderate) {
-		return "", access.ErrNotFound
+		return tracker.KeyLookup{}, access.ErrNotFound
 	}
-	return l.Issue, nil
+	return l, nil
 }
 
 // otherIssue resolves a key a write names besides its issue: one the
@@ -759,8 +781,7 @@ func linkKind(kind string) (tracker.LinkType, bool, bool) {
 }
 
 // exactDescription refuses to replace a description the markup cannot
-// say without loss (FR-151.7): markup.Parse of markup.Write of it is
-// another document.
+// say without loss (FR-151.7): markupExact is false.
 func exactDescription(tx *writer.Tx, actor people.Person, issue string) error {
 	var raw json.RawMessage
 	h, err := tracker.DescriptionHead(tx.Context(), tx, issue)
@@ -783,67 +804,61 @@ func exactDescription(tx *writer.Tx, actor people.Person, issue string) error {
 }
 
 // markupExact reports whether markup says a document without loss, as
-// actor reads and writes it: Parse of Write of it, with what q holds,
-// gives it again. Mentions keep their labels, so a renamed person does not
-// count as a loss; a person, issue, page or image that is gone does, and
-// so does a page actor may not read. The reads' description_exact and the
-// writes' check are this one function.
+// actor reads and writes it: markup.Text, the writes' mode, of Write of it,
+// with what q holds, gives it again. Mentions compare without their labels,
+// so a renamed person does not count as a loss; a person, issue, page or
+// image that is gone does, and so does a page actor may not read. The
+// reads' description_exact and the writes' check are this one function.
 func markupExact(ctx context.Context, q sqlite.Querier, actor people.Person, raw json.RawMessage) bool {
 	if docnodes.IsBlank(raw) {
 		return true
-	}
-	d, err := docnodes.ParseDoc(raw)
-	if err != nil {
-		return false
 	}
 	res := &textResolver{ctx: ctx, q: q, me: actor}
 	text, err := markup.Write(raw, res.pageRef)
 	if err != nil {
 		return false
 	}
-	labels := map[string]string{}
-	collectLabels(raw, labels)
-	again, err := markup.Parse(text, exactResolver{res, labels})
+	again, err := markup.ParseMode(text, res, markup.Text)
+	if err != nil || res.err != nil {
+		return false
+	}
+	a, err := unlabeled(raw)
 	if err != nil {
 		return false
 	}
-	d2, err := docnodes.ParseDoc(again)
+	b, err := unlabeled(again)
+	return err == nil && bytes.Equal(a, b)
+}
+
+// unlabeled is a document in Marshal's form with its mentions' labels
+// left out: a label is only what a mention shows of a person who is gone.
+func unlabeled(raw json.RawMessage) ([]byte, error) {
+	d, err := docnodes.ParseDoc(raw)
 	if err != nil {
-		return false
+		return nil, err
 	}
-	return bytes.Equal(docnodes.Marshal(d), docnodes.Marshal(d2))
+	var v any
+	if err := json.Unmarshal(docnodes.Marshal(d), &v); err != nil {
+		return nil, err
+	}
+	dropLabels(v)
+	return json.Marshal(v)
 }
 
-// exactResolver resolves as the writes do, a mention by its own label.
-type exactResolver struct {
-	*textResolver
-	labels map[string]string
-}
-
-func (r exactResolver) Person(id string) (string, bool) {
-	if _, ok := r.textResolver.Person(id); !ok {
-		return "", false
-	}
-	return r.labels[id], true
-}
-
-// collectLabels finds the labels of a document's mentions.
-func collectLabels(raw json.RawMessage, into map[string]string) {
-	var n struct {
-		Type  string `json:"type"`
-		Attrs struct {
-			PersonID string `json:"personId"`
-			Label    string `json:"label"`
-		} `json:"attrs"`
-		Content []json.RawMessage `json:"content"`
-	}
-	if json.Unmarshal(raw, &n) != nil {
-		return
-	}
-	if n.Type == "mention" {
-		into[n.Attrs.PersonID] = n.Attrs.Label
-	}
-	for _, c := range n.Content {
-		collectLabels(c, into)
+func dropLabels(v any) {
+	switch n := v.(type) {
+	case map[string]any:
+		if n["type"] == "mention" {
+			if a, ok := n["attrs"].(map[string]any); ok {
+				delete(a, "label")
+			}
+		}
+		for _, c := range n {
+			dropLabels(c)
+		}
+	case []any:
+		for _, c := range n {
+			dropLabels(c)
+		}
 	}
 }

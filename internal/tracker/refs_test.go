@@ -106,6 +106,10 @@ func TestRefs(t *testing.T) {
 	if err := e.do(CreateIssue{By: e.by(admin), Project: web, Type: Task, Summary: "Bad", Ref: "with space"}); refusal(t, err) != RefRefusal {
 		t.Errorf("a malformed ref: %v", err)
 	}
+	// FR-157.3: a blank ref is no ref, as on an update.
+	if s := e.state(e.issue(admin, CreateIssue{Project: web, Ref: "  "})); s.Ref != "" {
+		t.Errorf("a blank ref: %q", s.Ref)
+	}
 	// FR-157.3: a ref is a URL path's tail (by-ref/{ref...}), which keeps
 	// no empty, . or .. segment.
 	for _, ref := range []string{"a//b", "a/./b", "a/../b", "/a", "a/", ".", "..", "plan/."} {
@@ -149,7 +153,7 @@ func TestRefs(t *testing.T) {
 		t.Errorf("IssueByRef: %+v %v", i, err)
 	}
 	e.must(UpdateIssue{By: e.by(admin), Issue: b, Seen: AnyVersion, Edits: []FieldEdit{{Field: FieldRef}}})
-	if s := e.state(b); s.Ref != "" || e.row(`SELECT ref FROM issues WHERE id = ?`, b) != "" {
+	if s := e.state(b); s.Ref != "" || e.row(`SELECT ref IS NULL FROM issues WHERE id = ?`, b) != "1" {
 		t.Errorf("a cleared ref: %+v", s.Ref)
 	}
 	if h := e.history(b); !strings.Contains(strings.Join(h, ","), "ref by "+admin.ID) {

@@ -137,7 +137,9 @@ func (f *fakeService) Transition(_ context.Context, c api.Caller, key string, in
 	return issue, f.record("Transition", c, key, in)
 }
 func (f *fakeService) AddComment(_ context.Context, c api.Caller, key string, in api.CommentIn) (api.Comment, error) {
-	return comment, f.record("AddComment", c, key, in)
+	cm := comment
+	cm.Issue = "WEB-1" // the key now, after ACM became WEB
+	return cm, f.record("AddComment", c, key, in)
 }
 func (f *fakeService) Link(_ context.Context, c api.Caller, key string, in api.LinkIn) (api.Issue, error) {
 	return issue, f.record("Link", c, key, in)
@@ -656,8 +658,9 @@ func TestTools(t *testing.T) {
 			api.ClassWrite, short},
 		{"move_issue", map[string]any{"key": "WEB-1", "status": "In Progress", "version": "3.1"}, "Transition",
 			[]any{"WEB-1", api.TransitionIn{Status: "In Progress", IfMatch: "3.1"}}, api.ClassWrite, short},
-		{"add_comment", map[string]any{"key": "web-1", "body": "Done, @a-ann."}, "AddComment",
-			[]any{"web-1", api.CommentIn{Body: "Done, @a-ann."}}, api.ClassWrite, commentWriteOut{Key: "WEB-1", Comment: "c1", URL: f.url + "/WEB-1"}},
+		// FR-07.5: the key now, not the old one called with.
+		{"add_comment", map[string]any{"key": "acm-1", "body": "Done, @a-ann."}, "AddComment",
+			[]any{"acm-1", api.CommentIn{Body: "Done, @a-ann."}}, api.ClassWrite, commentWriteOut{Key: "WEB-1", Comment: "c1", URL: f.url + "/WEB-1"}},
 		{"link_issues", map[string]any{"key": "WEB-1", "kind": "blocks", "issue": "WEB-2"}, "Link",
 			[]any{"WEB-1", api.LinkIn{Kind: "blocks", Issue: "WEB-2"}}, api.ClassWrite, short},
 		{"unlink_issues", map[string]any{"key": "WEB-1", "kind": "blocks", "issue": "WEB-2"}, "Unlink",
@@ -670,6 +673,10 @@ func TestTools(t *testing.T) {
 		{"upsert_issue", map[string]any{"project": "WEB", "ref": "new", "type": "task", "summary": "nats-server is old", "due": nil, "reopen": true}, "UpsertIssue",
 			[]any{"WEB", "new", api.IssueUpsert{Fields: map[string]json.RawMessage{"type": json.RawMessage(`"task"`), "summary": json.RawMessage(`"nats-server is old"`), "due": json.RawMessage(`null`)}, Reopen: true}},
 			api.ClassWrite, writeOut{Key: "WEB-1", Summary: "Fix login", Status: "To Do", Version: "3.1", URL: f.url + "/WEB-1", Created: ptr(true)}},
+		// FR-157.4: a description that is not exact, the version, a parent, assignee and estimate.
+		{"upsert_issue", map[string]any{"project": "WEB", "ref": "ops-check:nats", "description": "New.", "description_replace": true, "version": "3.1", "parent": "WEB-9", "assignee": "me", "estimate": 2}, "UpsertIssue",
+			[]any{"WEB", "ops-check:nats", api.IssueUpsert{Fields: map[string]json.RawMessage{"description": json.RawMessage(`"New."`), "parent": json.RawMessage(`"WEB-9"`), "assignee": json.RawMessage(`"me"`), "estimate": json.RawMessage(`2`)}, DescriptionReplace: true, IfMatch: "3.1"}},
+			api.ClassWrite, writeOut{Key: "WEB-1", Summary: "Fix login", Status: "To Do", Version: "3.1", URL: f.url + "/WEB-1", Created: ptr(false)}},
 		{"upsert_issue", map[string]any{"project": "WEB", "ref": "ops-check:nats", "summary": "Still old"}, "UpsertIssue",
 			[]any{"WEB", "ops-check:nats", api.IssueUpsert{Fields: map[string]json.RawMessage{"summary": json.RawMessage(`"Still old"`)}}},
 			api.ClassWrite, writeOut{Key: "WEB-1", Summary: "Fix login", Status: "To Do", Version: "3.1", URL: f.url + "/WEB-1", Created: ptr(false)}},
