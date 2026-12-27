@@ -40,7 +40,7 @@ type appendIn struct {
 	pageRefIn
 	Body   string `json:"body" jsonschema:"Markup."`
 	Create bool   `json:"create,omitempty" jsonschema:"Make the page if missing."`
-	Parent string `json:"parent,omitempty" jsonschema:"Title or id of the parent page, for a page create makes."`
+	Parent string `json:"parent,omitempty" jsonschema:"The parent page's title or id, if create makes it."`
 	idem
 }
 
@@ -92,7 +92,7 @@ func shortPage(site string, body []byte) (any, error) {
 func (h *handler) pageReadTools(s *sdk.Server) {
 	addRead(h, s, &sdk.Tool{
 		Name:        "list_spaces",
-		Description: "Lists the wiki spaces you may read: key, name, description, home page id." + untrusted,
+		Description: "Lists the readable wiki spaces: key, name, description, home page id." + untrusted,
 	}, func(ctx context.Context, c api.Caller, _ noInput) (any, error) {
 		list, err := h.svc.Spaces(ctx, c)
 		return spacesOut{Spaces: nonNil(list)}, err
@@ -150,7 +150,7 @@ func (h *handler) pageWriteTools(s *sdk.Server) {
 
 	addWrite(h, s, &sdk.Tool{
 		Name:        "delete_page",
-		Description: "Moves a page to its space's trash, where an admin can restore it; its children move up." + pageNote,
+		Description: "Moves a page to its space's trash, where an admin can restore it; children move up." + pageNote,
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
 	}, api.ClassWrite, func(in trashPageIn) (string, write) {
 		return in.IdempotencyKey, write{

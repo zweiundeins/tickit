@@ -330,7 +330,7 @@ func shortIssue(site string, body []byte) (any, error) {
 func (h *handler) readTools(s *sdk.Server) {
 	addRead(h, s, &sdk.Tool{
 		Name:        "whoami",
-		Description: "Returns the token's person (id, name) and permission (read or write): your own person id.",
+		Description: "Returns the token's person (id, name: your own id) and permission (read or write).",
 	}, func(ctx context.Context, c api.Caller, _ noInput) (any, error) {
 		return h.svc.Me(ctx, c)
 	})
@@ -361,7 +361,7 @@ func (h *handler) readTools(s *sdk.Server) {
 
 	addRead(h, s, &sdk.Tool{
 		Name:        "list_sprints",
-		Description: "Lists a project's sprints, active, future, then closed: id, name, state, goal, dates. For search_issues' sprint." + untrusted,
+		Description: "Lists a project's sprints (active, future, closed): id, name, state, goal, dates, for search_issues' sprint." + untrusted,
 	}, func(ctx context.Context, c api.Caller, in projectIn) (any, error) {
 		ps, err := h.svc.Sprints(ctx, c, in.Project)
 		return sprintsOut{Sprints: nonNil(ps)}, err
@@ -385,7 +385,7 @@ func (h *handler) readTools(s *sdk.Server) {
 
 	addRead(h, s, &sdk.Tool{
 		Name: "get_issue",
-		Description: "Returns an issue, its description and newest comments and history (up to 50 each, as asked; comments_next and history_next: older ones remain). " +
+		Description: "Returns an issue, its description, newest comments and history (up to 50 each, as asked; comments_next, history_next: older ones remain). " +
 			"description_exact false: markup cannot hold the stored text exactly." + untrusted,
 	}, func(ctx context.Context, c api.Caller, in issueIn) (any, error) {
 		o := api.DefaultIssue
@@ -475,7 +475,7 @@ func (h *handler) writeTools(s *sdk.Server) {
 
 	addWrite(h, s, &sdk.Tool{
 		Name:        "add_comment",
-		Description: "Comments on an issue, to report progress or ask; an @mention notifies. Returns key, comment id and url.",
+		Description: "Comments on an issue to report progress or ask; an @mention notifies. Returns key, comment id, url.",
 	}, api.ClassWrite, func(in commentIn) (string, write) {
 		b := api.CommentIn{Body: in.Body}
 		return in.IdempotencyKey, write{
@@ -493,7 +493,7 @@ func (h *handler) writeTools(s *sdk.Server) {
 
 	addWrite(h, s, &sdk.Tool{
 		Name:        "link_issues",
-		Description: "Links two issues, such as WEB-3 blocks WEB-7: dependencies and duplicates." + writeNote,
+		Description: "Links two issues, such as WEB-3 blocks WEB-7." + writeNote,
 	}, api.ClassWrite, func(in linkIn) (string, write) {
 		l := api.LinkIn{Kind: in.Kind, Issue: in.Issue}
 		return in.IdempotencyKey, write{

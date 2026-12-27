@@ -673,6 +673,10 @@ func TestTools(t *testing.T) {
 		{"upsert_issue", map[string]any{"project": "WEB", "ref": "new", "type": "task", "summary": "nats-server is old", "due": nil, "reopen": true}, "UpsertIssue",
 			[]any{"WEB", "new", api.IssueUpsert{Fields: map[string]json.RawMessage{"type": json.RawMessage(`"task"`), "summary": json.RawMessage(`"nats-server is old"`), "due": json.RawMessage(`null`)}, Reopen: true}},
 			api.ClassWrite, writeOut{Key: "WEB-1", Summary: "Fix login", Status: "To Do", Version: "3.1", URL: f.url + "/WEB-1", Created: ptr(true)}},
+		// FR-157.4: a description that is not exact, the version, a parent, assignee and estimate.
+		{"upsert_issue", map[string]any{"project": "WEB", "ref": "ops-check:nats", "description": "New.", "description_replace": true, "version": "3.1", "parent": "WEB-9", "assignee": "me", "estimate": 2}, "UpsertIssue",
+			[]any{"WEB", "ops-check:nats", api.IssueUpsert{Fields: map[string]json.RawMessage{"description": json.RawMessage(`"New."`), "parent": json.RawMessage(`"WEB-9"`), "assignee": json.RawMessage(`"me"`), "estimate": json.RawMessage(`2`)}, DescriptionReplace: true, IfMatch: "3.1"}},
+			api.ClassWrite, writeOut{Key: "WEB-1", Summary: "Fix login", Status: "To Do", Version: "3.1", URL: f.url + "/WEB-1", Created: ptr(false)}},
 		{"upsert_issue", map[string]any{"project": "WEB", "ref": "ops-check:nats", "summary": "Still old"}, "UpsertIssue",
 			[]any{"WEB", "ops-check:nats", api.IssueUpsert{Fields: map[string]json.RawMessage{"summary": json.RawMessage(`"Still old"`)}}},
 			api.ClassWrite, writeOut{Key: "WEB-1", Summary: "Fix login", Status: "To Do", Version: "3.1", URL: f.url + "/WEB-1", Created: ptr(false)}},
