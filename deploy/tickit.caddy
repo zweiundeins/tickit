@@ -12,7 +12,9 @@ tickit.zweiundeins.gmbh {
 			roll_keep_for 720h
 		}
 		# A tab id lets whoever has it pace or end that tab's stream, an
-		# upload URL's token store an image: the log keeps a hash of each.
+		# upload URL's token store an image (FR-151.16): the log keeps a
+		# hash of each in the address, and neither the Tab-Id header nor a
+		# Page-Path or Referer, which can hold an address with its query.
 		format filter {
 			wrap json
 			fields {
@@ -20,6 +22,9 @@ tickit.zweiundeins.gmbh {
 					hash tab
 					hash token
 				}
+				request>headers>Tab-Id delete
+				request>headers>Page-Path delete
+				request>headers>Referer delete
 			}
 		}
 	}
