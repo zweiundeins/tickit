@@ -700,7 +700,7 @@ const (
 // the column's statuses, a JSON list, or its one status, ?26 the
 // project. A column of one status walks issues_project_status_rank in
 // rank order; a done column reads its days by issues_project_resolved.
-func columnRead(count, one, done bool) string {
+func columnRead(idx issueIndexes, count, one, done bool) string {
 	index, cond := "issues_project_status_rank", ` AND i.project_id = ?26 AND i.status IN (SELECT value FROM json_each(?24))`
 	if one {
 		cond = ` AND i.project_id = ?26 AND i.status = ?24`
@@ -708,25 +708,12 @@ func columnRead(count, one, done bool) string {
 	if done {
 		index, cond = "issues_project_resolved", cond+` AND i.resolved_at >= ?27`
 	}
-	from := strings.Replace(cardFrom, "FROM issues i JOIN", "FROM issues i INDEXED BY "+index+" JOIN", 1)
+	from := idx.hint(cardFrom, index)
 	if count {
 		return `SELECT count(*)` + from + filterWhere + cond + ` AND ?17 = ?17 AND ?25 = ?25`
 	}
 	return `SELECT ` + cardColumns + from + filterWhere + cond + ` AND ?17 = ?17 ORDER BY i.rank, i.number LIMIT ?25`
 }
-
-// columnReads are columnRead's texts, by count, one and done, made once.
-var columnReads = func() map[[3]bool]string {
-	m := map[[3]bool]string{}
-	for _, c := range []bool{false, true} {
-		for _, o := range []bool{false, true} {
-			for _, d := range []bool{false, true} {
-				m[[3]bool{c, o, d}] = columnRead(c, o, d)
-			}
-		}
-	}
-	return m
-}()
 
 // doneEarlier says whether a done column has cards resolved before ?27.
 const doneEarlier = `SELECT EXISTS (SELECT 1` + issueFrom + filterWhere + ` AND i.project_id = ?26 AND i.status IN (SELECT value FROM json_each(?24))
@@ -772,6 +759,10 @@ func Board(ctx context.Context, q sqlite.Querier, project string, quick Filter, 
 		since = now.AddDate(0, 0, -DoneDays).UnixMilli()
 	}
 	args := filterArgs([]string{project}, f)
+	idx, err := readIssueIndexes(ctx, q)
+	if err != nil {
+		return b, err
+	}
 	for _, c := range cols {
 		var ids []string
 		done := len(c.Statuses) > 0
@@ -790,14 +781,14 @@ func Board(ctx context.Context, q sqlite.Querier, project string, quick Filter, 
 			in = append(in, since)
 		}
 		if len(ids) > 0 {
-			if c.Cards, err = cards(ctx, q, columnReads[[3]bool{false, len(ids) == 1, cut}], in...); err != nil {
+			if c.Cards, err = cards(ctx, q, columnRead(idx, false, len(ids) == 1, cut), in...); err != nil {
 				return b, err
 			}
 		}
 		c.Count = len(c.Cards)
 		if c.Count > ColumnCap {
 			c.Cards = c.Cards[:ColumnCap]
-			if err := q.QueryRowContext(ctx, columnReads[[3]bool{true, len(ids) == 1, cut}], in...).Scan(&c.Count); err != nil {
+			if err := q.QueryRowContext(ctx, columnRead(idx, true, len(ids) == 1, cut), in...).Scan(&c.Count); err != nil {
 				return b, err
 			}
 		}

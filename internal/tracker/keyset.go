@@ -72,7 +72,11 @@ func SearchAfter(ctx context.Context, q sqlite.Querier, query Query, cursor []an
 	}
 	from, where := issueFrom, filterWhere
 	if len(f.Assignees) > 0 {
-		from, where = issueFromByAssignee, filterWhere+byAssignee
+		idx, err := readIssueIndexes(ctx, q)
+		if err != nil {
+			return nil, nil, err
+		}
+		from, where = fromByAssignee(idx), filterWhere+byAssignee
 	}
 	if query.Sort.By == SortAssignee || query.Sort.By == SortReporter {
 		from += ` LEFT JOIN people pa ON pa.id = i.assignee LEFT JOIN people pr ON pr.id = i.reporter`
