@@ -639,9 +639,14 @@ func (s *Server) pick(w http.ResponseWriter, r *http.Request) {
 			}
 		case "person":
 			list := `SELECT id FROM people WHERE instr(lower(display_name), ?) > 0 ORDER BY instr(lower(display_name), ?) != 1, display_name LIMIT 8`
-			if !s.demoOn { // DM-14.5: accounts alone, no guests or seeded people
+			var in access.Scope
+			if !s.demoOn { // DM-14.5: the accounts that may read the page or issue, no guests or seeded people
 				list = `SELECT p.id FROM people p JOIN accounts a ON a.person_id = p.id WHERE a.status = 'active' AND instr(lower(p.display_name), ?) > 0
-					ORDER BY instr(lower(p.display_name), ?) != 1, p.display_name LIMIT 8`
+					ORDER BY instr(lower(p.display_name), ?) != 1, p.display_name LIMIT 200`
+				var ok bool
+				if in, ok = pickScope(ctx, tx, me, r.URL.Query().Get("in")); !ok {
+					return nil
+				}
 			}
 			rows, err := tx.QueryContext(ctx, list, low, low)
 			if err != nil {
@@ -662,6 +667,14 @@ func (s *Server) pick(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			for _, id := range ids {
+				if len(items) == 8 {
+					break
+				}
+				if !s.demoOn {
+					if ok, err := access.Can(ctx, tx, who[id], access.Read, in); err != nil || !ok {
+						continue
+					}
+				}
 				items = append(items, views.PickItem{Kind: "person", ID: id, Label: who[id].Name})
 			}
 		case "issue":
@@ -718,6 +731,24 @@ func (s *Server) pick(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-store")
 	w.Write(sse.PatchElements(buf.Bytes()))
+}
+
+// pickScope is the space of the page or the project of the issue id names,
+// when me may read it: whose readers a picker offers (DM-14.5).
+func pickScope(ctx context.Context, q sqlite.Querier, me people.Person, id string) (access.Scope, bool) {
+	if !tracker.ValidID(id) {
+		return access.Scope{}, false
+	}
+	in := access.SpaceScope(spaceOf(ctx, q, id))
+	if in.ID == "" {
+		var project string
+		if q.QueryRowContext(ctx, `SELECT project_id FROM issues WHERE id = ?`, id).Scan(&project) != nil {
+			return access.Scope{}, false
+		}
+		in = access.ProjectScope(project)
+	}
+	ok, err := access.Can(ctx, q, me, access.Read, in)
+	return in, err == nil && ok
 }
 
 func spaceOf(ctx context.Context, q sqlite.Querier, page string) string {

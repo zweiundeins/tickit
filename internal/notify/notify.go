@@ -14,7 +14,8 @@
 // source make a replay create nothing twice. The projectors skip history
 // (SkipHistory): a new or changed projector, a restart, a deploy notify
 // nobody of the past (FR-116). Only guests and accounts are told: the
-// seeded people never read their notifications.
+// seeded people never read their notifications; and only those who may
+// read the subject, which the panel checks again as it renders (NFR-01).
 //
 // Wiki reactions plug in with one file of this package (wiki.go): its
 // init adds the page stream's projector to extra (Parts returns it) and
@@ -47,6 +48,8 @@ import (
 	"github.com/zweiundeins/lith/events"
 	"github.com/zweiundeins/lith/sqlite"
 	"github.com/zweiundeins/lith/writer"
+
+	"github.com/zweiundeins/tickit/internal/people"
 )
 
 // Kind is what a notification is about.
@@ -215,21 +218,32 @@ func List(ctx context.Context, q sqlite.Querier, person string, limit int) ([]No
 	return out, rows.Err()
 }
 
-// PanelOf is what a person's bell shows.
-func PanelOf(ctx context.Context, q sqlite.Querier, person string) (Panel, error) {
+// PanelOf is what a person's bell shows: the notifications of subjects
+// the person may read now, which leaves out a project or space they left
+// (NFR-01).
+func PanelOf(ctx context.Context, q sqlite.Querier, person people.Person) (Panel, error) {
 	var p Panel
-	var all int
-	err := q.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(read_at IS NULL), 0) FROM notifications WHERE recipient = ? AND dismissed_at IS NULL`, person).Scan(&all, &p.Unread)
+	list, err := List(ctx, q, person.ID, -1)
 	if err != nil {
 		return p, err
 	}
-	if all == 0 {
-		return p, nil
+	can := map[string]bool{}
+	for _, n := range list {
+		ok, err := canRead(ctx, q, person, n.Subject.Kind, n.Subject.ID, can)
+		switch {
+		case err != nil:
+			return p, err
+		case !ok:
+			continue
+		case !n.Read:
+			p.Unread++
+		}
+		if len(p.Items) < PanelSize {
+			p.Items = append(p.Items, n)
+		} else {
+			p.More++
+		}
 	}
-	if p.Items, err = List(ctx, q, person, PanelSize); err != nil {
-		return p, err
-	}
-	p.More = all - len(p.Items)
 	return p, nil
 }
 

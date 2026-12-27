@@ -74,7 +74,9 @@ const (
 		`(({issue: 'Find an issue', person: 'Find a person', page: 'Find a page by its title'})[evt.detail.kind])`
 	// editorResumed: the editor sends again (a guest unblocked, MP-14.1).
 	editorResumed = `$_editor.stopped = '', $_editor.reason = '', $_editor.unsaved = evt.detail.unsaved`
-	pickSearch = `@get('/wiki/pick?kind=' + $_pick.kind + '&q=' + encodeURIComponent($_pick.q))`
+	// pickSearch names the page or issue the dialog inserts into ("in"):
+	// without the demo, its readers alone are offered as people (DM-14.5).
+	pickSearch = `@get('/wiki/pick?kind=' + $_pick.kind + '&in=' + encodeURIComponent(document.getElementById('pick').dataset.in || '') + '&q=' + encodeURIComponent($_pick.q))`
 	pickInsert = `((ed) => el.dataset.kind === 'page' ? ed.insertPageLink(el.dataset.id) : el.dataset.kind === 'person' ? ed.insertMention(el.dataset.id, el.dataset.label) : ed.insertChip(el.dataset.id))` +
 		`(document.getElementById('editor')), document.getElementById('pick').close(), document.getElementById('editor').focus()`
 	// pickKeys: Down and Up move from the search through the results and
@@ -175,7 +177,7 @@ templ EditorPage(p EditorProps) {
 		@PageListsRegion(PageListsProps{})
 		<p class="wk-problem" role="status" data-text="$_wk.cmod.msg" data-effect={ cmodSettled }></p>
 		@commentEditDialog()
-		@pickDialog()
+		@pickDialog(templ.Attributes{"data-in": p.Page.ID})
 		@saveVersionDialog(p.Page.ID)
 		<p class="wk-problem" role="status" data-text="$_wk.version.msg"></p>
 	</article>
@@ -262,8 +264,8 @@ templ editorCopy(page string) {
 
 // pickDialog finds an issue, a person or a page to insert (FR-100.1,
 // FR-67, FR-103.1); the results come from GET /wiki/pick.
-templ pickDialog() {
-	@ui.Dialog(ui.DialogProps{ID: "pick", Title: "Insert", Size: ui.SizeSM, Dismissible: true}) {
+templ pickDialog(in templ.Attributes) {
+	@ui.Dialog(ui.DialogProps{ID: "pick", Title: "Insert", Size: ui.SizeSM, Dismissible: true, Attrs: in}) {
 		<form class="stack" data-on:submit__prevent="evt.preventDefault()" data-on:keydown={ pickKeys }>
 			<label class="tk-field__label" for="pick-q" data-text="$_pick.label">Find</label>
 			@ui.Input(ui.InputProps{ID: "pick-q", Type: "search", Autocomplete: "off", Icon: "search", Attrs: templ.Attributes{"data-bind": "_pick.q", "data-on:input__debounce.150ms": pickSearch, "autofocus": ""}})

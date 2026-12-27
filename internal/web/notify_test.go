@@ -3,6 +3,7 @@ package web_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
@@ -37,14 +38,33 @@ func guest(t *testing.T, e *webtest.Env, c *http.Client) people.Person {
 }
 
 // notifyOf stores a notification for a person, as a reaction would, and
-// returns its id.
+// returns its id. Its subject is an issue of an open project, labelled key,
+// since the panel shows only what its reader may read (NFR-01).
 func notifyOf(t *testing.T, e *webtest.Env, to, actor people.Person, key string) int64 {
 	t.Helper()
 	var id int64
 	err := e.W.Do(context.Background(), writer.Func(func(tx *writer.Tx) error {
 		now := time.Now().UnixMilli()
+		var issue string
+		if tx.QueryRow(`SELECT i.id FROM issues i JOIN projects p ON p.id = i.project_id WHERE p.key = 'NTF'`).Scan(&issue) != nil {
+			by := tabs.By{Actor: actor, Op: "ntf" + key, At: time.Now()}
+			if err := people.Ensure(tx, actor, time.Now()); err != nil {
+				return err
+			}
+			b, err := tracker.CreateProject{By: by, Key: "NTF", Name: "Notified", Open: true}.ApplyResult(tx)
+			var m map[string]string
+			if err == nil {
+				json.Unmarshal(b, &m)
+				b, err = tracker.CreateIssue{By: by, Project: m["id"], Type: tracker.Task, Summary: "Notified"}.ApplyResult(tx)
+				json.Unmarshal(b, &m)
+			}
+			if err != nil {
+				return err
+			}
+			issue = m["id"]
+		}
 		res, err := tx.Exec(`INSERT INTO notifications (recipient, kind, subject_kind, subject_id, subject_label, href, actor, source, last_source, created_at, updated_at)
-			VALUES (?, 'assigned', 'issue', ?, ?, ?, ?, (SELECT coalesce(max(source), 0) + 1 FROM notifications), (SELECT coalesce(max(source), 0) + 1 FROM notifications), ?, ?)`, to.ID, "id-"+key, key, "/"+key, actor.ID, now, now)
+			VALUES (?, 'assigned', 'issue', ?, ?, ?, ?, (SELECT coalesce(max(source), 0) + 1 FROM notifications), (SELECT coalesce(max(source), 0) + 1 FROM notifications), ?, ?)`, to.ID, issue, key, "/"+key, actor.ID, now, now)
 		if err == nil {
 			id, err = res.LastInsertId()
 		}

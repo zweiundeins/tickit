@@ -87,7 +87,7 @@ func (s *Server) bell(ctx context.Context, q sqlite.Querier, me people.Person) (
 		return b, nil
 	}
 	var err error
-	if b.Panel, err = notify.PanelOf(ctx, q, me.ID); err != nil {
+	if b.Panel, err = notify.PanelOf(ctx, q, me); err != nil {
 		return b, err
 	}
 	ids := make([]string, 0, len(b.Items))

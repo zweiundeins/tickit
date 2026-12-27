@@ -312,3 +312,43 @@ func TestPrivateAddressLimit(t *testing.T) {
 		}
 	}
 }
+
+// DM-14.5, FR-67: without the demo, the mention picker of an issue offers
+// the accounts that may read its project, and nothing for an issue it
+// names that the asker may not read.
+func TestPrivateMentionPicker(t *testing.T) {
+	e := startPrivate(t)
+	ada := e.Account(t, "ada@example.com", "correct horse battery", people.NoRole)
+	cat := e.Account(t, "cat@example.com", "correct horse battery", people.NoRole)
+	dan := e.Account(t, "dan@example.com", "correct horse battery", people.NoRole)
+	who, err := people.Get(context.Background(), e.DB.R, ada)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var issue string
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		b, err := tracker.CreateProject{By: tabs.By{Actor: who, Op: "p1", At: time.Now()}, Key: "PRV", Name: "Private"}.ApplyResult(tx)
+		if err != nil {
+			return err
+		}
+		var m map[string]string
+		json.Unmarshal(b, &m)
+		if err := access.SetMember(tx, access.ProjectScope(m["id"]), cat, access.Viewer, ada, time.Now()); err != nil {
+			return err
+		}
+		b, err = tracker.CreateIssue{By: tabs.By{Actor: who, Op: "i1", At: time.Now()}, Project: m["id"], Type: tracker.Task, Summary: "Secret"}.ApplyResult(tx)
+		json.Unmarshal(b, &m)
+		issue = m["id"]
+		return err
+	}))
+	a, d := webtest.Client(t), webtest.Client(t)
+	e.Login(t, a, "ada@example.com", "correct horse battery")
+	e.Login(t, d, "dan@example.com", "correct horse battery")
+	_, body := webtest.Get(t, a, e.URL+"/wiki/pick?kind=person&in="+issue+"&q=a")
+	if !strings.Contains(body, `data-id="`+cat+`"`) || strings.Contains(body, `data-id="`+dan+`"`) {
+		t.Errorf("the picker of a closed project's issue: %s", body)
+	}
+	if _, body := webtest.Get(t, d, e.URL+"/wiki/pick?kind=person&in="+issue+"&q=a"); strings.Contains(body, `data-id="`) {
+		t.Errorf("an outsider's picker of the issue: %s", body)
+	}
+}

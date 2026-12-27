@@ -358,7 +358,7 @@ templ descEditor(p IssueFrameProps) {
 		<p class="wk-problem wk-editor-problem" role="alert" data-text="$_editor.problem"></p>
 		<div id={ DescEditorID } class="tk-issue__descmount" data-typing="description"></div>
 	</div>
-	@pickDialog()
+	@pickDialog(templ.Attributes{"data-attr:data-in": "$_is.id"})
 	@issueHideDialog()
 }
 
