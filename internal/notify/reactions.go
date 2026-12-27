@@ -47,6 +47,17 @@ func (r reaction) Apply(tx *writer.Tx) error {
 			continue
 		}
 		told[it.Recipient] = true
+		who, err := people.Get(tx.Context(), tx, it.Recipient)
+		if err != nil {
+			return err
+		}
+		ok, err := canRead(tx.Context(), tx, who, subject.Kind, subject.ID, map[string]bool{})
+		if err != nil {
+			return err
+		}
+		if !ok { // nobody is told of what they may not read (NFR-01)
+			continue
+		}
 		if err := r.put(tx, subject, it); err != nil {
 			return err
 		}

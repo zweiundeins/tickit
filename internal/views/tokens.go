@@ -27,8 +27,8 @@ const tokenAgain = "Token created. If you did not copy it, revoke it and create 
 // and "I copied it" clears it from the page.
 var (
 	tokSignals = `{_tok: {op: '', kind: '', ok: false, msg: '', field: '', name: '', perm: 'read', expiry: '90', secret: '', again: false}}`
-	tokCreate  = `$_tok.field = '', $_tok.msg = '', $_tok.secret = '', $_tok.again = false, $_tok.kind = 'create', ` +
-		Act("_tok.op", "/cmd/tokens/create", "name: $_tok.name, write: $_tok.perm === 'write', expiry: $_tok.expiry")
+	tokCreate  = tokIdle + `($_tok.field = '', $_tok.msg = '', $_tok.secret = '', $_tok.again = false, $_tok.kind = 'create', ` +
+		Act("_tok.op", "/cmd/tokens/create", "name: $_tok.name, write: $_tok.perm === 'write', expiry: $_tok.expiry") + `)`
 	tokSettled = Settle("_tok.op", "$_tok.ok = o.ok, $_tok.msg = o.ok ? ($_tok.kind === 'revoke' ? 'Token revoked. Its next call is refused.' : '') : o.msg, "+
 		"$_tok.field = o.ok ? '' : (o.field || ''), o.ok && $_tok.kind === 'create' && ($_tok.name = ''), o.field && document.getElementById({name: 'tok-name', expiry: 'tok-expiry'}[o.field])?.focus()")
 	tokFailed = Failed("_tok.op")
@@ -40,7 +40,9 @@ var (
 	tokFocus  = `$_tok.secret && requestAnimationFrame(() => el.querySelector('sb-copy-button')?.shadowRoot?.getElementById('b')?.focus())`
 	tokForget = `$_tok.secret = '', document.getElementById('tok-name')?.focus()`
 	tokRevoke = Ask("Revoke this token? Scripts and agents that use it are refused from their next call.", "Revoke",
-		`$_tok.secret = '', $_tok.again = false, $_tok.kind = 'revoke', `+Act("_tok.op", "/cmd/tokens/revoke", "token: +el.dataset.token"))
+		tokIdle+`($_tok.secret = '', $_tok.again = false, $_tok.kind = 'revoke', `+Act("_tok.op", "/cmd/tokens/revoke", "token: +el.dataset.token")+`)`)
+	// tokIdle guards what an action clears: only when Act sends it.
+	tokIdle = `$_tok.op === '' && `
 )
 
 // tokenDay is a day as the list says it.

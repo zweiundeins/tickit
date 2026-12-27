@@ -87,7 +87,7 @@ func (s *Server) bell(ctx context.Context, q sqlite.Querier, me people.Person) (
 		return b, nil
 	}
 	var err error
-	if b.Panel, err = notify.PanelOf(ctx, q, me.ID); err != nil {
+	if b.Panel, err = notify.PanelOf(ctx, q, me); err != nil {
 		return b, err
 	}
 	ids := make([]string, 0, len(b.Items))
@@ -154,7 +154,7 @@ func (s *Server) notifySeen(w http.ResponseWriter, r *http.Request) {
 				_, err := readableIssue(ctx, tx, a.By.Actor, req.Subject)
 				return err
 			case recent.Page:
-				_, _, err := readable(ctx, tx, a.By.Actor, req.Subject)
+				_, _, err := s.readable(ctx, tx, a.By.Actor, req.Subject)
 				return err
 			}
 			return errField

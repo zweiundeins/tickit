@@ -65,7 +65,7 @@ func (s *Server) Editing(page string) bool { return len(s.hub.Watchers(caretsKey
 func (s *Server) editorPage(w http.ResponseWriter, r *http.Request) {
 	me := people.Actor(r.Context())
 	s.renderOrRedirect(w, r, func(ctx context.Context, q sqlite.Querier) (Page, error) {
-		p, sp, err := readable(ctx, q, me, r.PathValue("id"))
+		p, sp, err := s.readable(ctx, q, me, r.PathValue("id"))
 		if err != nil {
 			return Page{}, err
 		}
@@ -376,7 +376,7 @@ func (s *Server) editorView(ctx context.Context, q sqlite.Querier, actor people.
 	if !wiki.ValidID(page) || !validID(tab) {
 		return live.View{}, access.ErrNotFound
 	}
-	if _, _, err := readable(ctx, q, actor, page); err != nil {
+	if _, _, err := s.readable(ctx, q, actor, page); err != nil {
 		return live.View{}, err
 	}
 	return live.View{
@@ -454,7 +454,7 @@ func editorHost(ctx context.Context, q sqlite.Querier, actor people.Person, page
 // $_edchips, which each host's chips attribute follows: one render a
 // commit for every tab.
 func (s *Server) editorChipsView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	p, _, err := readable(ctx, q, actor, arg)
+	p, _, err := s.readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
@@ -495,7 +495,7 @@ func chipsSignal(ctx context.Context, q sqlite.Querier, d prosemirror.Doc, can f
 // comments attribute follows; their version places them whichever frame
 // comes first.
 func (s *Server) editorCommentsView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	p, _, err := readable(ctx, q, actor, arg)
+	p, _, err := s.readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
@@ -523,7 +523,7 @@ func (s *Server) editorCommentsView(ctx context.Context, q sqlite.Querier, actor
 // (each editor leaves out its own). Its watchers are the page's editing
 // tabs: a tab that goes takes its caret with it (Presence).
 func (s *Server) caretsView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	p, _, err := readable(ctx, q, actor, arg)
+	p, _, err := s.readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
@@ -589,7 +589,7 @@ func (s *Server) caretsSignal(ctx context.Context, q sqlite.Querier, key string,
 // titleView brings the editors the page's title as $_wkTitle, which the
 // title field takes while the person is not typing in it (FR-86.2).
 func (s *Server) titleView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	p, _, err := readable(ctx, q, actor, arg)
+	p, _, err := s.readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
@@ -639,9 +639,14 @@ func (s *Server) pick(w http.ResponseWriter, r *http.Request) {
 			}
 		case "person":
 			list := `SELECT id FROM people WHERE instr(lower(display_name), ?) > 0 ORDER BY instr(lower(display_name), ?) != 1, display_name LIMIT 8`
-			if !s.demoOn { // DM-14.5: accounts alone, no guests or seeded people
+			var in access.Scope
+			if !s.demoOn { // DM-14.5: the accounts that may read the page or issue, no guests or seeded people
 				list = `SELECT p.id FROM people p JOIN accounts a ON a.person_id = p.id WHERE a.status = 'active' AND instr(lower(p.display_name), ?) > 0
-					ORDER BY instr(lower(p.display_name), ?) != 1, p.display_name LIMIT 8`
+					ORDER BY instr(lower(p.display_name), ?) != 1, p.display_name LIMIT 200`
+				var ok bool
+				if in, ok = pickScope(ctx, tx, me, r.URL.Query().Get("in")); !ok {
+					return nil
+				}
 			}
 			rows, err := tx.QueryContext(ctx, list, low, low)
 			if err != nil {
@@ -662,6 +667,14 @@ func (s *Server) pick(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			for _, id := range ids {
+				if len(items) == 8 {
+					break
+				}
+				if !s.demoOn {
+					if ok, err := access.Can(ctx, tx, who[id], access.Read, in); err != nil || !ok {
+						continue
+					}
+				}
 				items = append(items, views.PickItem{Kind: "person", ID: id, Label: who[id].Name})
 			}
 		case "issue":
@@ -718,6 +731,24 @@ func (s *Server) pick(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-store")
 	w.Write(sse.PatchElements(buf.Bytes()))
+}
+
+// pickScope is the space of the page or the project of the issue id names,
+// when me may read it: whose readers a picker offers (DM-14.5).
+func pickScope(ctx context.Context, q sqlite.Querier, me people.Person, id string) (access.Scope, bool) {
+	if !tracker.ValidID(id) {
+		return access.Scope{}, false
+	}
+	in := access.SpaceScope(spaceOf(ctx, q, id))
+	if in.ID == "" {
+		var project string
+		if q.QueryRowContext(ctx, `SELECT project_id FROM issues WHERE id = ?`, id).Scan(&project) != nil {
+			return access.Scope{}, false
+		}
+		in = access.ProjectScope(project)
+	}
+	ok, err := access.Can(ctx, q, me, access.Read, in)
+	return in, err == nil && ok
 }
 
 func spaceOf(ctx context.Context, q sqlite.Querier, page string) string {

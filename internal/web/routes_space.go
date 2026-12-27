@@ -276,7 +276,7 @@ func (s *Server) templateChoice(w http.ResponseWriter, r *http.Request) {
 	me := people.Actor(ctx)
 	var own []wiki.SpaceTemplate
 	err := s.db.View(ctx, func(tx *sql.Tx) error {
-		_, sp, err := readable(ctx, tx, me, r.PathValue("id"))
+		_, sp, err := s.readable(ctx, tx, me, r.PathValue("id"))
 		if err != nil {
 			return err
 		}

@@ -107,6 +107,61 @@ func TestMustChangeEverywhere(t *testing.T) {
 	webtest.Next(t, events, `"_outcomes"`)
 }
 
+// FR-141.1, FR-125: an account with a first password opens /account's own
+// views, as its page does, and changes the password there.
+func TestMustChangeOnAccountPage(t *testing.T) {
+	e := webtest.StartWith(t, webtest.Options{Private: true, API: true})
+	e.Account(t, "ada@example.com", "correct horse battery", people.Admin)
+	admin := webtest.Client(t)
+	e.Login(t, admin, "ada@example.com", "correct horse battery")
+	if code, body := webtest.Post(t, admin, e.URL+"/cmd/admin/create", `{"tab":"tab1","op":"c1","email":"bea@example.com","username":"bea","name":"Bea","role":"none","password":"first password"}`); code != http.StatusNoContent {
+		t.Fatalf("create: %d %s", code, body)
+	}
+	bea := webtest.Client(t)
+	e.Login(t, bea, "bea@example.com", "first password")
+	_, page := webtest.Get(t, bea, e.URL+web.PasswordPath)
+	v := regexp.MustCompile(`account:[0-9a-f]{64},api-tokens:`).FindString(page)
+	if v == "" {
+		t.Fatal("the account page names no views of its own")
+	}
+	events := webtest.Listen(t, bea, e.URL+"/stream?tab=tab7&v="+v, nil)
+	webtest.Next(t, events, `"_outcomes"`)
+	if code, body := webtest.Post(t, bea, e.URL+"/cmd/account/password", `{"tab":"tab7","op":"p1","current":"first password","password":"a better password","again":"a better password"}`); code != http.StatusNoContent {
+		t.Fatalf("change: %d %s", code, body)
+	}
+	again := webtest.Client(t)
+	e.Login(t, again, "bea@example.com", "a better password")
+}
+
+// FR-156.2, DM-12.3: the security log filters by every kind it holds, the
+// demo's alone with the demo, and names each.
+func TestSecurityLogKinds(t *testing.T) {
+	e := startPrivate(t)
+	e.Account(t, "ada@example.com", "correct horse battery", people.Admin)
+	bea := e.Account(t, "bea@example.com", "correct horse battery", people.NoRole)
+	admin := webtest.Client(t)
+	e.Login(t, admin, "ada@example.com", "correct horse battery")
+	if code, body := webtest.Post(t, admin, e.URL+"/cmd/admin/erase", `{"tab":"tab1","op":"e1","account":"`+bea+`"}`); code != http.StatusNoContent {
+		t.Fatalf("erase: %d %s", code, body)
+	}
+	e.Do(t, demo.Mark{Off: true, By: "host", At: time.Now()})
+	for kind, label := range map[string]string{people.EventErased: "Account erased", demo.EventMark: "Demo mark"} {
+		_, page := webtest.Get(t, admin, e.URL+"/admin/security?kind="+kind)
+		if !strings.Contains(page, "<td>"+label+"</td>") || strings.Contains(page, "<td>Login</td>") {
+			t.Errorf("?kind=%s does not filter to %q", kind, label)
+		}
+		if !strings.Contains(page, `value="`+kind+`" selected`) {
+			t.Errorf("?kind=%s is not the selected kind", kind)
+		}
+	}
+	_, page := webtest.Get(t, admin, e.URL+"/admin/security")
+	for _, kind := range []string{people.EventModeration, demo.EventReset} {
+		if strings.Contains(page, `value="`+kind+`"`) {
+			t.Errorf("without the demo, the filter offers %s", kind)
+		}
+	}
+}
+
 // status is the status of a GET, which a stream answers at once.
 func status(t *testing.T, c *http.Client, url string) int {
 	t.Helper()

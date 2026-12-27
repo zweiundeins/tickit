@@ -28,7 +28,7 @@ func (s *Server) pageMarkdown(w http.ResponseWriter, r *http.Request) {
 	me := people.Actor(ctx)
 	var title, body string
 	err := s.db.View(ctx, func(tx *sql.Tx) error {
-		p, _, err := readable(ctx, tx, me, r.PathValue("id"))
+		p, _, err := s.readable(ctx, tx, me, r.PathValue("id"))
 		if err != nil {
 			return err
 		}

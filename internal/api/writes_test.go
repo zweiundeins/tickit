@@ -209,6 +209,7 @@ func TestWritesRights(t *testing.T) {
 	// Otto may not read SEC: every call is 404, as for a key that names nothing.
 	for name, err := range map[string]error{
 		"create":     second(e.w.CreateIssue(ctx, e.caller(otto), NewIssue{Project: "SEC", Type: "Task", Summary: "No"})),
+		"parent":     second(e.w.CreateIssue(ctx, e.caller(otto), NewIssue{Project: "SEC", Type: "Task", Summary: "No", Parent: "NOPE-1"})),
 		"update":     second(e.w.UpdateIssue(ctx, e.caller(otto), sec.Key, patch(`{"summary":"No"}`))),
 		"transition": second(e.w.Transition(ctx, e.caller(otto), sec.Key, TransitionIn{Status: "Done"})),
 		"comment":    second(e.w.AddComment(ctx, e.caller(otto), sec.Key, CommentIn{Body: "No"})),

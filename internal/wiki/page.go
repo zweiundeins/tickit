@@ -803,6 +803,7 @@ func (c TrashPage) Apply(tx *writer.Tx) error {
 type RestorePage struct {
 	By   tabs.By
 	Page string
+	Demo bool // the server runs the demo, whose moderators' hides only staff undo (DM-12.5)
 }
 
 func (c RestorePage) Validate() error { return checkBy(c.By) }
@@ -837,7 +838,7 @@ func (c RestorePage) Apply(tx *writer.Tx) error {
 		}
 	}
 	// What a moderator hid, only a moderator restores (DM-07.1).
-	if !access.SiteCan(c.By.Actor, access.Moderate) {
+	if c.Demo && !access.SiteCan(c.By.Actor, access.Moderate) {
 		staff, err := people.Staff(tx.Context(), tx, by)
 		if err != nil {
 			return err

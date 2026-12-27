@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -240,7 +241,6 @@ func (s *Server) stats(ctx context.Context, q sqlite.Querier) (views.AdminStats,
 	st := views.AdminStats{
 		Counts: []ui.Stat{
 			{Label: "Accounts", Value: n(`SELECT count(*) FROM accounts WHERE status = 'active'`), Href: "/admin"},
-			{Label: "Guests today", Value: n(`SELECT count(*) FROM people WHERE kind = 'guest' AND last_seen_at > ?`, time.Now().Add(-24*time.Hour).Unix()), Href: "/admin/guests"},
 			{Label: "Issues", Value: n(`SELECT count(*) FROM issues WHERE deleted_at IS NULL`)},
 			{Label: "Pages", Value: n(`SELECT count(*) FROM pages`)},
 			{Label: "Open streams", Value: strconv.Itoa(hub.Streams)},
@@ -259,6 +259,10 @@ func (s *Server) stats(ctx context.Context, q sqlite.Querier) (views.AdminStats,
 		},
 		Views: s.topViews(TopViews),
 	}
+	if s.demoOn { // DM-12.3: guests and their page are the demo's
+		guests := ui.Stat{Label: "Guests today", Value: n(`SELECT count(*) FROM people WHERE kind = 'guest' AND last_seen_at > ?`, time.Now().Add(-24*time.Hour).Unix()), Href: "/admin/guests"}
+		st.Counts = slices.Insert(st.Counts, 1, guests)
+	}
 	return st, errors.Join(errs...)
 }
 
@@ -269,13 +273,28 @@ func overrunTone(n int64) ui.Tone {
 	return ui.ToneNeutral
 }
 
+// securityKinds are the kinds of the security log's filter: moderation
+// and resets are the demo's (DM-12.3), a mark is written in either mode.
+func (s *Server) securityKinds() []string {
+	var out []string
+	for _, k := range people.SecurityKinds {
+		if s.demoOn || k != people.EventModeration {
+			out = append(out, k)
+		}
+	}
+	if s.demoOn {
+		out = append(out, demo.EventReset)
+	}
+	return append(out, demo.EventMark)
+}
+
 func (s *Server) adminSecurity(ctx context.Context, q sqlite.Querier, r *http.Request, me people.Person) (templ.Component, []string, error) {
 	v := r.URL.Query()
 	f := people.SecurityFilter{Person: v.Get("account"), Kind: v.Get("kind")}
 	if !people.ValidID(f.Person) {
 		f.Person = ""
 	}
-	if !contains(append(people.SecurityKinds, demo.EventReset, demo.EventMark), f.Kind) {
+	if !contains(s.securityKinds(), f.Kind) {
 		f.Kind = ""
 	}
 	f.Before, _ = strconv.ParseInt(v.Get("before"), 10, 64)
@@ -296,7 +315,7 @@ func (s *Server) adminSecurity(ctx context.Context, q sqlite.Querier, r *http.Re
 		return nil, nil, err
 	}
 	accounts, _, err := people.Accounts(ctx, q, people.AccountFilter{})
-	return views.AdminSecurityTab(views.AdminSecurity{Entries: entries, People: found, Filter: f, Accounts: accounts, Now: time.Now()}), nil, err
+	return views.AdminSecurityTab(views.AdminSecurity{Entries: entries, People: found, Filter: f, Kinds: s.securityKinds(), Accounts: accounts, Now: time.Now()}), nil, err
 }
 
 // demoState is the demo tab: the next reset, the caps, the last resets.

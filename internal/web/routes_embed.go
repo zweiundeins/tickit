@@ -237,7 +237,7 @@ func (c *listsCache) get(ctx context.Context, seq uint64, key string, read func(
 // rows of every issue list of the page's head document, for the editor's
 // node views (FR-104). Its key holds the projects the person may read.
 func (s *Server) pageListsView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	p, _, err := readable(ctx, q, actor, arg)
+	p, _, err := s.readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}
@@ -280,7 +280,7 @@ func (s *Server) pageListsView(ctx context.Context, q sqlite.Querier, actor peop
 // in the editor may name (views.FiltersID): the same for everyone who may
 // read a page, and read again only when a filter changes.
 func (s *Server) pageFiltersView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	if _, _, err := readable(ctx, q, actor, arg); err != nil {
+	if _, _, err := s.readable(ctx, q, actor, arg); err != nil {
 		return live.View{}, err
 	}
 	return live.View{
@@ -372,7 +372,7 @@ func (s *Server) pageIssue(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cmd := pageIssue{By: a.By, Page: req.Page, Project: req.Project, Summary: selectedSummary(req.Summary), Find: req.Find, Block: req.Block, Nth: req.Nth}
+	cmd := pageIssue{By: a.By, Page: req.Page, Project: req.Project, Summary: selectedSummary(req.Summary), Find: req.Find, Block: req.Block, Nth: req.Nth, Demo: s.demoOn}
 	res, ok := s.run(w, r, a, cmd)
 	switch {
 	case !ok:
@@ -412,6 +412,7 @@ type pageIssue struct {
 	Find    string
 	Block   int
 	Nth     int
+	Demo    bool // the server runs the demo (DM-12.5)
 }
 
 func (c pageIssue) Apply(tx *writer.Tx) error {
@@ -420,7 +421,7 @@ func (c pageIssue) Apply(tx *writer.Tx) error {
 }
 
 func (c pageIssue) ApplyResult(tx *writer.Tx) ([]byte, error) {
-	p, sp, err := readable(tx.Context(), tx, c.By.Actor, c.Page)
+	p, sp, err := readablePage(tx.Context(), tx, c.By.Actor, c.Page, c.Demo)
 	if err != nil {
 		return nil, err
 	}

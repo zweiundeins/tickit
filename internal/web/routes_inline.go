@@ -94,7 +94,7 @@ func (s *Server) resolveInline(w http.ResponseWriter, r *http.Request) {
 // resolved (FR-91); keyed by the reader's rights, what the chips of its
 // replies show.
 func (s *Server) inlineView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
-	p, _, err := readable(ctx, q, actor, arg)
+	p, _, err := s.readable(ctx, q, actor, arg)
 	if err != nil {
 		return live.View{}, err
 	}

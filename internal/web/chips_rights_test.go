@@ -161,3 +161,33 @@ func (w *embedWorld) secIssue(t *testing.T) string {
 	}
 	return id
 }
+
+// NFR-01.2, FR-102, FR-07.2: a page's Linked issues aside draws a linked
+// issue the reader may not read without key or summary, and a readable one
+// by its key now, once, whether the body names it by an old key or not.
+func TestPageAsideLinks(t *testing.T) {
+	w := newEmbedWorld(t)
+	e := w.e
+	w.commit(t, "c1", `[{"stepType":"replace","from":0,"to":0,"slice":{"content":[{"type":"paragraph","content":[{"type":"issue_chip","attrs":{"key":"WEB-1"}}]}]}}]`)
+	e.Do(t, tracker.LinkPage{By: wikiBy(w.ada, "lp1"), Issue: w.secIssue(t), Page: w.page, Title: "Notes"})
+	e.Do(t, tracker.LinkPage{By: wikiBy(w.ada, "lp2"), Issue: w.bug, Page: w.page, Title: "Notes"})
+	var web string
+	if err := e.DB.R.QueryRow(`SELECT id FROM projects WHERE key = 'WEB'`).Scan(&web); err != nil {
+		t.Fatal(err)
+	}
+	e.Do(t, tracker.ChangeProjectKey{By: wikiBy(w.ada, "k1"), Project: w.sec, Key: "SECX"})
+	e.Do(t, tracker.ChangeProjectKey{By: wikiBy(w.ada, "k2"), Project: web, Key: "WEX"})
+	_, html := webtest.Get(t, w.guest, e.URL+wiki.PageURL("ENG", w.page, "Notes"))
+	i := strings.Index(html, `id="page-refs"`)
+	if i < 0 {
+		t.Fatal("the page has no aside")
+	}
+	aside := html[i:]
+	aside = aside[:strings.Index(aside, "</aside>")]
+	if strings.Contains(aside, "SEC") || !strings.Contains(aside, restrictedLink) {
+		t.Errorf("NFR-01.2: the aside names the closed project's issue: %s", aside)
+	}
+	if n := strings.Count(aside, `data-key="WEX-1"`); n != 1 || strings.Contains(aside, "WEB-1") {
+		t.Errorf("FR-07.2: the aside shows WEX-1 %d times, or by its old key: %s", n, aside)
+	}
+}

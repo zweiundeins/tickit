@@ -120,7 +120,7 @@ func (s *Server) uploadImage(subject string) http.HandlerFunc {
 			}
 			allowed, err := s.db.ViewValue(ctx, func(tx *sql.Tx) (bool, error) {
 				if subject == images.OnPage {
-					p, sp, err := readable(ctx, tx, a.By.Actor, id)
+					p, sp, err := s.readable(ctx, tx, a.By.Actor, id)
 					return err == nil && p.State == wiki.Current && canIn(ctx, tx, a.By.Actor, access.EditIssues, sp.ID), err
 				}
 				_, ok, err := editableIssue(ctx, tx, a.By.Actor, id)

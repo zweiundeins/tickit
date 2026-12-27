@@ -388,7 +388,7 @@ func TestReadAndDismiss(t *testing.T) {
 		var p notify.Panel
 		e.View(t, func(tx *sql.Tx) error {
 			var err error
-			p, err = notify.PanelOf(context.Background(), tx, rainy.ID)
+			p, err = notify.PanelOf(context.Background(), tx, rainy)
 			return err
 		})
 		return p
@@ -518,4 +518,31 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// NFR-01, FR-112: a mention of someone who may not read the issue tells
+// them nothing, nor makes them a watcher who hears of later comments; one
+// who leaves the project no longer sees its notifications in the panel.
+func TestOnlyReadersTold(t *testing.T) {
+	e := newEnv(t)
+	project := e.result(tracker.CreateProject{By: e.by(sunny), Key: "SEC", Name: "Secret"})["id"]
+	e.must(writer.Func(func(tx *writer.Tx) error {
+		return access.SetMember(tx, access.ProjectScope(project), rainy.ID, access.Member, sunny.ID, e.now)
+	}))
+	issue := e.result(tracker.CreateIssue{By: e.by(sunny), Project: project, Type: tracker.Task, Summary: "The breach"})["id"]
+	body := doc(text("Could "), mention(misty), text(" and "), mention(rainy), text(" look at the payroll export?"))
+	e.result(tracker.AddComment{By: e.by(sunny), Issue: issue, Body: body})
+	e.result(tracker.AddComment{By: e.by(sunny), Issue: issue, Body: tracker.PlainDoc("It leaks salaries.")})
+	want(t, e.of(misty))
+	if got := e.of(rainy); len(got) == 0 {
+		t.Fatal("the member is not told")
+	}
+	e.must(writer.Func(func(tx *writer.Tx) error { return access.RemoveMember(tx, access.ProjectScope(project), rainy.ID) }))
+	e.View(t, func(tx *sql.Tx) error {
+		p, err := notify.PanelOf(context.Background(), tx, rainy)
+		if len(p.Items) != 0 || p.Unread != 0 || p.More != 0 {
+			t.Errorf("the panel of one who left the project: %+v", p)
+		}
+		return err
+	})
 }

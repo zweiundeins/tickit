@@ -131,6 +131,17 @@ func parseViews(v string) ([]string, error) {
 	return out, nil
 }
 
+// accountViews reports whether specs are only views of the account's page
+// (or the public one), which an account with a first password may open.
+func accountViews(specs []string) bool {
+	for _, spec := range specs {
+		if kind, _, _ := strings.Cut(spec, ":"); kind != "public" && kind != "account" && kind != "api-tokens" {
+			return false
+		}
+	}
+	return true
+}
+
 func contains(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {
@@ -219,7 +230,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if len(specs) > 0 && !slices.Equal(specs, []string{PublicView}) && mustChange(w, actor) { // FR-141.1: the account's page alone, which has no views
+	if !accountViews(specs) && mustChange(w, actor) { // FR-141.1: the account's page alone, with its own views
 		return
 	}
 	var list []live.View
