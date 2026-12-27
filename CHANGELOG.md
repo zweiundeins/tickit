@@ -2,6 +2,15 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- Fixes from a review of the last two weeks: an account an admin creates can set its first password; notifications, mentions and a page's linked issues no longer show what the reader may not see; without the demo a site admin's trash is an ordinary one and the demo's Hide and guest stats are gone.
+- API and MCP: bold with a space at its edge stays bold, `upsert_issue` takes `description_replace`, `version`, `parent`, `assignee` and `estimate`, a retried write never runs twice, page titles and refs stay out of the log, and one address's failed uploads no longer block valid upload URLs.
+- The board and lists survive a projection rebuild (migration 107); old project keys work in the issue list and search; a card can be dragged to an off-screen lane on a phone.
+- The server listens at once with `-backup-bucket` and retries a failed first sync; the installed app shows the offline page on a proxy's 502.
+- Phones: the issue page's title and fields use the full width, and boxes have less padding.
+- `tickit account create` refuses a `-db` that does not exist unless given `-create`.
+
 ## v0.9.2 (2026-12-23)
 
 - The project in an issue's breadcrumb links to the project instead of a page that is not there.
