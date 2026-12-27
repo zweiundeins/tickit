@@ -42,7 +42,7 @@ func issueSignals(id, key, me string, readOnly, moderates bool) string {
 		"ops": per(""), "last": per(""), "msg": per(""), "fail": per(""), "conflict": per(false), "want": per(""), "sent": per(0), "refs": per(""),
 		"lq": "", "lres": []any{}, "lfor": "", "pq": "", "mseen": 0, "sub": "", "link": map[string]any{"type": "blocks", "key": ""},
 		"draft": "", "mq": false, "cedit": "", "ctext": "", "reason": "", "hide": map[string]any{"ref": "", "value": ""},
-		"tab": "comments", "at": 0, "max": 1, "back": "", "pop": false,
+		"tab": "comments", "at": 0, "max": 1, "back": "", "pop": false, "det": false,
 	}})
 	return string(b)
 }
@@ -338,6 +338,16 @@ const (
 	disabledWhile = `$_is.ro || $_is.at !== 0`
 )
 
+// The details' fold on a phone (FR-13.2): open when the person opened it
+// (det), when the URL's anchor is inside, or while one of its fields shows
+// a note or an editor, so a refusal is never folded away.
+const (
+	detailsOpen   = `$_is.det || ['` + sideFields + `'].some(f => $_is.msg[f] !== '' || $_is.fail[f] !== '' || $_is.edit === f)`
+	detailsInit   = `((t) => t && t.closest('#issue-side') && ($_is.det = true))(location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1))))`
+	detailsToggle = `$_is.det = !(` + detailsOpen + `)`
+	sideFields    = `assignee', 'session', 'priority', 'type', 'labels', 'components', 'parent', 'sprint', 'due', 'points', 'estimate', 'remaining`
+)
+
 // The issue panel (FR-13.2): a click on a link with data-issue-panel opens
 // the issue beside the list. The panel empties its regions, makes the
 // presence row's element for the issue, takes the issue's URL
@@ -356,7 +366,7 @@ const (
 	if ($_is.id && $_is.id !== id) ` + panelUnwatch + `
 	$_is.id = id
 	$_is.key = (a.getAttribute('href') || '').replace(/^\//, '')
-	$_is.edit = ''; $_is.ro = false; $_is.at = 0; $_is.max = 1; $_is.tab = 'comments'; $_is.cedit = ''; $_is.mq = false; $_is.lq = ''; $_is.sub = ''
+	$_is.edit = ''; $_is.det = false; $_is.ro = false; $_is.at = 0; $_is.max = 1; $_is.tab = 'comments'; $_is.cedit = ''; $_is.mq = false; $_is.lq = ''; $_is.sub = ''
 	Object.keys($_is.msg).forEach(f => { $_is.msg[f] = ''; $_is.fail[f] = ''; $_is.conflict[f] = false })
 	try { $_is.draft = sessionStorage.getItem('tickit-draft:' + id) || '' } catch (e) { $_is.draft = '' }
 	` + panelRegions + `

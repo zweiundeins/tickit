@@ -377,6 +377,11 @@
 		}
 	}
 
+	/* The details' toggle is a phone's only. */
+	.tk-issue__fold {
+		display: none;
+	}
+
 	/* A phone: the head's lines take the full width, the faces sit at the
 	 * end of the type and key's line, and the details keep more room for
 	 * their values. */
@@ -418,6 +423,62 @@
 			grid-template-columns: 5.5rem minmax(0, 1fr);
 			gap: var(--tk-space-1) var(--tk-space-2);
 		}
+
+		/* The details start folded under their toggle (FR-13.2). */
+		.tk-issue__fold {
+			display: flex;
+			align-items: center;
+			gap: var(--tk-space-3);
+			inline-size: 100%;
+			min-block-size: calc(var(--tk-control-lg) + var(--tk-space-1));
+			margin-block: calc(-1 * var(--tk-space-2));
+			padding: 0;
+			border: 0;
+			background: none;
+			color: var(--tk-text-1);
+			font: inherit;
+			text-align: start;
+			cursor: pointer;
+
+			& > .tk-icon {
+				flex: none;
+				color: var(--tk-text-2);
+				transition: rotate var(--tk-dur-2) var(--tk-ease-snap);
+			}
+
+			&[aria-expanded="true"] > .tk-icon {
+				rotate: 180deg;
+			}
+		}
+
+		.tk-issue__side:has(> .tk-issue__fold[aria-expanded="false"]) > .tk-props {
+			display: none;
+		}
+	}
+
+	.tk-issue__foldname {
+		flex: none;
+		font-weight: var(--tk-weight-semibold);
+	}
+
+	.tk-issue__foldsum {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: var(--tk-space-3);
+		min-inline-size: 0;
+		font-size: var(--tk-text-sm);
+		color: var(--tk-text-2);
+
+		& > .tk-cell {
+			min-inline-size: 0;
+		}
+	}
+
+	.tk-issue__foldwho {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 	}
 
 	/* The description says Saved once, in its bar, as a page by Done. */

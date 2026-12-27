@@ -505,7 +505,8 @@ templ prop(label string) {
 
 templ issueSide(m Issue) {
 	<aside id="issue-side" class="tk-box tk-issue__side" aria-label="Details">
-		<dl class="tk-props">
+		@detailsFold(m)
+		<dl class="tk-props" id="issue-props">
 			@prop("Assignee") {
 				@assigneeMenu(m)
 				@issueNote("assignee")
@@ -624,6 +625,36 @@ templ issueSide(m Issue) {
 			}
 		</dl>
 	</aside>
+}
+
+// detailsFold is the toggle of the folded details on a phone (FR-13.2):
+// the assignee and the priority at a glance. Wider pages hide it. Its
+// aria-expanded comes from the page's state and outlives each frame.
+templ detailsFold(m Issue) {
+	<button
+		type="button"
+		class="tk-issue__fold"
+		aria-controls="issue-props"
+		aria-expanded="false"
+		data-attr:aria-expanded={ "(" + detailsOpen + ") ? 'true' : 'false'" }
+		data-preserve-attr="aria-expanded"
+		data-init={ detailsInit }
+		data-on:click={ detailsToggle }
+	>
+		<span class="tk-issue__foldname">Details</span>
+		<span class="tk-issue__foldsum">
+			if m.Assignee != "" {
+				<span class="tk-cell">
+					@ui.Avatar(ui.AvatarProps{Person: UIPerson(m.person(m.Assignee)), Size: ui.SizeXS, Decorative: true})
+					<span class="tk-issue__foldwho">{ m.person(m.Assignee).Name }</span>
+				</span>
+			} else {
+				<span class="muted">Unassigned</span>
+			}
+			@ui.PriorityLabel(uiPrio(m.Priority))
+		</span>
+		@ui.Icon("chevron-down")
+	</button>
 }
 
 templ personLine(p people.Person) {

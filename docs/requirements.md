@@ -253,7 +253,7 @@ Must · Source: `internal/routes/pages.go:53-96`; `web/ui/components/issues.temp
 Must · Source: `web/ui/pages/ticket_detail.templ:10-81`; `web/ui/components/issues.templ:132-206` · Today: partly works. The page renders, but shows the reporter as an id (`web/ui/pages/ticket_detail.templ:53`), and an unknown id panics into a 500 (`internal/routes/pages.go:128-133`).
 
 1. The issue page shows key, type, summary, description, status, priority, assignee, reporter, labels, due date, parent and children, links, watchers, pages that mention it (FR-101), comments and history, with names and avatars instead of ids.
-2. From a board, a list or a search, an issue opens in a side panel beside it; the panel's URL is the issue's URL, and closing it returns to the list with its filter and scroll position.
+2. From a board, a list or a search, an issue opens in a side panel beside it; the panel's URL is the issue's URL, and closing it returns to the list with its filter and scroll position. The panel shows the details under the status, before the description. On a phone (a page or panel narrower than 34rem) the details start folded, so the description follows the status: a toggle in their place shows the assignee's face and name and the priority, and opens the full list in place. It is a button 44 px tall with `aria-expanded`, stays open across live updates, and shows the details open while one of their fields shows a refusal or an editor, or the URL's anchor is among them.
 3. The people viewing the issue appear in its header (MP-02).
 
 #### FR-14 Edit summary and description
