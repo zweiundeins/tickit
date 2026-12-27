@@ -217,7 +217,8 @@ func BoardAssignees(ctx context.Context, q sqlite.Querier, project string) ([]st
 
 // BoardCounts counts the cards of each column of a project's board
 // without a quick filter, by column id, for its work-in-progress limits
-// (FR-43); the done ones resolved since since, unless it is zero (Board).
+// (FR-43); in a column of done statuses alone, those resolved since
+// since, unless it is zero (Board).
 func BoardCounts(ctx context.Context, q sqlite.Querier, project string, since time.Time) (map[string]int, error) {
 	from := int64(0)
 	if !since.IsZero() {
@@ -225,7 +226,7 @@ func BoardCounts(ctx context.Context, q sqlite.Querier, project string, since ti
 	}
 	rows, err := q.QueryContext(ctx, `SELECT s.board_column, count(*) FROM issues i JOIN statuses s ON s.project_id = i.project_id AND s.id = i.status
 		WHERE i.project_id = ?1 AND i.deleted_at IS NULL AND s.board_column != ''
-		AND (?2 = 0 OR i.status_category != 'done' OR i.resolved_at >= ?2)
+		AND (?2 = 0 OR i.resolved_at >= ?2 OR EXISTS (SELECT 1 FROM statuses o WHERE o.project_id = ?1 AND o.board_column = s.board_column AND o.removed = 0 AND o.category != 'done'))
 		AND coalesce((SELECT id FROM sprints WHERE project_id = ?1 AND state = 'active'), i.sprint) = i.sprint GROUP BY s.board_column`, project, from)
 	if err != nil {
 		return nil, err

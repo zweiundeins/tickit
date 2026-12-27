@@ -326,3 +326,37 @@ func TestMissingListIndexes(t *testing.T) {
 		}
 	}
 }
+
+// FR-43, FR-40.5: the counts without a quick filter cut old done issues
+// only in a column of done statuses alone, as the board does, so a
+// column that mixes Done with another status counts them.
+func TestBoardCountsMixedColumn(t *testing.T) {
+	e := newEnv(t)
+	p := e.project("WEB", true)
+	start := e.now
+	e.issue(sunny, CreateIssue{Project: p, Summary: "Done long ago", Status: StatusDone})
+	e.now = start.AddDate(0, 0, 20)
+	e.issue(sunny, CreateIssue{Project: p, Summary: "To do"})
+	e.must(MapStatus{By: e.by(admin), Project: p, Status: StatusDone, Column: StatusToDo})
+	b, err := Board(ctx, e.DB.R, p, Filter{}, e.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var since time.Time
+	want := map[string]int{}
+	for _, c := range b.Columns {
+		if !c.Since.IsZero() {
+			since = c.Since
+		}
+		if c.Count > 0 {
+			want[c.ID] = c.Count
+		}
+	}
+	if since.IsZero() || want[StatusToDo] != 2 {
+		t.Fatalf("the board: since %v, %v", since, want)
+	}
+	got, err := BoardCounts(ctx, e.DB.R, p, since)
+	if err != nil || got[StatusToDo] != want[StatusToDo] {
+		t.Errorf("counts %v, the board %v, %v", got, want, err)
+	}
+}
