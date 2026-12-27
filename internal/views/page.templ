@@ -177,7 +177,7 @@ templ pageActions(p PageProps) {
 		}
 		if p.CanConfigure && p.Page.State == wiki.Current {
 			@ui.Button(ui.ButtonProps{Label: "Save as template", Icon: "document", Size: ui.SizeSM, Variant: ui.Ghost, Command: "show-modal", CommandFor: "save-template",
-				Attrs: templ.Attributes{"data-signals": `{_tp: {op: '', msg: '', ok: false, name: ` + jsString(p.Page.Title) + `}}`, "data-on:click": "$_tp.msg = ''"}})
+				Attrs: templ.Attributes{"data-signals": `{_tp: {op: '', msg: '', ok: false}}`, "data-on:click": "$_tp.msg = ''"}})
 			<span class="tk-outcome" data-kind="ok" role="status" data-text="$_tp.ok ? $_tp.msg : ''"></span>
 		}
 		if p.Moderates && !p.Page.Home && p.Page.State == wiki.Current {
@@ -451,7 +451,7 @@ templ saveTemplateDialog(p PageProps) {
 		<form id="save-template-form" class="stack" data-page={ p.Page.ID } data-on:submit__prevent={ saveTemplate } data-effect={ saveTemplateSettled } data-on:datastar-fetch={ Failed("_tp.op") }>
 			{{ f := ui.FieldProps{ID: "template-name", Label: "Name", Required: true, ErrorAttrs: templ.Attributes{"data-text": "$_tp.ok ? '' : $_tp.msg"}} }}
 			@ui.Field(f) {
-				@ui.Input(ui.InputProps{ID: f.ID, Required: true, MaxLength: wiki.MaxTemplateName, Autocomplete: "off", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_tp.name", "data-attr:readonly": Pending("_tp.op"), "autofocus": true}})
+				@ui.Input(ui.InputProps{ID: f.ID, Value: p.Page.Title, Required: true, MaxLength: wiki.MaxTemplateName, Autocomplete: "off", DescribedBy: f.DescribedBy(), Attrs: templ.Attributes{"data-bind": "_tp.name", "data-attr:readonly": Pending("_tp.op"), "autofocus": true}})
 			}
 		</form>
 	}

@@ -397,8 +397,8 @@ func TestProjectSettings(t *testing.T) {
 	// FR-157.2: the repository is set in the details, and stays when absent.
 	post("/cmd/projects/edit", `{"tab":"tab1","op":"op1b","project":"WEB","name":"Web shop","description":"All of it.","lead":""}`)
 	webtest.Next(t, events, `"op1b":{"ok":true`)
-	if _, page := webtest.Get(t, c, e.URL+"/projects/WEB/settings"); !strings.Contains(page, `repo: &#34;/develop/web&#34;`) {
-		i := strings.Index(page, `_pd`)
+	if _, page := webtest.Get(t, c, e.URL+"/projects/WEB/settings"); !strings.Contains(page, `value="/develop/web"`) {
+		i := strings.Index(page, `id="pd-repo"`)
 		t.Errorf("the details do not hold the repository: %.300s", page[max(i, 0):])
 	}
 	// FR-157.8: the demo shows no default session until one is set; a
@@ -410,7 +410,7 @@ func TestProjectSettings(t *testing.T) {
 	webtest.Next(t, events, `"op1c":{"ok":false,"msg":"`+tracker.SessionRefusal+`","field":"default_session"}`)
 	post("/cmd/projects/edit", `{"tab":"tab1","op":"op1d","project":"WEB","name":"Web shop","description":"All of it.","lead":"","default_session":"tickit"}`)
 	webtest.Next(t, events, `"op1d":{"ok":true`)
-	if _, page := webtest.Get(t, c, e.URL+"/projects/WEB/settings"); !strings.Contains(page, `id="pd-session"`) || !strings.Contains(page, `session: &#34;tickit&#34;`) {
+	if _, page := webtest.Get(t, c, e.URL+"/projects/WEB/settings"); !strings.Contains(page, `id="pd-session"`) || !strings.Contains(page, `value="tickit"`) {
 		t.Error("FR-157.8: the settings do not show the default session")
 	}
 	post("/cmd/projects/wip", `{"tab":"tab1","op":"op2","project":"WEB","status":"todo","limit":1}`)

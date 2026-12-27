@@ -51,7 +51,7 @@ templ Backlog(p BacklogPage) {
 		if p.CanEdit {
 			data-edit="1"
 		}
-		data-signals={ `{_bl: {op: '', n: 0, rows: '', say: '', msg: '', move: {}}, _sp: {op: '', name: '', goal: '', start: '', end: '', msg: ''}, _ss: {op: '', msg: '', field: '', sprint: '', name: '', goal: '', start: '', end: ''}}` }
+		data-signals={ `{_bl: {op: '', n: 0, rows: '', say: '', msg: '', move: {}}, _sp: {op: '', start: '', end: '', msg: ''}, _ss: {op: '', msg: '', field: '', sprint: '', name: '', start: '', end: ''}}` }
 		data-init={ backlogInit }
 		data-on:pointerdown={ backlogPress }
 		data-on:pointermove={ backlogDrag }

@@ -38,10 +38,10 @@ func issueSignals(id, key, me string, readOnly, moderates bool) string {
 	}
 	b, _ := json.Marshal(map[string]any{"_is": map[string]any{
 		"id": id, "key": key, "me": me, "ro": readOnly, "mod": moderates,
-		"edit": "", "val": "", "orig": "", "seen": 0, "ref": "", "desc": false,
+		"edit": "", "orig": "", "seen": 0, "ref": "", "desc": false,
 		"ops": per(""), "last": per(""), "msg": per(""), "fail": per(""), "conflict": per(false), "want": per(""), "sent": per(0), "refs": per(""),
-		"lq": "", "lres": []any{}, "lfor": "", "pq": "", "mseen": 0, "sub": "", "link": map[string]any{"type": "blocks", "key": ""},
-		"draft": "", "mq": false, "cedit": "", "ctext": "", "reason": "", "hide": map[string]any{"ref": "", "value": ""},
+		"lq": "", "lres": []any{}, "lfor": "", "mseen": 0, "link": map[string]any{"type": "blocks"},
+		"mq": false, "cedit": "", "hide": map[string]any{"ref": "", "value": ""},
 		"tab": "comments", "at": 0, "max": 1, "back": "", "pop": false,
 	}})
 	return string(b)
@@ -246,7 +246,7 @@ const (
 		`({reset: 'Your last changes were not saved. The demo was reset.', gone: 'Your last changes were not saved. This issue was deleted or hidden.', ` +
 		`gap: 'Your last changes were not saved. The description moved on while this tab was away. Copy your text, then reload the page.', ` +
 		`diverged: 'Your last changes were not saved. The editor lost track of the description. Reload the page; copy your text first.'})[$_editor.stopped] || ''`
-	descEditorSignals = `{_editor: {status: 'saved', stopped: '', unsaved: 0, problem: ''}, _carets: '[]', _edchips: '{}', _edcomments: '', _pick: {kind: '', q: '', label: ''}}`
+	descEditorSignals = `{_editor: {status: 'saved', stopped: '', unsaved: 0, problem: ''}, _carets: '[]', _edchips: '{}', _edcomments: '', _pick: {kind: '', label: ''}}`
 	descOpen          = `($_is.desc = true, $_editor.status = 'saved', $_editor.stopped = '', $_editor.problem = '', @get('/issues/' + $_is.id + '/description/editor', {retry: 'error', retryMaxCount: 5}))`
 	// descFocus waits up to two seconds for the editor's text and puts the
 	// focus there, unless the person moved it meanwhile.
@@ -427,7 +427,7 @@ func createSignals(p CreateIssueProps) string {
 	}
 	b, _ := json.Marshal(map[string]any{"_new": map[string]any{
 		"op": "", "msg": "", "field": "", "fail": "", "created": "",
-		"project": p.Project, "pkey": key, "type": "task", "summary": "", "description": "", "priority": "medium",
+		"project": p.Project, "pkey": key, "type": "task", "priority": "medium",
 		"assignee": "", "labels": "", "parent": "", "status": p.Status, "where": "",
 		"sent": map[string]string{}, "pres": []any{}, "pfor": "", "lres": []any{}, "lfor": "",
 	}})

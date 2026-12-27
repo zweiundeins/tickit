@@ -172,8 +172,8 @@ func signals(s Shell) string {
 	prefs, _ := json.Marshal(s.Prefs.Normal())
 	return "{_tab: " + jsString(s.Tab) + ", _views: " + jsString(strings.Join(s.Views, ",")) + ", _slow: " + slowLink +
 		", _outcomes: {}, _synced: false, _ping: 0, _beat: 0, _input: 0, _revoked: false, _stale: false, _updating: false, _goto: '', _problem: '', _prefs: " + string(prefs) +
-		", _build: " + jsString(s.Build) + ", _dirty: false, _updated: ''" +
-		", _display: {op: ''}, _dismiss: {op: ''}, _rename: {op: '', name: '', msg: '', ok: false}}"
+		", _build: " + jsString(s.Build) + ", _dirty: " + typedEarly + ", _updated: ''" +
+		", _display: {op: ''}, _dismiss: {op: ''}, _rename: {op: '', msg: '', ok: false}}"
 }
 
 // importMap maps 'datastar' to Datastar's URL, for the modules that import

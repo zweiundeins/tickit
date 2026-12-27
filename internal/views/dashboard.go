@@ -188,7 +188,7 @@ func dashFaces(l DashboardList) []ui.Person {
 // does in data-act and the gadget in data-g; the page's one handler posts
 // it (NFR-13: no person's value in an expression).
 var (
-	dashSignals = `{_dash: {op: '', msg: '', field: '', name: '', kind: '', project: '', filter: '', g: ''}}`
+	dashSignals = `{_dash: {op: '', msg: '', field: '', kind: '', project: '', filter: '', g: ''}}`
 	dashCreate  = `$_dash.name.trim() && ` + `$_dash.op === '' && ($_problem = '', $_dash.op = ` + newOp + `, ` + Send(`$_dash.op`, `@post('/cmd/dashboards/create', {headers: {'Tab-Id': $_tab, 'Op-Id': $_dash.op}, payload: {tab: $_tab, op: $_dash.op, name: $_dash.name}, requestCancellation: 'disabled'})`) + `)`
 	dashRename  = `$_dash.name.trim() && $_dash.op === '' && ($_problem = '', $_dash.op = ` + newOp + `, ` + Send(`$_dash.op`, `@post('/cmd/dashboards/rename', {headers: {'Tab-Id': $_tab, 'Op-Id': $_dash.op}, payload: {tab: $_tab, op: $_dash.op, dashboard: el.dataset.d, name: $_dash.name}, requestCancellation: 'disabled'})`) + `)`
 	dashDelete  = `$_dash.op === '' && ($_problem = '', $_dash.op = ` + newOp + `, ` + Send(`$_dash.op`, `@post('/cmd/dashboards/delete', {headers: {'Tab-Id': $_tab, 'Op-Id': $_dash.op}, payload: {tab: $_tab, op: $_dash.op, dashboard: el.dataset.d}, requestCancellation: 'disabled'})`) + `)`

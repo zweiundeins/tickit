@@ -65,7 +65,7 @@ const PageIssueID = "page-issue"
 
 func pageIssueSignals(project string) string {
 	b, _ := json.Marshal(map[string]any{"_pissue": map[string]any{
-		"op": "", "msg": "", "project": project, "summary": "", "find": "", "block": -1, "nth": 0,
+		"op": "", "msg": "", "project": project, "find": "", "block": -1, "nth": 0,
 		"track": "", "key": "", "chip": false, "done": "",
 	}})
 	return string(b)

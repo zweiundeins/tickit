@@ -795,9 +795,9 @@ func SettingsPage(s Settings) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var35 string
-		templ_7745c5c3_Var35, templ_7745c5c3_Err = templruntime.NewAttributeExpression(`{_pd: {op: '', msg: '', field: '', name: ` + jsString(s.Project.Name) + `, description: ` + jsString(s.Project.Description) + `, lead: ` + jsString(s.Project.Lead) + `, repo: ` + jsString(s.Project.Repo) + `, session: ` + jsString(s.Project.DefaultSession) + `, category: ` + jsString(s.Project.Category) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member', pres: []}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: '', name: '', description: ''}, _cx: {op: '', msg: ''}, _pk: {op: '', msg: '', key: ''}, _stab: 0}`).Resolve(ctx)
+		templ_7745c5c3_Var35, templ_7745c5c3_Err = templruntime.NewAttributeExpression(`{_pd: {op: '', msg: '', field: '', lead: ` + jsString(s.Project.Lead) + `, category: ` + jsString(s.Project.Category) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member', pres: []}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: ''}, _cx: {op: '', msg: ''}, _pk: {op: '', msg: ''}, _stab: 0}`).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/project.templ`, Line: 182, Col: 572}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/project.templ`, Line: 182, Col: 349}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var35)
 		if templ_7745c5c3_Err != nil {
@@ -1200,7 +1200,7 @@ func detailsPart(s Settings) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: name.ID, MaxLength: tracker.MaxProjectName, Required: true, Disabled: s.Project.Archived, Attrs: map[string]any{"data-bind": "_pd.name", "data-attr:readonly": Pending("_pd.op")}}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: name.ID, Value: s.Project.Name, MaxLength: tracker.MaxProjectName, Required: true, Disabled: s.Project.Archived, Attrs: map[string]any{"data-bind": "_pd.name", "data-attr:readonly": Pending("_pd.op")}}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1223,7 +1223,7 @@ func detailsPart(s Settings) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = ui.Textarea(ui.TextareaProps{ID: desc.ID, Rows: 3, MaxLength: tracker.MaxDescription, Disabled: s.Project.Archived, Attrs: map[string]any{"data-bind": "_pd.description", "data-attr:readonly": Pending("_pd.op")}}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Textarea(ui.TextareaProps{ID: desc.ID, Value: s.Project.Description, Rows: 3, MaxLength: tracker.MaxDescription, Disabled: s.Project.Archived, Attrs: map[string]any{"data-bind": "_pd.description", "data-attr:readonly": Pending("_pd.op")}}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1246,7 +1246,7 @@ func detailsPart(s Settings) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: repo.ID, MaxLength: tracker.MaxRepo, Disabled: s.Project.Archived, DescribedBy: repo.DescribedBy(), Attrs: map[string]any{"data-bind": "_pd.repo", "data-attr:readonly": Pending("_pd.op"), "spellcheck": "false"}}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: repo.ID, Value: s.Project.Repo, MaxLength: tracker.MaxRepo, Disabled: s.Project.Archived, DescribedBy: repo.DescribedBy(), Attrs: map[string]any{"data-bind": "_pd.repo", "data-attr:readonly": Pending("_pd.op"), "spellcheck": "false"}}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1270,7 +1270,7 @@ func detailsPart(s Settings) templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: session.ID, MaxLength: tracker.MaxSession, Disabled: s.Project.Archived, DescribedBy: session.DescribedBy(), Attrs: map[string]any{"data-bind": "_pd.session", "data-attr:readonly": Pending("_pd.op"), "spellcheck": "false", "autocomplete": "off"}}).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: session.ID, Value: s.Project.DefaultSession, MaxLength: tracker.MaxSession, Disabled: s.Project.Archived, DescribedBy: session.DescribedBy(), Attrs: map[string]any{"data-bind": "_pd.session", "data-attr:readonly": Pending("_pd.op"), "spellcheck": "false", "autocomplete": "off"}}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

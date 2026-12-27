@@ -179,7 +179,7 @@ templ SettingsPage(s Settings) {
 	<div
 		class="tk-settings stack"
 		data-project={ s.Project.Key }
-		data-signals={ `{_pd: {op: '', msg: '', field: '', name: ` + jsString(s.Project.Name) + `, description: ` + jsString(s.Project.Description) + `, lead: ` + jsString(s.Project.Lead) + `, repo: ` + jsString(s.Project.Repo) + `, session: ` + jsString(s.Project.DefaultSession) + `, category: ` + jsString(s.Project.Category) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member', pres: []}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: '', name: '', description: ''}, _cx: {op: '', msg: ''}, _pk: {op: '', msg: '', key: ''}, _stab: 0}` }
+		data-signals={ `{_pd: {op: '', msg: '', field: '', lead: ` + jsString(s.Project.Lead) + `, category: ` + jsString(s.Project.Category) + `}, _ar: {op: '', msg: ''}, _ms: {op: '', msg: '', person: '', role: 'member', pres: []}, _mr: {op: '', msg: ''}, _mx: {op: ''}, _cs: {op: '', msg: ''}, _cx: {op: '', msg: ''}, _pk: {op: '', msg: ''}, _stab: 0}` }
 	>
 		@ProjectHead(s.Project, "settings", true)
 		<span hidden data-effect={ detailsSettled }></span>
@@ -233,20 +233,20 @@ templ detailsPart(s Settings) {
 		<form class="stack" data-on:submit__prevent={ saveDetails } data-on:datastar-fetch={ Failed("_pd.op") }>
 			{{ name := ui.FieldProps{ID: "pd-name", Label: "Name", Required: true} }}
 			@ui.Field(name) {
-				@ui.Input(ui.InputProps{ID: name.ID, MaxLength: tracker.MaxProjectName, Required: true, Disabled: s.Project.Archived, Attrs: map[string]any{"data-bind": "_pd.name", "data-attr:readonly": Pending("_pd.op")}})
+				@ui.Input(ui.InputProps{ID: name.ID, Value: s.Project.Name, MaxLength: tracker.MaxProjectName, Required: true, Disabled: s.Project.Archived, Attrs: map[string]any{"data-bind": "_pd.name", "data-attr:readonly": Pending("_pd.op")}})
 			}
 			{{ desc := ui.FieldProps{ID: "pd-description", Label: "Description", Optional: true} }}
 			@ui.Field(desc) {
-				@ui.Textarea(ui.TextareaProps{ID: desc.ID, Rows: 3, MaxLength: tracker.MaxDescription, Disabled: s.Project.Archived, Attrs: map[string]any{"data-bind": "_pd.description", "data-attr:readonly": Pending("_pd.op")}})
+				@ui.Textarea(ui.TextareaProps{ID: desc.ID, Value: s.Project.Description, Rows: 3, MaxLength: tracker.MaxDescription, Disabled: s.Project.Archived, Attrs: map[string]any{"data-bind": "_pd.description", "data-attr:readonly": Pending("_pd.op")}})
 			}
 			{{ repo := ui.FieldProps{ID: "pd-repo", Label: "Repository", Optional: true, Hint: "A path or URL, for clients of the API to find this project by.", ErrorAttrs: map[string]any{"data-text": "$_pd.field === 'repo' ? $_pd.msg : ''"}} }}
 			@ui.Field(repo) {
-				@ui.Input(ui.InputProps{ID: repo.ID, MaxLength: tracker.MaxRepo, Disabled: s.Project.Archived, DescribedBy: repo.DescribedBy(), Attrs: map[string]any{"data-bind": "_pd.repo", "data-attr:readonly": Pending("_pd.op"), "spellcheck": "false"}})
+				@ui.Input(ui.InputProps{ID: repo.ID, Value: s.Project.Repo, MaxLength: tracker.MaxRepo, Disabled: s.Project.Archived, DescribedBy: repo.DescribedBy(), Attrs: map[string]any{"data-bind": "_pd.repo", "data-attr:readonly": Pending("_pd.op"), "spellcheck": "false"}})
 			}
 			if !DemoOn(ctx) || s.Project.DefaultSession != "" {
 				{{ session := ui.FieldProps{ID: "pd-session", Label: "Default session", Optional: true, Hint: "The agent session that owns new issues that name none, such as tickit.", ErrorAttrs: map[string]any{"data-text": "$_pd.field === 'default_session' ? $_pd.msg : ''"}} }}
 				@ui.Field(session) {
-					@ui.Input(ui.InputProps{ID: session.ID, MaxLength: tracker.MaxSession, Disabled: s.Project.Archived, DescribedBy: session.DescribedBy(), Attrs: map[string]any{"data-bind": "_pd.session", "data-attr:readonly": Pending("_pd.op"), "spellcheck": "false", "autocomplete": "off"}})
+					@ui.Input(ui.InputProps{ID: session.ID, Value: s.Project.DefaultSession, MaxLength: tracker.MaxSession, Disabled: s.Project.Archived, DescribedBy: session.DescribedBy(), Attrs: map[string]any{"data-bind": "_pd.session", "data-attr:readonly": Pending("_pd.op"), "spellcheck": "false", "autocomplete": "off"}})
 				}
 			}
 			if len(s.Categories) > 0 {

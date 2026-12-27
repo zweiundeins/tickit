@@ -12,7 +12,7 @@ import (
 // hands the composer a selection (tk-ic-select) and opens a new comment
 // beside its text ($_icMade).
 var (
-	inlineSignals = `{_ic: {open: false, op: '', body: '', parent: '', toName: '', quote: '', v: 0, epoch: '', from: 0, upto: 0, text: '', msg: '', rop: '', rmsg: ''}, _icMade: ''}`
+	inlineSignals = `{_ic: {open: false, op: '', parent: '', toName: '', quote: '', v: 0, epoch: '', from: 0, upto: 0, text: '', msg: '', rop: '', rmsg: ''}, _icMade: ''}`
 
 	icSelect = `$_ic.parent = '', $_ic.quote = evt.detail.quote, $_ic.v = evt.detail.v, $_ic.epoch = evt.detail.epoch, $_ic.from = evt.detail.from, $_ic.upto = evt.detail.to, $_ic.text = evt.detail.text, $_ic.msg = '', $_ic.open = true`
 	icSubmit = `$_ic.body.trim() && ($_ic.parent !== '' ? ` + Act("_ic.op", "/cmd/pages/comment", "page: el.dataset.page, parent: $_ic.parent, body: $_ic.body") +

@@ -1067,7 +1067,7 @@ func personMenu(s Shell) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: f.ID, Autocomplete: "nickname", MaxLength: people.MaxName, Size: ui.SizeSM, DescribedBy: f.DescribedBy() + " rename-outcome", Attrs: templ.Attributes{"data-name": s.Me.Name, "data-init": renameInit, "data-bind": "_rename.name", "data-attr:readonly": Pending("_rename.op"), "data-attr:aria-invalid": "$_rename.msg && !$_rename.ok ? 'true' : false"}}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Input(ui.InputProps{ID: f.ID, Value: s.Me.Name, Autocomplete: "nickname", MaxLength: people.MaxName, Size: ui.SizeSM, DescribedBy: f.DescribedBy() + " rename-outcome", Attrs: templ.Attributes{"data-bind": "_rename.name", "data-attr:readonly": Pending("_rename.op"), "data-attr:aria-invalid": "$_rename.msg && !$_rename.ok ? 'true' : false"}}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
