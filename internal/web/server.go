@@ -340,25 +340,25 @@ func (s *Server) Handler() http.Handler {
 	h = edge.SecurityHeaders{CSP: csp(), HSTS: s.secure}.Handler(h)
 	h = noIndex(h)
 	h = edge.Compress(h)
-	h = edge.Recover(s.log, h)
+	h = edge.Recover(requestLog(s.log), h)
 	h = edge.LogRequests(requestLog(s.log), h)
 
 	static := noIndex(edge.SecurityHeaders{CSP: csp(), HSTS: s.secure}.Handler(s.static))
-	static = edge.LogRequests(requestLog(s.log), edge.Recover(s.log, static))
+	static = edge.LogRequests(requestLog(s.log), edge.Recover(requestLog(s.log), static))
 	apiH := noIndex(edge.SecurityHeaders{CSP: csp(), HSTS: s.secure}.Handler(s.apiH))
 	// No compression: it would weaken the issues' ETags (FR-151.7).
-	apiH = edge.LogRequests(requestLog(s.log), edge.Recover(s.log, apiH))
+	apiH = edge.LogRequests(requestLog(s.log), edge.Recover(requestLog(s.log), apiH))
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", static) // precompressed by edge.Static
 	// The installed app's files are as public as /static/ (FR-160.6).
 	for path, f := range map[string]http.Handler{ManifestPath: s.app.manifest, WorkerPath: s.app.worker, OfflinePath: s.app.offline} {
 		app := edge.Compress(noIndex(edge.SecurityHeaders{CSP: csp(), HSTS: s.secure}.Handler(f)))
-		mux.Handle("GET "+path, edge.LogRequests(requestLog(s.log), edge.Recover(s.log, app)))
+		mux.Handle("GET "+path, edge.LogRequests(requestLog(s.log), edge.Recover(requestLog(s.log), app)))
 	}
 	mux.Handle("/api/", apiH)
 	mux.Handle("/api", apiH)
 	mcpH := noIndex(edge.SecurityHeaders{CSP: csp(), HSTS: s.secure}.Handler(s.mcpH))
-	mux.Handle("/mcp", edge.LogRequests(requestLog(s.log), edge.Recover(s.log, mcpH)))
+	mux.Handle("/mcp", edge.LogRequests(requestLog(s.log), edge.Recover(requestLog(s.log), mcpH)))
 	mux.Handle("/", h)
 	return mux
 }

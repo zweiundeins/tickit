@@ -53,7 +53,7 @@ func (h requestIDs) WithGroup(name string) slog.Handler { return requestIDs{h.Ha
 // request's id as before; a page load gets tickit's error page
 // (errorPage), anything else the bare status.
 func (s *Server) recoverPages(next http.Handler) http.Handler {
-	return withRequestID(edge.RecoverWith(slog.New(requestIDs{s.log.Handler()}), next, edge.RecoverOptions{Page: s.errorPage}))
+	return withRequestID(edge.RecoverWith(requestLog(slog.New(requestIDs{s.log.Handler()})), next, edge.RecoverOptions{Page: s.errorPage}))
 }
 
 // errorPage is the document of a page whose handler panicked: the
