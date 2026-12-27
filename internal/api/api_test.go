@@ -1028,3 +1028,20 @@ func TestAPIWriteWhileStopping(t *testing.T) {
 		}
 	}
 }
+
+// FR-151.8: of several bad parameters, the answer names the same one
+// every time.
+func TestAPIFirstBadParameter(t *testing.T) {
+	w := newWorld(t, worldOptions{})
+	for range 6 { // under the read limit
+		if res, b := w.call("GET", "/api/v1/issues?status=nope&project=SEC&colour=red&shade=dark", tokOther, ""); res.StatusCode != 400 || errorOf(t, b).Field != "colour" {
+			t.Fatalf("unknown parameters: %d %s", res.StatusCode, b)
+		}
+		if res, b := w.call("GET", "/api/v1/issues?status=nope&project=SEC", tokOther, ""); res.StatusCode != 404 {
+			t.Fatalf("a project other may not read and a bad status: %d %s", res.StatusCode, b)
+		}
+		if _, b := w.call("GET", "/api/v1/issues/OPN-2?history=x&comments=y", tokOther, ""); errorOf(t, b).Field != "comments" {
+			t.Fatalf("comments and history: %s", b)
+		}
+	}
+}

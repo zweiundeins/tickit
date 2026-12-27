@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
@@ -154,7 +155,7 @@ var issueParams = []string{"project", "type", "status", "category", "priority", 
 var listParams = []string{"project", "type", "status", "category", "priority", "assignee", "reporter", "label", "component", "sprint", "parent", "ref", "session"}
 
 func (s *Svc) Issues(ctx context.Context, c Caller, in IssueQuery) (IssuePage, error) {
-	for name := range in.Params {
+	for _, name := range slices.Sorted(maps.Keys(in.Params)) {
 		if !slices.Contains(issueParams, name) {
 			return IssuePage{}, invalid(name, "The issue list has no parameter "+name+".")
 		}
@@ -218,7 +219,12 @@ func (s *Svc) Issues(ctx context.Context, c Caller, in IssueQuery) (IssuePage, e
 // person reads. Empty values are left out.
 func (r *reader) issueParams(in url.Values) (url.Values, error) {
 	out := url.Values{}
-	for name, vs := range in {
+	// In issueParams' order, so the first bad parameter is always the same one.
+	for _, name := range issueParams {
+		vs, ok := in[name]
+		if !ok {
+			continue
+		}
 		var vals []string
 		for _, v := range vs {
 			if strings.TrimSpace(v) != "" {

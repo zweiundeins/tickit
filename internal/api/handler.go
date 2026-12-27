@@ -464,7 +464,11 @@ func (h *Handler) issues(w http.ResponseWriter, r *http.Request, c Caller) {
 
 func (h *Handler) issue(w http.ResponseWriter, r *http.Request, c Caller) {
 	o := DefaultIssue
-	for name, n := range map[string]*int{"comments": &o.Comments, "history": &o.History} {
+	for _, p := range []struct {
+		name string
+		n    *int
+	}{{"comments", &o.Comments}, {"history", &o.History}} {
+		name, n := p.name, p.n
 		if v := r.URL.Query().Get(name); v != "" {
 			i, err := strconv.Atoi(v)
 			if err != nil {
