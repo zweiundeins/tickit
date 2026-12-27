@@ -108,19 +108,19 @@ func TestBoardMoveLive(t *testing.T) {
 		return lags
 	}
 	// The bound is the app's: a machine busy with other suites can delay
-	// a browser's frame past it, so a slow move is tried twice more.
-	slow := func(lags []time.Duration) bool { return slices.Max(lags) > 250*time.Millisecond }
-	lags := move("inreview")
-	for _, to := range []string{"todo", "inreview"} {
-		if !slow(lags) {
-			break
+	// one frame past it, so three moves keep it in their median, and each
+	// stays within a looser bound.
+	var worst []time.Duration
+	for _, to := range []string{"inreview", "todo", "inreview"} {
+		lags := move(to)
+		worst = append(worst, slices.Max(lags))
+		if m := slices.Max(lags); m > time.Second {
+			t.Errorf("the move to %s showed after %v", to, m)
 		}
-		lags = move(to)
 	}
-	for i, lag := range lags {
-		if lag > 250*time.Millisecond {
-			t.Errorf("browser %d saw the move after %v", i+2, lag)
-		}
+	slices.Sort(worst)
+	if worst[1] > 250*time.Millisecond {
+		t.Errorf("the median move showed after %v (%v)", worst[1], worst)
 	}
 	// MP-04.4: the same order everywhere.
 	order := func(p *browsertest.Page) string {
