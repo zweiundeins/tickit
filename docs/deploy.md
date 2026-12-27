@@ -151,7 +151,7 @@ The files in `deploy/` assume one instance per host, named `tickit`, on `127.0.0
 
 To install tickit as an app (FR-160) a browser needs a secure context: the service worker, the offline page and the install prompt work over HTTPS only, or on `localhost` and `127.0.0.1`. The public demo has it through Caddy. A private instance reached over plain HTTP, such as a VPN address, works as a page but does not install: put TLS in front, with Caddy and a certificate for its host name, or with Tailscale's HTTPS (`tailscale serve --bg 7105` gives it a `*.ts.net` name with a certificate). Keep `-secure` on, which the unit passes, so the cookie and HSTS match. On a phone, Chrome offers "Install app" in its menu and Safari "Add to Home Screen" in its share sheet.
 
-`security-smoke.sh` and the curl after a deploy take the instance's URL and `private`. The first admin comes from `tickit account create` as in [The demo content and the admin account](#the-demo-content-and-the-admin-account); `-role moderator` is refused, since the role grants nothing without the demo. That admin creates every further account on `/admin` (DM-14.4, FR-141).
+`security-smoke.sh` and the curl after a deploy take the instance's URL and `private`; against a URL it checks only what a visitor gets, the login page among it, while on a binary it also logs in with an account of its own and asks the debug paths again. The first admin comes from `tickit account create` as in [The demo content and the admin account](#the-demo-content-and-the-admin-account); `-role moderator` is refused, since the role grants nothing without the demo. That admin creates every further account on `/admin` (DM-14.4, FR-141).
 
 ### API tokens and an MCP client
 

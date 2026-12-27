@@ -6,7 +6,9 @@
 # development route, a cross-site POST and a POST without Datastar's
 # header refused with 403, and the stream's views refused without a tab, or
 # without a login (DM-14). MODE is the mode the host runs, demo or private:
-# the script fails when the site answers in the other (DM-12.8).
+# the script fails when the site answers in the other (DM-12.8). A private
+# binary is also checked logged in, with an account the script creates; a
+# private site's URL only through what a visitor gets.
 #
 #   bash deploy/security-smoke.sh ./tickit demo|private
 #   bash deploy/security-smoke.sh https://tickit.zweiundeins.gmbh demo   a running site, without the log check
@@ -56,16 +58,42 @@ for path in / /privacy /login /projects /spaces /no/such/page; do
 done
 [[ "$(curl -fsS "$URL/robots.txt")" == $'User-agent: *\nAllow: /$\nDisallow: /' ]] || fail "robots.txt"
 
-# Without a login, a private site sends every path to the login page.
+# Without a login, a private site sends every path to the login page, so
+# there the debug paths are asked as a logged-in account, with a binary.
+sid() { grep -io '__Host-sid=[^;]*' | tail -n1; }
+cookie=
 unknown=404
-[[ $MODE == private ]] && unknown=303
+if [[ $MODE == private ]]; then
+	unknown=303
+	if [[ -n $pid ]]; then
+		pw=smoke-$RANDOM-$RANDOM-password
+		TICKIT_PASSWORD=$pw "$BIN" account create -db "$tmp/tickit.db" -email smoke@example.com -username smoke 2>>"$tmp/acct" || fail "account create"
+		cookie=$(curl -sS -D - -o /dev/null "$URL/login" | sid)
+		[[ -n $cookie ]] || fail "/login sets no session cookie"
+		curl -sS -N --max-time 5 -H "Cookie: $cookie" "$URL/stream?tab=smoke&v=public:" >/dev/null 2>&1 &
+		stream=$!
+		sleep 0.5
+		new=$(curl -sS -D - -o /dev/null -X POST -H "Cookie: $cookie" -H 'Sec-Fetch-Site: same-origin' -H 'Datastar-Request: true' \
+			-H 'Content-Type: application/json' -H 'Tab-Id: smoke' -H 'Op-Id: login1' \
+			-d "{\"email\":\"smoke@example.com\",\"password\":\"$pw\",\"next\":\"/\"}" "$URL/cmd/login" | sid)
+		kill "$stream" 2>/dev/null || true
+		cookie=${new:-$cookie}
+		code=$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: $cookie" "$URL/projects")
+		[[ $code == 200 ]] || fail "the login did not take: /projects answers $code"
+		unknown=404
+	fi
+fi
 for path in /debug/pprof/ /debug/vars /debug/pprof/heap /reload /hotreload /metrics /auth/test-session /auth/clear-cookies; do
-	code=$(curl -s -o /dev/null -w '%{http_code}' "$URL$path")
+	code=$(curl -s -o /dev/null -w '%{http_code}' ${cookie:+-H "Cookie: $cookie"} "$URL$path")
 	[[ $code == "$unknown" ]] || fail "$path answers $code in production"
 done
 code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/static/datastar-inspector.js")
 [[ $code == 404 ]] || fail "/static/datastar-inspector.js answers $code in production"
-grep -rqi 'inspector' <(curl -fsS "$URL/") && fail "the page loads an inspector"
+page=/
+[[ $MODE == private && -z $cookie ]] && page=/login # the one page a visitor gets there
+html=$(curl -fsS ${cookie:+-H "Cookie: $cookie"} "$URL$page") || fail "$page does not answer"
+grep -q '<script' <<<"$html" || fail "$page holds no script, so the inspector check proves nothing"
+grep -qi 'inspector' <<<"$html" && fail "$page loads an inspector"
 
 body='{"tab":"tab1","op":"op1","name":"Mallory"}'
 for hdr in "Sec-Fetch-Site: cross-site" "Origin: https://evil.example" "X-None: 1"; do
