@@ -921,3 +921,32 @@ func TestAPIIdempotencyLostAnswer(t *testing.T) {
 		t.Errorf("%d issues, want 1", n)
 	}
 }
+
+// FR-151.5: unlinking with the inverse of a stored link changes nothing;
+// a kind whose sides read alike unlinks from either side.
+func TestAPIUnlinkInverse(t *testing.T) {
+	w := newWorld(t, worldOptions{})
+	var a, b api.Issue
+	w.want(201, &a, "POST", "/api/v1/issues", tokOwner, `{"project":"OPN","type":"task","summary":"A"}`)
+	w.want(201, &b, "POST", "/api/v1/issues", tokOwner, `{"project":"OPN","type":"task","summary":"B"}`)
+	has := func(key, kind, other string) bool {
+		var is api.Issue
+		w.get("/api/v1/issues/"+key, tokOwner, 200, &is)
+		return slices.Contains(is.Links, api.IssueLink{Kind: kind, Issue: other})
+	}
+	links := "/api/v1/issues/" + a.Key + "/links"
+	w.want(201, nil, "POST", links, tokOwner, `{"kind":"blocks","issue":"`+b.Key+`"}`)
+	w.want(200, nil, "DELETE", links, tokOwner, `{"kind":"is blocked by","issue":"`+b.Key+`"}`)
+	if !has(a.Key, "blocks", b.Key) || !has(b.Key, "is blocked by", a.Key) {
+		t.Error("unlinking the inverse removed the link")
+	}
+	w.want(200, nil, "DELETE", links, tokOwner, `{"kind":"blocks","issue":"`+b.Key+`"}`)
+	if has(a.Key, "blocks", b.Key) || has(b.Key, "is blocked by", a.Key) {
+		t.Error("the link stays")
+	}
+	w.want(201, nil, "POST", links, tokOwner, `{"kind":"relates to","issue":"`+b.Key+`"}`)
+	w.want(200, nil, "DELETE", "/api/v1/issues/"+b.Key+"/links", tokOwner, `{"kind":"relates to","issue":"`+a.Key+`"}`)
+	if has(a.Key, "relates to", b.Key) {
+		t.Error("relates to stays when unlinked from the other side")
+	}
+}

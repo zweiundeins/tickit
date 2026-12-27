@@ -487,7 +487,8 @@ func (s *Writes) Unlink(ctx context.Context, c Caller, key string, in LinkIn) (I
 		if err != nil {
 			return nil, err
 		}
-		cmd := tracker.UnlinkIssues{By: by, Issue: id, Type: t, Other: other}
+		// A kind whose two sides read alike has no inverse to keep.
+		cmd := tracker.UnlinkIssues{By: by, Issue: id, Type: t, Other: other, Exact: t.Wording(true) != t.Wording(false)}
 		if !outward {
 			cmd.Issue, cmd.Other = other, id
 		}
