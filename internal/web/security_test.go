@@ -273,7 +273,13 @@ var secCases = []secCase{
 	{name: "dashboards/delete", pattern: "POST /cmd/dashboards/delete", need: ownThing, guard: true, outcome: true, by: wMember, req: at("/cmd/dashboards/delete", "dashboard", "@dashboard")},
 
 	{name: "admin/create", pattern: "POST /cmd/admin/create", need: siteAdmin, guard: true, outcome: true, by: wRoot, req: at("/cmd/admin/create", "email", "new@example.com", "username", "newbie", "name", "New", "role", "none", "password", "a first password")},
-	{name: "admin/role", pattern: "POST /cmd/admin/role", need: siteAdmin, guard: true, outcome: true, by: wRoot, targets: []string{"account"}, req: at("/cmd/admin/role", "account", "@victim", "role", "moderator")},
+	{name: "admin/role", pattern: "POST /cmd/admin/role", need: siteAdmin, guard: true, outcome: true, by: wRoot, targets: []string{"account"}, req: func(f *fixture, open bool) (string, map[string]any) {
+		role := "moderator"
+		if f.api {
+			role = "admin" // DM-12.5: off the demo moderator is refused as a field first
+		}
+		return at("/cmd/admin/role", "account", "@victim", "role", role)(f, open)
+	}},
 	{name: "admin/active", pattern: "POST /cmd/admin/active", need: siteAdmin, guard: true, outcome: true, by: wRoot, targets: []string{"account"}, req: at("/cmd/admin/active", "account", "@victim", "active", false)},
 	{name: "admin/erase", pattern: "POST /cmd/admin/erase", need: siteAdmin, guard: true, outcome: true, by: wRoot, targets: []string{"account"}, req: at("/cmd/admin/erase", "account", "@victim")},
 	// FR-159.1: the project categories.
@@ -360,7 +366,7 @@ var issueFields = []string{"summary", "type", "status", "priority", "assignee", 
 	"remaining", "sprint", "labels", "components", "watch", "link", "unlink", "subtask", "comment", "cedit", "cdelete", "chide", "delete", "typing", "pagelink", "pageunlink", "project", "session"}
 
 // lacking is who lacks c's right, and whether they act in the open scope.
-func (c secCase) lacking() []struct {
+func (c secCase) lacking(private bool) []struct {
 	w    who
 	open bool
 } {
@@ -387,8 +393,15 @@ func (c secCase) lacking() []struct {
 	case account:
 		out = append(out, x{wGuest, true})
 	}
-	if c.guard && c.need != moderator && c.need != siteAdmin && c.need != account && c.need != ownThing {
-		out = append(out, x{wBlocked, true})
+	if private { // DM-12.5: off the demo a moderator holds none of the role's rights
+		switch c.need {
+		case read, edit, admin, ownComment:
+			out = append(out, x{wMod, false})
+		case moderator:
+			out = append(out, x{wMod, true})
+		}
+	} else if c.guard && c.need != moderator && c.need != siteAdmin && c.need != account && c.need != ownThing {
+		out = append(out, x{wBlocked, true}) // only the demo blocks guests
 	}
 	if !c.mustOK && c.need != public {
 		out = append(out, x{wMust, true})
@@ -422,11 +435,13 @@ func TestEveryActionCovered(t *testing.T) {
 	}
 }
 
-// casesOf are the cases of the fixture's mode: the API's on f with -api.
+// casesOf are the cases of the fixture's mode (DM-12.8): the demo's
+// without -api, and on the private fixture every action it registers.
 func casesOf(f *fixture) []secCase {
+	registered := f.e.Server.Actions()
 	var out []secCase
 	for _, c := range secCases {
-		if c.api == f.api {
+		if f.api && slices.Contains(registered, c.pattern) || !f.api && !c.api {
 			out = append(out, c)
 		}
 	}
@@ -453,7 +468,7 @@ func TestEveryActionRefused(t *testing.T) {
 
 func everyActionRefused(t *testing.T, f *fixture) {
 	for _, c := range casesOf(f) {
-		for _, l := range c.lacking() {
+		for _, l := range c.lacking(f.api) {
 			path, body := c.req(f, l.open)
 			body["tab"], body["op"] = "sec", fmt.Sprintf("op%d", f.n.Add(1))
 			f.client(l.w)
@@ -466,7 +481,7 @@ func everyActionRefused(t *testing.T, f *fixture) {
 			if l.w == wGuest && f.api {
 				want = append(want, http.StatusUnauthorized) // a visitor without the demo (DM-14.1)
 			}
-			if l.w == wGuest && !l.open {
+			if (l.w == wGuest || l.w == wMod && f.api) && !l.open {
 				want = append(want, http.StatusNotFound)
 				if c.name == "pages/commit" || c.name == "issues/description/commit" {
 					want = append(want, http.StatusConflict) // as for a removed page or issue (docs/editor.md)
