@@ -42,6 +42,8 @@ func TestAdminCategories(t *testing.T) {
 	post("/cmd/admin/categories/create", `{"tab":"tab1","op":"op1","name":"acme","description":"The agency"}`)
 	if f := webtest.Next(t, events, `>acme</td>`); !strings.Contains(f, `aria-label="Edit acme"`) { // FR-159.1: the name and the description
 		t.Errorf("the edit button is not named Edit:\n%s", f)
+	} else if strings.Contains(f, `href="/projects?category=`) { // FR-159.3: an empty category's 0 leads nowhere
+		t.Errorf("the 0 of an empty category links:\n%s", f)
 	}
 	post("/cmd/admin/categories/create", `{"tab":"tab1","op":"op2","name":"ACME"}`)
 	webtest.Next(t, events, `"op2":{"ok":false,"msg":"A category named \"acme\" exists.","field":"name"}`)
