@@ -427,7 +427,7 @@ func TestPageTreeLazy(t *testing.T) {
 	if code, _ := webtest.Get(t, c, e.URL+"/spaces/ENG/tree?parent=nope"); code != http.StatusNotFound {
 		t.Errorf("no such page: %d", code)
 	}
-	// TICK-24: a change deep in a closed branch changes the tree's rev,
+	// FR-78: a change deep in a closed branch changes the tree's rev,
 	// so a tab fetches the branches it opened again.
 	rev := regexp.MustCompile(`data-rev="([^"]+)"`)
 	before := rev.FindStringSubmatch(tree)
@@ -511,7 +511,7 @@ func TestPickIssuesReadable(t *testing.T) {
 	}
 }
 
-// TICK-24: a page shows its newest wiki.Shown threads and its history the
+// FR-87.2, FR-90.2: a page shows its newest wiki.Shown threads and its history the
 // newest wiki.Shown versions, each with a link that shows older ones too
 // and a view that follows new ones.
 func TestPageShowsNewest(t *testing.T) {

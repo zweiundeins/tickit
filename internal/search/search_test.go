@@ -482,9 +482,9 @@ func TestCapCountsDocuments(t *testing.T) {
 	}
 }
 
-// The statements of a search read the documents a match finds by their
-// rowids and the comments' subjects by id, and stop at search.Cap (the
-// comments at search.CommentRows).
+// FR-57.2, NFR-39: the statements of a search read the documents a
+// match finds by their rowids and the comments' subjects by id, and stop
+// at search.Cap (the comments at search.CommentRows).
 func TestPlans(t *testing.T) {
 	e := newEnv(t)
 	for _, k := range search.Kinds {

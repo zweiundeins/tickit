@@ -12,7 +12,7 @@ import (
 	"github.com/zweiundeins/tickit/internal/wiki"
 )
 
-// FR-90.2, TICK-24: a page shows its newest comments; "Show older
+// FR-90.2: a page shows its newest comments; "Show older
 // comments" shows the older ones too, and new ones still come in live.
 func TestPageOlderComments(t *testing.T) {
 	e, _ := seededDemo(t)
