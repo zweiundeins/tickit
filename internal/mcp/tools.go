@@ -596,7 +596,7 @@ func addRead[In any](h *handler, s *sdk.Server, t *sdk.Tool, fn func(ctx context
 		}
 		v, ferr := fn(ctx, c, in)
 		if ferr != nil {
-			return result(errorAnswer(ferr))
+			return result(h.errorAnswer(req, ferr))
 		}
 		b, merr := json.Marshal(v)
 		if merr != nil {
@@ -635,7 +635,7 @@ func (h *handler) runWrite(ctx context.Context, req *sdk.CallToolRequest, class 
 	run := func(ctx context.Context) api.Reply {
 		v, err := w.do(ctx, c)
 		if err != nil {
-			return errorAnswer(err)
+			return h.errorAnswer(req, err)
 		}
 		st := status
 		if ws, ok := v.(withStatus); ok {
@@ -662,7 +662,7 @@ func (h *handler) runWrite(ctx context.Context, req *sdk.CallToolRequest, class 
 		}
 		a, err = h.guard.Once(ctx, c, api.Request{Route: w.route, Body: body, IfMatch: w.ifMatch, KeyName: "idempotency_key"}, run)
 		if err != nil {
-			a = errorAnswer(err)
+			a = h.errorAnswer(req, err)
 		}
 	}
 	if a.Status >= 300 || len(a.Body) == 0 {

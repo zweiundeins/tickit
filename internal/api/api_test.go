@@ -950,3 +950,22 @@ func TestAPIUnlinkInverse(t *testing.T) {
 		t.Error("relates to stays when unlinked from the other side")
 	}
 }
+
+type failingSvc struct{ *api.Svc }
+
+func (s failingSvc) CreateIssue(context.Context, api.Caller, api.NewIssue) (api.Issue, error) {
+	return api.Issue{}, fmt.Errorf("disk on fire")
+}
+
+// FR-151.8: a write's failure of the server answers a bare 500, and the log
+// says what failed.
+func TestAPIWriteFailureLogged(t *testing.T) {
+	w := newWorld(t, worldOptions{service: func(s *api.Svc) api.Service { return failingSvc{s} }})
+	res, b := w.call("POST", "/api/v1/issues", tokOwner, `{"project":"OPN","type":"task","summary":"x"}`)
+	if res.StatusCode != 500 || strings.Contains(b, "disk") {
+		t.Errorf("%d %s", res.StatusCode, b)
+	}
+	if !strings.Contains(w.e.Logs(), `err="disk on fire"`) {
+		t.Errorf("the failure is not logged:\n%s", w.e.Logs())
+	}
+}

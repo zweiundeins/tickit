@@ -346,7 +346,7 @@ func (h *Handler) fail(w http.ResponseWriter, err error) {
 // send answers a reply, with the ETag of an issue it holds.
 func (h *Handler) send(w http.ResponseWriter, r Reply) {
 	if r.Status >= 500 {
-		h.log.Error("api: a write failed", "status", r.Status)
+		h.log.Error("api: a write failed", "status", r.Status, "err", r.Err)
 	}
 	if v := versionOf(r.Body); v != "" && r.Status < 300 {
 		w.Header().Set("ETag", `"`+v+`"`)

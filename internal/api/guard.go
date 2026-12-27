@@ -98,6 +98,8 @@ type Reply struct {
 	Body   []byte
 	// Replayed: the answer kept for an earlier call with its key.
 	Replayed bool
+	// Err is the failure of the server behind a 500, for the log alone.
+	Err error
 }
 
 // MaxKey is how long an Idempotency-Key may be (FR-151.9).
@@ -289,16 +291,18 @@ func NewOp() string {
 // ReplyOf is a Service call's answer: its error as FR-151.8 says, a
 // failure of the server as a bare 500, else v as JSON with status ok.
 func ReplyOf(ok int, v any, err error) Reply {
-	if err != nil {
-		e := asError(err)
-		return Reply{Status: e.Status, Body: errorBody(e)}
+	if err == nil {
+		var b []byte
+		if b, err = json.Marshal(v); err == nil {
+			return Reply{Status: ok, Body: b}
+		}
 	}
-	b, err := json.Marshal(v)
-	if err != nil {
-		e := asError(err)
-		return Reply{Status: e.Status, Body: errorBody(e)}
+	e := asError(err)
+	r := Reply{Status: e.Status, Body: errorBody(e)}
+	if !errors.As(err, new(*Error)) {
+		r.Err = err
 	}
-	return Reply{Status: ok, Body: b}
+	return r
 }
 
 // asError is err as a client is told of it: an *Error as it is, any other
