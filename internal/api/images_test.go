@@ -112,6 +112,11 @@ func TestAPIImageUploadPage(t *testing.T) {
 			t.Errorf("%s: %d %s", bad, res.StatusCode, body)
 		}
 	}
+	// The limits count characters, as the messages say (K24).
+	w.uploadURL(tokOwner, `{"page":"`+w.ids["plans"]+`","name":"`+strings.Repeat("ä", 400)+`.png","alt":"`+strings.Repeat("ü", 500)+`"}`)
+	if res, body := w.call("POST", "/api/v1/images/uploads", tokOwner, `{"page":"`+w.ids["plans"]+`","name":"a.png","alt":"`+strings.Repeat("a", 501)+`"}`); res.StatusCode != 400 {
+		t.Errorf("an alt of 501 characters: %d %s", res.StatusCode, body)
+	}
 	// The answer holds a secret: a key never answers it again.
 	in := `{"page":"` + w.ids["plans"] + `","name":"a.png"}`
 	a, b := w.uploadURL(tokOwner, in), api.ImageUpload{}

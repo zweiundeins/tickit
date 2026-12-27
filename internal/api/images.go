@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/zweiundeins/lith-coedit/collab"
 	"github.com/zweiundeins/lith/writer"
@@ -107,9 +108,9 @@ func (s *Svc) CreateImageUpload(ctx context.Context, c Caller, in ImageUploadIn)
 	switch {
 	case (in.Page == "") == (in.Issue == ""):
 		return ImageUpload{}, writeInvalid("page", "Name a page by its id or an issue by its key, one of them.")
-	case in.Name == "" || len(in.Name) > 500 || strings.ContainsFunc(in.Name, unicode.IsControl):
+	case in.Name == "" || utf8.RuneCountInString(in.Name) > 500 || strings.ContainsFunc(in.Name, unicode.IsControl):
 		return ImageUpload{}, writeInvalid("name", "The name is the file's name or path, 1 to 500 characters.")
-	case len(in.Alt) > 500:
+	case utf8.RuneCountInString(in.Alt) > 500:
 		return ImageUpload{}, writeInvalid("alt", "The alt text has at most 500 characters.")
 	}
 	alt := strings.TrimSpace(in.Alt)
