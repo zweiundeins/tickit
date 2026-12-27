@@ -1045,3 +1045,27 @@ func TestAPIFirstBadParameter(t *testing.T) {
 		}
 	}
 }
+
+// FR-157.1: like copies a workflow with a status named like a column's
+// id, also one whose id AddStatus once made of it ("c1").
+func TestAPILikeColumnNamedStatus(t *testing.T) {
+	w := newWorld(t, worldOptions{})
+	w.e.Do(t, tracker.AddStatus{By: w.by("owner"), Project: w.ids["opn"], Name: "C1", Category: tracker.InProgress})
+	var p api.Project
+	w.want(201, &p, "POST", "/api/v1/projects", tokOwner, `{"key":"LIK","name":"Like","like":"OPN"}`)
+	wf, err := tracker.ProjectWorkflow(context.Background(), w.e.DB.R, w.ids["opn"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, ok := wf.Status("c1"); ok {
+		t.Errorf("AddStatus gave C1 a column's id: %+v", st)
+	}
+	w.e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		_, err := tx.Exec(`UPDATE lith_event_state SET state = replace(state, '"status-c1"', '"c1"') WHERE stream_id = ?`, w.ids["opn"])
+		return err
+	}))
+	if wf, _ := tracker.ProjectWorkflow(context.Background(), w.e.DB.R, w.ids["opn"]); !slices.ContainsFunc(wf.Statuses, func(s tracker.Status) bool { return s.ID == "c1" }) {
+		t.Fatalf("no legacy id: %+v", wf.Statuses)
+	}
+	w.want(201, &p, "POST", "/api/v1/projects", tokOwner, `{"key":"LIL","name":"Like legacy","like":"OPN"}`)
+}

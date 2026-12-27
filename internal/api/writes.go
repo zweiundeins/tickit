@@ -127,6 +127,15 @@ func likeWorkflow(tx *writer.Tx, c Caller, like, start string) (*tracker.Workflo
 		return nil, err
 	}
 	wf := &tracker.Workflow{Statuses: slices.Clone(w.Statuses), Start: w.Start}
+	// An id shaped like a column's, which AddStatus once gave, gets a new one.
+	for i, st := range wf.Statuses {
+		if tracker.ColumnLike(st.ID) {
+			if wf.Start == st.ID {
+				wf.Start = st.Name
+			}
+			wf.Statuses[i].ID = ""
+		}
+	}
 	if strings.TrimSpace(start) != "" {
 		wf.Start = start
 	}

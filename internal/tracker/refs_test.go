@@ -45,7 +45,7 @@ func TestNewWorkflow(t *testing.T) {
 		{Workflow{Statuses: []Status{{Name: "Open", Category: ToDo}, {Name: "open", Category: Done}}}, "The workflow has two statuses named open."},
 		{Workflow{Statuses: []Status{{ID: "x", Name: "Open", Category: ToDo}, {ID: "x", Name: "Shut", Category: Done}}}, "The workflow has two statuses with the id x."},
 		{Workflow{Statuses: []Status{{ID: "In Progress", Name: "Open", Category: ToDo}}}, "A status's id has 1 to 40 lower-case letters, digits and dashes: In Progress has not."},
-		{Workflow{Statuses: []Status{{ID: "c3", Name: "Open", Category: ToDo}}}, "A status's id has 1 to 40 lower-case letters, digits and dashes: c3 has not."},
+		{Workflow{Statuses: []Status{{ID: "c3", Name: "Open", Category: ToDo}}}, "A status's id is not c and a number, which board columns have: c3 is."},
 		{Workflow{Statuses: []Status{{Name: "Open", Category: ToDo}}, Start: "Later"}, "The start is a status of the workflow, by id or name."},
 	} {
 		if _, err := NewWorkflow(c.w); err == nil || refusal(t, err) != c.msg {
