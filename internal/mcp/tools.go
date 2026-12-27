@@ -722,7 +722,7 @@ func siteOf(req *sdk.CallToolRequest) string {
 // about as a protocol error.
 func result(a api.Reply) (*sdk.CallToolResult, any, error) {
 	switch {
-	case a.Status >= 500 || len(a.Body) == 0:
+	case a.Status >= 500 && a.Status != http.StatusServiceUnavailable || len(a.Body) == 0:
 		return nil, nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: "internal error"}
 	case a.Status >= 400:
 		return &sdk.CallToolResult{

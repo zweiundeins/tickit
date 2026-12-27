@@ -348,6 +348,9 @@ func (h *Handler) send(w http.ResponseWriter, r Reply) {
 	if r.Status >= 500 {
 		h.log.Error("api: a write failed", "status", r.Status, "err", r.Err)
 	}
+	if r.RetryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int((r.RetryAfter+time.Second-1)/time.Second)))
+	}
 	if v := versionOf(r.Body); v != "" && r.Status < 300 {
 		w.Header().Set("ETag", `"`+v+`"`)
 	}

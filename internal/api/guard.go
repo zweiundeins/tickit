@@ -100,6 +100,8 @@ type Reply struct {
 	Replayed bool
 	// Err is the failure of the server behind a 500, for the log alone.
 	Err error
+	// RetryAfter is an error's Retry-After (Error.RetryAfter).
+	RetryAfter time.Duration
 }
 
 // MaxKey is how long an Idempotency-Key may be (FR-151.9).
@@ -298,8 +300,8 @@ func ReplyOf(ok int, v any, err error) Reply {
 		}
 	}
 	e := asError(err)
-	r := Reply{Status: e.Status, Body: errorBody(e)}
-	if !errors.As(err, new(*Error)) {
+	r := Reply{Status: e.Status, Body: errorBody(e), RetryAfter: e.RetryAfter}
+	if e.Status == http.StatusInternalServerError {
 		r.Err = err
 	}
 	return r
@@ -312,7 +314,22 @@ func asError(err error) *Error {
 	if errors.As(err, &e) {
 		return e
 	}
+	if u := unavailable(err); u != nil {
+		return u
+	}
 	return &Error{Status: http.StatusInternalServerError, Code: CodeInternal, Message: "Something went wrong on the server."}
+}
+
+// Restarting is how long a client waits for a server that stops.
+const Restarting = 5 * time.Second
+
+// unavailable is the 503 of a write the server did not take as it stops:
+// the writer closed or full, or the shutdown's deadline; nil for another.
+func unavailable(err error) *Error {
+	if errors.Is(err, writer.ErrClosed) || errors.Is(err, writer.ErrQueueFull) || errors.Is(err, context.DeadlineExceeded) {
+		return &Error{Status: http.StatusServiceUnavailable, Code: CodeInternal, Message: "The server is restarting: try again in a moment.", RetryAfter: Restarting}
+	}
+	return nil
 }
 
 // errorBody is the body of an error (FR-151.8), with a conflict's issue

@@ -737,6 +737,9 @@ func TestErrorsAreToolResults(t *testing.T) {
 			map[string]any{"error": map[string]any{"code": "not_found", "message": "There is no issue WEB-404."}}},
 		{&api.Error{Code: api.CodeForbidden, Message: "You may not change this issue."},
 			map[string]any{"error": map[string]any{"code": "forbidden", "message": "You may not change this issue."}}},
+		// A server that stops says so, for the client to try again.
+		{&api.Error{Status: 503, Code: api.CodeInternal, Message: "The server is restarting: try again in a moment."},
+			map[string]any{"error": map[string]any{"code": "internal", "message": "The server is restarting: try again in a moment."}}},
 	}
 	for _, tc := range cases {
 		f.svc.err = tc.err

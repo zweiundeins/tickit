@@ -998,3 +998,21 @@ func TestAPIRightBeforeRefusal(t *testing.T) {
 		}
 	}
 }
+
+type closedSvc struct{ *api.Svc }
+
+func (s closedSvc) CreateIssue(context.Context, api.Caller, api.NewIssue) (api.Issue, error) {
+	return api.Issue{}, fmt.Errorf("create: %w", writer.ErrClosed)
+}
+
+// FR-151.8: a write the stopping server did not take answers 503 with
+// Retry-After, as the pages' actions do, so a client retries it.
+func TestAPIWriteWhileStopping(t *testing.T) {
+	w := newWorld(t, worldOptions{service: func(s *api.Svc) api.Service { return closedSvc{s} }})
+	for _, key := range []string{"", "stop-1"} {
+		res, b := w.call("POST", "/api/v1/issues", tokOwner, `{"project":"OPN","type":"task","summary":"x"}`, "Idempotency-Key", key)
+		if res.StatusCode != 503 || res.Header.Get("Retry-After") == "" || errorOf(t, b).Code != api.CodeInternal {
+			t.Errorf("key %q: %d %q %s", key, res.StatusCode, res.Header.Get("Retry-After"), b)
+		}
+	}
+}

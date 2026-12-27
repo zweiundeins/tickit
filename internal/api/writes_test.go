@@ -655,3 +655,13 @@ func TestIfMatchStrongOnly(t *testing.T) {
 		is, _ = e.load(ctx, e.caller(mia), is.Key)
 	}
 }
+
+// FR-151.8: the writer's ErrClosed and a shutdown's deadline are a 503.
+func TestWriteErrorStopping(t *testing.T) {
+	for _, err := range []error{writer.ErrClosed, writer.ErrQueueFull, context.DeadlineExceeded} {
+		var e *Error
+		if !errors.As(writeError(err), &e) || e.Status != http.StatusServiceUnavailable || e.RetryAfter == 0 {
+			t.Errorf("%v: %v", err, writeError(err))
+		}
+	}
+}

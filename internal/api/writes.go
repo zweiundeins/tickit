@@ -575,6 +575,8 @@ func writeError(err error) error {
 	switch {
 	case errors.As(err, &e):
 		return e
+	case unavailable(err) != nil:
+		return unavailable(err)
 	case errors.Is(err, access.ErrNotFound):
 		return &Error{Status: http.StatusNotFound, Code: CodeNotFound, Message: "Not found."}
 	case errors.As(err, &denial):
