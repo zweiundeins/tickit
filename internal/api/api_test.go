@@ -433,8 +433,18 @@ func TestAPIIssuePaging(t *testing.T) {
 			t.Errorf("%s: %d %s", q, res.StatusCode, body)
 		}
 	}
+	// More issues than a page holds, so the clamp has something to cut.
+	w.e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		for i := range api.MaxIssues + 1 {
+			cmd := tracker.CreateIssue{By: w.by("owner"), Project: w.ids["opn"], Type: tracker.Task, Summary: fmt.Sprintf("Bulk %d", i)}
+			if err := cmd.Apply(tx); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
 	w.get("/api/v1/issues?limit=500", tokOwner, 200, &p)
-	if len(p.Issues) > 100 {
+	if len(p.Issues) != api.MaxIssues || p.Next == "" {
 		t.Errorf("limit 500 gives %d", len(p.Issues))
 	}
 }
@@ -475,8 +485,8 @@ func TestAPIActivity(t *testing.T) {
 		t.Fatalf("a page: %d %+v", len(a.Changes), a.Changes[:1])
 	}
 	w.get("/api/v1/activity?cursor="+a.Next, tokOwner, 200, &b)
-	if len(b.Changes) != 161 && len(b.Changes) != 100 {
-		t.Logf("second page: %d", len(b.Changes))
+	if len(b.Changes) != 100 {
+		t.Errorf("second page: %d changes, not 100", len(b.Changes))
 	}
 	total := 100
 	for cur := a.Next; ; {
