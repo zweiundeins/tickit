@@ -762,11 +762,23 @@ func TestAPIWriteBodies(t *testing.T) {
 		{"PATCH", "/api/v1/issues/OPN-2", `null`, ""},
 		{"POST", "/api/v1/issues/OPN-2/transitions", `{"status":1}`, "status"},
 		{"POST", "/api/v1/issues/OPN-2/links", `{"kind":"blocks","issue":"OPN-1"} {}`, ""},
+		{"POST", "/api/v1/issues/OPN-2/links", `{"kind":"blocks","issue":"OPN-1"}}`, ""},
+		{"POST", "/api/v1/issues/OPN-2/links", `{"kind":"blocks","issue":"OPN-1"}]`, ""},
 	} {
 		res, b := w.call(c.method, c.path, tokOwner, c.body)
 		if e := errorOf(t, b); res.StatusCode != http.StatusBadRequest || e.Code != api.CodeInvalid || e.Field != c.field {
 			t.Errorf("%s %s %s: %d %s", c.method, c.path, c.body, res.StatusCode, b)
 		}
+	}
+	// FR-151.8: a body that is no object says so.
+	for _, body := range []string{`[1]`, `[]`, `"text"`, `3`} {
+		if _, b := w.call("POST", "/api/v1/issues", tokOwner, body); errorOf(t, b).Message != "The body is not a JSON object." {
+			t.Errorf("%s: %s", body, b)
+		}
+	}
+	// FR-151.9: a trailing bracket makes another body for a key.
+	if api.CanonicalHash([]byte(`{"a":1}}`)) == api.CanonicalHash([]byte(`{"a":1}`)) {
+		t.Error("a trailing } hashes as the body without it")
 	}
 	// FR-151.7: If-Match is the strong ETag; the version bare passes too,
 	// as MCP sends it.

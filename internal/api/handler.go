@@ -513,6 +513,8 @@ func decode(body []byte, v any) error {
 	if err := d.Decode(v); err != nil {
 		var typed *json.UnmarshalTypeError
 		switch {
+		case errors.As(err, &typed) && typed.Field == "":
+			return invalid("", "The body is not a JSON object.")
 		case errors.As(err, &typed):
 			return invalid(typed.Field, fmt.Sprintf("%s has the wrong type.", typed.Field))
 		case strings.HasPrefix(err.Error(), "json: unknown field "):
@@ -521,7 +523,7 @@ func decode(body []byte, v any) error {
 		}
 		return invalid("", "The body is not a JSON object.")
 	}
-	if d.More() {
+	if _, err := d.Token(); err != io.EOF {
 		return invalid("", "The body holds more than one JSON value.")
 	}
 	return nil

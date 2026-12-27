@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"net/http"
 	"strings"
@@ -275,12 +276,17 @@ func CanonicalHash(body []byte) [32]byte {
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.UseNumber()
 	var v any
-	if err := d.Decode(&v); err == nil && !d.More() {
+	if err := d.Decode(&v); err == nil && trailing(d) == io.EOF {
 		if b, err := json.Marshal(v); err == nil {
 			return sha256.Sum256(b)
 		}
 	}
 	return sha256.Sum256(body)
+}
+
+func trailing(d *json.Decoder) error {
+	_, err := d.Token()
+	return err
 }
 
 // NewOp is a fresh operation id, for a write without a key.
