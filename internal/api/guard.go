@@ -198,9 +198,13 @@ func (g *Guard) Once(ctx context.Context, c Caller, req Request, fn func(context
 			return Reply{}, &Error{Status: http.StatusUnprocessableEntity, Code: CodeIdempotencyMismatch, Field: name,
 				Message: "This " + name + " was used for another request in the last 24 hours."}
 		}
+		if kept.status == 0 {
+			return Reply{}, &Error{Status: http.StatusConflict, Code: CodeConflict, Field: name,
+				Message: "This request was written, but its answer was lost: read what it changed instead of sending it again."}
+		}
 		return Reply{Status: kept.status, Body: kept.body, Replayed: true}, nil
 	}
-	ctx = context.WithoutCancel(ctx)
+	ctx = context.WithValue(context.WithoutCancel(ctx), onceKey{}, onceMark{c.Token.ID, c.Token.Person.ID, key, req.Route, sum[:], g.now})
 	r := fn(ctx, c)
 	if r.Status < 200 || r.Status > 299 {
 		return r, nil
@@ -217,6 +221,29 @@ func (g *Guard) Once(ctx context.Context, c Caller, req Request, fn func(context
 		return r, err
 	}
 	return r, nil
+}
+
+type onceKey struct{}
+
+// onceMark is the key of a call in Once, which its write keeps with
+// status 0 in its own transaction (markOnce), so a write whose answer is
+// then not kept still never runs twice.
+type onceMark struct {
+	token, person, key, route string
+	hash                      []byte
+	now                       func() time.Time
+}
+
+// markOnce keeps, in tx, that the write of ctx's Once call committed.
+func markOnce(ctx context.Context, tx *writer.Tx) error {
+	m, ok := ctx.Value(onceKey{}).(onceMark)
+	if !ok {
+		return nil
+	}
+	_, err := tx.Exec(`INSERT INTO api_idempotency (token, person, key, route, body_hash, status, response, at) VALUES (?, ?, ?, ?, ?, 0, x'', ?)
+		ON CONFLICT (token, person, key) DO UPDATE SET route = excluded.route, body_hash = excluded.body_hash, status = 0,
+		response = x'', at = excluded.at`, m.token, m.person, m.key, m.route, m.hash, m.now().UnixMilli())
+	return err
 }
 
 type keptReply struct {

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zweiundeins/lith/writer"
+
 	"github.com/zweiundeins/tickit/internal/api"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tracker"
@@ -893,5 +895,29 @@ func TestAPICreateProject(t *testing.T) {
 	}
 	if count() != n {
 		t.Errorf("a refused create stored a project: %d, not %d", count(), n)
+	}
+}
+
+// FR-151.9: a write whose answer could not be kept is not run again for
+// its key: the retry answers 409 and changes nothing.
+func TestAPIIdempotencyLostAnswer(t *testing.T) {
+	w := newWorld(t, worldOptions{})
+	w.e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		_, err := tx.Exec(`CREATE TRIGGER lose_answer BEFORE INSERT ON api_idempotency WHEN NEW.status <> 0 BEGIN SELECT RAISE(ABORT, 'lost'); END;
+			CREATE TRIGGER lose_answer2 BEFORE UPDATE ON api_idempotency WHEN NEW.status <> 0 BEGIN SELECT RAISE(ABORT, 'lost'); END`)
+		return err
+	}))
+	body := `{"project":"OPN","type":"task","summary":"Lost answer"}`
+	if res, b := w.call("POST", "/api/v1/issues", tokOwner, body, "Idempotency-Key", "lost-1"); res.StatusCode != 500 {
+		t.Fatalf("the first call: %d %s", res.StatusCode, b)
+	}
+	res, b := w.call("POST", "/api/v1/issues", tokOwner, body, "Idempotency-Key", "lost-1")
+	if res.StatusCode != http.StatusConflict {
+		t.Errorf("the retry: %d %s", res.StatusCode, b)
+	}
+	var n int
+	w.e.DB.R.QueryRow(`SELECT count(*) FROM issues WHERE summary = 'Lost answer'`).Scan(&n)
+	if n != 1 {
+		t.Errorf("%d issues, want 1", n)
 	}
 }

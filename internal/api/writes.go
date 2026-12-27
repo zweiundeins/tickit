@@ -520,7 +520,13 @@ func minutes(hours float64) (int, error) {
 
 // do runs fn in the writer and turns its failure into an *Error.
 func (s *Writes) do(ctx context.Context, fn func(tx *writer.Tx) ([]byte, error)) ([]byte, error) {
-	res, err := s.w.DoValue(ctx, fn)
+	res, err := s.w.DoValue(ctx, func(tx *writer.Tx) ([]byte, error) {
+		res, err := fn(tx)
+		if err != nil {
+			return res, err
+		}
+		return res, markOnce(ctx, tx)
+	})
 	return res, writeError(err)
 }
 
