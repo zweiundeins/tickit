@@ -22,11 +22,17 @@ const (
 	// Cap is how many hits of each kind a search reads, best first: a
 	// kind with more is Capped, and pages go no further.
 	Cap = 500
+	// CommentRows bounds the matching comments a kind reads for its Cap
+	// documents: a kind past it is Capped.
+	CommentRows = 20 * Cap
 )
 
 // capLimit is Cap and the one row that tells a kind has more, written into
 // the statements so that their plans stay prepared.
-var capLimit = " LIMIT " + strconv.Itoa(Cap+1)
+var (
+	capLimit     = " LIMIT " + strconv.Itoa(Cap+1)
+	commentLimit = " LIMIT " + strconv.Itoa(CommentRows+1)
+)
 
 // Query is a search as a person asks it: the text, the kinds and filters,
 // and the scopes the person may read. A kind without readable scopes
@@ -234,7 +240,7 @@ func commentSQL(t, where string) string {
 		FROM search_comments_fts JOIN search_comments c ON c.n = search_comments_fts.rowid
 		JOIN ` + t + ` d ON d.id = c.scope
 		WHERE search_comments_fts MATCH ?1 AND ?2 = ?2 AND c.hidden = 0 AND c.key = ?7` + where + `
-		ORDER BY score` + capLimit
+		ORDER BY score` + commentLimit
 }
 
 // searchKind reads the first Cap hits of a kind, ranked, and whether it
@@ -288,8 +294,10 @@ func searchKind(ctx context.Context, q sqlite.Querier, k Kind, e expr, query Que
 	if err != nil {
 		return nil, false, err
 	}
+	// Comments count by their subject: Cap documents and one, or CommentRows.
+	subjects := map[string]bool{}
 	for n := 0; rows.Next(); n++ {
-		if n == Cap {
+		if n == CommentRows {
 			capped = true
 			break
 		}
@@ -298,6 +306,11 @@ func searchKind(ctx context.Context, q sqlite.Querier, k Kind, e expr, query Que
 			rows.Close()
 			return nil, false, err
 		}
+		if !subjects[h.ID] && len(subjects) == Cap {
+			capped = true
+			break
+		}
+		subjects[h.ID] = true
 		keep(h)
 	}
 	rows.Close()

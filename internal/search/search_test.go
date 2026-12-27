@@ -452,14 +452,45 @@ func TestCap(t *testing.T) {
 	}
 }
 
+// FR-57.2: the cap counts documents, not the comments that lead to them:
+// a kind whose many matching comments sit on few documents shows each of
+// them, uncapped.
+func TestCapCountsDocuments(t *testing.T) {
+	e := newEnv(t)
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		at := time.Date(2026, 10, 2, 9, 0, 0, 0, time.UTC)
+		for p := range 4 {
+			id := fmt.Sprintf("busy-%d", p)
+			if err := search.Put(tx, search.Page, search.Doc{ID: id, Scope: "eng", Title: fmt.Sprintf("Log %d", p), Body: "nothing here", Place: "ENG", Updated: at}); err != nil {
+				return err
+			}
+			n, body := search.Cap/2, "walrus"
+			if p == 3 { // one comment, ranked below the others
+				n, body = 1, "walrus and then a great many other words that push its score down below the rest"
+			}
+			for c := range n {
+				if err := search.Put(tx, search.Comment, search.Doc{ID: fmt.Sprintf("%s-c%d", id, c), Scope: id, Key: string(search.Page), Body: body, Updated: at}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}))
+	res := e.query("walrus")
+	if res.Counts[search.Page] != 4 || res.Capped[search.Page] {
+		t.Errorf("%d pages, capped %v", res.Counts[search.Page], res.Capped[search.Page])
+	}
+}
+
 // The statements of a search read the documents a match finds by their
-// rowids and the comments' subjects by id, and stop at search.Cap.
+// rowids and the comments' subjects by id, and stop at search.Cap (the
+// comments at search.CommentRows).
 func TestPlans(t *testing.T) {
 	e := newEnv(t)
 	for _, k := range search.Kinds {
 		docs, comments := search.KindSQL(k)
-		for _, s := range []string{docs, comments} {
-			if !strings.HasSuffix(s, fmt.Sprintf(" LIMIT %d", search.Cap+1)) {
+		for s, n := range map[string]int{docs: search.Cap + 1, comments: search.CommentRows + 1} {
+			if !strings.HasSuffix(s, fmt.Sprintf(" LIMIT %d", n)) {
 				t.Errorf("%s: no fixed limit: %s", k, s)
 			}
 		}
