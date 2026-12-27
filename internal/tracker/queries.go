@@ -681,6 +681,9 @@ type BoardView struct {
 	Sprint  *Sprint // the active sprint, whose issues alone the board shows (FR-46.2)
 	Columns []Column
 	Total   int // cards on the board, also those past a column's cap
+	// Filter is what the board reads: the project, the active sprint and
+	// the quick or saved filter, for the issue list of a column.
+	Filter Filter
 	// Rules are the columns a card may go to, by its status (Rules); nil
 	// when the workflow allows every move.
 	Rules map[string][]string
@@ -753,6 +756,7 @@ func Board(ctx context.Context, q sqlite.Querier, project string, quick Filter, 
 		b.Sprint = &sprints[0]
 		f.Sprints = []string{sprints[0].ID}
 	}
+	b.Filter = f
 	// A filter by resolution shows what it asks for.
 	since := int64(0)
 	if b.Sprint == nil && f.ResolvedFrom == "" && f.ResolvedTo == "" {
