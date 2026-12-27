@@ -1625,8 +1625,11 @@
 		gap: var(--tk-space-1);
 		min-inline-size: 0;
 
-		& + li::before {
+		/* The marker ends a crumb, so a crumb that wraps starts its line. */
+		&:not(:last-child)::after {
 			content: "";
+			flex: none;
+			order: 1;
 			inline-size: 4px;
 			block-size: 8px;
 			background: var(--tk-border-strong);
