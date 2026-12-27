@@ -74,6 +74,11 @@ func TestChangeKey(t *testing.T) {
 	}
 	if _, page := webtest.Get(t, c, e.URL+"/issues?project=WEB"); !strings.Contains(page, "SHOP-1") {
 		t.Errorf("FR-07.2: a list filtered by the old key")
+	} else if !strings.Contains(page, `value="SHOP" checked`) {
+		t.Errorf("FR-07.2: the old key's list does not select the project")
+	}
+	if _, page := webtest.Get(t, c, e.URL+"/search?q=board&project=WEB"); !strings.Contains(page, "SHOP-1") {
+		t.Errorf("FR-07.2: a search in the old key finds no issue")
 	}
 	// An action that names the project by its old key still finds it.
 	code, body = webtest.Post(t, c, e.URL+"/cmd/projects/key", `{"tab":"tab1","op":"op3","project":"WEB","key":"WEB"}`)
