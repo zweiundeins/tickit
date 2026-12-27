@@ -520,6 +520,25 @@ func TestWritesDescriptionExact(t *testing.T) {
 	}
 }
 
+// FR-151.4: exactness reads markup in the writes' mode, where a delimiter
+// beside a space is text; mentions of one person under two labels are exact.
+func TestMarkupExactAsWritesRead(t *testing.T) {
+	e := newWenv(t)
+	ctx := context.Background()
+	for _, d := range []string{
+		`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Fix "},{"type":"text","marks":[{"type":"strong"}],"text":"this "},{"type":"text","text":"now"}]}]}`,
+		`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Fix"},{"type":"text","marks":[{"type":"strike"}],"text":" this"},{"type":"text","text":" now"}]}]}`,
+	} {
+		if markupExact(ctx, e.DB.R, mia, json.RawMessage(d)) {
+			t.Errorf("a mark with a boundary space counts as exact: %s", d)
+		}
+	}
+	two := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"mention","attrs":{"personId":"` + adam.ID + `","label":"Adam Before"}},{"type":"text","text":" and "},{"type":"mention","attrs":{"personId":"` + adam.ID + `","label":"Adam After"}}]}]}`
+	if !markupExact(ctx, e.DB.R, mia, json.RawMessage(two)) {
+		t.Error("two labels of one person are not exact")
+	}
+}
+
 // FR-16, FR-65, FR-67, FR-22: transitions by status id or name, comments
 // with mentions, links by the issue's wording.
 func TestWritesTransitionCommentLink(t *testing.T) {

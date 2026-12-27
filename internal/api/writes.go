@@ -759,8 +759,7 @@ func linkKind(kind string) (tracker.LinkType, bool, bool) {
 }
 
 // exactDescription refuses to replace a description the markup cannot
-// say without loss (FR-151.7): markup.Parse of markup.Write of it is
-// another document.
+// say without loss (FR-151.7): markupExact is false.
 func exactDescription(tx *writer.Tx, actor people.Person, issue string) error {
 	var raw json.RawMessage
 	h, err := tracker.DescriptionHead(tx.Context(), tx, issue)
@@ -783,67 +782,61 @@ func exactDescription(tx *writer.Tx, actor people.Person, issue string) error {
 }
 
 // markupExact reports whether markup says a document without loss, as
-// actor reads and writes it: Parse of Write of it, with what q holds,
-// gives it again. Mentions keep their labels, so a renamed person does not
-// count as a loss; a person, issue, page or image that is gone does, and
-// so does a page actor may not read. The reads' description_exact and the
-// writes' check are this one function.
+// actor reads and writes it: markup.Text, the writes' mode, of Write of it,
+// with what q holds, gives it again. Mentions compare without their labels,
+// so a renamed person does not count as a loss; a person, issue, page or
+// image that is gone does, and so does a page actor may not read. The
+// reads' description_exact and the writes' check are this one function.
 func markupExact(ctx context.Context, q sqlite.Querier, actor people.Person, raw json.RawMessage) bool {
 	if docnodes.IsBlank(raw) {
 		return true
-	}
-	d, err := docnodes.ParseDoc(raw)
-	if err != nil {
-		return false
 	}
 	res := &textResolver{ctx: ctx, q: q, me: actor}
 	text, err := markup.Write(raw, res.pageRef)
 	if err != nil {
 		return false
 	}
-	labels := map[string]string{}
-	collectLabels(raw, labels)
-	again, err := markup.Parse(text, exactResolver{res, labels})
+	again, err := markup.ParseMode(text, res, markup.Text)
 	if err != nil {
 		return false
 	}
-	d2, err := docnodes.ParseDoc(again)
+	a, err := unlabeled(raw)
 	if err != nil {
 		return false
 	}
-	return bytes.Equal(docnodes.Marshal(d), docnodes.Marshal(d2))
+	b, err := unlabeled(again)
+	return err == nil && bytes.Equal(a, b)
 }
 
-// exactResolver resolves as the writes do, a mention by its own label.
-type exactResolver struct {
-	*textResolver
-	labels map[string]string
+// unlabeled is a document in Marshal's form with its mentions' labels
+// left out: a label is only what a mention shows of a person who is gone.
+func unlabeled(raw json.RawMessage) ([]byte, error) {
+	d, err := docnodes.ParseDoc(raw)
+	if err != nil {
+		return nil, err
+	}
+	var v any
+	if err := json.Unmarshal(docnodes.Marshal(d), &v); err != nil {
+		return nil, err
+	}
+	dropLabels(v)
+	return json.Marshal(v)
 }
 
-func (r exactResolver) Person(id string) (string, bool) {
-	if _, ok := r.textResolver.Person(id); !ok {
-		return "", false
-	}
-	return r.labels[id], true
-}
-
-// collectLabels finds the labels of a document's mentions.
-func collectLabels(raw json.RawMessage, into map[string]string) {
-	var n struct {
-		Type  string `json:"type"`
-		Attrs struct {
-			PersonID string `json:"personId"`
-			Label    string `json:"label"`
-		} `json:"attrs"`
-		Content []json.RawMessage `json:"content"`
-	}
-	if json.Unmarshal(raw, &n) != nil {
-		return
-	}
-	if n.Type == "mention" {
-		into[n.Attrs.PersonID] = n.Attrs.Label
-	}
-	for _, c := range n.Content {
-		collectLabels(c, into)
+func dropLabels(v any) {
+	switch n := v.(type) {
+	case map[string]any:
+		if n["type"] == "mention" {
+			if a, ok := n["attrs"].(map[string]any); ok {
+				delete(a, "label")
+			}
+		}
+		for _, c := range n {
+			dropLabels(c)
+		}
+	case []any:
+		for _, c := range n {
+			dropLabels(c)
+		}
 	}
 }
