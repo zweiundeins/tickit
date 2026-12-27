@@ -553,9 +553,22 @@ func Search(ctx context.Context, q sqlite.Querier, query Query) (Results, error)
 		}
 		args[22], res.TextBounded = floor, floor > 0
 	}
+	// The exact key is read past the text's floor (FR-52.1), and counted
+	// when the floor left it out.
+	var exact []Issue
+	if args[16] != "" {
+		all := slices.Clone(args)
+		all[22] = int64(0)
+		if exact, err = scanIssues(q.QueryContext(ctx, `SELECT `+issueColumns+from+where+` AND i.id IN (SELECT issue_id FROM issue_keys WHERE key = ?17) LIMIT 1`, all...)); err != nil {
+			return res, err
+		}
+	}
 	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1`+from+where+` AND ?17 = ?17 LIMIT ?24)`,
 		append(args, CountCap+1)...).Scan(&res.Total); err != nil {
 		return res, err
+	}
+	if len(exact) > 0 && exact[0].Created.UnixMilli() < args[22].(int64) {
+		res.Total++
 	}
 	if res.Total > CountCap {
 		res.Total, res.Capped = CountCap, true
@@ -563,17 +576,11 @@ func Search(ctx context.Context, q sqlite.Querier, query Query) (Results, error)
 	res.Pages = max(1, (res.Total+PageSize-1)/PageSize)
 	res.Page = min(max(query.Page, 1), res.Pages)
 	offset, limit := (res.Page-1)*PageSize, PageSize
-	if args[16] != "" {
-		exact, err := scanIssues(q.QueryContext(ctx, `SELECT `+issueColumns+from+where+` AND i.id IN (SELECT issue_id FROM issue_keys WHERE key = ?17) LIMIT 1`, args...))
-		if err != nil {
-			return res, err
-		}
-		if len(exact) > 0 {
-			if res.Page == 1 {
-				res.Issues, limit = exact, PageSize-1
-			} else {
-				offset--
-			}
+	if len(exact) > 0 {
+		if res.Page == 1 {
+			res.Issues, limit = exact, PageSize-1
+		} else {
+			offset--
 		}
 	}
 	if by := sortIndex[query.Sort.By]; by != "" && query.Sort.Valid() && !narrow(f) {

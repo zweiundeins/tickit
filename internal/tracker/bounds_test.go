@@ -167,6 +167,11 @@ func TestSearchTextBound(t *testing.T) {
 	if res.Total != 1 || !res.TextBounded || res.Issues[0].Summary != "A new needle" {
 		t.Errorf("bounded: %d, %v, %+v", res.Total, res.TextBounded, res.Issues)
 	}
+	// FR-52.1: an exact key older than the floor still comes first, and counts.
+	res, err = Search(ctx, e.DB.R, Query{Readable: []string{p}, Filter: Filter{Text: "WEB-1"}})
+	if err != nil || len(res.Issues) == 0 || res.Issues[0].Key != "WEB-1" || res.Total != 1 {
+		t.Errorf("an old exact key: %d, %+v, %v", res.Total, res.Issues, err)
+	}
 	// Other filters still count every issue.
 	if res, _ := Search(ctx, e.DB.R, Query{Readable: []string{p}}); res.Total != CountCap || !res.Capped {
 		t.Errorf("without text: %d", res.Total)
