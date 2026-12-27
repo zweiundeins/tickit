@@ -89,6 +89,11 @@ func listQuery(ctx context.Context, q sqlite.Querier, actor people.Person, v url
 		return tracker.Query{}, err
 	}
 	f := tracker.ParseFilter(v)
+	if len(f.Projects) > 0 { // an old key names its project under the key now (FR-07.1)
+		if f.Projects, err = tracker.KeysNow(ctx, q, readable, f.Projects); err != nil {
+			return tracker.Query{}, err
+		}
+	}
 	if len(f.Statuses) > 0 { // a status no project has filters nothing (FR-51.2)
 		known, err := knownStatuses(ctx, q, readable)
 		if err != nil {

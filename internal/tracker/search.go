@@ -449,15 +449,13 @@ const filterWhere = ` WHERE i.deleted_at IS NULL
 	AND (?23 = 0 OR i.created_at >= ?23)`
 
 // byAssignee repeats filterWhere's assignee term on its own, and
-// issueFromByAssignee reads issues by issues_assignee: "assigned to me",
+// fromByAssignee reads issues by issues_assignee: "assigned to me",
 // which the home page renders for every viewer on every change, then reads
 // a person's issues, not every issue of the readable projects, which the
 // planner prefers by its statistics.
-const (
-	byAssignee          = ` AND i.assignee IN (SELECT value FROM json_each(?7))`
-	issueFromByAssignee = ` FROM issues i INDEXED BY issues_assignee JOIN projects p ON p.id = i.project_id
-	LEFT JOIN statuses s ON s.project_id = i.project_id AND s.id = i.status`
-)
+const byAssignee = ` AND i.assignee IN (SELECT value FROM json_each(?7))`
+
+func fromByAssignee(idx issueIndexes) string { return idx.hint(issueFrom, "issues_assignee") }
 
 func jsonList(v []string) string {
 	if len(v) == 0 {
@@ -544,20 +542,37 @@ func Search(ctx context.Context, q sqlite.Querier, query Query) (Results, error)
 	f := query.Filter.Normalize(query.Me)
 	args := filterArgs(query.Readable, f)
 	var res Results
+	idx, err := readIssueIndexes(ctx, q)
+	if err != nil {
+		return res, err
+	}
 	from, where := issueFrom, filterWhere
 	if len(f.Assignees) > 0 {
-		from, where = issueFromByAssignee, filterWhere+byAssignee
+		from, where = fromByAssignee(idx), filterWhere+byAssignee
 	}
 	if f.Text != "" {
-		floor, err := textFloor(ctx, q, from, where, args)
+		floor, err := textFloor(ctx, q, idx, from, where, args)
 		if err != nil {
 			return res, err
 		}
 		args[22], res.TextBounded = floor, floor > 0
 	}
+	// The exact key is read past the text's floor (FR-52.1), and counted
+	// when the floor left it out.
+	var exact []Issue
+	if args[16] != "" {
+		all := slices.Clone(args)
+		all[22] = int64(0)
+		if exact, err = scanIssues(q.QueryContext(ctx, `SELECT `+issueColumns+from+where+` AND i.id IN (SELECT issue_id FROM issue_keys WHERE key = ?17) LIMIT 1`, all...)); err != nil {
+			return res, err
+		}
+	}
 	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1`+from+where+` AND ?17 = ?17 LIMIT ?24)`,
 		append(args, CountCap+1)...).Scan(&res.Total); err != nil {
 		return res, err
+	}
+	if len(exact) > 0 && exact[0].Created.UnixMilli() < args[22].(int64) {
+		res.Total++
 	}
 	if res.Total > CountCap {
 		res.Total, res.Capped = CountCap, true
@@ -565,21 +580,15 @@ func Search(ctx context.Context, q sqlite.Querier, query Query) (Results, error)
 	res.Pages = max(1, (res.Total+PageSize-1)/PageSize)
 	res.Page = min(max(query.Page, 1), res.Pages)
 	offset, limit := (res.Page-1)*PageSize, PageSize
-	if args[16] != "" {
-		exact, err := scanIssues(q.QueryContext(ctx, `SELECT `+issueColumns+from+where+` AND i.id IN (SELECT issue_id FROM issue_keys WHERE key = ?17) LIMIT 1`, args...))
-		if err != nil {
-			return res, err
-		}
-		if len(exact) > 0 {
-			if res.Page == 1 {
-				res.Issues, limit = exact, PageSize-1
-			} else {
-				offset--
-			}
+	if len(exact) > 0 {
+		if res.Page == 1 {
+			res.Issues, limit = exact, PageSize-1
+		} else {
+			offset--
 		}
 	}
-	if idx := sortIndex[query.Sort.By]; idx != "" && query.Sort.Valid() && !narrow(f) {
-		from = strings.Replace(from, "FROM issues i JOIN", "FROM issues i INDEXED BY "+idx+" JOIN", 1)
+	if by := sortIndex[query.Sort.By]; by != "" && query.Sort.Valid() && !narrow(f) {
+		from = idx.hint(from, by)
 	}
 	rest, err := scanIssues(q.QueryContext(ctx, pageQuery(from, where, query.Sort), append(args, limit, offset)...))
 	res.Issues = append(res.Issues, rest...)
@@ -608,10 +617,10 @@ func pageQuery(from, where string, s Sort) string {
 // textFloor is the creation time of the TextScan-th newest issue of a
 // query's other filters, which a text filter reads no further back than,
 // 0 when there are fewer.
-func textFloor(ctx context.Context, q sqlite.Querier, from, where string, args []any) (int64, error) {
+func textFloor(ctx context.Context, q sqlite.Querier, idx issueIndexes, from, where string, args []any) (int64, error) {
 	other := slices.Clone(args)
 	other[15] = ""
-	from = strings.Replace(from, "FROM issues i JOIN", "FROM issues i INDEXED BY issues_created JOIN", 1)
+	from = idx.hint(from, "issues_created")
 	var floor int64
 	err := q.QueryRowContext(ctx, `SELECT i.created_at`+from+where+` AND ?17 = ?17 ORDER BY i.created_at DESC LIMIT 1 OFFSET ?24`,
 		append(other, TextScan-1)...).Scan(&floor)

@@ -70,6 +70,17 @@ func parseSearch(v url.Values) views.SearchParams {
 	return p
 }
 
+// keysNow names the search's projects by their keys now (FR-07.1).
+func (sc scopes) keysNow(ctx context.Context, q sqlite.Querier, p *views.SearchParams) error {
+	if len(p.Projects) == 0 {
+		return nil
+	}
+	keys, err := tracker.KeysNow(ctx, q, sc.ids, p.Projects)
+	slices.Sort(keys)
+	p.Projects = keys
+	return err
+}
+
 // scopes are what a person may search: the projects and the spaces they
 // may read.
 type scopes struct {
@@ -230,7 +241,11 @@ func (s *Server) searchViewOf(ctx context.Context, q sqlite.Querier, actor peopl
 	if err != nil {
 		return live.View{}, err
 	}
-	return s.searchView(sc, parseSearch(v)), nil
+	p := parseSearch(v)
+	if err := sc.keysNow(ctx, q, &p); err != nil {
+		return live.View{}, err
+	}
+	return s.searchView(sc, p), nil
 }
 
 // searchPage is /search?q= (FR-57.2).
@@ -245,6 +260,9 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, func(ctx context.Context, q sqlite.Querier) (Page, error) {
 		sc, err := readableScopes(ctx, q, actor)
 		if err != nil {
+			return Page{}, err
+		}
+		if err := sc.keysNow(ctx, q, &p); err != nil {
 			return Page{}, err
 		}
 		res, err := searchData(ctx, q, sc, p)

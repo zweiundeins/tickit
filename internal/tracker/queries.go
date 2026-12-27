@@ -681,6 +681,9 @@ type BoardView struct {
 	Sprint  *Sprint // the active sprint, whose issues alone the board shows (FR-46.2)
 	Columns []Column
 	Total   int // cards on the board, also those past a column's cap
+	// Filter is what the board reads: the project, the active sprint and
+	// the quick or saved filter, for the issue list of a column.
+	Filter Filter
 	// Rules are the columns a card may go to, by its status (Rules); nil
 	// when the workflow allows every move.
 	Rules map[string][]string
@@ -700,7 +703,7 @@ const (
 // the column's statuses, a JSON list, or its one status, ?26 the
 // project. A column of one status walks issues_project_status_rank in
 // rank order; a done column reads its days by issues_project_resolved.
-func columnRead(count, one, done bool) string {
+func columnRead(idx issueIndexes, count, one, done bool) string {
 	index, cond := "issues_project_status_rank", ` AND i.project_id = ?26 AND i.status IN (SELECT value FROM json_each(?24))`
 	if one {
 		cond = ` AND i.project_id = ?26 AND i.status = ?24`
@@ -708,25 +711,12 @@ func columnRead(count, one, done bool) string {
 	if done {
 		index, cond = "issues_project_resolved", cond+` AND i.resolved_at >= ?27`
 	}
-	from := strings.Replace(cardFrom, "FROM issues i JOIN", "FROM issues i INDEXED BY "+index+" JOIN", 1)
+	from := idx.hint(cardFrom, index)
 	if count {
 		return `SELECT count(*)` + from + filterWhere + cond + ` AND ?17 = ?17 AND ?25 = ?25`
 	}
 	return `SELECT ` + cardColumns + from + filterWhere + cond + ` AND ?17 = ?17 ORDER BY i.rank, i.number LIMIT ?25`
 }
-
-// columnReads are columnRead's texts, by count, one and done, made once.
-var columnReads = func() map[[3]bool]string {
-	m := map[[3]bool]string{}
-	for _, c := range []bool{false, true} {
-		for _, o := range []bool{false, true} {
-			for _, d := range []bool{false, true} {
-				m[[3]bool{c, o, d}] = columnRead(c, o, d)
-			}
-		}
-	}
-	return m
-}()
 
 // doneEarlier says whether a done column has cards resolved before ?27.
 const doneEarlier = `SELECT EXISTS (SELECT 1` + issueFrom + filterWhere + ` AND i.project_id = ?26 AND i.status IN (SELECT value FROM json_each(?24))
@@ -766,12 +756,17 @@ func Board(ctx context.Context, q sqlite.Querier, project string, quick Filter, 
 		b.Sprint = &sprints[0]
 		f.Sprints = []string{sprints[0].ID}
 	}
+	b.Filter = f
 	// A filter by resolution shows what it asks for.
 	since := int64(0)
 	if b.Sprint == nil && f.ResolvedFrom == "" && f.ResolvedTo == "" {
 		since = now.AddDate(0, 0, -DoneDays).UnixMilli()
 	}
 	args := filterArgs([]string{project}, f)
+	idx, err := readIssueIndexes(ctx, q)
+	if err != nil {
+		return b, err
+	}
 	for _, c := range cols {
 		var ids []string
 		done := len(c.Statuses) > 0
@@ -790,14 +785,14 @@ func Board(ctx context.Context, q sqlite.Querier, project string, quick Filter, 
 			in = append(in, since)
 		}
 		if len(ids) > 0 {
-			if c.Cards, err = cards(ctx, q, columnReads[[3]bool{false, len(ids) == 1, cut}], in...); err != nil {
+			if c.Cards, err = cards(ctx, q, columnRead(idx, false, len(ids) == 1, cut), in...); err != nil {
 				return b, err
 			}
 		}
 		c.Count = len(c.Cards)
 		if c.Count > ColumnCap {
 			c.Cards = c.Cards[:ColumnCap]
-			if err := q.QueryRowContext(ctx, columnReads[[3]bool{true, len(ids) == 1, cut}], in...).Scan(&c.Count); err != nil {
+			if err := q.QueryRowContext(ctx, columnRead(idx, true, len(ids) == 1, cut), in...).Scan(&c.Count); err != nil {
 				return b, err
 			}
 		}
@@ -822,7 +817,8 @@ func Board(ctx context.Context, q sqlite.Querier, project string, quick Filter, 
 // SprintCards is a sprint with its issues in rank order.
 type SprintCards struct {
 	Sprint Sprint
-	Cards  []Card
+	Cards  []Card // the first BacklogMax
+	Count  int    // the sprint's issues, those past Cards too
 	Points int
 }
 
@@ -843,7 +839,7 @@ type BacklogView struct {
 func (b BacklogView) More() int { return b.Count - len(b.Cards) }
 
 // The bounds of the backlog (NFR-39): it shows BacklogStep issues in no
-// sprint, and "Show more" as many again, up to BacklogMax; a future
+// sprint, and "Show more" as many again, up to BacklogMax; each future
 // sprint shows BacklogMax at most.
 const (
 	BacklogStep = 200
@@ -851,11 +847,13 @@ const (
 )
 
 // The backlog's reads in rank order: a project's open issues in the
-// future sprints ?2, and those in none of the sprints ?2 (issues_backlog),
-// ?3 at most; and how many of those there are, with their points.
+// future sprint ?2, and those in none of the sprints ?2 (issues_backlog),
+// ?3 at most; and how many of either there are, with their points.
 const (
-	backlogSprints = `SELECT ` + cardColumns + cardFrom + ` WHERE i.project_id = ?1 AND i.deleted_at IS NULL AND i.status_category != 'done'
-		AND i.sprint IN (SELECT value FROM json_each(?2)) ORDER BY i.rank, i.number LIMIT ?3`
+	backlogSprint = `SELECT ` + cardColumns + cardFrom + ` WHERE i.project_id = ?1 AND i.deleted_at IS NULL AND i.status_category != 'done'
+		AND i.sprint = ?2 ORDER BY i.rank, i.number LIMIT ?3`
+	backlogSprintCount = `SELECT count(*), coalesce(sum(i.points), 0) FROM issues i WHERE i.project_id = ?1 AND i.deleted_at IS NULL AND i.status_category != 'done'
+		AND i.sprint = ?2`
 	backlogRest = `SELECT ` + cardColumns + cardFrom + ` WHERE i.project_id = ?1 AND i.deleted_at IS NULL AND i.status_category != 'done'
 		AND i.sprint NOT IN (SELECT value FROM json_each(?2)) ORDER BY i.rank, i.number LIMIT ?3`
 	backlogCount = `SELECT count(*), coalesce(sum(i.points), 0) FROM issues i WHERE i.project_id = ?1 AND i.deleted_at IS NULL AND i.status_category != 'done'
@@ -876,7 +874,7 @@ func Backlog(ctx context.Context, q sqlite.Querier, project string, show int) (B
 	if err != nil {
 		return b, err
 	}
-	var future, planned []string
+	var planned []string
 	for _, s := range sprints {
 		switch s.State {
 		case SprintActive:
@@ -884,20 +882,25 @@ func Backlog(ctx context.Context, q sqlite.Querier, project string, show int) (B
 			planned = append(planned, s.ID)
 		case SprintFuture:
 			b.Sprints = append(b.Sprints, SprintCards{Sprint: s})
-			future = append(future, s.ID)
 			planned = append(planned, s.ID)
 		}
 	}
-	if len(future) > 0 {
-		in, err := cards(ctx, q, backlogSprints, project, jsonList(future), BacklogMax)
-		if err != nil {
+	for i := range b.Sprints {
+		s := &b.Sprints[i]
+		if s.Cards, err = cards(ctx, q, backlogSprint, project, s.Sprint.ID, BacklogMax+1); err != nil {
 			return b, err
 		}
-		for _, c := range in {
-			i := slices.IndexFunc(b.Sprints, func(s SprintCards) bool { return s.Sprint.ID == c.Sprint })
-			b.Sprints[i].Cards = append(b.Sprints[i].Cards, c)
+		if len(s.Cards) > BacklogMax {
+			s.Cards = s.Cards[:BacklogMax]
+			if err := q.QueryRowContext(ctx, backlogSprintCount, project, s.Sprint.ID).Scan(&s.Count, &s.Points); err != nil {
+				return b, err
+			}
+			continue
+		}
+		s.Count = len(s.Cards)
+		for _, c := range s.Cards {
 			if c.Points != nil {
-				b.Sprints[i].Points += *c.Points
+				s.Points += *c.Points
 			}
 		}
 	}

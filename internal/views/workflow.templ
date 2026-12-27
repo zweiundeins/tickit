@@ -1,6 +1,8 @@
 package views
 
 import (
+	"strconv"
+
 	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/ui"
 )
@@ -35,21 +37,21 @@ templ WorkflowRegion(w WorkflowLive) {
 							</td>
 							<td>
 								@ui.Select(ui.SelectProps{ID: "wf-cat-" + st.ID, Size: ui.SizeSM, Options: categoryOptions(st.Category),
-									Disabled: w.ReadOnly, Attrs: merge(templ.Attributes{"aria-label": "Category of " + st.Name, "aria-describedby": "wf-outcome", "data-on:change": wfCategory, "data-saved": string(st.Category), "data-effect": Revert("_wf.op")}, OffKeepFocus("false", Pending("_wf.op")))})
+									Disabled: w.ReadOnly, Attrs: merge(templ.Attributes{"aria-label": "Category of " + st.Name, "aria-describedby": "wf-outcome", "data-on:change": wfCategory, "data-saved": string(st.Category), "data-effect": Revert("_wf.op")}, OffKeepFocus(strconv.FormatBool(w.ReadOnly), Pending("_wf.op")))})
 							</td>
 							<td>
 								@ui.Checkbox(ui.CheckboxProps{ID: "wf-att-" + st.ID, Label: st.Name + " needs attention", HideLabel: true, Checked: st.Attention, Disabled: w.ReadOnly,
-									Attrs: merge(templ.Attributes{"aria-describedby": "wf-outcome", "data-on:change": wfAttention, "data-saved": boolAttr(st.Attention), "data-effect": RevertCheck("_wf.op")}, OffKeepFocus("false", Pending("_wf.op")))})
+									Attrs: merge(templ.Attributes{"aria-describedby": "wf-outcome", "data-on:change": wfAttention, "data-saved": boolAttr(st.Attention), "data-effect": RevertCheck("_wf.op")}, OffKeepFocus(strconv.FormatBool(w.ReadOnly), Pending("_wf.op")))})
 							</td>
 							<td>
 								@ui.Checkbox(ui.CheckboxProps{ID: "wf-drop-" + st.ID, Label: st.Name + " closes issues without doing them", HideLabel: true, Checked: st.Dropped,
 									Disabled: w.ReadOnly || st.Category != tracker.Done && !st.Dropped,
-									Attrs: merge(templ.Attributes{"aria-describedby": "wf-outcome", "data-on:change": wfDropped, "data-saved": boolAttr(st.Dropped), "data-effect": RevertCheck("_wf.op")}, OffKeepFocus("false", Pending("_wf.op")))})
+									Attrs: merge(templ.Attributes{"aria-describedby": "wf-outcome", "data-on:change": wfDropped, "data-saved": boolAttr(st.Dropped), "data-effect": RevertCheck("_wf.op")}, OffKeepFocus(strconv.FormatBool(w.ReadOnly || st.Category != tracker.Done && !st.Dropped), Pending("_wf.op")))})
 							</td>
 							<td class="tk-wf__follows">{ followsText(w, st) }</td>
 							<td>
 								@ui.Select(ui.SelectProps{ID: "wf-col-" + st.ID, Size: ui.SizeSM, Options: columnOptions(w.Columns, st.Column),
-									Disabled: w.ReadOnly, Attrs: merge(templ.Attributes{"aria-label": "Board column of " + st.Name, "aria-describedby": "wf-outcome", "data-on:change": wfMap, "data-saved": st.Column, "data-effect": Revert("_wf.op")}, OffKeepFocus("false", Pending("_wf.op")))})
+									Disabled: w.ReadOnly, Attrs: merge(templ.Attributes{"aria-label": "Board column of " + st.Name, "aria-describedby": "wf-outcome", "data-on:change": wfMap, "data-saved": st.Column, "data-effect": Revert("_wf.op")}, OffKeepFocus(strconv.FormatBool(w.ReadOnly), Pending("_wf.op")))})
 							</td>
 							<td class="tk-num">{ itoa(w.Held[st.ID]) }</td>
 							<td>

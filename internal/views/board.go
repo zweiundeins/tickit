@@ -322,11 +322,16 @@ func laneNote(l Lanes, col tracker.Column) (note, link, href string) {
 	if col.More() == 0 && !col.Earlier {
 		return "", "", ""
 	}
+	f := l.Board.Filter
+	f.Projects = []string{l.Board.Project.Key}
 	var ids []string
 	for _, s := range col.Statuses {
-		ids = append(ids, s.ID)
+		if len(f.Statuses) == 0 || slices.Contains(f.Statuses, s.ID) {
+			ids = append(ids, s.ID)
+		}
 	}
-	q := tracker.Query{Filter: tracker.Filter{Projects: []string{l.Board.Project.Key}, Statuses: ids}, Sort: tracker.Sort{By: tracker.SortRank}}
+	f.Statuses = ids
+	q := tracker.Query{Filter: f, Sort: tracker.Sort{By: tracker.SortRank}}
 	if !col.Since.IsZero() {
 		q.Sort = tracker.Sort{By: tracker.SortResolved, Desc: true}
 		note = "Resolved in the last " + strconv.Itoa(tracker.DoneDays) + " days."

@@ -166,7 +166,7 @@ func TestSearchLive(t *testing.T) {
 	if got := hits(frame); !slices.Contains(got, "WEB-3") || len(got) != 6 {
 		t.Errorf("after the rename: %v", got)
 	}
-	// TICK-24: an issue the results show renders them again, one they do
+	// FR-57.2: an issue the results show renders them again, one they do
 	// not show leaves them be.
 	e.Do(t, tracker.SetPriority{By: e.by(e.bo), Issue: e.ids["WEB-1"], Seen: 1 << 40, Priority: tracker.Critical})
 	if frame := webtest.Next(t, events, `id="search-results"`); !strings.Contains(frame, "Critical") {
@@ -188,7 +188,7 @@ func TestSearchLive(t *testing.T) {
 	}
 }
 
-// TICK-24: past search.Cap hits the counts read "500+", and the pages end
+// FR-57.2: past search.Cap hits the counts read "500+", and the pages end
 // at the cap.
 func TestSearchCapped(t *testing.T) {
 	e := newSearchEnv(t)

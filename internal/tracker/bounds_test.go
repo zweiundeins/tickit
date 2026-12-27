@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/zweiundeins/lith/writer"
+
+	"github.com/zweiundeins/tickit/migrations"
 )
 
 // clones inserts n copies of an issue's projection row, the k-th (from 1)
@@ -62,8 +64,12 @@ func TestTrackerListPlans(t *testing.T) {
 	e := newEnv(t)
 	f := filterArgs([]string{"p"}, Filter{Projects: []string{"WEB"}})
 	with := func(extra ...any) []any { return append(append([]any{}, f...), extra...) }
+	idx, err := readIssueIndexes(ctx, e.DB.R)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, by := range []string{SortCreated, SortUpdated} {
-		from := strings.Replace(issueFrom, "FROM issues i JOIN", "FROM issues i INDEXED BY "+sortIndex[by]+" JOIN", 1)
+		from := idx.hint(issueFrom, sortIndex[by])
 		p := e.Plan(t, pageQuery(from, filterWhere, Sort{By: by, Desc: true}), with(25, 0)...)
 		if !strings.Contains(p, "SCAN i USING INDEX "+sortIndex[by]) || strings.Contains(p, "TEMP B-TREE FOR ORDER BY") {
 			t.Errorf("issue list by %s: %s", by, p)
@@ -73,8 +79,8 @@ func TestTrackerListPlans(t *testing.T) {
 		name, query, index string
 		args               []any
 	}{
-		{"column", columnReads[[3]bool{false, true, false}], "issues_project_status_rank (project_id=? AND status=?)", with("todo", 201, "p")},
-		{"done column", columnReads[[3]bool{false, true, true}], "issues_project_resolved (project_id=? AND status=? AND resolved_at>?)", with("done", 201, "p", 1)},
+		{"column", columnRead(idx, false, true, false), "issues_project_status_rank (project_id=? AND status=?)", with("todo", 201, "p")},
+		{"done column", columnRead(idx, false, true, true), "issues_project_resolved (project_id=? AND status=? AND resolved_at>?)", with("done", 201, "p", 1)},
 		{"backlog", backlogRest, "issues_backlog (project_id=?)", []any{"p", `[]`, 201}},
 		{"comments", commentColumns + ` WHERE subject = 'issue' AND subject_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`, "comments_subject_order (subject_id=?)", []any{"i", 51}},
 	} {
@@ -160,6 +166,11 @@ func TestSearchTextBound(t *testing.T) {
 	}
 	if res.Total != 1 || !res.TextBounded || res.Issues[0].Summary != "A new needle" {
 		t.Errorf("bounded: %d, %v, %+v", res.Total, res.TextBounded, res.Issues)
+	}
+	// FR-52.1: an exact key older than the floor still comes first, and counts.
+	res, err = Search(ctx, e.DB.R, Query{Readable: []string{p}, Filter: Filter{Text: "WEB-1"}})
+	if err != nil || len(res.Issues) == 0 || res.Issues[0].Key != "WEB-1" || res.Total != 1 {
+		t.Errorf("an old exact key: %d, %+v, %v", res.Total, res.Issues, err)
 	}
 	// Other filters still count every issue.
 	if res, _ := Search(ctx, e.DB.R, Query{Readable: []string{p}}); res.Total != CountCap || !res.Capped {
@@ -254,6 +265,33 @@ func TestBacklogBounds(t *testing.T) {
 	}
 }
 
+// FR-45.1, NFR-39: each future sprint shows BacklogMax cards at most,
+// counting the rest, so a full sprint cuts no other.
+func TestBacklogSprintBounds(t *testing.T) {
+	e := newEnv(t)
+	p := e.project("WEB", true)
+	a := e.result(CreateSprint{By: e.by(sunny), Project: p, Name: "A"})["id"]
+	b := e.result(CreateSprint{By: e.by(sunny), Project: p, Name: "B"})["id"]
+	full := e.issue(sunny, CreateIssue{Project: p, Summary: "Full", Points: ptr(1)})
+	e.must(SetSprint{By: e.by(sunny), Issue: full, Seen: 1 << 40, Sprint: a})
+	e.clones(full, BacklogMax, nil)
+	other := e.issue(sunny, CreateIssue{Project: p, Summary: "Other"})
+	e.must(SetSprint{By: e.by(sunny), Issue: other, Seen: 1 << 40, Sprint: b})
+	bl, err := Backlog(ctx, e.DB.R, p, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bl.Sprints) != 2 {
+		t.Fatalf("%d sprints", len(bl.Sprints))
+	}
+	if s := bl.Sprints[0]; len(s.Cards) != BacklogMax || s.Count != BacklogMax+1 || s.Points != BacklogMax+1 {
+		t.Errorf("the full sprint: %d of %d, %d points", len(s.Cards), s.Count, s.Points)
+	}
+	if s := bl.Sprints[1]; len(s.Cards) != 1 || s.Count != 1 || s.Cards[0].ID != other {
+		t.Errorf("the other sprint: %d of %d", len(s.Cards), s.Count)
+	}
+}
+
 // FR-65.2, NFR-39: an issue's page reads its newest comments, oldest
 // first, and how many it has.
 func TestNewestComments(t *testing.T) {
@@ -272,5 +310,80 @@ func TestNewestComments(t *testing.T) {
 	}
 	if list, total, _ := NewestComments(ctx, e.DB.R, i, 50); total != 7 || len(list) != 7 {
 		t.Errorf("all: %d of %d", len(list), total)
+	}
+}
+
+// NFR-39: a database without 104's indexes (migrated past 104 by a build
+// without it) still reads its board and lists, and migration 107 adds them.
+func TestMissingListIndexes(t *testing.T) {
+	e := newEnv(t)
+	p := e.project("WEB", true)
+	e.issue(sunny, CreateIssue{Project: p, Summary: "First"})
+	drop := []string{"issues_project_status_rank", "issues_project_resolved", "issues_backlog", "issues_updated", "comments_subject_order"}
+	e.must(writer.Func(func(tx *writer.Tx) error {
+		for _, x := range drop {
+			if _, err := tx.Exec(`DROP INDEX ` + x); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(`CREATE INDEX issues_project_status ON issues (project_id, status)`)
+		return err
+	}))
+	if _, err := Board(ctx, e.DB.R, p, Filter{}, e.now); err != nil {
+		t.Errorf("the board without its index: %v", err)
+	}
+	if _, err := Search(ctx, e.DB.R, Query{Readable: []string{p}, Sort: Sort{By: SortUpdated, Desc: true}}); err != nil {
+		t.Errorf("the list by update without its index: %v", err)
+	}
+	sqlText, err := migrations.FS.ReadFile("107_tracker_list_indexes_again.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.must(writer.Func(func(tx *writer.Tx) error {
+		_, err := tx.Exec(string(sqlText))
+		return err
+	}))
+	for _, x := range append(drop, "-issues_project_status") {
+		want := "1"
+		if x[0] == '-' {
+			x, want = x[1:], "0"
+		}
+		if got := e.row(`SELECT count(*) FROM sqlite_schema WHERE type = 'index' AND name = ?`, x); got != want {
+			t.Errorf("after 107, %s of %s", got, x)
+		}
+	}
+}
+
+// FR-43, FR-40.5: the counts without a quick filter cut old done issues
+// only in a column of done statuses alone, as the board does, so a
+// column that mixes Done with another status counts them.
+func TestBoardCountsMixedColumn(t *testing.T) {
+	e := newEnv(t)
+	p := e.project("WEB", true)
+	start := e.now
+	e.issue(sunny, CreateIssue{Project: p, Summary: "Done long ago", Status: StatusDone})
+	e.now = start.AddDate(0, 0, 20)
+	e.issue(sunny, CreateIssue{Project: p, Summary: "To do"})
+	e.must(MapStatus{By: e.by(admin), Project: p, Status: StatusDone, Column: StatusToDo})
+	b, err := Board(ctx, e.DB.R, p, Filter{}, e.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var since time.Time
+	want := map[string]int{}
+	for _, c := range b.Columns {
+		if !c.Since.IsZero() {
+			since = c.Since
+		}
+		if c.Count > 0 {
+			want[c.ID] = c.Count
+		}
+	}
+	if since.IsZero() || want[StatusToDo] != 2 {
+		t.Fatalf("the board: since %v, %v", since, want)
+	}
+	got, err := BoardCounts(ctx, e.DB.R, p, since)
+	if err != nil || got[StatusToDo] != want[StatusToDo] {
+		t.Errorf("counts %v, the board %v, %v", got, want, err)
 	}
 }

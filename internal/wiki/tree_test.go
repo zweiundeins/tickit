@@ -11,7 +11,7 @@ import (
 	"github.com/zweiundeins/lith/writer"
 )
 
-// FR-78.1, TICK-24: a page's tree reads the top level, its ancestors'
+// FR-78.1, NFR-39: a page's tree reads the top level, its ancestors'
 // children and the home page's, and of the closed branches only whether
 // they have pages; the revision follows every change to the tree.
 func TestTreeOf(t *testing.T) {
@@ -87,7 +87,7 @@ func TestTreeOf(t *testing.T) {
 	step("a new page", true, func() { e.page(sunny, CreatePage{Space: sp, Parent: a11, Title: "A112"}) })
 }
 
-// TICK-24: the tree's reads go through indexes.
+// FR-78, NFR-39: the tree's reads go through indexes.
 func TestTreePlans(t *testing.T) {
 	e := newEnv(t)
 	sp, home := e.space("ENG", true)
@@ -110,8 +110,9 @@ func TestTreePlans(t *testing.T) {
 	}
 }
 
-// TICK-24: a page's history and comments read their newest Shown and say
-// there are more; ClampShown keeps a count to steps of Shown.
+// FR-87.2, FR-90.2: a page's history and comments read their newest
+// Shown and say there are more; ClampShown keeps a count to steps of
+// Shown.
 func TestShown(t *testing.T) {
 	e := newEnv(t)
 	sp, _ := e.space("ENG", true)
@@ -177,7 +178,8 @@ func TestShown(t *testing.T) {
 	}
 }
 
-// TICK-24: the reads of a page's history and comments go through indexes.
+// FR-87.2, FR-90.2, NFR-39: the reads of a page's history and comments
+// go through indexes.
 func TestShownPlans(t *testing.T) {
 	e := newEnv(t)
 	for _, c := range []struct {

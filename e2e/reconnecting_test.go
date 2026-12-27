@@ -41,7 +41,8 @@ func TestReconnectingNotice(t *testing.T) {
 		}
 	}()
 	p.Eval(t, reopen+`, true`, nil)
-	p.Until(t, `!`+notice+`.hidden && `+text+` === 'Reconnecting…'`)
+	// MP-10.1: at once, a bound the test proves.
+	p.Wait(t, `!`+notice+`.hidden && `+text+` === 'Reconnecting…'`, 3*time.Second)
 	time.Sleep(time.Second) // a heartbeat or a retry must not hide it while the stream is down
 	p.Wait(t, `!`+notice+`.hidden`, time.Second)
 

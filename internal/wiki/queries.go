@@ -376,7 +376,7 @@ type VersionInfo struct {
 }
 
 // A page shows its newest versions and comments in steps of Shown, at
-// most MaxShown (TICK-24).
+// most MaxShown (FR-87.2, FR-90.2).
 const (
 	Shown    = 50
 	MaxShown = 1000

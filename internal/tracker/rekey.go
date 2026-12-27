@@ -2,7 +2,9 @@ package tracker
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -160,4 +162,26 @@ func IssueCount(ctx context.Context, q sqlite.Querier, project string) (int, err
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM issues WHERE project_id = ? AND deleted_at IS NULL`, project).Scan(&n)
 	return n, err
+}
+
+// KeysNow gives each key of a project among readable that had it before
+// its key now (FR-07.1), so a filter or a search of an old key shows the
+// project under its key now; other keys stay as they are.
+func KeysNow(ctx context.Context, q sqlite.Querier, readable, keys []string) ([]string, error) {
+	var out []string
+	for _, k := range keys {
+		var now string
+		err := q.QueryRowContext(ctx, `SELECT p.key FROM scope_keys k JOIN projects p ON p.id = k.scope_id
+			WHERE k.kind = 'project' AND k.key = ? AND p.id IN (SELECT value FROM json_each(?))`, k, jsonList(readable)).Scan(&now)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			now = k
+		case err != nil:
+			return nil, err
+		}
+		if !slices.Contains(out, now) {
+			out = append(out, now)
+		}
+	}
+	return out, nil
 }

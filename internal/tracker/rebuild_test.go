@@ -186,6 +186,7 @@ func TestRebuild(t *testing.T) {
 	if got := e.descHead(web2); got != head {
 		t.Errorf("the description rebuilt %q, was %q", got, head)
 	}
+	e.readsAfterRebuild(t)
 	var missing int
 	e.View(t, func(tx *sql.Tx) error {
 		return tx.QueryRow(`SELECT count(*) FROM lith_events WHERE stream IN ('project', 'issue', 'comment', 'issuedoc')
@@ -193,6 +194,41 @@ func TestRebuild(t *testing.T) {
 	})
 	if missing != 0 {
 		t.Errorf("FR-155.1: %d events lack an actor, an op or a time", missing)
+	}
+}
+
+// readsAfterRebuild runs the board and the lists that walk an index of
+// issues, which a rebuild renamed to x__vN (FR-155.2, NFR-39).
+func (e *searchEnv) readsAfterRebuild(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	var renamed int
+	e.View(t, func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'issues' AND name LIKE '%\_\_v%' ESCAPE '\'`).Scan(&renamed)
+	})
+	if renamed == 0 {
+		t.Fatal("the rebuild renamed no index of issues: the test covers too little")
+	}
+	b, err := Board(ctx, e.DB.R, e.web, Filter{}, e.now)
+	if err != nil || len(b.Columns) == 0 {
+		t.Errorf("the board after a rebuild: %d columns, %v", len(b.Columns), err)
+	}
+	if _, err := Board(ctx, e.DB.R, e.web, Filter{Text: "login"}, e.now); err != nil {
+		t.Errorf("the filtered board after a rebuild: %v", err)
+	}
+	readable := []string{e.web, e.app}
+	for i, q := range []Query{
+		{Readable: readable},
+		{Readable: readable, Sort: Sort{By: SortUpdated, Desc: true}},
+		{Readable: readable, Filter: Filter{Text: "login"}},
+		{Readable: readable, Me: sunny.ID, Filter: Filter{Assignees: []string{Me}}},
+	} {
+		if _, err := Search(ctx, e.DB.R, q); err != nil {
+			t.Errorf("search %d after a rebuild: %v", i, err)
+		}
+		if _, _, err := SearchAfter(ctx, e.DB.R, q, nil, 10); err != nil {
+			t.Errorf("search %d by keyset after a rebuild: %v", i, err)
+		}
 	}
 }
 

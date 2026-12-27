@@ -551,7 +551,11 @@ templ AdminCategoriesTable(c AdminCategories) {
 							<td class="tk-admin__name">{ r.Name }</td>
 							<td class="tk-grow tk-admin__wide muted">{ r.Description }</td>
 							<td class="tk-num">
-								<a href={ templ.SafeURL("/projects?category=" + r.ID) } aria-label={ projectsIn(r) }>{ strconv.Itoa(r.Projects) }</a>
+								if r.Projects > 0 {
+									<a href={ templ.SafeURL("/projects?category=" + r.ID) } aria-label={ projectsIn(r) }>{ strconv.Itoa(r.Projects) }</a>
+								} else {
+									<span aria-label={ projectsIn(r) }>0</span>
+								}
 							</td>
 							<td class="tk-admin__actions">
 								@ui.Button(ui.ButtonProps{Label: "Edit " + r.Name, Icon: "edit", IconOnly: true, Variant: ui.Ghost, Size: ui.SizeSM,

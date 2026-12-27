@@ -34,6 +34,8 @@ func TestWorkflowRuleLive(t *testing.T) {
 	})()`, nil)
 	admin.Wait(t, `location.pathname === '/projects/WEB/settings' && document.querySelector('#wf-statuses tr[data-status="done"]') !== null`, 5*time.Second)
 	admin.Eval(t, `(location.hash = 'workflow-and-board', true)`, nil)
+	// FR-157.10: the Dropped box is live for a Done status alone.
+	admin.Wait(t, `document.getElementById('wf-drop-blocked').disabled && !document.getElementById('wf-drop-done').disabled`, 2*time.Second)
 
 	board := boardPage(t, b, e.URL+"/projects/WEB/board", 1600, 1000)
 	key := pr.Keys[1] // in To Do
