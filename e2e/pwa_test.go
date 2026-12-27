@@ -3,9 +3,15 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -134,4 +140,45 @@ func TestAppSafeArea(t *testing.T) {
 	if errs := p.Errors(); len(errs) > 0 {
 		t.Errorf("errors: %v", errs)
 	}
+}
+
+// FR-160.5: behind a proxy, a stopped server answers 502 or 504 rather
+// than refusing the connection; a navigation shows the offline page then,
+// which reloads once the server answers, while tickit's own 503 passes.
+func TestOfflineBehindProxy(t *testing.T) {
+	browsertest.SkipFirefox(t, "the service worker test runs in Chromium")
+	e := webtest.Start(t)
+	target, _ := url.Parse(e.URL)
+	var down atomic.Int32
+	rp := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) { r.SetURL(target); r.Out.Host = r.In.Host }, FlushInterval: -1}
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if code := int(down.Load()); code != 0 {
+			if code == http.StatusServiceUnavailable {
+				w.Header().Set("Content-Type", "text/html")
+				w.WriteHeader(code)
+				io.WriteString(w, "<!doctype html><title>reset</title><h1>Resetting</h1>")
+				return
+			}
+			w.WriteHeader(code) // Caddy's reverse_proxy without handle_errors: an empty body
+			return
+		}
+		rp.ServeHTTP(w, r)
+	}))
+	t.Cleanup(proxy.Close)
+
+	b := browsertest.Start(t)
+	p := b.NewPage(t, 390, 844)
+	p.Navigate(t, proxy.URL+"/")
+	p.Wait(t, `navigator.serviceWorker.controller !== null`, 10*time.Second)
+	for _, code := range []int32{http.StatusBadGateway, http.StatusGatewayTimeout} {
+		down.Store(code)
+		p.Navigate(t, proxy.URL+"/projects")
+		p.Wait(t, `document.querySelector('h1')?.textContent === 'You are offline.'`, 10*time.Second)
+		down.Store(0)
+		p.Wait(t, `location.pathname === '/projects' && document.querySelector('h1')?.textContent !== 'You are offline.' && !!document.getElementById('stream')`, 15*time.Second)
+	}
+	down.Store(http.StatusServiceUnavailable)
+	p.Navigate(t, proxy.URL+"/projects")
+	p.Wait(t, `document.querySelector('h1')?.textContent === 'Resetting'`, 10*time.Second)
+	down.Store(0)
 }

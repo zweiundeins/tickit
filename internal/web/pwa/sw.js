@@ -35,14 +35,13 @@ self.addEventListener('fetch', (e) => {
 })
 
 // page is a navigation from the network, or the offline page without one.
+// A proxy's 502 or 504 means the same (FR-160.5); tickit's own 503 passes.
 async function page(e) {
 	try {
-		const pre = await e.preloadResponse
-		if (pre) return pre
-		return await fetch(e.request)
-	} catch (err) {
-		return (await caches.match(OFFLINE, { cacheName: CACHE })) || Response.error()
-	}
+		const res = (await e.preloadResponse) || (await fetch(e.request))
+		if (res.status !== 502 && res.status !== 504) return res
+	} catch (err) {}
+	return (await caches.match(OFFLINE, { cacheName: CACHE })) || Response.error()
 }
 
 // asset is a static file from the cache, else from the network, kept when
