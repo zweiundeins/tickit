@@ -343,10 +343,8 @@ func TestVerify(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if breakIt { // the replica cannot be read, nor written by the snapshot after Attach
-			if err := os.Chmod(filepath.Join(rep, "tickit"), 0); err != nil {
-				t.Fatal(err)
-			}
+		if breakIt { // a file in the replica's place, which root cannot read as one either
+			replaceWithFile(t, filepath.Join(rep, "tickit"))
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})
@@ -364,9 +362,6 @@ func TestVerify(t *testing.T) {
 		}
 		cancel()
 		<-done
-		if err := os.Chmod(filepath.Join(rep, "tickit"), 0o700); err != nil {
-			t.Fatal(err)
-		}
 		detach(context.Background())
 		db.Close()
 		return log.String()
@@ -381,6 +376,25 @@ func TestVerify(t *testing.T) {
 			t.Errorf("log:\n%s", log)
 		}
 	})
+}
+
+// replaceWithFile puts an empty file where the directory dir was, again
+// should the snapshot after Attach make the directory meanwhile.
+func replaceWithFile(t *testing.T, dir string) {
+	t.Helper()
+	for i := 0; ; i++ {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
+		}
+		err := os.WriteFile(dir, nil, 0o600)
+		if err == nil {
+			return
+		}
+		if i == 50 {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // NFR-73.7: the demo's nightly reset and demo unmark run with replication
