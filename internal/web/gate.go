@@ -35,7 +35,7 @@ const PublicView = "public:"
 
 // publicRoutes answer a visitor.
 var publicRoutes = map[string]bool{
-	"GET /login": true, "HEAD /login": true, "GET /privacy": true, "HEAD /privacy": true, "GET /robots.txt": true,
+	"GET /login": true, "HEAD /login": true, "GET /privacy": true, "HEAD /privacy": true, "GET /robots.txt": true, "HEAD /robots.txt": true,
 	"POST /cmd/login": true, "POST /pace": true, "POST /ack": true, "POST /alive": true,
 }
 

@@ -101,7 +101,7 @@ var patternArg = regexp.MustCompile(`\{[^}]*\}`)
 // DM-14.1, DM-14.2: without the demo, a visitor without a login gets 303
 // to the login page for every document, a frame that loads the page
 // again for every stream of every view kind, and 401 for every action;
-// only the login and privacy pages, robots.txt, the static files and the
+// only the login and privacy pages, robots.txt (HEAD too), the static files and the
 // installed app's files (FR-160.6) answer. Nothing is written, no guest's row the least.
 func TestPrivateVisitor(t *testing.T) {
 	e := startPrivate(t)
@@ -119,6 +119,14 @@ func TestPrivateVisitor(t *testing.T) {
 		case public[u], strings.HasPrefix(u, "/static/"):
 			if res.StatusCode == http.StatusSeeOther || res.StatusCode == http.StatusUnauthorized {
 				t.Errorf("GET %s: %d", u, res.StatusCode)
+			}
+			head, err := c.Head(e.URL + u)
+			if err != nil {
+				t.Fatal(err)
+			}
+			head.Body.Close()
+			if head.StatusCode != res.StatusCode {
+				t.Errorf("HEAD %s: %d, GET %d", u, head.StatusCode, res.StatusCode)
 			}
 		case strings.HasPrefix(u, "/stream"):
 			// below
