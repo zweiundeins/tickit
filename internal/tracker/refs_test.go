@@ -153,7 +153,7 @@ func TestRefs(t *testing.T) {
 		t.Errorf("IssueByRef: %+v %v", i, err)
 	}
 	e.must(UpdateIssue{By: e.by(admin), Issue: b, Seen: AnyVersion, Edits: []FieldEdit{{Field: FieldRef}}})
-	if s := e.state(b); s.Ref != "" || e.row(`SELECT ref FROM issues WHERE id = ?`, b) != "" {
+	if s := e.state(b); s.Ref != "" || e.row(`SELECT ref IS NULL FROM issues WHERE id = ?`, b) != "1" {
 		t.Errorf("a cleared ref: %+v", s.Ref)
 	}
 	if h := e.history(b); !strings.Contains(strings.Join(h, ","), "ref by "+admin.ID) {
