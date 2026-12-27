@@ -35,9 +35,11 @@ func NewWorkflow(w Workflow) (Workflow, error) {
 		id := strings.TrimSpace(st.ID)
 		switch {
 		case id == "":
-			if id = newStatusID(s, name); columnLike(id) {
+			if id = newStatusID(s, name); ColumnLike(id) {
 				id = newStatusID(s, "status "+name)
 			}
+		case ColumnLike(id):
+			return Workflow{}, tabs.Refuse("statuses", "A status's id is not c and a number, which board columns have: "+id+" is.")
 		case !validStatusID(id):
 			return Workflow{}, tabs.Refuse("statuses", "A status's id has 1 to 40 lower-case letters, digits and dashes: "+id+" has not.")
 		default:
@@ -79,10 +81,10 @@ func validStatusID(id string) bool {
 			return false
 		}
 	}
-	return id != "" && !columnLike(id)
+	return id != "" && !ColumnLike(id)
 }
 
-// columnLike reports whether id has the form of a column's id: "c12".
-func columnLike(id string) bool {
+// ColumnLike reports whether id has the form of a column's id: "c12".
+func ColumnLike(id string) bool {
 	return len(id) > 1 && id[0] == 'c' && strings.Trim(id[1:], "0123456789") == ""
 }

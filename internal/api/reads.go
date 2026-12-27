@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
@@ -154,7 +155,7 @@ var issueParams = []string{"project", "type", "status", "category", "priority", 
 var listParams = []string{"project", "type", "status", "category", "priority", "assignee", "reporter", "label", "component", "sprint", "parent", "ref", "session"}
 
 func (s *Svc) Issues(ctx context.Context, c Caller, in IssueQuery) (IssuePage, error) {
-	for name := range in.Params {
+	for _, name := range slices.Sorted(maps.Keys(in.Params)) {
 		if !slices.Contains(issueParams, name) {
 			return IssuePage{}, invalid(name, "The issue list has no parameter "+name+".")
 		}
@@ -218,7 +219,12 @@ func (s *Svc) Issues(ctx context.Context, c Caller, in IssueQuery) (IssuePage, e
 // person reads. Empty values are left out.
 func (r *reader) issueParams(in url.Values) (url.Values, error) {
 	out := url.Values{}
-	for name, vs := range in {
+	// In issueParams' order, so the first bad parameter is always the same one.
+	for _, name := range issueParams {
+		vs, ok := in[name]
+		if !ok {
+			continue
+		}
 		var vals []string
 		for _, v := range vs {
 			if strings.TrimSpace(v) != "" {
@@ -273,40 +279,36 @@ func (r *reader) issueParams(in url.Values) (url.Values, error) {
 	return out, nil
 }
 
-// statusIDs are the ids of statuses named by id or by name, as a
-// transition takes them (statusID), in the projects the person reads.
+// statusIDs are the statuses named by id or by name, resolved in each
+// project the person reads as a transition resolves them (statusID): an
+// id first, else a name in any case. Each is "<project>:<status>", so a
+// status of one project never selects another's of the same id.
 func (r *reader) statusIDs(vals []string, bad func(string) error) ([]string, error) {
-	var all []tracker.WorkflowStatus
+	var out []string
+	matched := make([]bool, len(vals))
 	for _, p := range r.readable {
 		sts, err := tracker.Statuses(r.ctx, r.q, p)
 		if err != nil {
 			return nil, err
 		}
-		all = append(all, sts...)
+		for i, v := range vals {
+			v = strings.TrimSpace(v)
+			j := slices.IndexFunc(sts, func(st tracker.WorkflowStatus) bool { return st.ID == v })
+			if j < 0 {
+				j = slices.IndexFunc(sts, func(st tracker.WorkflowStatus) bool { return strings.EqualFold(st.Name, v) })
+			}
+			if j < 0 {
+				continue
+			}
+			matched[i] = true
+			if pair := p + ":" + sts[j].ID; !slices.Contains(out, pair) {
+				out = append(out, pair)
+			}
+		}
 	}
-	var out []string
-	for _, v := range vals {
-		v = strings.TrimSpace(v)
-		var ids []string
-		for _, st := range all {
-			if st.ID == v {
-				ids = append(ids, st.ID)
-			}
-		}
-		if len(ids) == 0 {
-			for _, st := range all {
-				if strings.EqualFold(st.Name, v) {
-					ids = append(ids, st.ID)
-				}
-			}
-		}
-		if len(ids) == 0 {
-			return nil, bad(v)
-		}
-		for _, id := range ids {
-			if !slices.Contains(out, id) {
-				out = append(out, id)
-			}
+	for i, v := range vals {
+		if !matched[i] {
+			return nil, bad(strings.TrimSpace(v))
 		}
 	}
 	return out, nil

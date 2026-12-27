@@ -402,7 +402,11 @@ var addStatusDecider = projectDecider(func(c addStatus, s ProjectState) ([]Proje
 	if c.Dropped && c.Category != Done {
 		return nil, errDroppedNotDone
 	}
-	st := Status{ID: newStatusID(s, name), Name: name, Category: c.Category, Attention: c.Attention, Dropped: c.Dropped}
+	id := newStatusID(s, name)
+	if ColumnLike(id) { // as NewWorkflow names it
+		id = newStatusID(s, "status "+name)
+	}
+	st := Status{ID: id, Name: name, Category: c.Category, Attention: c.Attention, Dropped: c.Dropped}
 	*c.id = st.ID
 	if c.Column != "" {
 		if _, ok := s.Column(c.Column); !ok {

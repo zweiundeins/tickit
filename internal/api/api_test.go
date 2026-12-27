@@ -14,10 +14,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zweiundeins/lith/writer"
+
+	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/api"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/web/webtest"
+	"github.com/zweiundeins/tickit/internal/wiki"
 )
 
 // FR-151.1: without -api every path under /api/ answers 404, and no
@@ -429,8 +433,18 @@ func TestAPIIssuePaging(t *testing.T) {
 			t.Errorf("%s: %d %s", q, res.StatusCode, body)
 		}
 	}
+	// More issues than a page holds, so the clamp has something to cut.
+	w.e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		for i := range api.MaxIssues + 1 {
+			cmd := tracker.CreateIssue{By: w.by("owner"), Project: w.ids["opn"], Type: tracker.Task, Summary: fmt.Sprintf("Bulk %d", i)}
+			if err := cmd.Apply(tx); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
 	w.get("/api/v1/issues?limit=500", tokOwner, 200, &p)
-	if len(p.Issues) > 100 {
+	if len(p.Issues) != api.MaxIssues || p.Next == "" {
 		t.Errorf("limit 500 gives %d", len(p.Issues))
 	}
 }
@@ -471,8 +485,8 @@ func TestAPIActivity(t *testing.T) {
 		t.Fatalf("a page: %d %+v", len(a.Changes), a.Changes[:1])
 	}
 	w.get("/api/v1/activity?cursor="+a.Next, tokOwner, 200, &b)
-	if len(b.Changes) != 161 && len(b.Changes) != 100 {
-		t.Logf("second page: %d", len(b.Changes))
+	if len(b.Changes) != 100 {
+		t.Errorf("second page: %d changes, not 100", len(b.Changes))
 	}
 	total := 100
 	for cur := a.Next; ; {
@@ -647,6 +661,8 @@ func TestAPIIdempotency(t *testing.T) {
 func TestAPIIssueFilters(t *testing.T) {
 	w := newWorld(t, worldOptions{})
 	w.e.Do(t, tracker.SetStatus{By: w.by("owner"), Issue: w.ids["story"], Seen: tracker.AnyVersion, Status: "inprogress"})
+	w.e.Do(t, tracker.SetStatus{By: w.by("owner"), Issue: w.ids["sec1"], Seen: tracker.AnyVersion, Status: "inprogress"})
+	w.e.Do(t, tracker.RenameStatus{By: w.by("owner"), Project: w.ids["sec"], Status: "inprogress", Name: "QA"})
 	keys := func(q string) []string {
 		t.Helper()
 		var page api.IssuePage
@@ -669,6 +685,9 @@ func TestAPIIssueFilters(t *testing.T) {
 		"project=OPN&assignee=" + w.p["owner"].ID:    {"OPN-2"},
 		"project=OPN&reporter=me&type=epic":          {"OPN-1"},
 		"project=OPN&q=":                             {"OPN-1", "OPN-2"},
+		// A status is resolved in each project: SEC's QA is not OPN's In Progress.
+		"status=QA":         {"SEC-1"},
+		"status=inprogress": {"OPN-2", "SEC-1"},
 	} {
 		if got := keys(q); !slices.Equal(got, want) {
 			t.Errorf("%s: %v, want %v", q, got, want)
@@ -753,11 +772,23 @@ func TestAPIWriteBodies(t *testing.T) {
 		{"PATCH", "/api/v1/issues/OPN-2", `null`, ""},
 		{"POST", "/api/v1/issues/OPN-2/transitions", `{"status":1}`, "status"},
 		{"POST", "/api/v1/issues/OPN-2/links", `{"kind":"blocks","issue":"OPN-1"} {}`, ""},
+		{"POST", "/api/v1/issues/OPN-2/links", `{"kind":"blocks","issue":"OPN-1"}}`, ""},
+		{"POST", "/api/v1/issues/OPN-2/links", `{"kind":"blocks","issue":"OPN-1"}]`, ""},
 	} {
 		res, b := w.call(c.method, c.path, tokOwner, c.body)
 		if e := errorOf(t, b); res.StatusCode != http.StatusBadRequest || e.Code != api.CodeInvalid || e.Field != c.field {
 			t.Errorf("%s %s %s: %d %s", c.method, c.path, c.body, res.StatusCode, b)
 		}
+	}
+	// FR-151.8: a body that is no object says so.
+	for _, body := range []string{`[1]`, `[]`, `"text"`, `3`} {
+		if _, b := w.call("POST", "/api/v1/issues", tokOwner, body); errorOf(t, b).Message != "The body is not a JSON object." {
+			t.Errorf("%s: %s", body, b)
+		}
+	}
+	// FR-151.9: a trailing bracket makes another body for a key.
+	if api.CanonicalHash([]byte(`{"a":1}}`)) == api.CanonicalHash([]byte(`{"a":1}`)) {
+		t.Error("a trailing } hashes as the body without it")
 	}
 	// FR-151.7: If-Match is the strong ETag; the version bare passes too,
 	// as MCP sends it.
@@ -894,4 +925,157 @@ func TestAPICreateProject(t *testing.T) {
 	if count() != n {
 		t.Errorf("a refused create stored a project: %d, not %d", count(), n)
 	}
+}
+
+// FR-151.9: a write whose answer could not be kept is not run again for
+// its key: the retry answers 409 and changes nothing.
+func TestAPIIdempotencyLostAnswer(t *testing.T) {
+	w := newWorld(t, worldOptions{})
+	w.e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		_, err := tx.Exec(`CREATE TRIGGER lose_answer BEFORE INSERT ON api_idempotency WHEN NEW.status <> 0 BEGIN SELECT RAISE(ABORT, 'lost'); END;
+			CREATE TRIGGER lose_answer2 BEFORE UPDATE ON api_idempotency WHEN NEW.status <> 0 BEGIN SELECT RAISE(ABORT, 'lost'); END`)
+		return err
+	}))
+	body := `{"project":"OPN","type":"task","summary":"Lost answer"}`
+	if res, b := w.call("POST", "/api/v1/issues", tokOwner, body, "Idempotency-Key", "lost-1"); res.StatusCode != 500 {
+		t.Fatalf("the first call: %d %s", res.StatusCode, b)
+	}
+	res, b := w.call("POST", "/api/v1/issues", tokOwner, body, "Idempotency-Key", "lost-1")
+	if res.StatusCode != http.StatusConflict {
+		t.Errorf("the retry: %d %s", res.StatusCode, b)
+	}
+	var n int
+	w.e.DB.R.QueryRow(`SELECT count(*) FROM issues WHERE summary = 'Lost answer'`).Scan(&n)
+	if n != 1 {
+		t.Errorf("%d issues, want 1", n)
+	}
+}
+
+// FR-151.5: unlinking with the inverse of a stored link changes nothing;
+// a kind whose sides read alike unlinks from either side.
+func TestAPIUnlinkInverse(t *testing.T) {
+	w := newWorld(t, worldOptions{})
+	var a, b api.Issue
+	w.want(201, &a, "POST", "/api/v1/issues", tokOwner, `{"project":"OPN","type":"task","summary":"A"}`)
+	w.want(201, &b, "POST", "/api/v1/issues", tokOwner, `{"project":"OPN","type":"task","summary":"B"}`)
+	has := func(key, kind, other string) bool {
+		var is api.Issue
+		w.get("/api/v1/issues/"+key, tokOwner, 200, &is)
+		return slices.Contains(is.Links, api.IssueLink{Kind: kind, Issue: other})
+	}
+	links := "/api/v1/issues/" + a.Key + "/links"
+	w.want(201, nil, "POST", links, tokOwner, `{"kind":"blocks","issue":"`+b.Key+`"}`)
+	w.want(200, nil, "DELETE", links, tokOwner, `{"kind":"is blocked by","issue":"`+b.Key+`"}`)
+	if !has(a.Key, "blocks", b.Key) || !has(b.Key, "is blocked by", a.Key) {
+		t.Error("unlinking the inverse removed the link")
+	}
+	w.want(200, nil, "DELETE", links, tokOwner, `{"kind":"blocks","issue":"`+b.Key+`"}`)
+	if has(a.Key, "blocks", b.Key) || has(b.Key, "is blocked by", a.Key) {
+		t.Error("the link stays")
+	}
+	w.want(201, nil, "POST", links, tokOwner, `{"kind":"relates to","issue":"`+b.Key+`"}`)
+	w.want(200, nil, "DELETE", "/api/v1/issues/"+b.Key+"/links", tokOwner, `{"kind":"relates to","issue":"`+a.Key+`"}`)
+	if has(a.Key, "relates to", b.Key) {
+		t.Error("relates to stays when unlinked from the other side")
+	}
+}
+
+type failingSvc struct{ *api.Svc }
+
+func (s failingSvc) CreateIssue(context.Context, api.Caller, api.NewIssue) (api.Issue, error) {
+	return api.Issue{}, fmt.Errorf("disk on fire")
+}
+
+// FR-151.8: a write's failure of the server answers a bare 500, and the log
+// says what failed.
+func TestAPIWriteFailureLogged(t *testing.T) {
+	w := newWorld(t, worldOptions{service: func(s *api.Svc) api.Service { return failingSvc{s} }})
+	res, b := w.call("POST", "/api/v1/issues", tokOwner, `{"project":"OPN","type":"task","summary":"x"}`)
+	if res.StatusCode != 500 || strings.Contains(b, "disk") {
+		t.Errorf("%d %s", res.StatusCode, b)
+	}
+	if !strings.Contains(w.e.Logs(), `err="disk on fire"`) {
+		t.Errorf("the failure is not logged:\n%s", w.e.Logs())
+	}
+}
+
+// FR-151.3: a write without the right answers 403 before the API checks
+// the description's exactness, a page's body or a parent.
+func TestAPIRightBeforeRefusal(t *testing.T) {
+	w := pageWorld(t)
+	ghost := json.RawMessage(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"mention","attrs":{"personId":"a-00000000-0000-7000-8000-000000000000","label":"Ghost"}}]}]}`)
+	w.e.Do(t, tracker.SetDescription{By: w.by("owner"), Issue: w.ids["sec1"], Description: ghost})
+	w.e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		return access.SetMember(tx, access.ProjectScope(w.ids["sec"]), w.p["member"].ID, access.Viewer, w.p["owner"].ID, time.Now())
+	}))
+	for _, body := range []string{`{"description":"Mine"}`, `{"parent":"NOPE-1"}`} {
+		if res, b := w.call("PATCH", "/api/v1/issues/SEC-1", tokMember, body); res.StatusCode != 403 {
+			t.Errorf("%s by a reader: %d %s", body, res.StatusCode, b)
+		}
+	}
+	w.e.Do(t, wiki.SetDocument{By: w.by("owner"), Page: w.ids["plans"], Doc: ghost})
+	for _, h := range [][]string{nil, {"If-Match", `"0"`}} {
+		if res, b := w.call("PUT", "/api/v1/pages/"+w.ids["plans"], tokMember, `{"body":"Plain"}`, h...); res.StatusCode != 403 {
+			t.Errorf("a reader's PUT %v: %d %s", h, res.StatusCode, b)
+		}
+	}
+}
+
+type closedSvc struct{ *api.Svc }
+
+func (s closedSvc) CreateIssue(context.Context, api.Caller, api.NewIssue) (api.Issue, error) {
+	return api.Issue{}, fmt.Errorf("create: %w", writer.ErrClosed)
+}
+
+// FR-151.8: a write the stopping server did not take answers 503 with
+// Retry-After, as the pages' actions do, so a client retries it.
+func TestAPIWriteWhileStopping(t *testing.T) {
+	w := newWorld(t, worldOptions{service: func(s *api.Svc) api.Service { return closedSvc{s} }})
+	for _, key := range []string{"", "stop-1"} {
+		res, b := w.call("POST", "/api/v1/issues", tokOwner, `{"project":"OPN","type":"task","summary":"x"}`, "Idempotency-Key", key)
+		if res.StatusCode != 503 || res.Header.Get("Retry-After") == "" || errorOf(t, b).Code != api.CodeInternal {
+			t.Errorf("key %q: %d %q %s", key, res.StatusCode, res.Header.Get("Retry-After"), b)
+		}
+	}
+}
+
+// FR-151.8: of several bad parameters, the answer names the same one
+// every time.
+func TestAPIFirstBadParameter(t *testing.T) {
+	w := newWorld(t, worldOptions{})
+	for range 6 { // under the read limit
+		if res, b := w.call("GET", "/api/v1/issues?status=nope&project=SEC&colour=red&shade=dark", tokOther, ""); res.StatusCode != 400 || errorOf(t, b).Field != "colour" {
+			t.Fatalf("unknown parameters: %d %s", res.StatusCode, b)
+		}
+		if res, b := w.call("GET", "/api/v1/issues?status=nope&project=SEC", tokOther, ""); res.StatusCode != 404 {
+			t.Fatalf("a project other may not read and a bad status: %d %s", res.StatusCode, b)
+		}
+		if _, b := w.call("GET", "/api/v1/issues/OPN-2?history=x&comments=y", tokOther, ""); errorOf(t, b).Field != "comments" {
+			t.Fatalf("comments and history: %s", b)
+		}
+	}
+}
+
+// FR-157.1: like copies a workflow with a status named like a column's
+// id, also one whose id AddStatus once made of it ("c1").
+func TestAPILikeColumnNamedStatus(t *testing.T) {
+	w := newWorld(t, worldOptions{})
+	w.e.Do(t, tracker.AddStatus{By: w.by("owner"), Project: w.ids["opn"], Name: "C1", Category: tracker.InProgress})
+	var p api.Project
+	w.want(201, &p, "POST", "/api/v1/projects", tokOwner, `{"key":"LIK","name":"Like","like":"OPN"}`)
+	wf, err := tracker.ProjectWorkflow(context.Background(), w.e.DB.R, w.ids["opn"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, ok := wf.Status("c1"); ok {
+		t.Errorf("AddStatus gave C1 a column's id: %+v", st)
+	}
+	w.e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		_, err := tx.Exec(`UPDATE lith_event_state SET state = replace(state, '"status-c1"', '"c1"') WHERE stream_id = ?`, w.ids["opn"])
+		return err
+	}))
+	if wf, _ := tracker.ProjectWorkflow(context.Background(), w.e.DB.R, w.ids["opn"]); !slices.ContainsFunc(wf.Statuses, func(s tracker.Status) bool { return s.ID == "c1" }) {
+		t.Fatalf("no legacy id: %+v", wf.Statuses)
+	}
+	w.want(201, &p, "POST", "/api/v1/projects", tokOwner, `{"key":"LIL","name":"Like legacy","like":"OPN"}`)
 }

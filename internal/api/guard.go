@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"net/http"
 	"strings"
@@ -98,6 +99,10 @@ type Reply struct {
 	Body   []byte
 	// Replayed: the answer kept for an earlier call with its key.
 	Replayed bool
+	// Err is the failure of the server behind a 500, for the log alone.
+	Err error
+	// RetryAfter is an error's Retry-After (Error.RetryAfter).
+	RetryAfter time.Duration
 }
 
 // MaxKey is how long an Idempotency-Key may be (FR-151.9).
@@ -198,9 +203,13 @@ func (g *Guard) Once(ctx context.Context, c Caller, req Request, fn func(context
 			return Reply{}, &Error{Status: http.StatusUnprocessableEntity, Code: CodeIdempotencyMismatch, Field: name,
 				Message: "This " + name + " was used for another request in the last 24 hours."}
 		}
+		if kept.status == 0 {
+			return Reply{}, &Error{Status: http.StatusConflict, Code: CodeConflict, Field: name,
+				Message: "This request was written, but its answer was lost: read what it changed instead of sending it again."}
+		}
 		return Reply{Status: kept.status, Body: kept.body, Replayed: true}, nil
 	}
-	ctx = context.WithoutCancel(ctx)
+	ctx = context.WithValue(context.WithoutCancel(ctx), onceKey{}, onceMark{c.Token.ID, c.Token.Person.ID, key, req.Route, sum[:], g.now})
 	r := fn(ctx, c)
 	if r.Status < 200 || r.Status > 299 {
 		return r, nil
@@ -217,6 +226,29 @@ func (g *Guard) Once(ctx context.Context, c Caller, req Request, fn func(context
 		return r, err
 	}
 	return r, nil
+}
+
+type onceKey struct{}
+
+// onceMark is the key of a call in Once, which its write keeps with
+// status 0 in its own transaction (markOnce), so a write whose answer is
+// then not kept still never runs twice.
+type onceMark struct {
+	token, person, key, route string
+	hash                      []byte
+	now                       func() time.Time
+}
+
+// markOnce keeps, in tx, that the write of ctx's Once call committed.
+func markOnce(ctx context.Context, tx *writer.Tx) error {
+	m, ok := ctx.Value(onceKey{}).(onceMark)
+	if !ok {
+		return nil
+	}
+	_, err := tx.Exec(`INSERT INTO api_idempotency (token, person, key, route, body_hash, status, response, at) VALUES (?, ?, ?, ?, ?, 0, x'', ?)
+		ON CONFLICT (token, person, key) DO UPDATE SET route = excluded.route, body_hash = excluded.body_hash, status = 0,
+		response = x'', at = excluded.at`, m.token, m.person, m.key, m.route, m.hash, m.now().UnixMilli())
+	return err
 }
 
 type keptReply struct {
@@ -244,12 +276,17 @@ func CanonicalHash(body []byte) [32]byte {
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.UseNumber()
 	var v any
-	if err := d.Decode(&v); err == nil && !d.More() {
+	if err := d.Decode(&v); err == nil && trailing(d) == io.EOF {
 		if b, err := json.Marshal(v); err == nil {
 			return sha256.Sum256(b)
 		}
 	}
 	return sha256.Sum256(body)
+}
+
+func trailing(d *json.Decoder) error {
+	_, err := d.Token()
+	return err
 }
 
 // NewOp is a fresh operation id, for a write without a key.
@@ -262,16 +299,18 @@ func NewOp() string {
 // ReplyOf is a Service call's answer: its error as FR-151.8 says, a
 // failure of the server as a bare 500, else v as JSON with status ok.
 func ReplyOf(ok int, v any, err error) Reply {
-	if err != nil {
-		e := asError(err)
-		return Reply{Status: e.Status, Body: errorBody(e)}
+	if err == nil {
+		var b []byte
+		if b, err = json.Marshal(v); err == nil {
+			return Reply{Status: ok, Body: b}
+		}
 	}
-	b, err := json.Marshal(v)
-	if err != nil {
-		e := asError(err)
-		return Reply{Status: e.Status, Body: errorBody(e)}
+	e := asError(err)
+	r := Reply{Status: e.Status, Body: errorBody(e), RetryAfter: e.RetryAfter}
+	if e.Status == http.StatusInternalServerError {
+		r.Err = err
 	}
-	return Reply{Status: ok, Body: b}
+	return r
 }
 
 // asError is err as a client is told of it: an *Error as it is, any other
@@ -281,7 +320,22 @@ func asError(err error) *Error {
 	if errors.As(err, &e) {
 		return e
 	}
+	if u := unavailable(err); u != nil {
+		return u
+	}
 	return &Error{Status: http.StatusInternalServerError, Code: CodeInternal, Message: "Something went wrong on the server."}
+}
+
+// Restarting is how long a client waits for a server that stops.
+const Restarting = 5 * time.Second
+
+// unavailable is the 503 of a write the server did not take as it stops:
+// the writer closed or full, or the shutdown's deadline; nil for another.
+func unavailable(err error) *Error {
+	if errors.Is(err, writer.ErrClosed) || errors.Is(err, writer.ErrQueueFull) || errors.Is(err, context.DeadlineExceeded) {
+		return &Error{Status: http.StatusServiceUnavailable, Code: CodeInternal, Message: "The server is restarting: try again in a moment.", RetryAfter: Restarting}
+	}
+	return nil
 }
 
 // errorBody is the body of an error (FR-151.8), with a conflict's issue

@@ -127,9 +127,18 @@ func TestAPISpacesAndPages(t *testing.T) {
 	if !slices.Equal(titles, []string{"Ops / infra", "Website", "Work log"}) {
 		t.Errorf("FR-158.1: the pages a page at a time: %v", titles)
 	}
-	res, body = w.call("GET", "/api/v1/spaces/SECS/pages?cursor="+url.QueryEscape(cursor+"x"), tokMember, "")
-	if res.StatusCode != 422 {
-		t.Errorf("a cursor of another list: %d %s", res.StatusCode, body)
+	// FR-158.1: a valid cursor of another space's list answers 422.
+	var first api.PageList
+	w.get("/api/v1/spaces/WORK/pages?limit=2", tokMember, 200, &first)
+	if first.Next == "" {
+		t.Fatal("no cursor after the first page")
+	}
+	res, body = w.call("GET", "/api/v1/spaces/SECS/pages?limit=2&cursor="+url.QueryEscape(first.Next), tokMember, "")
+	if e := errorOf(t, body); res.StatusCode != 422 || e.Field != "cursor" {
+		t.Errorf("a cursor of another space: %d %s", res.StatusCode, body)
+	}
+	if res, body = w.call("GET", "/api/v1/spaces/SECS/pages?cursor=x", tokMember, ""); res.StatusCode != 422 {
+		t.Errorf("a garbled cursor: %d %s", res.StatusCode, body)
 	}
 }
 

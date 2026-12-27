@@ -307,6 +307,16 @@ var statusOf = map[string]int{
 	api.CodeInvalid:             http.StatusBadRequest,
 }
 
+// errorAnswer is errorAnswer with a failure of the server logged, as the
+// client is told nothing of it.
+func (h *handler) errorAnswer(req *sdk.CallToolRequest, err error) api.Reply {
+	if !errors.As(err, new(*api.Error)) && !errors.Is(err, context.Canceled) {
+		tok, _ := tokenOf(req)
+		h.opts.Logger.Error("mcp: a tool failed", "tool", req.Params.Name, "token", tok.ID, "err", err)
+	}
+	return errorAnswer(err)
+}
+
 // errorAnswer is the answer of an *api.Error; any other error is a
 // failure no client is told about, status 500 without a body.
 func errorAnswer(err error) api.Reply {

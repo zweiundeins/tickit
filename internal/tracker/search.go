@@ -41,7 +41,7 @@ const MaxFilterText = 200
 type Filter struct {
 	Projects    []string // project keys
 	Types       []IssueType
-	Statuses    []string // status ids
+	Statuses    []string // status ids, or "<project id>:<status id>" for one project's
 	Categories  []Category
 	Priorities  []Priority
 	Assignees   []string // person ids, Me, Unassigned
@@ -92,7 +92,11 @@ func (f Filter) Normalize(me string) Filter {
 	n.Types = enums(f.Types)
 	n.Statuses = keep(f.Statuses, func(v string) (string, bool) {
 		v = strings.ToLower(strings.TrimSpace(v))
-		return v, v != "" && len(v) <= 40 && strings.Trim(v, "abcdefghijklmnopqrstuvwxyz0123456789_-") == ""
+		project, id, pair := strings.Cut(v, ":")
+		if !pair {
+			id = project
+		}
+		return v, (!pair || ValidID(project)) && id != "" && len(id) <= 40 && strings.Trim(id, "abcdefghijklmnopqrstuvwxyz0123456789_-") == ""
 	})
 	n.Categories = enums(f.Categories)
 	n.Priorities = enums(f.Priorities)
@@ -423,7 +427,7 @@ const filterWhere = ` WHERE i.deleted_at IS NULL
 		OR p.id IN (SELECT scope_id FROM scope_keys WHERE kind = 'project' AND key IN (SELECT value FROM json_each(?2))))
 	AND (?2 != '[]' OR p.archived = 0)
 	AND (?3 = '[]' OR i.type IN (SELECT value FROM json_each(?3)))
-	AND (?4 = '[]' OR i.status IN (SELECT value FROM json_each(?4)))
+	AND (?4 = '[]' OR i.status IN (SELECT value FROM json_each(?4)) OR i.project_id || ':' || i.status IN (SELECT value FROM json_each(?4)))
 	AND (?5 = '[]' OR i.status_category IN (SELECT value FROM json_each(?5)))
 	AND (?6 = '[]' OR i.priority IN (SELECT value FROM json_each(?6)))
 	AND (?7 = '[]' OR i.assignee IN (SELECT value FROM json_each(?7)))

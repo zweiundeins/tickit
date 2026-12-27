@@ -388,10 +388,12 @@ func TestGoneTokens(t *testing.T) {
 			t.Errorf("%s: the id %d of a gone token again", way, id)
 		}
 		seen = append(seen, id)
-		if way != "sweep" {
-			if _, err := auth.Authenticate(ctx, tok, now); err != nil {
-				t.Fatal(err)
-			}
+		used := now
+		if way == "sweep" {
+			used = at.Add(time.Hour) // before it expired, so the sweep has a last use to forget
+		}
+		if _, err := auth.Authenticate(ctx, tok, used); err != nil || auth.LastUsed(id).IsZero() {
+			t.Fatalf("%s: %v, last use %v", way, err, auth.LastUsed(id))
 		}
 		keep(id, p.ID)
 		switch way {

@@ -127,6 +127,15 @@ func likeWorkflow(tx *writer.Tx, c Caller, like, start string) (*tracker.Workflo
 		return nil, err
 	}
 	wf := &tracker.Workflow{Statuses: slices.Clone(w.Statuses), Start: w.Start}
+	// An id shaped like a column's, which AddStatus once gave, gets a new one.
+	for i, st := range wf.Statuses {
+		if tracker.ColumnLike(st.ID) {
+			if wf.Start == st.ID {
+				wf.Start = st.Name
+			}
+			wf.Statuses[i].ID = ""
+		}
+	}
 	if strings.TrimSpace(start) != "" {
 		wf.Start = start
 	}
@@ -336,6 +345,10 @@ func (p issuePatch) apply(tx *writer.Tx, id string) error {
 	cmd := p.cmd
 	cmd.Issue = id
 	cmd.Edits = slices.Clone(cmd.Edits)
+	// The right first, as the command checks it, so a reader is told 403 before any 422.
+	if err := tracker.DescriptionEditable(tx, cmd.By, id); errors.As(err, new(*access.Denial)) {
+		return err
+	}
 	if p.parent != nil {
 		e := tracker.FieldEdit{Field: tracker.FieldParent}
 		if *p.parent != "" {
@@ -489,7 +502,8 @@ func (s *Writes) Unlink(ctx context.Context, c Caller, key string, in LinkIn) (I
 		if err != nil {
 			return nil, err
 		}
-		cmd := tracker.UnlinkIssues{By: by, Issue: id, Type: t, Other: other}
+		// A kind whose two sides read alike has no inverse to keep.
+		cmd := tracker.UnlinkIssues{By: by, Issue: id, Type: t, Other: other, Exact: t.Wording(true) != t.Wording(false)}
 		if !outward {
 			cmd.Issue, cmd.Other = other, id
 		}
@@ -522,7 +536,13 @@ func minutes(hours float64) (int, error) {
 
 // do runs fn in the writer and turns its failure into an *Error.
 func (s *Writes) do(ctx context.Context, fn func(tx *writer.Tx) ([]byte, error)) ([]byte, error) {
-	res, err := s.w.DoValue(ctx, fn)
+	res, err := s.w.DoValue(ctx, func(tx *writer.Tx) ([]byte, error) {
+		res, err := fn(tx)
+		if err != nil {
+			return res, err
+		}
+		return res, markOnce(ctx, tx)
+	})
 	return res, writeError(err)
 }
 
@@ -566,6 +586,8 @@ func writeError(err error) error {
 	switch {
 	case errors.As(err, &e):
 		return e
+	case unavailable(err) != nil:
+		return unavailable(err)
 	case errors.Is(err, access.ErrNotFound):
 		return &Error{Status: http.StatusNotFound, Code: CodeNotFound, Message: "Not found."}
 	case errors.As(err, &denial):

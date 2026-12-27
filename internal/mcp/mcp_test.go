@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -727,7 +728,8 @@ func normalize(args []any) []any {
 
 // FR-154.5, FR-151.8
 func TestErrorsAreToolResults(t *testing.T) {
-	f := start(t, Options{})
+	var logs syncBuffer
+	f := start(t, Options{Logger: slog.New(slog.NewTextHandler(&logs, nil))})
 	s := f.client(t, "tk_write")
 	now := issue
 	cases := []struct {
@@ -742,6 +744,9 @@ func TestErrorsAreToolResults(t *testing.T) {
 			map[string]any{"error": map[string]any{"code": "not_found", "message": "There is no issue WEB-404."}}},
 		{&api.Error{Code: api.CodeForbidden, Message: "You may not change this issue."},
 			map[string]any{"error": map[string]any{"code": "forbidden", "message": "You may not change this issue."}}},
+		// A server that stops says so, for the client to try again.
+		{&api.Error{Status: 503, Code: api.CodeInternal, Message: "The server is restarting: try again in a moment."},
+			map[string]any{"error": map[string]any{"code": "internal", "message": "The server is restarting: try again in a moment."}}},
 	}
 	for _, tc := range cases {
 		f.svc.err = tc.err
@@ -760,6 +765,13 @@ func TestErrorsAreToolResults(t *testing.T) {
 	_, err := s.CallTool(context.Background(), &sdk.CallToolParams{Name: "get_issue", Arguments: map[string]any{"key": "WEB-1"}})
 	if err == nil || strings.Contains(err.Error(), "disk") {
 		t.Errorf("internal failure: %v", err)
+	}
+	// docs/architecture.md, MCP, Errors: the failure is logged.
+	_, err = s.CallTool(context.Background(), &sdk.CallToolParams{Name: "update_issue", Arguments: map[string]any{"key": "WEB-1", "summary": "x"}})
+	for _, tool := range []string{"get_issue", "update_issue"} {
+		if !strings.Contains(logs.String(), "tool="+tool) || !strings.Contains(logs.String(), `err="disk on fire"`) {
+			t.Errorf("the failure of %s is not logged: %v\n%s", tool, err, logs.String())
+		}
 	}
 
 	// Arguments the schema refuses are a tool error and reach no service.
@@ -910,4 +922,22 @@ func TestChargesRead(t *testing.T) {
 			t.Errorf("%s: %v, want %v", body, got, want)
 		}
 	}
+}
+
+// syncBuffer is a log's buffer that tool handlers write from their own goroutines.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.String()
 }

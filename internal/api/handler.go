@@ -346,7 +346,10 @@ func (h *Handler) fail(w http.ResponseWriter, err error) {
 // send answers a reply, with the ETag of an issue it holds.
 func (h *Handler) send(w http.ResponseWriter, r Reply) {
 	if r.Status >= 500 {
-		h.log.Error("api: a write failed", "status", r.Status)
+		h.log.Error("api: a write failed", "status", r.Status, "err", r.Err)
+	}
+	if r.RetryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int((r.RetryAfter+time.Second-1)/time.Second)))
 	}
 	if v := versionOf(r.Body); v != "" && r.Status < 300 {
 		w.Header().Set("ETag", `"`+v+`"`)
@@ -461,7 +464,11 @@ func (h *Handler) issues(w http.ResponseWriter, r *http.Request, c Caller) {
 
 func (h *Handler) issue(w http.ResponseWriter, r *http.Request, c Caller) {
 	o := DefaultIssue
-	for name, n := range map[string]*int{"comments": &o.Comments, "history": &o.History} {
+	for _, p := range []struct {
+		name string
+		n    *int
+	}{{"comments", &o.Comments}, {"history", &o.History}} {
+		name, n := p.name, p.n
 		if v := r.URL.Query().Get(name); v != "" {
 			i, err := strconv.Atoi(v)
 			if err != nil {
@@ -510,6 +517,8 @@ func decode(body []byte, v any) error {
 	if err := d.Decode(v); err != nil {
 		var typed *json.UnmarshalTypeError
 		switch {
+		case errors.As(err, &typed) && typed.Field == "":
+			return invalid("", "The body is not a JSON object.")
 		case errors.As(err, &typed):
 			return invalid(typed.Field, fmt.Sprintf("%s has the wrong type.", typed.Field))
 		case strings.HasPrefix(err.Error(), "json: unknown field "):
@@ -518,7 +527,7 @@ func decode(body []byte, v any) error {
 		}
 		return invalid("", "The body is not a JSON object.")
 	}
-	if d.More() {
+	if _, err := d.Token(); err != io.EOF {
 		return invalid("", "The body holds more than one JSON value.")
 	}
 	return nil

@@ -6,9 +6,9 @@ import (
 	"strings"
 )
 
-// requestLog is the log of requests (edge.LogRequests) with what a path
-// says of content taken out: a page's slug, which is its title, and a
-// label's name (NFR-28).
+// requestLog is the log of requests (edge.LogRequests) and of panics
+// (edge.Recover) with what a path says of content taken out: a page's slug
+// or title, a label's name and an issue's ref (NFR-28).
 func requestLog(log *slog.Logger) *slog.Logger {
 	return slog.New(pathRedactor{log.Handler()})
 }
@@ -21,6 +21,11 @@ func LogPath(p string) string {
 		parts[5] = "-"
 	case len(parts) == 3 && parts[1] == "labels" && parts[2] != "":
 		parts[2] = "-"
+	// The API's page by title and issue by ref; both may hold slashes.
+	case len(parts) >= 7 && parts[1] == "api" && parts[3] == "spaces" && parts[5] == "pages":
+		parts = append(parts[:6], "-")
+	case len(parts) >= 8 && parts[1] == "api" && parts[3] == "projects" && parts[5] == "issues" && parts[6] == "by-ref":
+		parts = append(parts[:7], "-")
 	default:
 		return p
 	}
@@ -33,7 +38,7 @@ var pageSubpaths = map[string]bool{"history": true, "compare": true, "edit": tru
 type pathRedactor struct{ slog.Handler }
 
 func (h pathRedactor) Handle(ctx context.Context, r slog.Record) error {
-	if r.Message != "request" {
+	if r.Message != "request" && r.Message != "panic" {
 		return h.Handler.Handle(ctx, r)
 	}
 	out := slog.NewRecord(r.Time, r.Level, r.Message, r.PC)

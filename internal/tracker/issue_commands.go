@@ -1204,6 +1204,8 @@ type UnlinkIssues struct {
 	Issue string
 	Type  LinkType
 	Other string
+	// Exact removes only the link Issue holds outward, never its inverse.
+	Exact bool
 }
 
 func (c LinkIssues) Validate() error   { return checkBy(c.By) }
@@ -1212,6 +1214,7 @@ func (c UnlinkIssues) Validate() error { return checkBy(c.By) }
 type link struct {
 	Link
 	remove bool
+	exact  bool // a remove that matches Outward too
 }
 
 var linkDecider = issueDecider(func(c link, s IssueState) ([]IssueEvent, error) {
@@ -1221,7 +1224,9 @@ var linkDecider = issueDecider(func(c link, s IssueState) ([]IssueEvent, error) 
 	case s.Deleted && !c.remove:
 		return nil, errDeleted
 	}
-	i := slices.IndexFunc(s.Links, func(l Link) bool { return l.Type == c.Type && l.Issue == c.Issue })
+	i := slices.IndexFunc(s.Links, func(l Link) bool {
+		return l.Type == c.Type && l.Issue == c.Issue && (!c.exact || l.Outward == c.Outward)
+	})
 	if c.remove {
 		if i < 0 {
 			return nil, nil
@@ -1293,8 +1298,8 @@ func (c UnlinkIssues) Apply(tx *writer.Tx) error {
 		return err
 	}
 	m := meta(c.By)
-	for _, x := range [][2]string{{c.Issue, c.Other}, {c.Other, c.Issue}} {
-		cmd := link{Link: Link{Type: c.Type, Issue: x[1]}, remove: true}
+	for i, x := range [][2]string{{c.Issue, c.Other}, {c.Other, c.Issue}} {
+		cmd := link{Link: Link{Type: c.Type, Outward: i == 0, Issue: x[1]}, remove: true, exact: c.Exact}
 		if err := events.Execute(Store(), tx, linkDecider, IssueStream.ID(x[0]), events.Any, cmd, m); err != nil {
 			return err
 		}
