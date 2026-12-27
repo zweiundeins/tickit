@@ -267,8 +267,12 @@ func TestStatusDropped(t *testing.T) {
 	if !regexp.MustCompile(`id="wf-drop-wont-do"[^>]* checked`).MatchString(f) || regexp.MustCompile(`id="wf-drop-done"[^>]* checked`).MatchString(f) {
 		t.Error("the settings' Dropped boxes: Won't Do unchecked or Done checked")
 	}
-	if !regexp.MustCompile(`id="wf-drop-blocked"[^>]* disabled`).MatchString(f) {
+	// Datastar's data-attr:disabled overrules the attribute in the browser.
+	if !regexp.MustCompile(`id="wf-drop-blocked"[^>]* disabled[^>]* data-attr:disabled="\(true\)`).MatchString(f) {
 		t.Error("the Dropped box of Blocked, an In Progress status, is enabled")
+	}
+	if !regexp.MustCompile(`id="wf-drop-done"[^>]* data-attr:disabled="\(false\)`).MatchString(f) {
+		t.Error("the Dropped box of Done is disabled")
 	}
 	key := pr.Keys[1]
 	e.Do(t, tracker.SetStatus{By: tabs.By{Actor: people.Seeded[0], Op: "wd", At: time.Now()}, Issue: pr.IDs[key], Seen: 1 << 40, Status: tracker.StatusWontDo})
