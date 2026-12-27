@@ -2,6 +2,7 @@ package tracker
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -107,5 +108,35 @@ func TestStatusDropped(t *testing.T) {
 	id := e.result(AddStatus{By: e.by(admin), Project: p, Name: "Duplicate", Category: Done, Dropped: true, Column: StatusDone})["id"]
 	if got := e.row(`SELECT board_column || ':' || dropped FROM statuses WHERE project_id = ? AND id = ?`, p, id); got != "done:1" {
 		t.Errorf("the added status: %s", got)
+	}
+}
+
+// FR-40.1: a workflow with more statuses than a board has columns puts
+// each of them on a column, at creation and when one is added later.
+func TestFullBoardKeepsEveryStatus(t *testing.T) {
+	var w Workflow
+	for i := range MaxColumns {
+		w.Statuses = append(w.Statuses, Status{ID: fmt.Sprint("s", i), Name: fmt.Sprint("Step ", i), Category: InProgress})
+	}
+	w.Statuses = append(w.Statuses, Status{ID: StatusDone, Name: "Done", Category: Done}, Status{ID: StatusWontDo, Name: "Won't Do", Category: Done, Dropped: true})
+	board := DefaultBoard(w)
+	for _, s := range w.Statuses {
+		if !slices.ContainsFunc(board, func(c BoardColumn) bool { return slices.Contains(c.Statuses, s.ID) }) {
+			t.Errorf("%s has no column of %d", s.ID, len(board))
+		}
+	}
+	e := newEnv(t)
+	p := e.project("WEB", true)
+	for i := range MaxColumns {
+		e.result(AddStatus{By: e.by(admin), Project: p, Name: fmt.Sprint("Extra ", i), Category: ToDo})
+	}
+	statuses, err := Statuses(context.Background(), e.DB.R, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range statuses {
+		if s.ID != StatusBacklog && s.Column == "" {
+			t.Errorf("%s has no column", s.ID)
+		}
 	}
 }

@@ -208,6 +208,7 @@ type BoardColumn struct {
 // per status of its workflow but Backlog, keyed and named as its status.
 // A dropped status goes in the column of the first Done status that is
 // not, when there is one before it (FR-157.10): Won't Do is in Done's.
+// Past MaxColumns a status joins a column (foldColumn).
 func DefaultBoard(w Workflow) []BoardColumn {
 	var out []BoardColumn
 	for _, s := range w.Statuses {
@@ -226,9 +227,26 @@ func DefaultBoard(w Workflow) []BoardColumn {
 		}
 		if len(out) < MaxColumns {
 			out = append(out, BoardColumn{ID: s.ID, Name: s.Name, Statuses: []string{s.ID}})
+			continue
 		}
+		i := foldColumn(out, w, s.Category)
+		out[i].Statuses = append(out[i].Statuses, s.ID)
 	}
 	return out
+}
+
+// foldColumn is the column a status joins on a full board: the last of
+// its category, else the last one, so that every status has a column.
+func foldColumn(board []BoardColumn, w Workflow, cat Category) int {
+	for i := len(board) - 1; i >= 0; i-- {
+		if len(board[i].Statuses) == 0 {
+			continue
+		}
+		if st, ok := w.Status(board[i].Statuses[0]); ok && st.Category == cat {
+			return i
+		}
+	}
+	return len(board) - 1
 }
 
 // Limits of section 4.2 and DM-05.

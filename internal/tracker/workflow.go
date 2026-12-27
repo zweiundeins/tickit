@@ -411,7 +411,7 @@ var addStatusDecider = projectDecider(func(c addStatus, s ProjectState) ([]Proje
 		return []ProjectEvent{StatusAdded{Status: st, Column: c.Column}}, nil
 	}
 	if len(s.Board) >= MaxColumns {
-		return []ProjectEvent{StatusAdded{Status: st}}, nil
+		return []ProjectEvent{StatusAdded{Status: st, Column: s.Board[foldColumn(s.Board, s.Workflow, st.Category)].ID}}, nil
 	}
 	col := "c" + strconv.FormatInt(s.Version+1, 10)
 	return []ProjectEvent{ColumnAdded{Column: col, Name: name}, StatusAdded{Status: st, Column: col}}, nil
