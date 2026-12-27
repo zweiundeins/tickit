@@ -162,6 +162,9 @@ func (s *Writes) CreateIssue(ctx context.Context, c Caller, in NewIssue) (Issue,
 		if err != nil {
 			return nil, err
 		}
+		if ok, err := access.Can(tx.Context(), tx, c.Token.Person, access.Read, access.ProjectScope(p.ID)); err != nil || !ok {
+			return nil, cmpErr(err, access.ErrNotFound) // before the parent's refusal, which would name the key (FR-151.3)
+		}
 		return plan.apply(tx, p.ID)
 	})
 	if err != nil {
