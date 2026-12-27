@@ -378,3 +378,56 @@ func TestPhoneFeed(t *testing.T) {
 	}
 	noErrors(t, p)
 }
+
+// NFR-56.3: on a phone an issue's head takes the screen's width (the faces
+// sit beside the type and key, not in a column of their own), its details
+// keep most of the box for their values, and the tracker's and wiki's
+// pages pass no edge; on a touch screen the header's controls are the
+// larger size.
+func TestPhoneIssue(t *testing.T) {
+	e, _ := seededDemo(t)
+	var page string
+	if err := e.DB.R.QueryRow(`SELECT '/spaces/' || s.key || '/pages/' || p.id FROM pages p JOIN spaces s ON s.id = p.space_id WHERE p.state = 'current' AND p.home = 0 LIMIT 1`).Scan(&page); err != nil {
+		t.Fatal(err)
+	}
+	b := browsertest.Start(t)
+	p := staffPage(t, e, b, "ada@example.com", 390)
+	p.Navigate(t, e.URL+"/WEB-12")
+	ready(t, p, `document.querySelector('#issue-main[data-pid]') && document.querySelector('#issue-side .tk-props') && document.querySelector('.tk-issue__presence .tk-presence__item')`)
+	var got struct{ Title, Head, Key, Faces, Value, Box float64 }
+	p.Eval(t, `(() => { const r = (s) => document.querySelector(s).getBoundingClientRect()
+		const dd = [...document.querySelectorAll('#issue-side .tk-props dd')].find((d) => d.checkVisibility())
+		return {title: r('.tk-issue__titlerow').width, head: r('.tk-issue__head').width, key: r('.tk-issue__key').top, faces: r('.tk-issue__presence').top,
+			value: dd.getBoundingClientRect().width, box: r('#issue-side').width} })()`, &got)
+	if got.Title < 0.95*got.Head {
+		t.Errorf("the summary takes %.0f of the head's %.0f px", got.Title, got.Head)
+	}
+	if got.Faces > got.Key+40 || got.Faces < got.Key-40 {
+		t.Errorf("the faces sit at %.0f, the key's line at %.0f", got.Faces, got.Key)
+	}
+	if got.Value < 0.6*got.Box {
+		t.Errorf("a detail's value has %.0f of the box's %.0f px", got.Value, got.Box)
+	}
+	for _, path := range []string{"/WEB-12", "/", "/projects/WEB/board", "/projects/WEB/backlog", "/issues?project=WEB", "/search?q=checkout", page, "/account"} {
+		p.Navigate(t, e.URL+path)
+		ready(t, p, "")
+		var over []string
+		p.Eval(t, wider, &over)
+		if len(over) > 0 {
+			t.Errorf("%s: these pass the screen's edge at 390 px: %v", path, over)
+		}
+	}
+	noErrors(t, p)
+	// A finger gets the header's larger controls.
+	if browsertest.Engine() == "firefox" {
+		return
+	}
+	tp := touchPage(t, b, 390, 844)
+	tp.Navigate(t, e.URL+"/")
+	ready(t, tp, "")
+	var small []string
+	tp.Eval(t, `[...document.querySelectorAll('.tk-header .tk-btn')].filter((b) => b.checkVisibility() && !b.closest('[popover]') && b.getBoundingClientRect().height < 40).map((b) => b.className)`, &small)
+	if len(small) > 0 {
+		t.Errorf("header controls under 40 px on a touch screen: %v", small)
+	}
+}

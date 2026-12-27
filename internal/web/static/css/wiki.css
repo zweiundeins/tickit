@@ -31,6 +31,10 @@
 		font-size: var(--tk-text-3xl);
 		line-height: 1.2;
 		overflow-wrap: anywhere;
+
+		@container page (width < 34rem) {
+			font-size: var(--tk-text-2xl);
+		}
 	}
 
 	.wk-meta {

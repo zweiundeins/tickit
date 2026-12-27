@@ -333,7 +333,7 @@ func TestIssueDetailsFirst(t *testing.T) {
 	if n != 1 {
 		t.Errorf("the panel shows %s %d times", key, n)
 	}
-	above := `document.querySelector('#ROOT #issue-side').getBoundingClientRect().top < document.querySelector('#ROOT #issue-desc').getBoundingClientRect().top && document.querySelector('#ROOT #issue-side').getBoundingClientRect().top < document.querySelector('#ROOT #issue-main').getBoundingClientRect().bottom + 120`
+	above := `document.querySelector('#ROOT #issue-side').getBoundingClientRect().top < document.querySelector('#ROOT #issue-desc').getBoundingClientRect().top && document.querySelector('#ROOT #issue-side').getBoundingClientRect().top < document.querySelector('#ROOT .tk-issue__head').getBoundingClientRect().bottom + 120`
 	p.Wait(t, strings.ReplaceAll(above, "#ROOT", "#issue-panel"), time.Second)
 
 	phone := b.NewPage(t, 390, 844)
