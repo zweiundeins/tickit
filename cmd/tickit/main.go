@@ -193,6 +193,10 @@ func serve(args []string) error { return serveWith(context.Background(), args, h
 
 // hooks let a test in this package watch a server it runs in process. The
 // zero value is a real run.
+// shutdownTimeout is how long requests may run once the server stops.
+// Tests shorten it.
+var shutdownTimeout = 10 * time.Second
+
 type hooks struct {
 	log     io.Writer         // the log, instead of stderr
 	started func(*web.Server) // called once the server listens
@@ -400,7 +404,7 @@ func serveWith(ctx context.Context, args []string, hk hooks) error {
 
 	log.Info("shutting down")
 	stopHub() // 1. every stream ends, so Shutdown does not wait for them
-	sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	sctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(sctx); err != nil { // 2. actions finish, and still reach the writer
 		log.Warn("shutdown", "err", err)
@@ -409,9 +413,13 @@ func serveWith(ctx context.Context, args []string, hk hooks) error {
 		metricsSrv.Shutdown(sctx)
 	}
 	jobs.Wait()
-	if err := w.Do(sctx, site.Tokens().Uses()); err != nil { // the API tokens' last uses (FR-151.14)
+	// The API tokens' last uses (FR-151.14), on a context of their own:
+	// a Shutdown that ran out of time has spent sctx.
+	uctx, ucancel := context.WithTimeout(context.Background(), 5*time.Second)
+	if err := w.Do(uctx, site.Tokens().Uses()); err != nil {
 		log.Warn("token uses", "err", err)
 	}
+	ucancel()
 	<-hubDone
 	stopRunner() // 3. the projectors stop, before the writer closes
 	<-runnerDone

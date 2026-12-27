@@ -56,6 +56,7 @@ func freeAddr(t *testing.T) string {
 // server is a serve run in process.
 type server struct {
 	site    *web.Server
+	url     string
 	metrics string
 	log     *logBuf
 	stop    func() error
@@ -65,11 +66,12 @@ func startServe(t *testing.T, args ...string) server {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	maddr := freeAddr(t)
-	s := server{metrics: "http://" + maddr + "/metrics", log: &logBuf{}}
+	addr := freeAddr(t)
+	s := server{url: "http://" + addr, metrics: "http://" + maddr + "/metrics", log: &logBuf{}}
 	started := make(chan *web.Server, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- serveWith(ctx, append([]string{"-addr", freeAddr(t), "-metrics", maddr}, args...),
+		done <- serveWith(ctx, append([]string{"-addr", addr, "-metrics", maddr}, args...),
 			hooks{log: s.log, started: func(site *web.Server) { started <- site }})
 	}()
 	select {
