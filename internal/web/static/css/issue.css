@@ -377,6 +377,49 @@
 		}
 	}
 
+	/* A phone: the head's lines take the full width, the faces sit at the
+	 * end of the type and key's line, and the details keep more room for
+	 * their values. */
+	@container page (width < 34rem) {
+		.tk-issue__head {
+			grid-template-columns: minmax(0, 1fr) auto;
+			gap: var(--tk-space-2);
+
+			& > .tk-issue__main {
+				display: contents;
+			}
+
+			& > .tk-issue__main > * {
+				grid-column: 1 / -1;
+			}
+
+			& > .tk-issue__main > .tk-crumbs {
+				grid-row: 1;
+			}
+
+			& > .tk-issue__main > .tk-issue__key {
+				grid-row: 2;
+				grid-column: 1;
+			}
+
+			& > .tk-issue__presence {
+				grid-row: 2;
+				grid-column: 2;
+				align-self: center;
+				padding-block-start: 0;
+			}
+		}
+
+		.tk-issue__title {
+			font-size: var(--tk-text-xl);
+		}
+
+		.tk-issue__side .tk-props {
+			grid-template-columns: 5.5rem minmax(0, 1fr);
+			gap: var(--tk-space-1) var(--tk-space-2);
+		}
+	}
+
 	/* The description says Saved once, in its bar, as a page by Done. */
 	.tk-issue__desceditor .wk-editor::part(saved) {
 		display: none;
