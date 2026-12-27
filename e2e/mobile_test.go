@@ -394,6 +394,9 @@ func TestPhoneIssue(t *testing.T) {
 	p := staffPage(t, e, b, "ada@example.com", 390)
 	p.Navigate(t, e.URL+"/WEB-12")
 	ready(t, p, `document.querySelector('#issue-main[data-pid]') && document.querySelector('#issue-side .tk-props') && document.querySelector('.tk-issue__presence .tk-presence__item')`)
+	// The details start folded (FR-13.2): open them to measure a value.
+	p.Eval(t, `(document.querySelector('#issue-side .tk-issue__fold').click(), true)`, nil)
+	p.Wait(t, `document.querySelector('#issue-side .tk-props').checkVisibility()`, time.Second)
 	var got struct{ Title, Head, Key, Faces, Value, Box float64 }
 	p.Eval(t, `(() => { const r = (s) => document.querySelector(s).getBoundingClientRect()
 		const dd = [...document.querySelectorAll('#issue-side .tk-props dd')].find((d) => d.checkVisibility())
