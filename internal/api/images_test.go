@@ -180,3 +180,21 @@ func TestAPIImageUploadExpires(t *testing.T) {
 		t.Errorf("a deactivated person's URL: %d %s", status, body)
 	}
 }
+
+// FR-151.16, FR-153.8: upload URLs that do not work make the address wait,
+// but a valid URL from it still uploads.
+func TestAPIImageUploadAfterFailures(t *testing.T) {
+	w := newWorld(t, worldOptions{})
+	u := w.uploadURL(tokOwner, `{"issue":"OPN-2","name":"a.png"}`)
+	var last int
+	for range 10 {
+		res, _ := w.call("PUT", "/api/v1/images/uploads?token=nothing", "", "x")
+		last = res.StatusCode
+	}
+	if last != 429 {
+		t.Errorf("the tenth unknown token: %d, want 429", last)
+	}
+	if status, body := w.put(u, testImage(t, false)); status != 201 {
+		t.Errorf("a valid URL after failures: %d %s", status, body)
+	}
+}

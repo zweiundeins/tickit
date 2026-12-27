@@ -60,10 +60,6 @@ func (h *Handler) site(r *http.Request) string {
 // alone authenticates it, and the request log writes the path without it.
 func (h *Handler) putImage(w http.ResponseWriter, r *http.Request) {
 	addr, now := edge.ClientKey(r), h.now()
-	if h.uploads.fails.Locked(addr, now) {
-		h.fail(w, &Error{Status: http.StatusTooManyRequests, Code: CodeRateLimited, Message: "Too many requests with upload URLs that do not work.", RetryAfter: BlockedWait})
-		return
-	}
 	if !h.uploads.puts.Allow(addr, 1, now) {
 		h.fail(w, &Error{Status: http.StatusTooManyRequests, Code: CodeRateLimited, Message: "Too many uploads. Wait a moment.", RetryAfter: 2 * time.Second})
 		return
@@ -83,8 +79,13 @@ func (h *Handler) putImage(w http.ResponseWriter, r *http.Request) {
 		return b, nil
 	}
 	img, err := h.svc.PutImage(r.Context(), r.URL.Query().Get("token"), now, read)
+	// A valid URL passes whatever the address did, as a bearer token does (FR-153.8).
 	if errors.Is(err, ErrUploadToken) {
-		h.uploads.fails.Fail(addr, now)
+		if h.uploads.fails.Locked(addr, now) {
+			err = &Error{Status: http.StatusTooManyRequests, Code: CodeRateLimited, Message: "Too many requests with upload URLs that do not work.", RetryAfter: BlockedWait}
+		} else {
+			h.uploads.fails.Fail(addr, now)
+		}
 	}
 	if err != nil {
 		h.fail(w, err)
