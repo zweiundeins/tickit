@@ -45,7 +45,7 @@ tickit is a Go, SQLite and Datastar application on lith v0.6.0 (github.com/zweiu
 ## Commands
 
 - `go tool task dev`: serve the demo on http://127.0.0.1:8080 with `-dev -demo`, static files as written, and rebuild on every change.
-- `go tool task dev-private`: the same as a private instance (no `-demo`, `-limits private`, `-api`, an operator) on `data/private.db`, to work on the login gate, the API and `/mcp`. Its first admin: `TICKIT_PASSWORD=... go run ./cmd/tickit account create -db data/private.db -email you@example.com -username you -role admin`; a token for the API comes from `/account`. Both use port 8080, so run one at a time.
+- `go tool task dev-private`: the same as a private instance (no `-demo`, `-limits private`, `-api`, an operator) on `data/private.db`, to work on the login gate, the API and `/mcp`. Its first admin, once it has started (or with `-create`): `TICKIT_PASSWORD=... go run ./cmd/tickit account create -db data/private.db -email you@example.com -username you -role admin`; a token for the API comes from `/account`. Both use port 8080, so run one at a time.
 - `go tool task test`: vet, gofmt, `go test ./...`. `go tool task e2e`: the browser tests. `go tool task test-race` adds the race detector, which is several times slower: run it at milestones, not after every change.
 - `go tool task build`: the static binary. `go tool task smoke`: the built binary as the host runs it (`deploy/smoke-test.sh`). `go tool task vuln`: govulncheck.
 - `go tool task security`: `go test ./...`, the fuzzers of every action family (`FUZZTIME`), `deploy/security-smoke.sh` on the binary and govulncheck (docs/security.md).

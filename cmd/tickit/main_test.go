@@ -19,7 +19,13 @@ import (
 func TestAccountCreate(t *testing.T) {
 	db := filepath.Join(t.TempDir(), "tickit.db")
 	t.Setenv("TICKIT_PASSWORD", "correct horse battery")
-	if err := account([]string{"create", "-db", db, "-email", "ada@example.com", "-username", "ada", "-name", "Ada Admin", "-role", "admin"}); err != nil {
+	if err := account([]string{"create", "-db", db, "-email", "ada@example.com", "-username", "ada", "-role", "admin"}); err == nil || !strings.Contains(err.Error(), "does not exist") {
+		t.Errorf("a missing -db: %v", err) // a typo makes no database of its own
+	}
+	if _, err := os.Stat(db); err == nil {
+		t.Error("a missing -db was created")
+	}
+	if err := account([]string{"create", "-create", "-db", db, "-email", "ada@example.com", "-username", "ada", "-name", "Ada Admin", "-role", "admin"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := account([]string{"create", "-db", db, "-email", "ada@example.com", "-username", "ada2"}); err == nil || !strings.Contains(err.Error(), "email exists") {
@@ -48,11 +54,14 @@ func TestAccountCreate(t *testing.T) {
 func TestAccountCreateModerator(t *testing.T) {
 	db := filepath.Join(t.TempDir(), "tickit.db")
 	t.Setenv("TICKIT_PASSWORD", "correct horse battery")
-	create := func(username string) error {
-		return account([]string{"create", "-db", db, "-email", username + "@example.com", "-username", username, "-role", "moderator"})
+	create := func(username string, args ...string) error {
+		return account(append([]string{"create", "-db", db, "-email", username + "@example.com", "-username", username, "-role", "moderator"}, args...))
 	}
-	if err := create("mo"); err == nil || !strings.Contains(err.Error(), "outside the demo") {
-		t.Errorf("a moderator on a database that is not a demo's: %v", err)
+	if err := create("mo", "-create"); err == nil || !strings.Contains(err.Error(), "outside the demo") {
+		t.Errorf("a moderator on a new database: %v", err)
+	}
+	if _, err := os.Stat(db); err == nil {
+		t.Error("the refused moderator left a database behind")
 	}
 	if err := seedCommand([]string{"-db", db}); err != nil {
 		t.Fatal(err)

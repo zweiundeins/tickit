@@ -48,6 +48,9 @@ func addReplicaFlags(f *flag.FlagSet) *replicaFlags {
 	}
 }
 
+// enabled reports whether the flags name a replica.
+func (r *replicaFlags) enabled() bool { return *r.bucket != "" || *r.dir != "" }
+
 // manager is the Manager the flags describe, disabled without a bucket or
 // a directory. asOf, if not zero, reads the bucket as it was then.
 func (r *replicaFlags) manager(log *slog.Logger, asOf time.Time) (*backup.Manager, error) {

@@ -225,7 +225,7 @@ printf '%s\n' "$pw" | runuser -u tickit -- /opt/tickit/tickit account create \
 unset pw
 ```
 
-`TICKIT_PASSWORD` in the environment works too, and wins over standard input. The password has 8 to 128 characters; `-role` is `none`, `moderator` or `admin`, and `moderator` is refused on a database that is not a demo's, where the role grants nothing (DM-12.5). Always run it as `tickit`: run as root, it would leave root-owned `-wal` and `-shm` files that the server cannot open. It works while the server runs. Staff accounts survive the nightly reset.
+`TICKIT_PASSWORD` in the environment works too, and wins over standard input. The password has 8 to 128 characters; `-role` is `none`, `moderator` or `admin`, and `moderator` is refused on a database that is not a demo's, where the role grants nothing (DM-12.5). Always run it as `tickit`: run as root, it would leave root-owned `-wal` and `-shm` files that the server cannot open. It works while the server runs. A `-db` that does not exist is refused (the server's first start makes it), unless `-create` asks for a new one. Staff accounts survive the nightly reset.
 
 ## Deploying
 
@@ -485,6 +485,7 @@ Every flag can also come from the environment as `TICKIT_<FLAG>`, upper case wit
 | `-username` | `TICKIT_USERNAME` | none | 2 to 50 letters, digits, `.`, `-` or `_` |
 | `-name` | `TICKIT_NAME` | the username | the full name shown beside what the account does |
 | `-role` | `TICKIT_ROLE` | `none` | the site role: `none`, `moderator` (a demo's database only) or `admin` |
+| `-create` | `TICKIT_CREATE` | `false` | make the database when `-db` is missing (with `-backup-*`, restored from the replica); without it a missing `-db` is an error, so a typo makes no database of its own |
 | (none) | `TICKIT_PASSWORD` | standard input | the password, 8 to 128 characters; never a flag |
 
 `tickit migrations-pending` takes `-db` (`TICKIT_DB`, default `data/tickit.db`) and prints how many migrations the binary would apply to it. `tickit --version` prints `tickit <version>`, the version from `git describe` that the build stamps into `main.version`.

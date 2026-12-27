@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"strings"
@@ -37,9 +38,21 @@ func account(args []string) error {
 	username := f.String("username", "", "the account's username, 2 to 50 letters, digits, '.', '-' or '_'")
 	name := f.String("name", "", "the account's full name, shown beside what it does (default: the username)")
 	role := f.String("role", "none", "the site role: none, moderator or admin")
+	create := f.Bool("create", false, "make the database if -db is missing (restored from the replica with -backup-*); without it a missing -db is an error")
 	rf := addReplicaFlags(f)
 	if err := parse(f, args[1:]); err != nil {
 		return err
+	}
+	// A mistyped -db would get a new database of its own (and the replica).
+	_, err := os.Stat(*dbPath)
+	missing := errors.Is(err, fs.ErrNotExist)
+	switch {
+	case missing && !*create:
+		return fmt.Errorf("-db %s does not exist: start the server once, or pass -create", *dbPath)
+	case err != nil && !missing:
+		return err
+	case missing && !rf.enabled() && people.SiteRole(*role) == people.Moderator: // DM-12.5: a new database is no demo's
+		return errors.New("-role moderator grants nothing outside the demo, and a new database is not a demo's: use -role none or admin")
 	}
 	password, err := readPassword(os.Stdin)
 	if err != nil {
