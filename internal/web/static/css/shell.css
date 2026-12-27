@@ -392,8 +392,15 @@
 		}
 
 		.tk-header__create {
-			inline-size: var(--tk-control-md);
+			inline-size: var(--_h);
 			padding: 0;
+		}
+
+		/* A finger gets the larger control. */
+		@media (pointer: coarse) {
+			.tk-header .tk-btn:not(.tk-btn--sm, [popover] *) {
+				--_h: var(--tk-control-lg);
+			}
 		}
 	}
 
