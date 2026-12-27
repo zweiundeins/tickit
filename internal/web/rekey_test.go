@@ -47,14 +47,15 @@ func TestChangeKey(t *testing.T) {
 		t.Errorf("FR-07.1: the old key is not named:\n%s", f)
 	}
 	for path, want := range map[string]string{
-		"/projects/WEB":                   "/projects/SHOP",
-		"/projects/web/board?type=bug":    "/projects/SHOP/board?type=bug",
-		"/projects/WEB/settings":          "/projects/SHOP/settings",
-		"/projects/WEB/backlog":           "/projects/SHOP/backlog",
-		"/" + pr.Keys[1]:                  "/SHOP-2",
-		"/" + strings.ToLower(pr.Keys[0]): "/SHOP-1",
-		"/projects/SHOP/activity?from=0":  "",
-		"/SHOP-1":                         "",
+		"/projects/WEB":                    "/projects/SHOP",
+		"/projects/web/board?type=bug":     "/projects/SHOP/board?type=bug",
+		"/projects/WEB/settings":           "/projects/SHOP/settings",
+		"/projects/WEB/backlog":            "/projects/SHOP/backlog",
+		"/" + pr.Keys[1]:                   "/SHOP-2",
+		"/" + strings.ToLower(pr.Keys[0]):  "/SHOP-1",
+		"/" + pr.Keys[0] + "?comments=100": "/SHOP-1?comments=100",
+		"/projects/SHOP/activity?from=0":   "",
+		"/SHOP-1":                          "",
 	} {
 		code, _ := webtest.Get(t, c, e.URL+path)
 		res, err := c.Get(e.URL + path)

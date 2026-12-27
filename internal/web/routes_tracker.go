@@ -265,7 +265,11 @@ func (s *Server) issuePage(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	case f.k.Key != key:
-		http.Redirect(w, r, "/"+f.k.Key, http.StatusFound)
+		to := "/" + f.k.Key
+		if r.URL.RawQuery != "" {
+			to += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, to, http.StatusFound)
 		return
 	}
 	s.render(w, r, http.StatusOK, func(ctx context.Context, q sqlite.Querier) (Page, error) {
