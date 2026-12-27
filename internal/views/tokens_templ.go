@@ -422,7 +422,7 @@ func TokenList(t AccountTokens) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				templ_7745c5c3_Err = ui.Button(ui.ButtonProps{Label: "Revoke", Name: "Revoke the token " + tok.Name, Icon: "lock", Size: ui.SizeSM, Variant: ui.Ghost,
-					Attrs: merge(removes("token"), templ.Attributes{"data-token": tokenID(tok), "data-on:click": tokRevoke, "data-on:datastar-fetch": tokFailed})}).Render(ctx, templ_7745c5c3_Buffer)
+					Attrs: merge(removes("token"), templ.Attributes{"data-token": tokenID(tok), "data-on:click": tokRevoke, "data-on:datastar-fetch": tokFailed, "data-attr:aria-busy": tokBusy})}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

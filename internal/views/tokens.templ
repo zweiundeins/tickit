@@ -70,7 +70,7 @@ templ TokenList(t AccountTokens) {
 							<p class="muted">{ capitalized(tokens.Permission(tok.Write)) }, created { tokenDay(tok.Created) }, { tokenExpiry(tok, t.Now) }, last used { tokenHour(tok.LastUsed) }</p>
 						</div>
 						@ui.Button(ui.ButtonProps{Label: "Revoke", Name: "Revoke the token " + tok.Name, Icon: "lock", Size: ui.SizeSM, Variant: ui.Ghost,
-							Attrs: merge(removes("token"), templ.Attributes{"data-token": tokenID(tok), "data-on:click": tokRevoke, "data-on:datastar-fetch": tokFailed})})
+							Attrs: merge(removes("token"), templ.Attributes{"data-token": tokenID(tok), "data-on:click": tokRevoke, "data-on:datastar-fetch": tokFailed, "data-attr:aria-busy": tokBusy})})
 					</li>
 				}
 			</ul>
