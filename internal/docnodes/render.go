@@ -269,8 +269,13 @@ var html = &prosemirror.HTML[Resolver]{
 		},
 		"toc": func(w *writer, n *prosemirror.Node) {
 			w.Open("nav", "class", "doc-toc", "aria-label", "Contents")
+			o := outlineOf(w.R)
+			if o.past(n) {
+				w.Raw(`<p class="doc-toc__empty">The contents are listed above</p></nav>`)
+				return
+			}
 			var hs []Heading
-			if o := outlineOf(w.R); o != nil {
+			if o != nil {
 				hs = o.list
 			}
 			tocHTML(w, hs)
@@ -456,6 +461,9 @@ func dynamicKey(r Resolver, n *prosemirror.Node) string {
 	case "toc":
 		if o == nil {
 			return "t"
+		}
+		if o.past(n) {
+			return "t-"
 		}
 		return "t" + o.key
 	case "issue_chip":

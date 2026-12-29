@@ -71,6 +71,10 @@ var markdown = &prosemirror.Markdown[Resolver]{
 			w.Line("</details>")
 		},
 		"toc": func(w *mdWriter, n *prosemirror.Node) {
+			if outlineOf(w.R).past(n) {
+				w.Line("The contents are listed above.")
+				return
+			}
 			for _, l := range tocMarkdown(w.R) {
 				w.Line(l)
 			}
