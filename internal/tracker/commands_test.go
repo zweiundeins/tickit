@@ -828,3 +828,24 @@ func TestMoveToProjectRightsAndStatus(t *testing.T) {
 		t.Errorf("moved: %v, %+v", res, s)
 	}
 }
+
+// F26, FR-46: a project has at most MaxOpenSprints sprints not completed,
+// which every backlog, board head and issue page lists, and at most
+// MaxSprints in all; completing one makes room.
+func TestSprintCaps(t *testing.T) {
+	e := newEnv(t)
+	p := e.project("WEB", true)
+	var first string
+	for i := range MaxOpenSprints {
+		id := e.result(CreateSprint{By: e.by(sunny), Project: p, Name: fmt.Sprint("S", i)})["id"]
+		if i == 0 {
+			first = id
+		}
+	}
+	if got := refusal(t, e.do(CreateSprint{By: e.by(sunny), Project: p, Name: "One more"})); got != "A project has at most 50 sprints that are not completed." {
+		t.Errorf("one sprint too many: %q", got)
+	}
+	e.must(StartSprint{By: e.by(sunny), Project: p, Sprint: first})
+	e.must(CompleteSprint{By: e.by(sunny), Project: p, Sprint: first})
+	e.must(CreateSprint{By: e.by(sunny), Project: p, Name: "One more"})
+}

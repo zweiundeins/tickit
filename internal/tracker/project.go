@@ -791,6 +791,18 @@ var createSprint = projectDecider(func(c CreateSprint, s ProjectState) ([]Projec
 	if _, dup := s.Sprint(c.ID); dup {
 		return nil, nil
 	}
+	if len(s.Sprints) >= MaxSprints {
+		return nil, tabs.Refuse("name", fmt.Sprintf("A project has at most %d sprints.", MaxSprints))
+	}
+	open := 0
+	for _, sp := range s.Sprints {
+		if sp.State != SprintClosed {
+			open++
+		}
+	}
+	if open >= MaxOpenSprints {
+		return nil, tabs.Refuse("name", fmt.Sprintf("A project has at most %d sprints that are not completed.", MaxOpenSprints))
+	}
 	return []ProjectEvent{SprintCreated{Sprint: c.ID, Name: name, Goal: goal, Start: c.Start, End: c.End}}, nil
 })
 

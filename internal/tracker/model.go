@@ -268,6 +268,8 @@ const (
 	MaxEstimate      = 60000 // minutes: 1,000 hours
 	MaxSprintName    = 60
 	MaxSprintGoal    = 500
+	MaxOpenSprints   = 50   // future and active per project, as the backlog shows them
+	MaxSprints       = 1000 // per project, closed ones included
 	MaxFilterName    = 60
 	MaxWIP           = 999
 	MaxStatuses      = 20  // per workflow
