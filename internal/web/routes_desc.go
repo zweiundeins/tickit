@@ -442,14 +442,18 @@ func (s *Server) descReaderView(ctx context.Context, q sqlite.Querier, actor peo
 	if err != nil {
 		return live.View{}, err
 	}
+	mod := seesHiddenIssues(actor)
 	return live.View{
-		Key:    "issue-desc:" + arg + ":" + rt.key(),
+		Key:    "issue-desc:" + arg + ":" + rt.key() + hiddenKey(actor),
 		Topics: []string{tracker.DescTopic(arg), tracker.IssueTopic(arg), people.Topic, images.Topic},
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
 			q := querier(ctx, tx)
 			d, err := tracker.IssueDetail(ctx, q, arg)
 			if err != nil {
 				return nil, err
+			}
+			if d.Hidden && !mod {
+				return patch(ctx, views.IssueDescBody(""))
 			}
 			can, err := rt.can(ctx, q)
 			if err != nil {

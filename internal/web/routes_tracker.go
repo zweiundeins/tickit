@@ -370,24 +370,37 @@ func deletes(ctx context.Context, q sqlite.Querier, actor people.Person, project
 	return d
 }
 
-// readableIssue checks that actor may read the issue id, which exists,
-// and returns its project.
+// readableIssue checks that actor may read the issue id, which exists
+// and which no moderator hid unless actor moderates (as issuePage), and
+// returns its project.
 func readableIssue(ctx context.Context, q sqlite.Querier, actor people.Person, id string) (string, error) {
 	if !tracker.ValidID(id) {
 		return "", access.ErrNotFound
 	}
-	project, err := issueProject(ctx, q, id)
+	d, err := tracker.IssueDetail(ctx, q, id)
 	if err != nil {
 		return "", err
 	}
-	ok, err := access.Can(ctx, q, actor, access.Read, access.ProjectScope(project))
+	ok, err := access.Can(ctx, q, actor, access.Read, access.ProjectScope(d.ProjectID))
 	if err != nil {
 		return "", err
 	}
-	if !ok {
+	if !ok || d.Hidden && !seesHiddenIssues(actor) {
 		return "", access.ErrNotFound
 	}
-	return project, nil
+	return d.ProjectID, nil
+}
+
+// seesHiddenIssues reports whether actor sees the issues moderators hid.
+func seesHiddenIssues(actor people.Person) bool { return access.SiteCan(actor, access.Moderate) }
+
+// hiddenKey keeps the renders of a hidden issue for moderators out of
+// the views of everyone else.
+func hiddenKey(actor people.Person) string {
+	if seesHiddenIssues(actor) {
+		return ":m"
+	}
+	return ""
 }
 
 func issueProject(ctx context.Context, q sqlite.Querier, id string) (string, error) {
@@ -420,8 +433,9 @@ func (s *Server) issueView(ctx context.Context, q sqlite.Querier, actor people.P
 	if err != nil {
 		return live.View{}, err
 	}
+	mod := seesHiddenIssues(actor)
 	return live.View{
-		Key:    "issue:" + arg + n + ":" + rt.key(),
+		Key:    "issue:" + arg + n + ":" + rt.key() + hiddenKey(actor),
 		Topics: []string{tracker.IssueTopic(arg), people.Topic, tracker.ProjectTopic(project), tracker.HistoryTopic},
 		Every:  issueAgain,
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
@@ -433,6 +447,9 @@ func (s *Server) issueView(ctx context.Context, q sqlite.Querier, actor people.P
 			m, err := s.loadIssue(ctx, q, arg, time.Now(), can, shown)
 			if err != nil {
 				return nil, err
+			}
+			if m.Hidden && !mod { // hidden while open: it leaves the page (DM-07.1)
+				return patch(ctx, views.IssueHiddenRegions())
 			}
 			frame, err := patch(ctx, views.IssueRegions(m))
 			if err != nil {
@@ -472,11 +489,20 @@ func (s *Server) issueAtView(ctx context.Context, q sqlite.Querier, actor people
 	if err != nil {
 		return live.View{}, err
 	}
+	mod, topics := seesHiddenIssues(actor), []string{people.Topic}
+	if !mod {
+		topics = append(topics, tracker.IssueTopic(id)) // a hide while it is open
+	}
 	return live.View{
-		Key:    "issue:" + id + ":at:" + v + ":" + rt.key(),
-		Topics: []string{people.Topic},
+		Key:    "issue:" + id + ":at:" + v + ":" + rt.key() + hiddenKey(actor),
+		Topics: topics,
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
 			q := querier(ctx, tx)
+			if !mod {
+				if d, err := tracker.IssueDetail(ctx, q, id); err != nil || d.Hidden {
+					return patch(ctx, views.IssueAsOfHidden())
+				}
+			}
 			can, err := rt.can(ctx, q)
 			if err != nil {
 				return nil, err

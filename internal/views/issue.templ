@@ -1102,6 +1102,25 @@ templ IssueNotFound(key string) {
 
 // IssueGone is the page of a deleted issue's key (FR-12.2), with search
 // as on a key that names nothing (US-28).
+// IssueHiddenRegions take the place of an open issue's regions for a
+// reader who does not moderate, once a moderator hides it (DM-07.1).
+templ IssueHiddenRegions() {
+	<div id="issue-main" class="tk-issue__main">
+		@ui.EmptyState(ui.EmptyProps{Icon: "trash", Title: "This issue was hidden", Text: "A moderator hid this issue."})
+	</div>
+	<section id="issue-desc" class="tk-issue__desc"></section>
+	<section id="issue-related" class="stack tk-issue__related"></section>
+	<aside id="issue-side" class="tk-box tk-issue__side" aria-label="Details"></aside>
+	<div id="issue-comments" class="tk-issue__comments"></div>
+	<div id="issue-history" class="tk-issue__history"></div>
+	<div id="issue-activity" class="tk-issue__activity"></div>
+}
+
+// IssueAsOfHidden is IssueAsOfRegion of an issue a moderator hid.
+templ IssueAsOfHidden() {
+	<div id="issue-asof" class="tk-issue__asofbody"></div>
+}
+
 templ IssueGone(key, by string, on string) {
 	<div class="stack tk-issue__missing">
 		@ui.EmptyState(ui.EmptyProps{Icon: "trash", Title: key + " was deleted", Text: key + " was deleted by " + by + " on " + on + ". Its number is not given again."})

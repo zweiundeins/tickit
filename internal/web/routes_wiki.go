@@ -1183,7 +1183,7 @@ func (s *Server) trashPage(w http.ResponseWriter, r *http.Request) {
 		if err := canRead(ctx, q, me, sp.ID); err != nil {
 			return Page{}, err
 		}
-		props, err := trashProps(ctx, q, sp)
+		props, err := trashProps(ctx, q, sp, s.demoOn && !staff(me))
 		if err != nil {
 			return Page{}, err
 		}
@@ -1197,10 +1197,23 @@ func (s *Server) trashPage(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func trashProps(ctx context.Context, q sqlite.Querier, sp wiki.Space) (views.TrashProps, error) {
+// trashProps are a space's trash; without hidden, the pages a moderator
+// hid stay out of it, as readablePage keeps them from non-staff (DM-07.1).
+func trashProps(ctx context.Context, q sqlite.Querier, sp wiki.Space, withoutHidden bool) (views.TrashProps, error) {
 	list, err := wiki.Trash(ctx, q, sp.ID)
 	if err != nil {
 		return views.TrashProps{}, err
+	}
+	if withoutHidden {
+		var hidden error
+		list = slices.DeleteFunc(list, func(p wiki.Page) bool {
+			staff, err := people.Staff(ctx, q, p.TrashedBy)
+			hidden = errors.Join(hidden, err)
+			return staff
+		})
+		if hidden != nil {
+			return views.TrashProps{}, hidden
+		}
 	}
 	var ids []string
 	for _, p := range list {
@@ -1217,7 +1230,8 @@ func trashProps(ctx context.Context, q sqlite.Querier, sp wiki.Space) (views.Tra
 	return props, nil
 }
 
-// trashView is a space's trash, one for its admins and one for the rest.
+// trashView is a space's trash, keyed by whether the reader is its admin
+// and whether they see what moderators hid.
 func (s *Server) trashView(ctx context.Context, q sqlite.Querier, actor people.Person, arg string) (live.View, error) {
 	sp, err := wiki.SpaceByID(ctx, q, arg)
 	if err != nil {
@@ -1231,11 +1245,15 @@ func (s *Server) trashView(ctx context.Context, q sqlite.Querier, actor people.P
 	if admin {
 		key += ".admin"
 	}
+	withoutHidden := s.demoOn && !staff(actor)
+	if !withoutHidden {
+		key += ".s"
+	}
 	return live.View{
 		Key:    key,
 		Topics: []string{wiki.SpaceTopic(sp.ID), people.Topic},
 		Render: func(ctx context.Context, tx *sql.Tx) (any, error) {
-			props, err := trashProps(ctx, querier(ctx, tx), sp)
+			props, err := trashProps(ctx, querier(ctx, tx), sp, withoutHidden)
 			if err != nil {
 				return nil, err
 			}

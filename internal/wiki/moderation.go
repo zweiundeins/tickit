@@ -14,6 +14,7 @@ import (
 
 	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/images"
+	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tabs"
 )
 
@@ -207,4 +208,64 @@ func VersionLabel(tx *writer.Tx, page string, number int) (string, error) {
 		return "", notFound("version", fmt.Sprint(number))
 	}
 	return fmt.Sprintf("%s, version %d", title, number), err
+}
+
+// HidePage moves a page to the trash as a moderator's hide (DM-07.1):
+// the site-wide right access.Moderate, so an archived space keeps no page
+// from moderation. A page its author trashed is trashed again by the
+// moderator, which makes it hidden: only staff then read or restore it.
+type HidePage struct {
+	By   tabs.By
+	Page string
+}
+
+func (c HidePage) Validate() error { return checkBy(c.By) }
+
+var rehidePage = pageDecider(func(c PageTrashed, s PageState) ([]PageEvent, error) {
+	if s.State != Trashed {
+		return nil, nil
+	}
+	return []PageEvent{c}, nil
+})
+
+func (c HidePage) Apply(tx *writer.Tx) error {
+	if err := access.Require(tx, c.By.Actor, access.Moderate, access.Scope{}); err != nil {
+		return err
+	}
+	s, err := pageState(tx, c.Page)
+	if err != nil {
+		return err
+	}
+	switch {
+	case s.Home:
+		return &writer.Refusal{Msg: "The home page of a space cannot go to the trash."}
+	case s.State == Current:
+		return trashNow(tx, c.By, c.Page, s)
+	case s.State != Trashed:
+		return nil
+	}
+	var by, parent, rank string
+	if err := tx.QueryRow(`SELECT trashed_by, trash_parent, trash_rank FROM pages WHERE id = ?`, c.Page).Scan(&by, &parent, &rank); err != nil {
+		return err
+	}
+	if staff, err := people.Staff(tx.Context(), tx, by); err != nil || staff {
+		return err
+	}
+	return events.Execute(Store(), tx, rehidePage, PageStream.ID(c.Page), events.Any, PageTrashed{Parent: parent, Rank: rank}, meta(c.By))
+}
+
+// RemovePage is a moderator's Delete of a page: HidePage, then the page
+// is deleted for good, in an archived space too.
+type RemovePage struct {
+	By   tabs.By
+	Page string
+}
+
+func (c RemovePage) Validate() error { return checkBy(c.By) }
+
+func (c RemovePage) Apply(tx *writer.Tx) error {
+	if err := (HidePage{By: c.By, Page: c.Page}).Apply(tx); err != nil {
+		return err
+	}
+	return deleteNow(tx, DeletePage{By: c.By, Page: c.Page})
 }

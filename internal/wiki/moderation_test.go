@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zweiundeins/lith/writer"
+
 	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/docnodes"
 )
@@ -85,5 +87,56 @@ func TestHideImage(t *testing.T) {
 	e.must(HideImage{By: e.by(moderator), Image: img, Hidden: false})
 	if html := render(); html == "" || !strings.Contains(html, `/img/lib/`+img) {
 		t.Errorf("shown again: %s", html)
+	}
+}
+
+// F9 (security scan), DM-07.1: a moderator hides and deletes a page in an
+// archived space, where nobody trashes one; others still may not hide.
+func TestHidePageInArchivedSpace(t *testing.T) {
+	e := newEnv(t)
+	sp, _ := e.space("ENG", true)
+	spam := e.page(sunny, CreatePage{Space: sp, Title: "Spam", Doc: paras("Buy now")})
+	more := e.page(sunny, CreatePage{Space: sp, Title: "More spam", Doc: paras("Buy more")})
+	e.must(writer.Func(func(tx *writer.Tx) error { return access.SetArchived(tx, access.SpaceScope(sp), true) }))
+	if msg := refusal(t, e.do(TrashPage{By: e.by(moderator), Page: spam})); msg != "This space is archived." {
+		t.Errorf("trash in an archived space: %q", msg)
+	}
+	var denial *access.Denial
+	if err := e.do(HidePage{By: e.by(admin), Page: spam}); !errors.As(err, &denial) {
+		t.Errorf("the space's admin hides a page: %v", err)
+	}
+	e.must(HidePage{By: e.by(moderator), Page: spam})
+	if s := e.pageState(spam); s.State != Trashed || e.row(`SELECT trashed_by FROM pages WHERE id = ?`, spam) != moderator.ID {
+		t.Errorf("hidden: %s by %s", s.State, e.row(`SELECT trashed_by FROM pages WHERE id = ?`, spam))
+	}
+	e.must(RemovePage{By: e.by(moderator), Page: more})
+	if state := e.row(`SELECT state FROM pages WHERE id = ?`, more); state != "deleted" {
+		t.Errorf("deleted: %s", state)
+	}
+}
+
+// F12 (security scan), DM-07.1: a moderator's hide of a page its author
+// trashed makes it the moderator's, which only staff restore.
+func TestHideTrashedPage(t *testing.T) {
+	e := newEnv(t)
+	sp, home := e.space("ENG", true)
+	p := e.page(sunny, CreatePage{Space: sp, Parent: home, Title: "Spam", Doc: paras("Buy now")})
+	e.must(TrashPage{By: e.by(sunny), Page: p})
+	was := e.row(`SELECT trash_parent || '/' || trash_rank FROM pages WHERE id = ?`, p)
+	e.must(HidePage{By: e.by(moderator), Page: p})
+	if by := e.row(`SELECT trashed_by FROM pages WHERE id = ?`, p); by != moderator.ID {
+		t.Errorf("trashed by %s", by)
+	}
+	if now := e.row(`SELECT trash_parent || '/' || trash_rank FROM pages WHERE id = ?`, p); now != was {
+		t.Errorf("where it was: %s, then %s", was, now)
+	}
+	n := e.row(`SELECT count(*) FROM lith_events WHERE stream_id = ?`, p)
+	e.must(HidePage{By: e.by(moderator), Page: p})
+	if again := e.row(`SELECT count(*) FROM lith_events WHERE stream_id = ?`, p); again != n {
+		t.Errorf("a second hide appended: %s, then %s events", n, again)
+	}
+	var denial *access.Denial
+	if err := e.do(RestorePage{By: e.by(admin), Page: p, Demo: true}); !errors.As(err, &denial) {
+		t.Errorf("the space's admin restores a hidden page: %v", err)
 	}
 }
