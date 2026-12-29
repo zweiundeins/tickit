@@ -313,13 +313,12 @@ systemctl stop tickit
 cd /var/lib/tickit
 ls backups/                                   # pick a copy: tickit-<UTC time>.db
 runuser -u tickit -- /opt/tickit/tickit migrations-pending -db backups/tickit-20261021T013000Z.db
-mkdir -p aside && mv tickit.db tickit.db-wal tickit.db-shm aside/ 2>/dev/null
-install -o tickit -g tickit -m 0600 backups/tickit-20261021T013000Z.db tickit.db
+runuser -u tickit -- sh -c 'mkdir -p aside && mv tickit.db tickit.db-wal tickit.db-shm aside/ 2>/dev/null; cp -T backups/tickit-20261021T013000Z.db tickit.db && chmod 0600 tickit.db'
 systemctl start tickit
 curl -fsS http://127.0.0.1:7105/readyz
 ```
 
-`migrations-pending` opens the copy read-only: it prints a number for a copy the binary can run on (and migrates at the start), and fails for one that is not a database or is newer than the binary. Delete `aside/` once the restored database has served for a while. With replication on, leave `.tickit.db-litestream` where it is: the start uploads the copy as a full image, and the replica keeps its older history.
+Every step in the state directory runs as tickit, so root never follows a link the service could have left there. `migrations-pending` opens the copy read-only: it prints a number for a copy the binary can run on (and migrates at the start), and fails for one that is not a database or is newer than the binary. Delete `aside/` once the restored database has served for a while. With replication on, leave `.tickit.db-litestream` where it is: the start uploads the copy as a full image, and the replica keeps its older history.
 
 ### A lost database
 
