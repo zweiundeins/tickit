@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -100,6 +101,10 @@ func InlineTopic(page string) string { return "inline:" + page }
 // MaxQuote is how much of the text a comment is on its list shows.
 const MaxQuote = 200
 
+// MaxAnchors is how many inline comments may sit on a page's text at once
+// (DM-05.1): every commit maps each of them, in the writer.
+const MaxAnchors = 500
+
 // AddInlineComment comments on a range of a page's text (FR-91.1): From
 // and To at version Base of its document, whose text there is Text (the
 // characters of its text nodes, without separators). The range maps over
@@ -145,6 +150,13 @@ func (c AddInlineComment) Apply(tx *writer.Tx) error {
 func (c AddInlineComment) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	if _, err := current(tx, c.By, c.Page, access.Comment); err != nil {
 		return nil, err
+	}
+	var anchors int
+	if err := tx.QueryRow(`SELECT count(*) FROM page_anchors WHERE page_id = ? AND detached = 0`, c.Page).Scan(&anchors); err != nil {
+		return nil, err
+	}
+	if anchors >= MaxAnchors {
+		return nil, tabs.Refuse("anchor", fmt.Sprintf("This page holds %d inline comments on its text, as many as it may.", MaxAnchors))
 	}
 	ds, err := docState(tx, c.Page)
 	if err != nil {

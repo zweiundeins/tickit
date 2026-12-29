@@ -240,3 +240,29 @@ func (e *env) headDoc(page string) prosemirror.Doc {
 	}
 	return d
 }
+
+// F28, DM-05.1: a page holds at most MaxAnchors inline comments on its
+// text, which every commit maps; a detached one leaves room.
+func TestInlineCommentsFull(t *testing.T) {
+	e := newEnv(t)
+	sp, _ := e.space("ENG", true)
+	p := e.page(sunny, CreatePage{Space: sp, Title: "Notes", Doc: paras("Say hello to the team")})
+	ds := e.docState(p)
+	add := func() error {
+		return e.do(AddInlineComment{By: e.by(rainy), Page: p, Epoch: ds.Epoch, Base: ds.Version, From: 5, To: 10, Text: "hello", Body: paras("Which hello?")})
+	}
+	for range MaxAnchors - 1 {
+		if err := add(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.result(AddInlineComment{By: e.by(sunny), Page: p, Epoch: ds.Epoch, Base: ds.Version, From: 18, To: 22, Text: "team", Body: paras("Who?")})
+	if msg := refusal(t, add()); msg != "This page holds 500 inline comments on its text, as many as it may." {
+		t.Fatalf("past the cap: %q", msg)
+	}
+	e.commit(sunny, p, ds.Version, "s1", steps(`{"stepType":"replace","from":18,"to":22}`))
+	ds = e.docState(p)
+	if err := add(); err != nil {
+		t.Errorf("after one detached: %v", err)
+	}
+}
