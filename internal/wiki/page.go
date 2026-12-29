@@ -758,6 +758,12 @@ func (c TrashPage) Apply(tx *writer.Tx) error {
 	if err := mayTrash(tx, c.By, s); err != nil {
 		return err
 	}
+	return trashNow(tx, c.By, c.Page, s)
+}
+
+// trashNow moves current page s to the trash, once the right was checked.
+func trashNow(tx *writer.Tx, by tabs.By, page string, s PageState) error {
+	c := TrashPage{By: by, Page: page}
 	m := meta(c.By)
 	// The children move up to the page's place, in their order.
 	rows, err := tx.Query(`SELECT id FROM pages WHERE parent_id = ? AND state = 'current' ORDER BY rank, id`, c.Page)
@@ -902,6 +908,11 @@ func (c DeletePage) Apply(tx *writer.Tx) error {
 	if err := require(tx, c.By, access.TrashPage, s.Space); err != nil {
 		return err
 	}
+	return deleteNow(tx, c)
+}
+
+// deleteNow deletes a trashed page for good, once the right was checked.
+func deleteNow(tx *writer.Tx, c DeletePage) error {
 	if _, err := tx.Exec(`DELETE FROM page_titles WHERE page_id = ?`, c.Page); err != nil {
 		return err
 	}

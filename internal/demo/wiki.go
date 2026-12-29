@@ -37,18 +37,11 @@ func init() {
 		// and tree at once, and its editors stop ("gone").
 		Hide: func(by tabs.By, id string, hidden bool, reason string) writer.Command {
 			if hidden {
-				return wiki.TrashPage{By: by, Page: id}
+				return wiki.HidePage{By: by, Page: id}
 			}
 			return wiki.RestorePage{By: by, Page: id, Demo: true}
 		},
-		Delete: func(by tabs.By, id string) writer.Command {
-			return writer.Func(func(tx *writer.Tx) error {
-				if err := (wiki.TrashPage{By: by, Page: id}).Apply(tx); err != nil {
-					return err
-				}
-				return wiki.DeletePage{By: by, Page: id}.Apply(tx)
-			})
-		},
+		Delete: func(by tabs.By, id string) writer.Command { return wiki.RemovePage{By: by, Page: id} },
 		Label: func(tx *writer.Tx, id string) (string, error) {
 			var title string
 			err := tx.QueryRow(`SELECT title FROM pages WHERE id = ?`, id).Scan(&title)
@@ -61,7 +54,7 @@ func init() {
 		Scope: func(tx *writer.Tx, id string) (access.Scope, error) {
 			return scopeOf(tx, `SELECT 'space', space_id FROM pages WHERE id = ?`, id)
 		},
-		Hidden: hiddenBy(`SELECT state = 'trashed' FROM pages WHERE id = ?`),
+		Hidden: hiddenBy(`SELECT ` + staffTrashed + ` FROM pages p WHERE p.id = ?`),
 	})
 	// DM-07.1: a version a visitor's edits cut; its id is "<page>.<number>".
 	RegisterModerated(Moderated{
@@ -197,9 +190,13 @@ func newestImages(ctx context.Context, q sqlite.Querier, limit int) ([]Target, e
 	return out, rows.Err()
 }
 
+// staffTrashed is true for a page p that staff moved to the trash: a
+// hidden one, not one its author trashed (DM-07.1).
+const staffTrashed = `(p.state = 'trashed' AND EXISTS (SELECT 1 FROM accounts a WHERE a.person_id = p.trashed_by AND a.site_role != 'none'))`
+
 // newestPages are the pages visitors created, newest first.
 func newestPages(ctx context.Context, q sqlite.Querier, limit int) ([]Target, error) {
-	rows, err := q.QueryContext(ctx, `SELECT p.id, p.title, s.key, p.space_id, p.created_by, p.created_at, p.state = 'trashed'
+	rows, err := q.QueryContext(ctx, `SELECT p.id, p.title, s.key, p.space_id, p.created_by, p.created_at, `+staffTrashed+`
 		FROM pages p JOIN spaces s ON s.id = p.space_id
 		WHERE p.state != 'deleted' AND p.created_by NOT LIKE 's-%' ORDER BY p.created_at DESC LIMIT ?`, limit)
 	if err != nil {
