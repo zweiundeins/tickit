@@ -85,6 +85,9 @@ func Parse(markup string, resolve Resolver) (json.RawMessage, error) {
 // over the limits of a document; their errors read as a person's message
 // ("The text is longer than ...").
 func ParseMode(markup string, resolve Resolver, mode Mode) (json.RawMessage, error) {
+	if len(markup) > maxDocBytes {
+		return nil, fmt.Errorf("the text takes %d bytes, more than %d", len(markup), maxDocBytes)
+	}
 	p := &parser{resolve: resolve, mode: mode}
 	var lines []line
 	for i, s := range strings.Split(strings.ReplaceAll(markup, "\r\n", "\n"), "\n") {
@@ -238,7 +241,7 @@ func (p *parser) blocks(ls []line) ([]*node, error) {
 			}
 			s = strings.TrimLeft(s, " ")
 			l = line{s, l.no}
-			ls = append(ls[:i:i], append([]line{l}, ls[i+1:]...)...)
+			ls[i] = l // every caller hands blocks lines of its own
 		}
 		switch {
 		case strings.HasPrefix(s, "```"):
@@ -510,22 +513,27 @@ func (p *parser) table(ls []line, i int) (*node, int, error) {
 	if len(header) > maxTableCols {
 		return nil, 0, errAt(head, "a table has %d columns, more than %d", len(header), maxTableCols)
 	}
-	rows := [][]string{header}
-	lines := []line{head}
+	// The rows are counted before they are split: a lenient parse tries
+	// a table at every line of a run that fails at its end.
 	j := i + 2
 	for ; j < len(ls) && strings.HasPrefix(ls[j].text, "|"); j++ {
-		cells, err := splitRow(ls[j])
+		n, err := countCells(ls[j])
 		if err != nil {
 			return nil, 0, err
 		}
-		if len(cells) != len(header) {
-			return nil, 0, errAt(ls[j], "a row has %d cells, the header %d", len(cells), len(header))
+		if n != len(header) {
+			return nil, 0, errAt(ls[j], "a row has %d cells, the header %d", n, len(header))
 		}
-		rows = append(rows, cells)
-		lines = append(lines, ls[j])
+		if j-i > maxTableRows {
+			return nil, 0, errAt(head, "a table has more than %d rows", maxTableRows)
+		}
 	}
-	if len(rows) > maxTableRows {
-		return nil, 0, errAt(head, "a table has %d rows, more than %d", len(rows), maxTableRows)
+	rows := [][]string{header}
+	lines := []line{head}
+	for k := i + 2; k < j; k++ {
+		cells, _ := splitRow(ls[k])
+		rows = append(rows, cells)
+		lines = append(lines, ls[k])
 	}
 	table := &node{Type: "table"}
 	for r, cells := range rows {
@@ -544,6 +552,25 @@ func (p *parser) table(ls []line, i int) (*node, int, error) {
 		table.Content = append(table.Content, row)
 	}
 	return table, j, nil
+}
+
+// countCells is len(splitRow(l)) without the cells.
+func countCells(l line) (int, error) {
+	s := strings.TrimSpace(l.text)
+	if !strings.HasPrefix(s, "|") || !strings.HasSuffix(s, "|") || len(s) < 2 {
+		return 0, errAt(l, "a table row starts and ends with |")
+	}
+	s = s[1 : len(s)-1]
+	n := 1
+	for k := 0; k < len(s); k++ {
+		switch {
+		case s[k] == '\\' && k+1 < len(s) && s[k+1] == '|':
+			k++
+		case s[k] == '|':
+			n++
+		}
+	}
+	return n, nil
 }
 
 // splitRow splits "| a | b \| c |" into its cells; "\|" is a literal pipe.
