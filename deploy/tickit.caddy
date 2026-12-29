@@ -14,17 +14,20 @@ tickit.zweiundeins.gmbh {
 		# A tab id lets whoever has it pace or end that tab's stream, an
 		# upload URL's token store an image (FR-151.16): the log keeps a
 		# hash of each in the address, and neither the Tab-Id header nor a
-		# Page-Path or Referer, which can hold an address with its query.
+		# Page-Path or Referer, which can hold an address with its query,
+		# nor the signals a @get sends in datastar or a redirect's address.
 		format filter {
 			wrap json
 			fields {
 				request>uri query {
 					hash tab
 					hash token
+					delete datastar
 				}
 				request>headers>Tab-Id delete
 				request>headers>Page-Path delete
 				request>headers>Referer delete
+				resp_headers>Location delete
 			}
 		}
 	}

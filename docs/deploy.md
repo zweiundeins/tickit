@@ -67,7 +67,7 @@ systemctl reload caddy
 
 `caddy validate` runs as the caddy user: run as root, it creates the access log owned by root and the next reload fails. The block only proxies: tickit compresses and serves everything itself and sets its own security headers, so the block has no `encode` and no file handlers.
 
-The access log keeps no secret. Its filter hashes the tab id (`/stream?tab=`, `/pace?tab=`) and the one-time image upload URL's token (`/api/v1/images/uploads?token=`, FR-151.16) in the address, and deletes the `Tab-Id`, `Page-Path` and `Referer` headers; Caddy leaves `Authorization` and `Cookie` out by itself. tickit's own log names a request's path without its query. A new route that takes a secret in its address needs a `hash` line in that filter.
+The access log keeps no secret. Its filter hashes the tab id (`/stream?tab=`, `/pace?tab=`) and the one-time image upload URL's token (`/api/v1/images/uploads?token=`, FR-151.16) in the address, deletes the signals a `@get` sends in its `datastar` parameter, the `Tab-Id`, `Page-Path` and `Referer` headers and the response's `Location`; Caddy leaves `Authorization` and `Cookie` out by itself. tickit's own log names a request's path without its query. A new route that takes a secret in its address needs a `hash` line in that filter.
 
 ### Monitoring drop-ins
 
