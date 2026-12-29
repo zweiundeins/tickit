@@ -38,6 +38,7 @@ const (
 	maxTableRows  = 500
 	maxTableCols  = 20
 	maxStatusText = 40
+	maxNesting    = 32 // quotes and list items inside each other
 )
 
 var (
@@ -173,6 +174,17 @@ type line struct {
 type parser struct {
 	resolve Resolver
 	mode    Mode
+	depth   int
+}
+
+// nested reads the blocks inside a quote or a list item at l.
+func (p *parser) nested(ls []line, l line) ([]*node, error) {
+	if p.depth >= maxNesting {
+		return nil, errAt(l, "quotes and lists nest at most %d deep", maxNesting)
+	}
+	p.depth++
+	defer func() { p.depth-- }()
+	return p.blocks(ls)
 }
 
 // lenient is true for what people type: what the markup does not define
@@ -285,7 +297,7 @@ func (p *parser) blocks(ls []line) ([]*node, error) {
 			if panel {
 				inner = inner[1:]
 			}
-			content, err := p.blocks(inner)
+			content, err := p.nested(inner, l)
 			if err != nil {
 				return nil, err
 			}
@@ -459,7 +471,7 @@ func (p *parser) list(ls []line, i int, kind listKind) (*node, int, error) {
 		for i < len(ls) && !blank(ls[i].text) && indentOf(ls[i].text) > 0 && !p.lenient() {
 			return nil, 0, errAt(ls[i], "list item content must be indented by %d spaces", width)
 		}
-		content, err := p.blocks(itemLines)
+		content, err := p.nested(itemLines, itemLines[0])
 		if err != nil {
 			return nil, 0, err
 		}

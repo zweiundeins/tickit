@@ -91,3 +91,19 @@ func TestParseInlineUnchanged(t *testing.T) {
 		}
 	}
 }
+
+// F20: quotes and lists nest only so deep; deeper is refused, not a
+// stack that grows with every byte.
+func TestParseNestingLimit(t *testing.T) {
+	for name, text := range map[string]string{
+		"quotes": strings.Repeat(">", 5000) + " x",
+		"lists":  strings.Repeat("- ", 5000) + "x",
+	} {
+		if _, err := markup.ParseMode(text, people{}, markup.Text); err == nil || !strings.Contains(err.Error(), "deep") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := markup.ParseMode(strings.Repeat(">", 10)+" x\n\n"+strings.Repeat("- ", 10)+"x", people{}, markup.Text); err != nil {
+		t.Errorf("ten levels: %v", err)
+	}
+}
