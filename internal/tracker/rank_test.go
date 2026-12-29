@@ -71,3 +71,47 @@ func TestRanksStayOrdered(t *testing.T) {
 		t.Errorf("after 10,000 appends the rank is %q", last)
 	}
 }
+
+// F25, FR-41: two cards moved in turn after the same card lengthen the
+// rank's fraction; past MaxRankLength the project's ranks are renumbered,
+// so no rank grows past it, the order holds, and new issues still go last.
+func TestRanksStayShort(t *testing.T) {
+	e := newEnv(t)
+	p := e.project("WEB", true)
+	var ids []string
+	for range 4 {
+		ids = append(ids, e.issue(admin, CreateIssue{Project: p}))
+	}
+	k, a, b, l := ids[0], ids[1], ids[2], ids[3]
+	for i := range 3200 {
+		card := a
+		if i%2 == 1 {
+			card = b
+		}
+		if err := e.do(Move{By: e.by(sunny), Issue: card, After: k, Seen: 1 << 40}); err != nil {
+			t.Fatalf("move %d: %v", i, err)
+		}
+	}
+	var n int
+	if err := e.DB.R.QueryRow(`SELECT max(length(rank)) FROM issues WHERE project_id = ?`, p).Scan(&n); err != nil || n > MaxRankLength {
+		t.Errorf("a rank of %d characters: %v", n, err)
+	}
+	var order []string
+	rows, err := e.DB.R.Query(`SELECT id FROM issues WHERE project_id = ? ORDER BY rank`, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id string
+		rows.Scan(&id)
+		order = append(order, id)
+	}
+	rows.Close()
+	if want := []string{k, b, a, l}; !slices.Equal(order, want) {
+		t.Errorf("the order %v, want %v", order, want)
+	}
+	last := e.issue(admin, CreateIssue{Project: p})
+	if s := e.state(last); s.Rank <= e.state(l).Rank {
+		t.Errorf("a new issue's rank %q is not after %q", s.Rank, e.state(l).Rank)
+	}
+}

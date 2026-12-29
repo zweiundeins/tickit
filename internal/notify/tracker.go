@@ -80,6 +80,7 @@ var issueReactions = events.NewProjector(tracker.IssueStream, "notify_issues", 1
 	events.Ignore(tracker.IssueDeletedType),
 	events.Ignore(tracker.ProjectChangedType),
 	events.Ignore(tracker.KeyChangedType),
+	events.Ignore(tracker.RerankedType),
 	events.Ignore(tracker.IssueHiddenType),
 	events.Ignore(tracker.IssueUnhiddenType),
 ).SkipHistory()

@@ -358,6 +358,8 @@ func evolveIssue(s IssueState, e IssueEvent) IssueState {
 		}
 		s.Rank = e.Rank
 		s.changed(FieldRank)
+	case Reranked:
+		s.Rank = e.Rank
 	case PriorityChanged:
 		s.Priority = e.To
 		s.changed(FieldPriority)

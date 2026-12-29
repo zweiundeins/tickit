@@ -1404,6 +1404,15 @@ func (c Move) Apply(tx *writer.Tx) error {
 	if m.lower, m.upper, err = neighbours(tx, s.Project, c.Issue, c.Before, c.After); err != nil {
 		return err
 	}
+	fits := s.Rank > m.lower && (m.upper == "" || s.Rank < m.upper)
+	if !fits && !rankRoom(m.lower, m.upper) {
+		if err := rerank(tx, s.Project, meta(c.By)); err != nil {
+			return err
+		}
+		if m.lower, m.upper, err = neighbours(tx, s.Project, c.Issue, c.Before, c.After); err != nil {
+			return err
+		}
+	}
 	if m.own, err = ownChanges(tx, c.By, c.Issue, s, c.Seen, FieldStatus, FieldRank); err != nil {
 		return err
 	}
