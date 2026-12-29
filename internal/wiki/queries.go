@@ -796,10 +796,29 @@ func Slug(title string) string {
 }
 
 // PageAt is a page as its stream held it at a position, with its space's
-// key and its address then: for reactions that decide as of an event.
+// key and its address then: for reactions that decide as of an event. It
+// skips the version_cut events, which carry whole documents, so its state
+// leaves out the versions (Versions, CutUpto, CutTitle, CutAt, Version).
 func PageAt(tx *writer.Tx, id string, upto int64) (s PageState, key, href string, err error) {
-	s, _, err = events.StateAt(tx.Context(), Store(), tx, peekPageDecider, PageStream.ID(id), upto)
+	rows, err := tx.Query(`SELECT type, data FROM lith_events WHERE stream = ? AND stream_id = ? AND type != ? AND position <= ? ORDER BY version`,
+		PageStream.Kind(), id, VersionCutType.Name(), upto)
 	if err != nil {
+		return s, "", "", err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var typ string
+		var data []byte
+		if err := rows.Scan(&typ, &data); err != nil {
+			return s, "", "", err
+		}
+		e, err := events.Decode(Store(), PageStream, typ, data)
+		if err != nil {
+			return s, "", "", err
+		}
+		s = evolvePage(s, e)
+	}
+	if err := rows.Err(); err != nil {
 		return s, "", "", err
 	}
 	if key, err = spaceKey(tx, s.Space); err != nil {
@@ -808,19 +827,18 @@ func PageAt(tx *writer.Tx, id string, upto int64) (s PageState, key, href string
 	return s, key, PageURL(key, id, s.Title), nil
 }
 
-// VersionBefore is the document of the version before number of a page,
-// from the page's stream as of upto; nil for the first.
-func VersionBefore(tx *writer.Tx, id string, number int, upto int64) (json.RawMessage, error) {
-	var prev json.RawMessage
-	for r, err := range events.LoadUntil(tx.Context(), Store(), tx, PageStream.ID(id), 0, upto) {
-		if err != nil {
-			return nil, err
-		}
-		if v, ok := r.Data.(VersionCut); ok && v.Number < number {
-			prev = v.Doc
-		}
+// VersionBefore is the document of the version before number of a page;
+// nil for the first.
+func VersionBefore(tx *writer.Tx, id string, number int) (json.RawMessage, error) {
+	var prev string
+	err := tx.QueryRow(`SELECT doc FROM page_versions WHERE page_id = ? AND number < ? ORDER BY number DESC LIMIT 1`, id, number).Scan(&prev)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
 	}
-	return prev, nil
+	if err != nil {
+		return nil, err
+	}
+	return json.RawMessage(prev), nil
 }
 
 // PagesMentioningIssue is PagesMentioning for every key an issue ever

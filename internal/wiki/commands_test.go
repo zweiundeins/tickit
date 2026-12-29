@@ -400,6 +400,32 @@ func TestVersions(t *testing.T) {
 	}
 }
 
+// F11: the reactions to a version read no earlier version's event, so a
+// page's thousandth version costs the writer what its second did. The
+// earlier versions' events are broken here: reading one would fail.
+func TestVersionReadsSkipEarlierVersions(t *testing.T) {
+	e := newEnv(t)
+	sp, _ := e.space("ENG", true)
+	p := e.page(sunny, CreatePage{Space: sp, Title: "Notes", Doc: paras("One")})
+	e.must(SetDocument{By: e.by(sunny), Page: p, Doc: paras("Two"), Message: "Second"})
+	e.must(SetDocument{By: e.by(sunny), Page: p, Doc: paras("Three"), Message: "Third"})
+	e.must(writer.Func(func(tx *writer.Tx) error {
+		_, err := tx.Exec(`UPDATE lith_events SET data = '{' WHERE stream = 'page' AND stream_id = ? AND type = 'page.version_cut'`, p)
+		return err
+	}))
+	e.must(writer.Func(func(tx *writer.Tx) error {
+		s, key, _, err := PageAt(tx, p, 1<<62)
+		if err != nil || s.Title != "Notes" || key != "ENG" {
+			t.Errorf("PageAt: %+v %q %v", s, key, err)
+		}
+		prev, err := VersionBefore(tx, p, 3)
+		if err != nil || string(prev) != string(paras("Two")) {
+			t.Errorf("VersionBefore: %s %v", prev, err)
+		}
+		return nil
+	}))
+}
+
 // NFR-43: the fold leaves versions and the head as they were.
 func TestFold(t *testing.T) {
 	e := newEnv(t)

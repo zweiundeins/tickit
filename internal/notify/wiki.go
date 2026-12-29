@@ -49,7 +49,7 @@ var pageReactions = events.NewProjector(wiki.PageStream, "notify_pages", 1,
 			if err != nil {
 				return s, nil, err
 			}
-			prev, err := wiki.VersionBefore(tx, r.ID, r.Data.Number, r.Position)
+			prev, err := wiki.VersionBefore(tx, r.ID, r.Data.Number)
 			if err != nil {
 				return s, nil, err
 			}
