@@ -70,6 +70,10 @@ func listQueryOf(v url.Values) string {
 // maxListArg is how long a list's query may be in a view's name.
 const maxListArg = 200
 
+// maxListQueries is how many long queries list_queries keeps, the ones
+// seen last.
+const maxListQueries = 10000
+
 // listSpec is the name of a list's view; stored reports that the name
 // holds the query's hash, whose query list_queries must hold.
 func listSpec(query string) (spec string, stored bool) {
@@ -309,6 +313,10 @@ func (s *Server) listChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	canon := listQueryOf(v)
+	if len(canon) > tracker.MaxFilterQuery {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
 	spec, stored := listSpec(canon)
 	var view live.View
 	var prev string // the key of the list the page's stream watched
@@ -336,7 +344,8 @@ func (s *Server) listChange(w http.ResponseWriter, r *http.Request) {
 				ON CONFLICT (hash) DO UPDATE SET seen = excluded.seen`, storedHash(spec), canon, now.Unix()); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(`DELETE FROM list_queries WHERE seen < ?`, now.Add(-tabs.TTL).Unix()); err != nil {
+			if _, err := tx.Exec(`DELETE FROM list_queries WHERE seen < ? OR hash IN (SELECT hash FROM list_queries ORDER BY seen DESC LIMIT -1 OFFSET ?)`,
+				now.Add(-tabs.TTL).Unix(), maxListQueries); err != nil {
 				return err
 			}
 		}

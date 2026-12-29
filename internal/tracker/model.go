@@ -270,7 +270,7 @@ const (
 	MaxSprintGoal    = 500
 	MaxFilterName    = 60
 	MaxFilterValues  = 100     // values of one field of a filter; the rest go unread
-	MaxFilterQuery   = 4 << 10 // a saved filter's query, encoded
+	MaxFilterQuery   = 4 << 10 // a saved filter's or a list's query, encoded
 	MaxSavedFilters  = 50      // per owner
 	MaxWIP           = 999
 	MaxStatuses      = 20  // per workflow

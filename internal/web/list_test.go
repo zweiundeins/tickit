@@ -333,6 +333,37 @@ func TestListChange(t *testing.T) {
 	}
 }
 
+// F23: list_queries keeps the 10,000 queries seen last, and a list's
+// query past tracker.MaxFilterQuery is refused, not stored.
+func TestListQueriesBounded(t *testing.T) {
+	e := newList(t)
+	c := webtest.Client(t)
+	e.open(t, c, "tab1", "status=todo")
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		_, err := tx.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 10000)
+			INSERT INTO list_queries (hash, query, seen) SELECT printf('%016x', i), 'q=old', unixepoch() - 60 FROM n`)
+		return err
+	}))
+	long := "q=" + strings.Repeat("x", 190)
+	if code, body := webtest.Post(t, c, e.URL+"/cmd/list/view", `{"tab":"tab1","view":"","query":"`+long+`"}`); code != http.StatusOK {
+		t.Fatalf("a long query: %d %s", code, body)
+	}
+	var n int
+	e.DB.R.QueryRow(`SELECT count(*) FROM list_queries`).Scan(&n)
+	var kept int
+	e.DB.R.QueryRow(`SELECT count(*) FROM list_queries WHERE query != 'q=old'`).Scan(&kept)
+	if n != 10000 || kept != 1 {
+		t.Errorf("%d rows, %d of them new", n, kept)
+	}
+	huge := strings.TrimSuffix(strings.Repeat("component="+strings.Repeat("ü", 30)+"&", 60), "&")
+	for i := range 60 { // distinct components, which percent-encoding makes three times as long
+		huge = strings.Replace(huge, "component=ü", fmt.Sprintf("component=%02d", i), 1)
+	}
+	if code, _ := webtest.Post(t, c, e.URL+"/cmd/list/view", `{"tab":"tab1","view":"","query":"`+huge+`"}`); code != http.StatusBadRequest {
+		t.Errorf("a query past the cap: %d", code)
+	}
+}
+
 // FR-152.1: the list's whole result as CSV, a person's text never read
 // as a formula.
 func TestListCSV(t *testing.T) {
