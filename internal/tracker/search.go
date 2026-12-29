@@ -66,17 +66,18 @@ type Filter struct {
 // Normalize returns the filter with values the model does not have left
 // out (FR-51.2), each list sorted and each value once, and Me replaced by
 // me unless me is empty. Two filters that select the same issues for the
-// same person normalize to the same filter, and so to the same Key.
+// same person normalize to the same filter, and so to the same Key. Only
+// the first MaxFilterValues values of each field count.
 func (f Filter) Normalize(me string) Filter {
 	keep := func(in []string, ok func(string) (string, bool)) []string {
 		var out []string
-		for _, v := range in {
-			if n, good := ok(v); good && !slices.Contains(out, n) {
+		for _, v := range in[:min(len(in), MaxFilterValues)] {
+			if n, good := ok(v); good {
 				out = append(out, n)
 			}
 		}
 		slices.Sort(out)
-		return out
+		return slices.Compact(out)
 	}
 	person := func(allow ...string) func(string) (string, bool) {
 		return func(v string) (string, bool) {
@@ -138,14 +139,14 @@ func enums[T interface {
 	Valid() bool
 }](in []T) []T {
 	var out []T
-	for _, v := range in {
+	for _, v := range in[:min(len(in), MaxFilterValues)] {
 		v = T(strings.ToLower(strings.TrimSpace(string(v))))
-		if v.Valid() && !slices.Contains(out, v) {
+		if v.Valid() {
 			out = append(out, v)
 		}
 	}
 	slices.Sort(out)
-	return out
+	return slices.Compact(out)
 }
 
 // IsZero reports whether the filter filters nothing.
@@ -225,11 +226,16 @@ func ParseFilter(v url.Values) Filter {
 	}.Normalize("")
 }
 
-// SplitSessions splits each value at its commas (FR-157.9).
+// SplitSessions splits each value at its commas (FR-157.9), up to one
+// name more than a filter reads.
 func SplitSessions(vals []string) []string {
 	var out []string
 	for _, v := range vals {
-		out = append(out, strings.Split(v, ",")...)
+		for more := true; more && len(out) <= MaxFilterValues; {
+			var name string
+			name, v, more = strings.Cut(v, ",")
+			out = append(out, name)
+		}
 	}
 	return out
 }

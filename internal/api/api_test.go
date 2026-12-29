@@ -320,6 +320,11 @@ func TestAPIMeSprintsComponentsParent(t *testing.T) {
 	if res, body := w.call("GET", "/api/v1/issues?parent=nope", tokOther, ""); res.StatusCode != 400 || errorOf(t, body).Field != "parent" {
 		t.Errorf("a parent that is no key: %d %s", res.StatusCode, body)
 	}
+	// F3: more values of a field than a filter reads are a 400, not values dropped.
+	many := strings.TrimSuffix(strings.Repeat("a,", tracker.MaxFilterValues+1), ",")
+	if res, body := w.call("GET", "/api/v1/issues?session="+many, tokOther, ""); res.StatusCode != 400 || errorOf(t, body).Field != "session" {
+		t.Errorf("too many sessions: %d %s", res.StatusCode, body)
+	}
 	// FR-151.5: DELETE of a link, named as POST names it.
 	res, body := w.call("DELETE", "/api/v1/issues/OPN-2/links", tokOwner, `{"kind":"blocks","issue":"OPN-1"}`)
 	var i api.Issue

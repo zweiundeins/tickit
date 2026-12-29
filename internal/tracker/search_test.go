@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -363,5 +364,24 @@ func TestRecent(t *testing.T) {
 		if got[i].ID != res.Issues[i].ID {
 			t.Errorf("issue %d: %s, the list %s", i, got[i].Key, res.Issues[i].Key)
 		}
+	}
+}
+
+// F3: a filter reads at most MaxFilterValues values of a field, so a URL
+// of 200,000 distinct sessions normalizes at once, each value once.
+func TestFilterValuesCapped(t *testing.T) {
+	names := make([]string, 200000)
+	for i := range names {
+		names[i] = "s" + strconv.Itoa(i)
+	}
+	f := ParseFilter(url.Values{"session": {strings.Join(names, ",")}, "label": names})
+	if len(f.Sessions) != MaxFilterValues || len(f.Labels) != MaxFilterValues {
+		t.Fatalf("sessions %d, labels %d", len(f.Sessions), len(f.Labels))
+	}
+	if n := len(SplitSessions([]string{strings.Join(names, ",")})); n != MaxFilterValues+1 {
+		t.Errorf("split: %d", n)
+	}
+	if got := (Filter{Labels: []string{"b", "a", "b", "A"}}).Normalize("").Labels; !slices.Equal(got, []string{"a", "b"}) {
+		t.Errorf("labels: %v", got)
 	}
 }

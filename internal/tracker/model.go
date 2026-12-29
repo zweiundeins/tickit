@@ -269,6 +269,9 @@ const (
 	MaxSprintName    = 60
 	MaxSprintGoal    = 500
 	MaxFilterName    = 60
+	MaxFilterValues  = 100     // values of one field of a filter; the rest go unread
+	MaxFilterQuery   = 4 << 10 // a saved filter's query, encoded
+	MaxSavedFilters  = 50      // per owner
 	MaxWIP           = 999
 	MaxStatuses      = 20  // per workflow
 	MaxStatusName    = 40  // a status's or a column's name

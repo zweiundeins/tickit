@@ -237,6 +237,10 @@ func (r *reader) issueParams(in url.Values) (url.Values, error) {
 		if len(vals) > 1 && !slices.Contains(listParams, name) {
 			return nil, invalid(name, "The parameter "+name+" takes one value.")
 		}
+		tooMany := invalid(name, "The parameter "+name+" takes "+strconv.Itoa(tracker.MaxFilterValues)+" values at most.")
+		if len(vals) > tracker.MaxFilterValues {
+			return nil, tooMany
+		}
 		bad := func(v string) error { return invalid(name, "The issue list has no "+name+" "+strconv.Quote(v)+".") }
 		switch name {
 		case "q":
@@ -261,7 +265,9 @@ func (r *reader) issueParams(in url.Values) (url.Values, error) {
 				return nil, bad(vals[0])
 			}
 		case "session": // FR-157.9: names separated by commas, each one checked
-			vals = tracker.SplitSessions(vals)
+			if vals = tracker.SplitSessions(vals); len(vals) > tracker.MaxFilterValues {
+				return nil, tooMany
+			}
 			for _, v := range vals {
 				if tracker.ParseFilter(url.Values{name: {v}}).IsZero() {
 					return nil, bad(v)
