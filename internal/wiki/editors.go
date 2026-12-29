@@ -49,7 +49,7 @@ func (c OpenEditor) Apply(tx *writer.Tx) error {
 	if _, err := current(tx, c.By, c.Page, access.EditIssues); err != nil {
 		return err
 	}
-	return pageDocs.Open(tx, collab.Open{Session: c.Session, Tab: c.Tab, ID: c.Page, Person: c.By.Actor.ID, Base: c.Base, Client: c.Client, At: at(c.By)})
+	return pageDocs.Open(tx, collab.Open{Session: tabs.StoreKey(c.Session), Tab: c.Tab, ID: c.Page, Person: c.By.Actor.ID, Base: c.Base, Client: c.Client, At: at(c.By)})
 }
 
 // CloseEditor ends a tab's editing: its row goes, and with it its caret.
@@ -59,7 +59,7 @@ type CloseEditor struct {
 }
 
 func (c CloseEditor) Apply(tx *writer.Tx) error {
-	page, err := pageDocs.Close(tx, c.Session, c.Tab)
+	page, err := pageDocs.Close(tx, tabs.StoreKey(c.Session), c.Tab)
 	if err != nil || page == "" {
 		return err
 	}
@@ -80,7 +80,7 @@ type Presence struct {
 }
 
 func (c Presence) presence() collab.Presence {
-	return collab.Presence{Kind: pageDocs, Session: c.Session, Tab: c.Tab, ID: c.Page, Epoch: c.Epoch, Ack: c.Ack, V: c.V, Anchor: c.Anchor, Head: c.Head, Seq: c.Seq, At: c.At}
+	return collab.Presence{Kind: pageDocs, Session: tabs.StoreKey(c.Session), Tab: c.Tab, ID: c.Page, Epoch: c.Epoch, Ack: c.Ack, V: c.V, Anchor: c.Anchor, Head: c.Head, Seq: c.Seq, At: c.At}
 }
 
 func (c Presence) Validate() error {
@@ -118,5 +118,5 @@ func (c SweepEditors) Apply(tx *writer.Tx) error { return pageDocs.SweepEditors(
 // PauseEditor pauses the tab's editor of the page (collab.Kind.Pause,
 // MP-14.1).
 func PauseEditor(tx *writer.Tx, session, tab, page, msg string) error {
-	return pageDocs.Pause(tx, session, tab, page, msg)
+	return pageDocs.Pause(tx, tabs.StoreKey(session), tab, page, msg)
 }

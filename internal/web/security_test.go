@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/zweiundeins/tickit/internal/people"
+	"github.com/zweiundeins/tickit/internal/tabs"
 	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/web/webtest"
 	"github.com/zweiundeins/tickit/internal/wiki"
@@ -556,7 +557,7 @@ func TestEveryActionAllowed(t *testing.T) {
 				}
 			}
 			var forgedRows int
-			f.e.DB.R.QueryRow(`SELECT count(*) FROM tab_state WHERE sid = ?`, victimSid).Scan(&forgedRows)
+			f.e.DB.R.QueryRow(`SELECT count(*) FROM tab_state WHERE sid = ?`, tabs.StoreKey(victimSid)).Scan(&forgedRows)
 			if forgedRows > 0 {
 				t.Errorf("NFR-02.2: %s wrote the tab of the forged session", c.name)
 			}

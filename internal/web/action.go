@@ -277,7 +277,7 @@ func (s *Server) runAct(w http.ResponseWriter, r *http.Request, a action, cmd wr
 	// The demo's guard refuses while it resets, for a blocked guest, and
 	// past the caps (DM-03.4, DM-07.2, DM-04.3).
 	cmd = s.demo.Guard(a.By.Actor, a.Addr, cmd)
-	op := writer.OnceResult(a.Session+":"+r.URL.Path+":"+a.By.Op, tabs.Act{Session: a.Session, Tab: a.Tab, By: a.By, Cmd: cmd, Note: note, Watch: watch, Unwatch: unwatch})
+	op := writer.OnceResult(tabs.StoreKey(a.Session)+":"+r.URL.Path+":"+a.By.Op, tabs.Act{Session: a.Session, Tab: a.Tab, By: a.By, Cmd: cmd, Note: note, Watch: watch, Unwatch: unwatch})
 	if err := s.w.Do(r.Context(), op); err != nil {
 		s.failOp(w, r, a, err)
 		return result{}, false

@@ -408,3 +408,59 @@ func FuzzProcess(f *testing.F) {
 		}
 	})
 }
+
+// F31: a progressive CMYK JPEG of 4,096 by 4,096 pixels fits in a few
+// bytes and would need about 384 MiB to decode; its header refuses it.
+func TestJPEGMemoryRefusedByHeader(t *testing.T) {
+	sof := []byte{8, 0x10, 0, 0x10, 0, 4} // 8 bits, 4096 by 4096, four components
+	for c := range 4 {
+		sof = append(sof, byte(c+1), 0x11, 0)
+	}
+	b := []byte{0xff, 0xd8}
+	b = append(b, jpegSegment(0xc2, sof)...)
+	b = append(b, jpegSegment(0xda, []byte{1, 1, 0, 0, 0, 0})...) // a DC scan of the first component
+	b = append(b, 0, 0xff, 0xd9)
+	if got := refusal(t, b); got != MsgTooComplex {
+		t.Fatalf("%q", got)
+	}
+	// A baseline photo of the same size, turned upright, stays well inside.
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, picture(64, 64), nil); err != nil {
+		t.Fatal(err)
+	}
+	if cost, _, ok := jpegCost(jpegSized(t, buf.Bytes(), 4096, 4096), 6); !ok || cost > MaxDecodeBytes {
+		t.Errorf("a 4,096 pixel baseline JPEG: %d bytes, %v", cost, ok)
+	}
+}
+
+// F21: a JPEG of more scans than any encoder writes is refused before
+// it takes the conversion slot, whatever its size.
+func TestJPEGScansRefused(t *testing.T) {
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, picture(64, 64), nil); err != nil {
+		t.Fatal(err)
+	}
+	ok := buf.Bytes()
+	sos := bytes.LastIndex(ok, []byte{0xff, 0xda})
+	scan := ok[sos : len(ok)-2] // one scan with its entropy-coded data
+	b := append([]byte{}, ok[:sos]...)
+	for range MaxScans + 1 {
+		b = append(b, scan...)
+	}
+	b = append(b, 0xff, 0xd9)
+	if _, scans, _ := jpegCost(b, 0); scans != MaxScans+1 {
+		t.Fatalf("%d scans counted", scans)
+	}
+	if got := refusal(t, b); got != MsgTooComplex {
+		t.Fatalf("%q", got)
+	}
+	if _, scans, _ := jpegCost(ok, 0); scans != 1 {
+		t.Errorf("a baseline JPEG: %d scans", scans)
+	}
+}
+
+func jpegSegment(marker byte, data []byte) []byte {
+	b := []byte{0xff, marker, 0, 0}
+	binary.BigEndian.PutUint16(b[2:], uint16(len(data)+2))
+	return append(b, data...)
+}

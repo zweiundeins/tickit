@@ -76,7 +76,7 @@ func PrefsTopic(sid string) string {
 // GetPrefs reads a session's preferences: the defaults without a row.
 func GetPrefs(ctx context.Context, q sqlite.Querier, sid string) (Prefs, error) {
 	var data string
-	err := q.QueryRowContext(ctx, `SELECT data FROM prefs WHERE sid = ?`, sid).Scan(&data)
+	err := q.QueryRowContext(ctx, `SELECT data FROM prefs WHERE sid = ?`, StoreKey(sid)).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Prefs{}.Normal(), nil
 	}
@@ -119,7 +119,7 @@ func (c SetPref) Apply(tx *writer.Tx) error {
 		return err
 	}
 	if _, err := tx.Exec(`INSERT INTO prefs (sid, data, seen) VALUES (?, ?, ?)
-		ON CONFLICT (sid) DO UPDATE SET data = excluded.data, seen = excluded.seen`, c.Session, string(data), c.At.Unix()); err != nil {
+		ON CONFLICT (sid) DO UPDATE SET data = excluded.data, seen = excluded.seen`, StoreKey(c.Session), string(data), c.At.Unix()); err != nil {
 		return err
 	}
 	tx.Touch(PrefsTopic(c.Session))

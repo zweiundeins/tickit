@@ -218,7 +218,7 @@ func listData(ctx context.Context, q sqlite.Querier, query tracker.Query) (views
 func lastList(ctx context.Context, q sqlite.Querier, sid string) (string, error) {
 	var query string
 	err := q.QueryRowContext(ctx, `SELECT json_extract(data, '$.areas.list.query') FROM tab_state
-		WHERE sid = ? AND json_extract(data, '$.areas.list.query') IS NOT NULL ORDER BY seen DESC LIMIT 1`, sid).Scan(&query)
+		WHERE sid = ? AND json_extract(data, '$.areas.list.query') IS NOT NULL ORDER BY seen DESC LIMIT 1`, tabs.StoreKey(sid)).Scan(&query)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

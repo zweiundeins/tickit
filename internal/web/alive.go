@@ -31,11 +31,13 @@ var AliveTimeout = 50 * time.Second
 
 // openStream is one open stream.
 type openStream struct {
-	actor people.Person
-	sid   string
-	tab   string
-	specs []string // the views its URL named
-	alive *time.Timer
+	id     string // its live.Spec.ID
+	actor  people.Person
+	sid    string
+	tab    string
+	specs  []string // the views its URL named
+	alive  *time.Timer
+	cancel context.CancelFunc // ends the stream
 }
 
 type openStreams struct {
@@ -84,6 +86,7 @@ func (o *openStreams) of(person string) map[string]*openStream {
 // and the function to call once it ended.
 func (s *Server) track(r *http.Request, id string, st *openStream) (context.Context, func()) {
 	ctx, cancel := context.WithCancel(r.Context())
+	st.cancel = cancel
 	if r.URL.Query().Get("alive") == "1" {
 		st.alive = time.AfterFunc(s.aliveFor, cancel)
 	}

@@ -31,6 +31,12 @@ func count(t *testing.T, e *dbtest.Env, q string, args ...any) int {
 // through tabs.Act as an action does.
 func guestWrites(t *testing.T, e *dbtest.Env, d *demo.Demo, g people.Person, op string) (string, error) {
 	t.Helper()
+	return guestWritesFrom(t, e, d, g, op, "203.0.113.7")
+}
+
+// guestWritesFrom is guestWrites from the client address addr.
+func guestWritesFrom(t *testing.T, e *dbtest.Env, d *demo.Demo, g people.Person, op, addr string) (string, error) {
+	t.Helper()
 	var project, seeded string
 	if err := e.DB.R.QueryRow(`SELECT project_id, id FROM issues WHERE key = 'WEB-1'`).Scan(&project, &seeded); err != nil {
 		t.Fatal(err)
@@ -38,13 +44,13 @@ func guestWrites(t *testing.T, e *dbtest.Env, d *demo.Demo, g people.Person, op 
 	by := tabs.By{Actor: g, Op: op, At: time.Now()}
 	id := tracker.NewID()
 	err := e.W.Do(context.Background(), tabs.Act{Session: "sid-" + g.ID, Tab: "tab", By: by,
-		Cmd: d.Guard(g, "203.0.113.7", tracker.CreateIssue{By: by, ID: id, Project: project, Type: tracker.Task, Summary: "A guest's issue"})})
+		Cmd: d.Guard(g, addr, tracker.CreateIssue{By: by, ID: id, Project: project, Type: tracker.Task, Summary: "A guest's issue"})})
 	if err != nil {
 		return "", err
 	}
 	body, _ := json.Marshal(map[string]any{"type": "doc", "content": []any{map[string]any{"type": "paragraph", "content": []any{map[string]any{"type": "text", "text": "Hello"}}}}})
 	by.Op += "c"
-	err = e.W.Do(context.Background(), tabs.Act{Session: "sid-" + g.ID, Tab: "tab", By: by, Cmd: d.Guard(g, "203.0.113.7", tracker.AddComment{By: by, Issue: seeded, Body: body})})
+	err = e.W.Do(context.Background(), tabs.Act{Session: "sid-" + g.ID, Tab: "tab", By: by, Cmd: d.Guard(g, addr, tracker.AddComment{By: by, Issue: seeded, Body: body})})
 	return id, err
 }
 
@@ -188,7 +194,7 @@ func TestCaps(t *testing.T) {
 		}
 		var data string
 		e.View(t, func(tx *sql.Tx) error {
-			return tx.QueryRow(`SELECT data FROM tab_state WHERE sid = ?`, "sid-"+g.ID).Scan(&data)
+			return tx.QueryRow(`SELECT data FROM tab_state WHERE sid = ?`, tabs.StoreKey("sid-"+g.ID)).Scan(&data)
 		})
 		if full := strings.Contains(data, demo.MsgFull); full == want {
 			t.Errorf("issue %d: refused %v (%s)", i+1, full, data)
@@ -202,5 +208,42 @@ func TestCaps(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM demo_caps`); n != 0 {
 		t.Errorf("%d caps after the reset", n)
+	}
+}
+
+// F29, DM-04.3: one client address creates at most its share of a cap,
+// whatever its sessions; another address still creates, and the reset
+// gives the share back.
+func TestAddrShare(t *testing.T) {
+	e, _ := seeded(t)
+	d := newDemo(t, e)
+	old := demo.AddrCaps[demo.CapIssue]
+	demo.AddrCaps[demo.CapIssue] = 2
+	t.Cleanup(func() { demo.AddrCaps[demo.CapIssue] = old })
+	refused := func(session, addr string) bool {
+		t.Helper()
+		g := people.GuestOf(session)
+		if _, err := guestWritesFrom(t, e, d, g, "op", addr); err != nil {
+			t.Fatal(err)
+		}
+		var data string
+		e.View(t, func(tx *sql.Tx) error {
+			return tx.QueryRow(`SELECT data FROM tab_state WHERE sid = ?`, tabs.StoreKey("sid-"+g.ID)).Scan(&data)
+		})
+		return strings.Contains(data, demo.MsgShareFull)
+	}
+	for i, want := range []bool{false, false, true} {
+		if got := refused("share-"+string(rune('a'+i)), "198.51.100.1"); got != want {
+			t.Errorf("issue %d from one address: refused %v", i+1, got)
+		}
+	}
+	if refused("share-other", "198.51.100.2") {
+		t.Error("another address was refused")
+	}
+	if err := d.Reset(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if refused("share-after", "198.51.100.1") {
+		t.Error("refused after the reset")
 	}
 }
