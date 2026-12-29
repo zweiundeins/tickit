@@ -584,6 +584,13 @@ func (c MovePage) Apply(tx *writer.Tx) error {
 	if slices.Contains(under, c.Parent) {
 		return tabs.Refuse("parent", "A page cannot move under one of its own pages.")
 	}
+	if space != s.Space {
+		// Leaving the space takes the right to trash every page that leaves, so
+		// an Admin elsewhere gains no Admin rights over other people's pages.
+		if err := mayLeave(tx, c.By, s, under); err != nil {
+			return err
+		}
+	}
 	if err := parentOK(tx, space, c.Parent); err != nil {
 		return err
 	}
@@ -739,6 +746,29 @@ func mayTrash(tx *writer.Tx, by tabs.By, s PageState) error {
 		}
 	}
 	return require(tx, by, access.TrashPage, s.Space)
+}
+
+// mayLeave checks that by may trash page s and each page under it in their
+// space, the right a move to another space takes.
+func mayLeave(tx *writer.Tx, by tabs.By, s PageState, under []string) error {
+	for i, id := range append([]string{""}, under...) {
+		ps := s
+		if i > 0 {
+			var err error
+			if ps, err = pageState(tx, id); err != nil {
+				return err
+			}
+		}
+		err := mayTrash(tx, by, ps)
+		var denial *access.Denial
+		switch {
+		case errors.As(err, &denial):
+			return tabs.Refuse("target", "Only the space's Admin moves another person's page to another space.")
+		case err != nil:
+			return err
+		}
+	}
+	return nil
 }
 
 func (c TrashPage) Apply(tx *writer.Tx) error {

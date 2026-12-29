@@ -142,11 +142,23 @@ func TestMoves(t *testing.T) {
 	// FR-79.3: a title the target space has is refused, the child's too.
 	ops, opsHome := e.space("OPS", true)
 	clash := e.page(sunny, CreatePage{Space: ops, Title: "A1"})
-	if msg := refusal(t, e.do(MovePage{By: e.by(rainy), Page: a, Space: ops, Parent: opsHome})); msg != `A page titled "A1" exists in this space.` {
+	if msg := refusal(t, e.do(MovePage{By: e.by(sunny), Page: a, Space: ops, Parent: opsHome})); msg != `A page titled "A1" exists in this space.` {
 		t.Errorf("taken in the target: %q", msg)
 	}
 	e.must(RenamePage{By: e.by(sunny), Page: clash, Title: "A1 in OPS"})
-	e.must(MovePage{By: e.by(rainy), Page: c, Space: ops, Parent: opsHome})
+	// F10: a Member moves only their own pages out of a space, even into one
+	// they administer, where they could trash and delete them.
+	mine := e.result(CreateSpace{By: e.by(rainy), Key: "MINE", Name: "Mine", Open: true})
+	if msg := refusal(t, e.do(MovePage{By: e.by(rainy), Page: c, Space: mine["id"], Parent: mine["home"]})); msg != "Only the space's Admin moves another person's page to another space." {
+		t.Errorf("another person's page out of its space: %q", msg)
+	}
+	own := e.page(rainy, CreatePage{Space: sp, Parent: a1, Title: "Rainy's"})
+	if msg := refusal(t, e.do(MovePage{By: e.by(sunny), Page: c, Space: ops, Parent: opsHome})); msg != "Only the space's Admin moves another person's page to another space." {
+		t.Errorf("a subtree with another person's page: %q", msg)
+	}
+	e.must(MovePage{By: e.by(admin), Page: own, Space: mine["id"], Parent: mine["home"]})
+	e.must(MovePage{By: e.by(rainy), Page: own, Space: sp, Parent: home})
+	e.must(MovePage{By: e.by(sunny), Page: c, Space: ops, Parent: opsHome})
 	for _, id := range []string{c, a, a1} {
 		if s := e.pageState(id); s.Space != ops {
 			t.Errorf("%s stayed in %s", s.Title, s.Space)
