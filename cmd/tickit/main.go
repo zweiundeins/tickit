@@ -290,7 +290,7 @@ func serveWith(ctx context.Context, args []string, hk hooks) error {
 	runner := events.NewRunner(store, db, w, events.Options{Log: log})
 	var ln, metricsLn net.Listener
 	site, err := web.New(web.Config{DB: db, W: w, Hub: hub, Store: store, Log: log, Dev: *dev, Secure: *secure, SessionTTL: *sessionTTL, Projectors: runner.Stats,
-		Demo: opts.Demo, Operator: opts.Operator, API: opts.API, MCPInstructions: opts.Instructions, BaseURL: opts.BaseURL, Version: buildVersion()})
+		Demo: opts.Demo, Operator: opts.Operator, API: opts.API, MCPInstructions: opts.Instructions, BaseURL: opts.BaseURL, Version: buildVersion(), MaxStreams: *streams})
 	if err == nil {
 		ln, err = listen(*addr)
 	}

@@ -65,6 +65,10 @@ type Config struct {
 	// before it answers 409 (DefaultStreamWait when zero, negative: no
 	// wait): a page posts some actions as it loads, while its stream opens.
 	StreamWait time.Duration
+	// MaxStreams is the hub's live.Options.MaxStreams. Streams of people
+	// without a login share a part of it (guestPool), so that accounts
+	// keep the rest; zero leaves them the hub's cap alone.
+	MaxStreams int
 	// API serves the JSON API under /api/v1/ and /mcp (FR-151, FR-154)
 	// outside the session, and the personal tokens on /account and their
 	// revocation on /admin (FR-153); without it /api/ and /mcp answer 404.
@@ -107,6 +111,7 @@ type Server struct {
 	streams  *streamLimits   // streams opened per address (NFR-41)
 	pacing   *paceLimits     // /pace, /ack and /alive (pace.go, alive.go)
 	open     *openStreams    // the open streams (alive.go)
+	guests   *guestPool      // the streams of guests and visitors (stream.go)
 	aliveFor time.Duration   // AliveTimeout as the server started
 	lockout  *people.Lockout // failed logins per email and address (NFR-09.2)
 	metrics  *metrics
@@ -190,6 +195,7 @@ func New(cfg Config) (*Server, error) {
 		streams:  newStreamLimits(),
 		pacing:   newPaceLimits(),
 		open:     newOpenStreams(),
+		guests:   newGuestPool(cfg.MaxStreams, cfg.Demo),
 		aliveFor: AliveTimeout,
 		lockout:  people.NewLockout(),
 		metrics:  newMetrics(cfg.DB),

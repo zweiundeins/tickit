@@ -544,3 +544,49 @@ func TestFuzzInputAfterRefusalWithSameIDs(t *testing.T) {
 		t.Errorf("NFR-01.1: the input counts as refused by an earlier action's outcome")
 	}
 }
+
+// F16, NFR-41: guests share nine tenths of the hub's streams. Past that,
+// a stream from an address with fewer takes the place of the oldest of the
+// address with the most, so a few addresses cannot keep everyone out;
+// that address gets 503 for one more, and an account still gets in.
+func TestGuestStreamPool(t *testing.T) {
+	e := webtest.StartWith(t, webtest.Options{MaxStreams: 20})
+	e.Account(t, "ada@example.com", "correct horse battery", people.NoRole)
+	g := webtest.Client(t)
+	webtest.Get(t, g, e.URL+"/")
+	from := func(addr string) http.Header { return http.Header{"X-Forwarded-For": {addr}} }
+	code := func(c *http.Client, addr, tab string) int {
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+		req, _ := http.NewRequestWithContext(ctx, "GET", e.URL+"/stream?tab="+tab+"&v=", nil)
+		req.Header = from(addr)
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	streams := func(want int) {
+		t.Helper()
+		for deadline := time.Now().Add(2 * time.Second); e.Hub.Stats().Streams != want && time.Now().Before(deadline); {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if got := e.Hub.Stats().Streams; got != want {
+			t.Fatalf("%d streams open, want %d", got, want)
+		}
+	}
+	for i := range 18 {
+		webtest.Open(t, g, fmt.Sprintf("%s/stream?tab=a%d&v=", e.URL, i), from("203.0.113.7"))
+	}
+	streams(18)
+	webtest.Open(t, g, e.URL+"/stream?tab=b0&v=", from("198.51.100.9"))
+	streams(18) // the oldest of 203.0.113.7's went
+	if got := code(g, "203.0.113.7", "a-more"); got != http.StatusServiceUnavailable {
+		t.Errorf("one more from the address with the most: %d", got)
+	}
+	ada := webtest.Client(t)
+	e.Login(t, ada, "ada@example.com", "correct horse battery")
+	webtest.Open(t, ada, e.URL+"/stream?tab=ada&v=", from("203.0.113.7"))
+	streams(19)
+}

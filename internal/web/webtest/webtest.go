@@ -63,6 +63,8 @@ type Options struct {
 	// Private serves tickit without the demo (DM-12): every page needs a
 	// login, and the operator is Operator.
 	Private bool
+	// MaxStreams is the hub's and web.Config's: no cap by default.
+	MaxStreams int
 }
 
 // Operator is who runs the test server without the demo (DM-12.6).
@@ -105,7 +107,7 @@ func StartWith(t testing.TB, o Options) *Env {
 	logs := &syncBuffer{}
 	log := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	hub := live.New(live.Options{Read: db.R, Workers: 2, Tick: 10 * time.Millisecond, MaxStreamsPerClient: web.MaxStreamsPerAddr, HeartbeatSignal: "_ping", Log: log,
-		Stopping: web.Stopping, Build: Build})
+		Stopping: web.Stopping, Build: Build, MaxStreams: o.MaxStreams})
 	w, err := writer.New(db, writer.Options{OnCommit: hub.Changed, Log: log})
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +116,7 @@ func StartWith(t testing.TB, o Options) *Env {
 		o.StreamWait = -1
 	}
 	cfg := web.Config{DB: db, W: w, Hub: hub, Store: o.Store, Log: log, SessionTTL: o.SessionTTL, Secure: o.Secure, StreamWait: o.StreamWait, Demo: !o.Private,
-		API: o.API, APITokens: o.APITokens, APIConfig: o.APIConfig, BaseURL: o.BaseURL}
+		API: o.API, APITokens: o.APITokens, APIConfig: o.APIConfig, BaseURL: o.BaseURL, MaxStreams: o.MaxStreams}
 	if o.Private {
 		cfg.Operator = Operator
 	}

@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/a-h/templ"
@@ -283,8 +284,16 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		Dirty:     page.Dirty,
 		Refresh:   refresh,
 	}
-	ctx, ended := s.track(r, spec.ID, &openStream{actor: actor, sid: sid, tab: tab, specs: specs})
+	st := &openStream{id: spec.ID, actor: actor, sid: sid, tab: tab, specs: specs}
+	ctx, ended := s.track(r, spec.ID, st)
 	defer ended()
+	if actor.Kind != people.Account {
+		if !s.guests.join(client, st) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		defer s.guests.leave(client, st)
+	}
 	r = r.WithContext(ctx)
 	if actor.Kind == people.Account { // NFR-04.2: a logout ends the login's streams too
 		ctx, stop := context.WithCancel(ctx)
@@ -330,6 +339,87 @@ func (l *streamLimits) open(w http.ResponseWriter, r *http.Request) (client stri
 		return "", false
 	}
 	return addr, true
+}
+
+// guestPool holds the streams of people without a login (guests, and
+// visitors on the login page) to a part of the hub's MaxStreams, so that
+// accounts always have the rest. When it is full, a stream from an address
+// that holds fewer of them takes the place of the oldest stream of the
+// address that holds the most: a few addresses cannot keep everyone else
+// out, only as many addresses as the pool has places. A client on the
+// host itself (client "") is not counted.
+type guestPool struct {
+	mu    sync.Mutex
+	limit int
+	n     int
+	by    map[string][]*openStream // by client address, oldest first
+}
+
+// newGuestPool gives guests nine tenths of max in the demo, where nearly
+// everyone is one, and visitors a tenth without it, where they only log in.
+func newGuestPool(max int, demo bool) *guestPool {
+	if max <= 0 {
+		return nil
+	}
+	limit := max / 10
+	if demo {
+		limit = max - max/10
+	}
+	return &guestPool{limit: limit, by: map[string][]*openStream{}}
+}
+
+// join adds a stream from client, ending another if the pool is full,
+// and reports false if no other address holds more than its fair part.
+func (p *guestPool) join(client string, st *openStream) bool {
+	if p == nil || client == "" {
+		return true
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, o := range p.by[client] {
+		if o.id == st.id { // a reconnect takes its own place: the hub replaces that stream
+			p.drop(client, o)
+			break
+		}
+	}
+	if p.n >= p.limit {
+		top := ""
+		for a, l := range p.by {
+			if len(l) > len(p.by[top]) {
+				top = a
+			}
+		}
+		if len(p.by[top]) < len(p.by[client])+2 {
+			return false
+		}
+		oldest := p.by[top][0]
+		p.drop(top, oldest)
+		oldest.cancel()
+	}
+	p.by[client] = append(p.by[client], st)
+	p.n++
+	return true
+}
+
+func (p *guestPool) leave(client string, st *openStream) {
+	if p == nil || client == "" {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.drop(client, st)
+}
+
+func (p *guestPool) drop(client string, st *openStream) {
+	l := p.by[client]
+	if i := slices.Index(l, st); i >= 0 {
+		p.n--
+		if len(l) == 1 {
+			delete(p.by, client)
+		} else {
+			p.by[client] = slices.Delete(l, i, i+1)
+		}
+	}
 }
 
 // LoginCheck is how often an account's stream checks that its login
