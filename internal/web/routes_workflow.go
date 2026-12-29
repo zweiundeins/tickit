@@ -26,43 +26,43 @@ import (
 //	/cmd/projects/column/move       {project, column, earlier}
 //	/cmd/projects/column/remove     {project, column}
 func (s *Server) routesWorkflow() {
-	s.post("POST /cmd/projects/status", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
+	s.post("POST /cmd/projects/status", s.workflowAction(classField, func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.AddStatus{By: a.By, Project: project, Name: q.Name, Category: tracker.Category(q.Category)}
 	}))
-	s.post("POST /cmd/projects/status/rename", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
+	s.post("POST /cmd/projects/status/rename", s.workflowAction(classField, func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.RenameStatus{By: a.By, Project: project, Status: q.Status, Name: q.Name}
 	}))
-	s.post("POST /cmd/projects/status/category", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
+	s.post("POST /cmd/projects/status/category", s.workflowAction(classBulk, func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.SetStatusCategory{By: a.By, Project: project, Status: q.Status, Category: tracker.Category(q.Category)}
 	}))
-	s.post("POST /cmd/projects/status/attention", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
+	s.post("POST /cmd/projects/status/attention", s.workflowAction(classField, func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.SetStatusAttention{By: a.By, Project: project, Status: q.Status, Attention: q.Attention}
 	}))
-	s.post("POST /cmd/projects/status/dropped", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
+	s.post("POST /cmd/projects/status/dropped", s.workflowAction(classField, func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.SetStatusDropped{By: a.By, Project: project, Status: q.Status, Dropped: q.Dropped}
 	}))
-	s.post("POST /cmd/projects/status/move", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
+	s.post("POST /cmd/projects/status/move", s.workflowAction(classField, func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.MoveStatus{By: a.By, Project: project, Status: q.Status, Earlier: q.Earlier}
 	}))
-	s.post("POST /cmd/projects/status/remove", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
+	s.post("POST /cmd/projects/status/remove", s.workflowAction(classBulk, func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.RemoveStatus{By: a.By, Project: project, Status: q.Status, MoveTo: q.MoveTo}
 	}))
-	s.post("POST /cmd/projects/status/rule", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
+	s.post("POST /cmd/projects/status/rule", s.workflowAction(classField, func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.SetTransitionRule{By: a.By, Project: project, Status: q.Status, Any: q.Any, From: q.From}
 	}))
-	s.post("POST /cmd/projects/status/column", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
+	s.post("POST /cmd/projects/status/column", s.workflowAction(classField, func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.MapStatus{By: a.By, Project: project, Status: q.Status, Column: q.Column}
 	}))
-	s.post("POST /cmd/projects/column", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
+	s.post("POST /cmd/projects/column", s.workflowAction(classField, func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.AddColumn{By: a.By, Project: project, Name: q.Name}
 	}))
-	s.post("POST /cmd/projects/column/edit", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
+	s.post("POST /cmd/projects/column/edit", s.workflowAction(classField, func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.EditColumn{By: a.By, Project: project, Column: q.Column, Name: q.Name, Limit: q.Limit}
 	}))
-	s.post("POST /cmd/projects/column/move", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
+	s.post("POST /cmd/projects/column/move", s.workflowAction(classField, func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.MoveColumn{By: a.By, Project: project, Column: q.Column, Earlier: q.Earlier}
 	}))
-	s.post("POST /cmd/projects/column/remove", s.workflowAction(func(a action, project string, q workflowRequest) writer.Command {
+	s.post("POST /cmd/projects/column/remove", s.workflowAction(classField, func(a action, project string, q workflowRequest) writer.Command {
 		return tracker.RemoveColumn{By: a.By, Project: project, Column: q.Column}
 	}))
 }
@@ -95,12 +95,14 @@ func (q workflowRequest) valid() bool {
 	return ok
 }
 
-// workflowAction decodes a workflow action, resolves its project and
-// runs the command cmd makes of it.
-func (s *Server) workflowAction(cmd func(a action, project string, q workflowRequest) writer.Command) http.HandlerFunc {
+// workflowAction decodes a workflow action of class c, resolves its
+// project and runs the command cmd makes of it. A change that writes an
+// event on every issue of a status (its category, its removal) is of the
+// bulk class.
+func (s *Server) workflowAction(c class, cmd func(a action, project string, q workflowRequest) writer.Command) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req workflowRequest
-		a, ok := s.decode(w, r, classField, &req)
+		a, ok := s.decode(w, r, c, &req)
 		if !ok {
 			return
 		}

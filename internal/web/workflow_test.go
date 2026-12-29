@@ -295,3 +295,31 @@ func TestStatusDropped(t *testing.T) {
 		t.Errorf("the refusal on Blocked: %s", f)
 	}
 }
+
+// F32, DM-04: a status's category change and its removal write an event
+// on every issue of the status, and a component's removal on every issue
+// of the component, so each is a bulk edit's class: 3 at once a session.
+func TestFanOutLimits(t *testing.T) {
+	e, _ := boardEnv(t, 4)
+	e.Account(t, "ada@example.com", "correct horse battery", people.Admin)
+	admin := webtest.Client(t)
+	e.Login(t, admin, "ada@example.com", "correct horse battery")
+	webtest.Get(t, admin, e.URL+"/projects/WEB/settings")
+	settings := webtest.Listen(t, admin, e.URL+"/stream?tab=adm&v=settings:WEB", nil)
+	webtest.Next(t, settings, `id="`+views.WorkflowID+`"`)
+	for i, cat := range []string{"todo", "inprogress", "todo"} {
+		body := `{"tab":"adm","op":"c` + strconv.Itoa(i) + `","project":"WEB","status":"blocked","category":"` + cat + `"}`
+		if code, msg := webtest.Post(t, admin, e.URL+"/cmd/projects/status/category", body); code != http.StatusNoContent {
+			t.Fatalf("change %d: %d %s", i, code, msg)
+		}
+	}
+	for _, x := range []struct{ path, body string }{
+		{"/cmd/projects/status/category", `{"tab":"adm","op":"c3","project":"WEB","status":"blocked","category":"inprogress"}`},
+		{"/cmd/projects/status/remove", `{"tab":"adm","op":"c4","project":"WEB","status":"blocked","move_to":"todo"}`},
+		{"/cmd/projects/component/remove", `{"tab":"adm","op":"c5","project":"WEB","name":"core"}`},
+	} {
+		if code, _ := webtest.Post(t, admin, e.URL+x.path, x.body); code != http.StatusTooManyRequests {
+			t.Errorf("%s after three at once: %d", x.path, code)
+		}
+	}
+}
