@@ -52,16 +52,23 @@ in_state() {
 }
 
 # The migrated database goes aside and the copy from before the deploy takes
-# its place, for an old binary that refuses the migrated schema.
+# its place, for an old binary that refuses the migrated schema. The tickit
+# user owns the state directory, so the files move as tickit: root would follow its links.
 restore_copy() {
-	local aside x
+	local aside
 	aside=$DB.failed-$(date -u +%Y%m%dT%H%M%SZ)
 	systemctl stop "$NAME"
-	for x in "" -wal -shm; do
-		[[ -f "$DB$x" ]] && mv -f "$DB$x" "$aside$x"
-	done
-	install -o "$NAME" -g "$NAME" -m 0600 "$1" "$DB"
-	echo "!! restored $1; the migrated database is $aside" >&2
+	# shellcheck disable=SC2016 # expanded by the inner shell
+	if in_state /bin/sh -c 'set -e
+		for x in "" -wal -shm; do
+			if [ -e "$1$x" ] || [ -L "$1$x" ]; then mv -fT -- "$1$x" "$2$x"; fi
+		done
+		cp -T -- "$3" "$1.restoring"
+		mv -fT -- "$1.restoring" "$1"' sh "$DB" "$aside" "$1"; then
+		echo "!! restored $1; the migrated database is $aside" >&2
+	else
+		echo "!! could not restore $1: restore a copy from $PRE (docs/deploy.md, Rolling back)" >&2
+	fi
 }
 
 MODE=deploy
