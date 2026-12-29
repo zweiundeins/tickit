@@ -880,6 +880,21 @@ test('headings 4 to 6, panels, statuses, a table of contents and text colours fr
 	await close()
 })
 
+test('only the first three tocs list the headings, as docnodes.MaxTocs (F18)', async () => {
+	const { tabs, close } = await open(1)
+	const [a] = tabs
+	const got = await a.evaluate(() => {
+		const v = harness.host().view
+		const S = v.state.schema
+		const blocks = []
+		for (let k = 0; k < 5; k++) blocks.push(S.nodes.heading.create({ level: 1 }, S.text('H' + k)), S.nodes.toc.create())
+		v.dispatch(v.state.tr.replaceWith(0, v.state.doc.content.size, blocks))
+		return [...harness.host().querySelectorAll('.pm-mount nav.doc-toc')].map((n) => (n.querySelector('a') ? n.querySelectorAll('a').length : n.textContent))
+	})
+	ok(JSON.stringify(got) === JSON.stringify([5, 5, 5, 'The contents are listed above', 'The contents are listed above']), 'the tocs: ' + JSON.stringify(got))
+	await close()
+})
+
 test('a date from its dialog and a collapsible section with its summary and toggle; others see them', async () => {
 	const { tabs, close } = await open(2)
 	const [a, b] = tabs

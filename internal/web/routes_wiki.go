@@ -878,7 +878,17 @@ func (s *Server) readerHTML(ctx context.Context, q sqlite.Querier, page string, 
 	var r docnodes.Resolver = res
 	if len(docnodes.IssueLists(h.Doc)) > 0 {
 		live.Depends(ctx, listTopics...)
-		r = listResolver{res, func(l docnodes.IssueList) string { return s.listHTML(ctx, q, lf, l) }}
+		// The block cache's keys and the render both ask; a list repeated
+		// on the page reads once.
+		seen := map[string]string{}
+		r = listResolver{res, func(l docnodes.IssueList) string {
+			h, ok := seen[l.Key()]
+			if !ok {
+				h = s.listHTML(ctx, q, lf, l)
+				seen[l.Key()] = h
+			}
+			return h
+		}}
 	}
 	rd := readerOf(page)
 	rd.mu.Lock()

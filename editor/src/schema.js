@@ -183,6 +183,10 @@ export function outline(doc) {
 	return out
 }
 
+// MAX_TOCS is docnodes.MaxTocs: how many tocs of a document list its
+// headings.
+export const MAX_TOCS = 3
+
 // tocList is a toc's nested list as toDOM's array, as docnodes' tocHTML
 // writes it: a deeper level opens a list in the item before it.
 export function tocList(hs) {

@@ -1,6 +1,7 @@
 package docnodes
 
 import (
+	"crypto/sha256"
 	"strconv"
 	"strings"
 	"unicode"
@@ -26,12 +27,24 @@ func Outline(d prosemirror.Doc) []Heading { return newOutline(d, "").list }
 // OutlineAs is Outline with the ids of a document rendered As doc.
 func OutlineAs(d prosemirror.Doc, doc string) []Heading { return newOutline(d, doc).list }
 
+// MaxTocs is how many tables of contents of a document list its
+// headings; the ones after them say so instead, so that a document's HTML
+// grows with its tocs and headings added, not multiplied.
+const MaxTocs = 3
+
+// MaxIssueLists is how many issue lists of a document show their rows;
+// the ones after them show their filter, so a render runs at most this
+// many searches.
+const MaxIssueLists = 20
+
 // outline is a document's headings for one render: their ids by node,
-// and a key of the whole list for the BlockCache of a toc.
+// a key of the whole list for the BlockCache of a toc, and the tocs and
+// issue lists past their caps.
 type outline struct {
 	list []Heading
 	ids  map[*prosemirror.Node]string
 	key  string
+	over map[*prosemirror.Node]bool
 }
 
 func newOutline(d prosemirror.Doc, doc string) *outline {
@@ -39,34 +52,59 @@ func newOutline(d prosemirror.Doc, doc string) *outline {
 	if doc != "" {
 		prefix = "h-" + doc + "-"
 	}
-	o := &outline{ids: map[*prosemirror.Node]string{}}
+	o := &outline{ids: map[*prosemirror.Node]string{}, over: map[*prosemirror.Node]bool{}}
 	if d == nil {
 		return o
 	}
 	used := map[string]bool{}
-	var key strings.Builder
+	next := map[string]int{} // the suffix to try first for a slug
+	tocs, lists := 0, 0
+	key := sha256.New()
 	d.Descendants(func(n *prosemirror.Node, _ int, _ *prosemirror.Node, _ int) bool {
-		if n.Type().Name() != "heading" {
+		switch n.Type().Name() {
+		case "toc":
+			// A node may sit in a document more than once: past the cap
+			// at any place, it is past the cap at every place.
+			if tocs++; tocs > MaxTocs {
+				o.over[n] = true
+			}
+			return false
+		case "issue_list":
+			if lists++; lists > MaxIssueLists {
+				o.over[n] = true
+			}
+			return false
+		case "heading":
+		default:
 			return !n.Type().InlineContent()
 		}
 		if _, seen := o.ids[n]; seen {
 			return false
 		}
 		text := headingText(n)
-		id := prefix + slug(text)
-		for i := 2; used[id]; i++ {
-			id = prefix + slug(text) + "-" + strconv.Itoa(i)
+		base := prefix + slug(text)
+		id := base
+		if used[id] {
+			i := max(next[base], 2)
+			for used[base+"-"+strconv.Itoa(i)] {
+				i++
+			}
+			id = base + "-" + strconv.Itoa(i)
+			next[base] = i + 1
 		}
 		used[id] = true
 		l := headingLevel(n)
 		o.ids[n] = id
 		o.list = append(o.list, Heading{Level: l, Text: text, ID: id})
-		key.WriteString(strconv.Itoa(l) + id + "\x00" + text + "\x00")
+		key.Write([]byte(strconv.Itoa(l) + id + "\x00" + text + "\x00"))
 		return false
 	})
-	o.key = key.String()
+	o.key = string(key.Sum(nil))
 	return o
 }
+
+// past reports whether a toc or an issue list is past its cap.
+func (o *outline) past(n *prosemirror.Node) bool { return o != nil && o.over[n] }
 
 // id is the id of a heading's element: from the outline when the render
 // has one, else from the heading's own text.
