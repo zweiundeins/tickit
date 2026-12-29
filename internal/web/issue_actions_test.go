@@ -358,7 +358,19 @@ func TestMoveIssue(t *testing.T) {
 	e.Do(t, tracker.CreateProject{By: byOf(ada, "qa"), ID: qa, Key: "QA", Name: "Quality", Open: true})
 	e.Do(t, tracker.RemoveStatus{By: byOf(ada, "qa-rm"), Project: qa, Status: tracker.StatusInReview, MoveTo: tracker.StatusToDo})
 	e.Do(t, tracker.CreateProject{By: byOf(ada, "shut"), Key: "SHUT", Name: "Closed", Open: false})
+	// F17: a Member may not move an issue out of the project, so the page offers no move.
 	_, page := webtest.Get(t, e.c, e.URL+"/WEB-1")
+	if strings.Contains(page, `id="issue-move"`) {
+		t.Error("a Member is offered the move")
+	}
+	if status, _ := e.post(t, "project", `,"value":"APP","ref":""`); status != http.StatusForbidden {
+		t.Errorf("a Member's move: %d", status)
+	}
+	guest := guestID.FindStringSubmatch(page)[1]
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		return access.SetMember(tx, access.ProjectScope(probeWeb), guest, access.Admin, ada.ID, time.Now())
+	}))
+	_, page = webtest.Get(t, e.c, e.URL+"/WEB-1")
 	if !strings.Contains(page, `id="issue-move"`) || !strings.Contains(page, `value="QA"`) || !strings.Contains(page, `value="APP"`) || strings.Contains(page, `value="SHUT"`) {
 		t.Fatal("the move dialog does not offer QA and APP alone")
 	}

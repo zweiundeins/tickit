@@ -329,7 +329,7 @@ var historyProjector = events.NewProjector(IssueStream, "tracker_history", histo
 	historyHandler(WatcherRemovedType), historyHandler(LinkAddedType), historyHandler(LinkRemovedType),
 	historyHandler(IssueDeletedType), historyHandler(ProjectChangedType), historyHandler(KeyChangedType), historyHandler(PageLinkedType),
 	historyHandler(PageUnlinkedType),
-	events.Ignore(IssueHiddenType), events.Ignore(IssueUnhiddenType),
+	events.Ignore(IssueHiddenType), events.Ignore(IssueUnhiddenType), events.Ignore(RerankedType),
 ).Tables("issue_history", "issue_history_heads")
 
 const historyVersion = 1

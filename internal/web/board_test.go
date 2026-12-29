@@ -366,6 +366,34 @@ func TestSprints(t *testing.T) {
 	post("/cmd/backlog/plan", `{"tab":"tab1","op":"op6","project":"WEB","issues":[],"rank":true}`, http.StatusBadRequest)
 }
 
+// F13, DM-04: a plan of several issues costs a bulk edit, 3 at once a
+// session; a drag of one card stays a field change.
+func TestPlanLimits(t *testing.T) {
+	e, pr := boardEnv(t, 4)
+	c := webtest.Client(t)
+	events := webtest.Listen(t, c, e.URL+"/stream?tab=tab1&v=backlog:WEB", nil)
+	webtest.Next(t, events, `id="backlog"`)
+	plan := func(op string, keys ...string) int {
+		var is []string
+		for _, k := range keys {
+			is = append(is, fmt.Sprintf(`{"issue":%q,"seen":%d}`, k, int64(1)<<62))
+		}
+		code, _ := webtest.Post(t, c, e.URL+"/cmd/backlog/plan", fmt.Sprintf(`{"tab":"tab1","op":%q,"project":"WEB","issues":[%s],"rank":true}`, op, strings.Join(is, ",")))
+		return code
+	}
+	for i := range 3 {
+		if code := plan(fmt.Sprint("op", i), pr.Keys[0], pr.Keys[1]); code != http.StatusNoContent {
+			t.Fatalf("plan %d: %d", i, code)
+		}
+	}
+	if code := plan("op3", pr.Keys[0], pr.Keys[1]); code != http.StatusTooManyRequests {
+		t.Errorf("a fourth plan of two issues at once: %d", code)
+	}
+	if code := plan("op4", pr.Keys[2]); code != http.StatusNoContent {
+		t.Errorf("a drag of one card: %d", code)
+	}
+}
+
 // FR-03, FR-04, FR-05, FR-24, FR-43: an admin edits the project, sets a
 // limit, keeps the last admin, adds a component and archives it; others
 // hear 403.

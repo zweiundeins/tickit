@@ -329,12 +329,16 @@ func newStatusID(s ProjectState, name string) string {
 	if base == "" {
 		base = "status"
 	}
-	taken := func(id string) bool {
-		_, ok := s.Workflow.Status(id)
-		return ok || slices.Contains(s.Retired, id)
+	// One pass over the ids: Retired grows with every removal (F30).
+	taken := make(map[string]bool, len(s.Workflow.Statuses)+len(s.Retired))
+	for _, st := range s.Workflow.Statuses {
+		taken[st.ID] = true
+	}
+	for _, id := range s.Retired {
+		taken[id] = true
 	}
 	id := base
-	for n := 2; taken(id); n++ {
+	for n := 2; taken[id]; n++ {
 		id = base + "-" + strconv.Itoa(n)
 	}
 	return id

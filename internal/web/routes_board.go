@@ -256,7 +256,8 @@ func (s *Server) changeKey(w http.ResponseWriter, r *http.Request) {
 		projectRequest
 		Key string `json:"key"`
 	}
-	a, ok := s.decode(w, r, classField, &req)
+	// Each change writes an event on every issue of the project.
+	a, ok := s.decode(w, r, classBulk, &req)
 	if !ok {
 		return
 	}
@@ -328,7 +329,8 @@ func (s *Server) removeComponent(w http.ResponseWriter, r *http.Request) {
 		projectRequest
 		Name string `json:"name"`
 	}
-	a, ok := s.decode(w, r, classField, &req)
+	// It writes an event on every issue of the component.
+	a, ok := s.decode(w, r, classBulk, &req)
 	if !ok {
 		return
 	}
@@ -834,6 +836,12 @@ func (s *Server) planIssues(w http.ResponseWriter, r *http.Request) {
 	}
 	if bad {
 		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	// A drag of one card is a field change; more issues at once are a bulk edit's cost (DM-04).
+	if len(req.Issues) > 1 && !s.within(r, classBulk) {
+		s.notice(r, a.Tab, a.By.Op, tooMany)
+		w.WriteHeader(http.StatusTooManyRequests)
 		return
 	}
 	if _, ok := s.projectID(w, r, req.Project); !ok {

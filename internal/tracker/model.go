@@ -268,6 +268,8 @@ const (
 	MaxEstimate      = 60000 // minutes: 1,000 hours
 	MaxSprintName    = 60
 	MaxSprintGoal    = 500
+	MaxOpenSprints   = 50   // future and active per project, as the backlog shows them
+	MaxSprints       = 1000 // per project, closed ones included
 	MaxFilterName    = 60
 	MaxFilterValues  = 100     // values of one field of a filter; the rest go unread
 	MaxFilterQuery   = 4 << 10 // a saved filter's or a list's query, encoded

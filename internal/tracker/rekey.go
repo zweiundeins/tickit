@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/zweiundeins/lith/events"
 	"github.com/zweiundeins/lith/sqlite"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/demo/words"
+	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tabs"
 )
 
@@ -42,6 +44,11 @@ var (
 // MaxOldKeys is how many keys a project may have had before its key now
 // (FR-07.1); taking one back adds none.
 const MaxOldKeys = 10
+
+// MaxKeyChanges is how often a project's key changes in a day but by a
+// site admin (FR-07.1): each change writes an event on every issue of the
+// project, and taking an old key back adds no old key.
+const MaxKeyChanges = 3
 
 // FieldKey is an issue's key, as its history names a key change.
 const FieldKey = "key"
@@ -113,6 +120,17 @@ func (c ChangeProjectKey) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	}
 	if len(old) >= MaxOldKeys && !slices.Contains(old, key) {
 		return nil, tabs.Refuse("key", fmt.Sprintf("This project has had %d keys before; take one of them back.", MaxOldKeys))
+	}
+	if c.By.Actor.Kind != people.Seed && !access.SiteCan(c.By.Actor, access.Administer) {
+		var n int
+		err := tx.QueryRow(`SELECT count(*) FROM lith_events WHERE stream = ? AND stream_id = ? AND type = ? AND at > ?`,
+			ProjectStream.Kind(), c.Project, ProjectKeyChangedType.Name(), at(c.By).Add(-24*time.Hour).UnixMilli()).Scan(&n)
+		if err != nil {
+			return nil, err
+		}
+		if n >= MaxKeyChanges {
+			return nil, tabs.Refuse("key", fmt.Sprintf("This project's key changed %d times in the last day. Try again tomorrow.", MaxKeyChanges))
+		}
 	}
 	if _, err := access.RekeyScope(tx, access.ProjectScope(c.Project), key); err != nil {
 		return nil, err

@@ -175,6 +175,12 @@ var issuesProjector = events.NewProjector(IssueStream, "tracker_issues", issuesV
 	events.Handle(MovedType, func(tx *writer.Tx, r events.Record[string, Moved]) error {
 		return setStatus(tx, r.ID, r.Version, millis(r.At), r.Data.Status, r.Data.Category, r.Data.Rank)
 	}),
+	events.Handle(RerankedType, func(tx *writer.Tx, r events.Record[string, Reranked]) error {
+		if _, err := tx.Exec(`UPDATE issues SET rank = ? WHERE id = ?`, r.Data.Rank, r.ID); err != nil {
+			return err
+		}
+		return finish(tx, r.ID, r.Version, millis(r.At), false)
+	}),
 	events.Handle(CategoryChangedType, func(tx *writer.Tx, r events.Record[string, CategoryChanged]) error {
 		return setStatus(tx, r.ID, r.Version, millis(r.At), r.Data.Status, r.Data.To, "")
 	}),
