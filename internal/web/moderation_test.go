@@ -252,3 +252,36 @@ func TestModeratorHidesPage(t *testing.T) {
 		t.Error("the log offers Restore of a page no longer hidden")
 	}
 }
+
+// F7 (security scan), DM-07.1: an issue a moderator hid leaves the open
+// tabs of everyone else, and its views and description versions answer
+// 404 to them, as its page answers 410; moderators keep seeing it.
+func TestHiddenIssueLeavesItsViews(t *testing.T) {
+	e := seededEnv(t)
+	e.Account(t, "mo@example.com", "correct horse battery", people.Moderator)
+	mo, g, r := webtest.Client(t), webtest.Client(t), webtest.Client(t)
+	e.Login(t, mo, "mo@example.com", "correct horse battery")
+	webtest.Get(t, r, e.URL+"/")
+	issue := guestIssue(t, e, guest(t, e, g), "Call 555 0199 for Jo")
+	views := "issue:" + issue + ",issue-desc:" + issue + ",issue-at:" + issue + ".1"
+	reader := webtest.Listen(t, r, e.URL+"/stream?tab=rtab&v="+views, nil)
+	webtest.Next(t, reader, "Call 555 0199")
+	if code, _ := webtest.Post(t, mo, e.URL+"/cmd/moderation/act", `{"tab":"mt","op":"m1","action":"hide","kind":"issue","id":"`+issue+`","reason":"doxxing"}`); code != http.StatusNoContent {
+		t.Fatalf("hide: %d", code)
+	}
+	frame := webtest.Next(t, reader, "This issue was hidden")
+	if strings.Contains(frame, "555 0199") || strings.Contains(frame, "doxxing") {
+		t.Errorf("the reader's open tab still shows the hidden issue: %s", frame)
+	}
+	for _, url := range []string{"/stream?tab=rtab2&v=issue:" + issue, "/stream?tab=rtab3&v=issue-desc:" + issue,
+		"/stream?tab=rtab4&v=issue-at:" + issue + ".1", "/issues/" + issue + "/description?v=1"} {
+		if code, body := webtest.Get(t, r, e.URL+url); code != http.StatusNotFound || strings.Contains(body, "555 0199") {
+			t.Errorf("a reader's %s: %d", url, code)
+		}
+	}
+	webtest.Get(t, mo, e.URL+"/")
+	stream := webtest.Listen(t, mo, e.URL+"/stream?tab=mtab&v=issue:"+issue, nil)
+	if frame := webtest.Next(t, stream, `id="issue-main"`); !strings.Contains(frame, "555 0199") {
+		t.Error("the moderator's view of the hidden issue shows no summary")
+	}
+}
