@@ -663,30 +663,79 @@ func isPunct(c byte) bool {
 	return c < 0x80 && unicode.IsPunct(rune(c)) || strings.IndexByte("$+<=>^`|~", c) >= 0
 }
 
+// scanner answers the searches spans makes in one text. A lenient parse
+// tries every unmatched opener, so each answer is kept: all of them cost
+// time linear in the text.
+type scanner struct {
+	s     string
+	at    map[string][]int // where each pattern occurs, in order
+	close map[string][]int // closing's answer per position, +2; 0 not known
+	match []int            // the ] that closes the [ at a position, -1 none, -2 not known
+}
+
+func newScanner(s string) *scanner {
+	return &scanner{s: s, at: map[string][]int{}, close: map[string][]int{}}
+}
+
+// index is the first occurrence of pat at or after from, -1 for none.
+func (c *scanner) index(from int, pat string) int {
+	at, ok := c.at[pat]
+	if !ok {
+		for k := 0; ; k++ {
+			n := strings.Index(c.s[k:], pat)
+			if n < 0 {
+				break
+			}
+			k += n
+			at = append(at, k)
+		}
+		c.at[pat] = at
+	}
+	if k, _ := slices.BinarySearch(at, from); k < len(at) {
+		return at[k]
+	}
+	return -1
+}
+
 // closing finds the delimiter that closes the one ending at from, skipping
-// escapes, code spans, chips and nested strong pairs.
-func closing(s string, from int, delim string) int {
+// escapes, code spans, chips and nested strong pairs. A scan goes the same
+// way from every position it passes, so they all keep its answer.
+func (c *scanner) closing(from int, delim string) int {
+	s := c.s
+	memo := c.close[delim]
+	if memo == nil {
+		memo = make([]int, len(s)+1)
+		c.close[delim] = memo
+	}
+	var path []int
+	res := -1
+scan:
 	for k := from; k < len(s); {
+		if v := memo[k]; v != 0 {
+			res = v - 2
+			break
+		}
+		path = append(path, k)
 		switch {
 		case s[k] == '\\' && k+1 < len(s):
 			k += 2
 		case s[k] == '`':
 			n := runLen(s, k, '`')
-			end := strings.Index(s[k+n:], strings.Repeat("`", n))
+			end := c.index(k+n, strings.Repeat("`", n))
 			if end < 0 {
-				return -1
+				break scan
 			}
-			k += n + end + n
+			k = end + n
 		case strings.HasPrefix(s[k:], "[["):
-			end := strings.Index(s[k:], "]]")
+			end := c.index(k, "]]")
 			if end < 0 {
-				return -1
+				break scan
 			}
-			k += end + 2
+			k = end + 2
 		case delim == "*" && strings.HasPrefix(s[k:], "**"):
-			end := closing(s, k+2, "**")
+			end := c.closing(k+2, "**")
 			if end < 0 {
-				return -1
+				break scan
 			}
 			k = end + 2
 		case strings.HasPrefix(s[k:], delim):
@@ -694,9 +743,58 @@ func closing(s string, from int, delim string) int {
 				k++
 				continue
 			}
-			return k
+			res = k
+			break scan
 		default:
 			k++
+		}
+	}
+	for _, k := range path {
+		memo[k] = res + 2
+	}
+	return res
+}
+
+// bracket is the ] that closes the [ at i as link reads brackets, -1 for
+// none: one pass over the text finds them for every [ it reaches.
+func (c *scanner) bracket(i int) int {
+	s := c.s
+	if c.match == nil {
+		c.match = make([]int, len(s))
+		for k := range c.match {
+			c.match[k] = -2
+		}
+		var open []int
+		for k := 0; k < len(s); k++ {
+			switch s[k] {
+			case '\\':
+				k++
+			case '[':
+				c.match[k] = -1
+				open = append(open, k)
+			case ']':
+				if n := len(open); n > 0 {
+					c.match[open[n-1]] = k
+					open = open[:n-1]
+				}
+			}
+		}
+	}
+	if m := c.match[i]; m != -2 {
+		return m
+	}
+	depth := 0
+	for k := i + 1; k < len(s); k++ {
+		switch s[k] {
+		case '\\':
+			k++
+		case '[':
+			depth++
+		case ']':
+			if depth == 0 {
+				return k
+			}
+			depth--
 		}
 	}
 	return -1
@@ -711,6 +809,7 @@ func runLen(s string, k int, c byte) int {
 }
 
 func (p *parser) spans(s string, marks []mark, at line) ([]*node, error) {
+	sc := newScanner(s)
 	var out []*node
 	var buf strings.Builder
 	flush := func() {
@@ -720,7 +819,7 @@ func (p *parser) spans(s string, marks []mark, at line) ([]*node, error) {
 		}
 	}
 	emph := func(i int, delim, name string) (int, error) {
-		j := closing(s, i+len(delim), delim)
+		j := sc.closing(i+len(delim), delim)
 		if j < 0 {
 			return 0, errAt(at, "%q without its closing %q (escape it as \\%s)", delim, delim, delim[:1])
 		}
@@ -760,7 +859,7 @@ func (p *parser) spans(s string, marks []mark, at line) ([]*node, error) {
 			i++
 		case c == '`':
 			n := runLen(s, i, '`')
-			end := strings.Index(s[i+n:], strings.Repeat("`", n))
+			end := sc.index(i+n, strings.Repeat("`", n)) - (i + n)
 			if end < 0 {
 				i, err = literal(i, n, errAt(at, "inline code without its closing backtick"))
 				break
@@ -801,7 +900,7 @@ func (p *parser) spans(s string, marks []mark, at line) ([]*node, error) {
 				i = next
 			}
 		case strings.HasPrefix(s[i:], "[[color:"):
-			end := strings.Index(s[i+2:], "]]")
+			end := sc.index(i+2, "]]") - (i + 2)
 			name, text, ok := strings.Cut(s[i+8:max(i+8, i+2+end)], ":")
 			if end < 0 || !ok || !slices.Contains(textColors, name) || strings.TrimSpace(text) == "" {
 				i, err = literal(i, 2, errAt(at, "a colour is [[color:name:text]], the name one of %s", strings.Join(textColors, ", ")))
@@ -815,7 +914,7 @@ func (p *parser) spans(s string, marks []mark, at line) ([]*node, error) {
 			out = append(out, inner...)
 			i += end + 4
 		case strings.HasPrefix(s[i:], "[["):
-			end := strings.Index(s[i+2:], "]]")
+			end := sc.index(i+2, "]]") - (i + 2)
 			if end < 0 {
 				i, err = literal(i, 2, errAt(at, "[[ without its closing ]]"))
 				break
@@ -831,7 +930,7 @@ func (p *parser) spans(s string, marks []mark, at line) ([]*node, error) {
 			out = append(out, n)
 			i += end + 4
 		case c == '[':
-			n, next, e := p.link(s, i, marks, at)
+			n, next, e := p.link(sc, i, marks, at)
 			if e != nil {
 				i, err = literal(i, 1, e)
 				break
@@ -907,29 +1006,16 @@ func (p *parser) reference(ref string, at line) (*node, error) {
 	return &node{Type: "issue_chip", Attrs: attrs{{"key", ref}}}, nil
 }
 
-func (p *parser) link(s string, i int, marks []mark, at line) ([]*node, int, error) {
+func (p *parser) link(sc *scanner, i int, marks []mark, at line) ([]*node, int, error) {
 	if hasMark(marks, "link") {
 		return nil, 0, errAt(at, "a link inside a link")
 	}
-	depth := 0
-	textEnd := -1
-	for k := i + 1; k < len(s) && textEnd < 0; k++ {
-		switch s[k] {
-		case '\\':
-			k++
-		case '[':
-			depth++
-		case ']':
-			if depth == 0 {
-				textEnd = k
-			}
-			depth--
-		}
-	}
+	s := sc.s
+	textEnd := sc.bracket(i)
 	if textEnd < 0 || textEnd+1 >= len(s) || s[textEnd+1] != '(' {
 		return nil, 0, errAt(at, "a [ that starts no link (escape it as \\[)")
 	}
-	hrefEnd := strings.IndexByte(s[textEnd+2:], ')')
+	hrefEnd := sc.index(textEnd+2, ")") - (textEnd + 2)
 	if hrefEnd < 0 {
 		return nil, 0, errAt(at, "a link without its closing )")
 	}
@@ -956,10 +1042,19 @@ func (p *parser) link(s string, i int, marks []mark, at line) ([]*node, int, err
 // normalises them, and checks the length of each.
 func merge(nodes []*node, at line) ([]*node, error) {
 	var out []*node
-	for _, n := range nodes {
-		if k := len(out) - 1; k >= 0 && n.Type == "text" && out[k].Type == "text" && sameMarks(out[k].Marks, n.Marks) {
-			out[k] = &node{Type: "text", Marks: n.Marks, Text: out[k].Text + n.Text}
-			continue
+	for i := 0; i < len(nodes); i++ {
+		n := nodes[i]
+		j := i + 1
+		for n.Type == "text" && j < len(nodes) && nodes[j].Type == "text" && sameMarks(n.Marks, nodes[j].Marks) {
+			j++
+		}
+		if j > i+1 {
+			var b strings.Builder
+			for _, m := range nodes[i:j] {
+				b.WriteString(m.Text)
+			}
+			n = &node{Type: "text", Marks: nodes[j-1].Marks, Text: b.String()}
+			i = j - 1
 		}
 		out = append(out, n)
 	}
