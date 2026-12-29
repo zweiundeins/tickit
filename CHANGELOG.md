@@ -2,6 +2,16 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- Security fixes from a scan of the codebase, every high and medium finding:
+  - Markup parsing is linear and refuses input over 200 KB. Quotes and lists nest at most 32 deep. Only the first 3 tables of contents and 20 issue lists of a page are filled.
+  - Filter values are capped at 100 a field. A person saves at most 50 filters of 4 KB, and the header reads only their starred ones. Stored list views and the API's labels are bounded.
+  - Plans of several issues, key changes (3 a day for a project's Admin) and status changes that rewrite many issues count as bulk edits. Board ranks are renumbered before they grow long. A project holds at most 50 open sprints. Moving an issue to another project needs the right to delete it there.
+  - What moderators hid stays out of feeds, issue views and a space's trash, and moderators can hide pages in archived spaces and pages already in the trash.
+  - Moving another person's page to another space needs the right to trash it. A page's versions hold at most 5 MB (500 MB on a private instance), and a page at most 500 inline comments.
+  - The rollback in `tickit-deploy` and the manual restore no longer let root follow links in tickit's directory. Session ids are stored only as hashes (migration 114 clears the tables that held them, so display preferences reset once). JPEGs too costly to decode are refused before decoding. Guests share at most part of the hub's streams, and one address at most part of the demo's caps.
+
 ## v0.9.3 (2026-12-29)
 
 - Fixes from a review of the last two weeks: an account an admin creates can set its first password; notifications, mentions and a page's linked issues no longer show what the reader may not see; without the demo a site admin's trash is an ordinary one and the demo's Hide and guest stats are gone.
