@@ -75,6 +75,8 @@ const (
 	MsgTooBig   = "An image has at most 4,096 by 4,096 pixels."
 	MsgTooHeavy = "This image is over 5 MB once converted. Upload a smaller one."
 	MsgBusy     = "Another image is being converted. Try again in a moment."
+	// MsgTooComplex is for a JPEG that would take too long or too much memory to decode.
+	MsgTooComplex = "This image is too complex to convert. Save it again as a smaller or baseline JPEG, or as PNG."
 )
 
 func refuse(msg string) error { return &writer.Refusal{Msg: msg} }
@@ -114,7 +116,7 @@ var codecs = map[format]codec{
 }
 
 // converting lets one image at a time be decoded and encoded: a 4,096 by
-// 4,096 one takes up to 250 MB while it is, and the host has 448 MiB.
+// 4,096 one takes up to MaxDecodeBytes while it is, and the host has 448 MiB.
 var converting = make(chan struct{}, 1)
 
 // Process decodes a file as a browser sends it and encodes it again
@@ -139,6 +141,11 @@ func Process(ctx context.Context, b []byte) (Image, error) {
 	}
 	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > MaxSide || cfg.Height > MaxSide {
 		return Image{}, refuse(MsgTooBig)
+	}
+	if f == fmtJPEG { // the pixels do not bound a JPEG's scans and coefficients
+		if cost, scans, ok := jpegCost(b, orientation(b)); ok && (scans > MaxScans || cost > MaxDecodeBytes) {
+			return Image{}, refuse(MsgTooComplex)
+		}
 	}
 	select {
 	case converting <- struct{}{}:
