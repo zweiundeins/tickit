@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zweiundeins/lith/events/eventstest"
 	"github.com/zweiundeins/lith/writer"
@@ -330,5 +332,23 @@ func TestWorkflowCommands(t *testing.T) {
 	other := e.project("APP", true)
 	if ws, _ := Statuses(context.Background(), e.DB.R, other); len(ws) != 8 || !ws[0].Any {
 		t.Errorf("a new project's workflow: %v", ws)
+	}
+}
+
+// F30, FR-36.1: a new status's id skips every id the workflow gave in one
+// pass, however many statuses were removed before: adding and removing
+// "x" again and again made each next id cost the square of the count.
+func TestNewStatusIDAfterManyRemovals(t *testing.T) {
+	var s ProjectState
+	s.Retired = []string{"x"}
+	for n := 2; n <= 100_000; n++ {
+		s.Retired = append(s.Retired, "x-"+strconv.Itoa(n))
+	}
+	start := time.Now()
+	if id := newStatusID(s, "X"); id != "x-100001" {
+		t.Errorf("the id %q", id)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("the id took %v", d)
 	}
 }
