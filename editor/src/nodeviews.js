@@ -9,7 +9,7 @@
 // the issue's key now, when the chip was written with an old one (FR-07.2).
 import { DOMSerializer } from 'prosemirror-model'
 import { TextSelection } from 'prosemirror-state'
-import { imageSrc, limits, listAttrs, listDescription, outline, tocList, summaryText } from './schema.js'
+import { imageSrc, limits, listAttrs, listDescription, MAX_TOCS, outline, tocList, summaryText } from './schema.js'
 
 // The issue type icons of the design system (design.md 7.5), 16 grid.
 const TILE = 'M1 0h14v1h1v14h-1v1H1v-1H0V1h1z'
@@ -363,6 +363,7 @@ export class TocView {
 	constructor(node, view, getPos, ctx) {
 		this.node = node
 		this.view = view
+		this.getPos = getPos
 		this.ctx = ctx
 		ctx.tocs.add(this)
 		this.dom = el('nav', { class: 'doc-toc', 'aria-label': 'Contents', contenteditable: 'false' })
@@ -379,11 +380,21 @@ export class TocView {
 		this.render()
 	}
 	render() {
-		this.hs = outline(this.view.state.doc)
-		const sig = JSON.stringify(this.hs.map((h) => [h.level, h.id, h.text]))
+		const doc = this.view.state.doc
+		const pos = this.getPos()
+		let before = 0
+		doc.descendants((n, p) => {
+			if (n.type.name === 'toc' && p < pos) before++
+			return !n.isTextblock && n.type.name !== 'toc'
+		})
+		// As docnodes.MaxTocs: the tocs after the first three list nothing.
+		const past = before >= MAX_TOCS
+		this.hs = past ? [] : outline(doc)
+		const sig = past ? 'past' : JSON.stringify(this.hs.map((h) => [h.level, h.id, h.text]))
 		if (sig === this.sig) return
 		this.sig = sig
-		this.dom.replaceChildren(DOMSerializer.renderSpec(document, tocList(this.hs)).dom)
+		const spec = past ? ['p', { class: 'doc-toc__empty' }, 'The contents are listed above'] : tocList(this.hs)
+		this.dom.replaceChildren(DOMSerializer.renderSpec(document, spec).dom)
 	}
 	update(node) {
 		if (node.type !== this.node.type) return false
