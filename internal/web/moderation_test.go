@@ -8,7 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zweiundeins/lith/writer"
+
+	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/people"
+	"github.com/zweiundeins/tickit/internal/tabs"
+	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/web/webtest"
 	"github.com/zweiundeins/tickit/internal/wiki"
 )
@@ -283,5 +288,73 @@ func TestHiddenIssueLeavesItsViews(t *testing.T) {
 	stream := webtest.Listen(t, mo, e.URL+"/stream?tab=mtab&v=issue:"+issue, nil)
 	if frame := webtest.Next(t, stream, `id="issue-main"`); !strings.Contains(frame, "555 0199") {
 		t.Error("the moderator's view of the hidden issue shows no summary")
+	}
+}
+
+// F8, F9, F12 (security scan), DM-07.1: a moderator hides a page its
+// author trashed, and hides and deletes pages of an archived space; a
+// hidden page leaves the space's trash and its address for everyone but
+// staff, and the moderation page calls only those hidden.
+func TestModeratorHidesTrashedAndArchivedPages(t *testing.T) {
+	e := seededEnv(t)
+	e.Account(t, "mo@example.com", "correct horse battery", people.Moderator)
+	mo, g := webtest.Client(t), webtest.Client(t)
+	e.Login(t, mo, "mo@example.com", "correct horse battery")
+	me := guest(t, e, g)
+	var space, key string
+	if err := e.DB.R.QueryRow(`SELECT id, key FROM spaces ORDER BY key LIMIT 1`).Scan(&space, &key); err != nil {
+		t.Fatal(err)
+	}
+	newPage := func(title string) string {
+		id := tracker.NewID()
+		by := tabs.By{Actor: me, Op: "create-" + id[:8], At: time.Now()}
+		e.Do(t, tabs.Act{Session: "s-" + me.ID, Tab: "tabx", By: by, Cmd: wiki.CreatePage{By: by, ID: id, Space: space, Title: title}})
+		return id
+	}
+	mod := func(op, action, id string) {
+		t.Helper()
+		if code, b := webtest.Post(t, mo, e.URL+"/cmd/moderation/act", `{"tab":"mt","op":"`+op+`","action":"`+action+`","kind":"page","id":"`+id+`","reason":"spam"}`); code != http.StatusNoContent {
+			t.Fatalf("%s: %d %s", action, code, b)
+		}
+	}
+	state := func(id string) (st, by string) {
+		e.DB.R.QueryRow(`SELECT state, trashed_by FROM pages WHERE id = ?`, id).Scan(&st, &by)
+		return st, by
+	}
+
+	title := "Jo lives at 1 Elm St"
+	own := newPage(title)
+	by := tabs.By{Actor: me, Op: "trash-own", At: time.Now()}
+	e.Do(t, tabs.Act{Session: "s-" + me.ID, Tab: "tabx", By: by, Cmd: wiki.TrashPage{By: by, Page: own}})
+	if _, html := webtest.Get(t, mo, e.URL+"/moderation"); strings.Contains(html, `<span class="tk-admin__status tk-admin__status--warn">Hidden</span>`) {
+		t.Error("the moderation page calls a page its author trashed hidden")
+	}
+	mod("m1", "hide", own)
+	if _, by := state(own); by == me.ID {
+		t.Error("the moderator's hide of a trashed page changed nothing")
+	}
+	if code, _ := webtest.Get(t, g, e.URL+wiki.PageURL(key, own, title)); code != http.StatusNotFound {
+		t.Errorf("a guest's page of the hidden page: %d", code)
+	}
+	href := wiki.PageURL(key, own, title)
+	if _, html := webtest.Get(t, g, e.URL+"/spaces/"+key+"/trash"); strings.Contains(html, title) || strings.Contains(html, href) {
+		t.Error("the guest's trash lists the hidden page")
+	}
+	if _, html := webtest.Get(t, mo, e.URL+"/spaces/"+key+"/trash"); !strings.Contains(html, href) {
+		t.Error("the moderator's trash leaves out the hidden page")
+	}
+
+	hide, del := newPage("Spam one"), newPage("Spam two")
+	e.Do(t, writer.Func(func(tx *writer.Tx) error { return access.SetArchived(tx, access.SpaceScope(space), true) }))
+	mod("m2", "hide", hide)
+	mod("m3", "delete", del)
+	if st, _ := state(hide); st != "trashed" {
+		t.Errorf("hidden in an archived space: %s", st)
+	}
+	if st, _ := state(del); st != "deleted" {
+		t.Errorf("deleted in an archived space: %s", st)
+	}
+	if _, html := webtest.Get(t, g, e.URL+"/spaces/"+key+"/trash"); strings.Contains(html, "Spam one") {
+		t.Error("the guest's trash lists a page the moderator hid")
 	}
 }
