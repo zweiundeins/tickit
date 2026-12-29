@@ -35,7 +35,7 @@ var Caps = map[string]int{CapIssue: 1000, CapPage: 300, CapImage: 200, CapFilter
 // AddrCaps are the most of Caps that guests from one client address
 // create between two resets, so that one client cannot fill the demo for
 // everyone. The counts are kept in memory only (NFR-25.2).
-var AddrCaps = map[string]int{CapIssue: 100, CapPage: 30, CapImage: 20}
+var AddrCaps = map[string]int{CapIssue: 100, CapPage: 30, CapImage: 20, CapFilter: 30}
 
 // Kinds of creations the caps count.
 const (
