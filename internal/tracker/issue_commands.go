@@ -340,8 +340,10 @@ func NormalizeLabel(s string) (string, bool) {
 
 // labelSet is set with add and without remove, the labels checked.
 func labelSet(set, add, remove []string) ([]string, error) {
+	tooMany := tabs.Refuse(FieldLabels, "An issue has 20 labels at most.")
 	norm := func(in []string) ([]string, error) {
 		var out []string
+		seen := map[string]bool{}
 		for _, l := range in {
 			n, ok := NormalizeLabel(l)
 			if !ok {
@@ -350,7 +352,11 @@ func labelSet(set, add, remove []string) ([]string, error) {
 			if words.Blocked(n) {
 				return nil, tabs.Refuse(FieldLabels, words.Refusal)
 			}
-			if !slices.Contains(out, n) {
+			if !seen[n] {
+				if len(out) == MaxLabels { // more to add or take off than an issue can have
+					return nil, tooMany
+				}
+				seen[n] = true
 				out = append(out, n)
 			}
 		}
@@ -366,7 +372,7 @@ func labelSet(set, add, remove []string) ([]string, error) {
 	}
 	out := applySet(set, a, r)
 	if len(out) > MaxLabels {
-		return nil, tabs.Refuse(FieldLabels, "An issue has 20 labels at most.")
+		return nil, tooMany
 	}
 	return out, nil
 }

@@ -193,7 +193,16 @@ type issueCreate struct {
 	parent string
 }
 
+// tooManyLabels refuses a list longer than an issue's labels before the
+// writer reads it.
+func tooManyLabels() *Error {
+	return writeRefused(tracker.FieldLabels, "An issue has 20 labels at most.")
+}
+
 func (s *Writes) prepareCreate(ctx context.Context, c Caller, in NewIssue) (issueCreate, error) {
+	if len(in.Labels) > tracker.MaxLabels {
+		return issueCreate{}, tooManyLabels()
+	}
 	assignee := meAs(c, in.Assignee)
 	if assignee != "" && !people.ValidID(assignee) {
 		return issueCreate{}, writeRefused(tracker.FieldAssignee, "That person does not exist.")
@@ -322,6 +331,9 @@ func (s *Writes) preparePatch(ctx context.Context, c Caller, in IssuePatch) (iss
 				if err := json.Unmarshal(raw, &labels); err != nil {
 					return issuePatch{}, writeInvalid(name, "The labels are a list of words.")
 				}
+			}
+			if len(labels) > tracker.MaxLabels {
+				return issuePatch{}, tooManyLabels()
 			}
 			cmd.Labels = &labels
 		case "description":

@@ -121,6 +121,14 @@ func TestAPIRefs(t *testing.T) {
 	if res.StatusCode != 200 || strings.Contains(b, `"ref"`) {
 		t.Errorf("PATCH ref null: %d %s", res.StatusCode, b)
 	}
+	// F14: a list of labels longer than an issue holds is refused before the writer.
+	labels := `["` + strings.Repeat(`a","`, tracker.MaxLabels) + `b"]`
+	for _, r := range [][3]string{{"PATCH", "/api/v1/issues/OPN-2", `{"labels":` + labels + `}`},
+		{"POST", "/api/v1/issues", `{"project":"OPN","type":"task","summary":"Many","labels":` + labels + `}`}} {
+		if res, b := w.call(r[0], r[1], tokOwner, r[2]); res.StatusCode != 422 || errorOf(t, b).Field != "labels" {
+			t.Errorf("%s with %d labels: %d %s", r[0], tracker.MaxLabels+1, res.StatusCode, b)
+		}
+	}
 }
 
 // FR-157.4: PUT .../issues/by-ref/{ref} creates the issue that holds ref

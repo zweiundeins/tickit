@@ -2,6 +2,7 @@ package tracker
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -304,6 +305,17 @@ func TestSetDeciders(t *testing.T) {
 	}
 	s.When(setLabels{add: many}).ThenError(t, refuse(FieldLabels, "An issue has 20 labels at most."))
 	eventstest.For(labelsDecider).Given(story, IssueDeleted{}).When(setLabels{add: []string{"x"}}).ThenError(t, errDeleted)
+	// F14: a list of 200,000 labels is refused at its 21st distinct one, not compared pairwise.
+	huge := make([]string, 200000)
+	for i := range huge {
+		huge[i] = "l" + itoa(i)
+	}
+	if _, err := labelSet(nil, huge, nil); err == nil || err.Error() != "An issue has 20 labels at most." {
+		t.Errorf("200,000 labels: %v", err)
+	}
+	if got, err := labelSet(nil, append(slices.Repeat([]string{"a"}, 1000), many...)[:1019], nil); err != nil || len(got) != 20 {
+		t.Errorf("duplicates: %d %v", len(got), err)
+	}
 
 	defined := []Component{{Name: "Search"}, {Name: "Cart"}}
 	c := eventstest.For(componentsDecider).Given(story)
