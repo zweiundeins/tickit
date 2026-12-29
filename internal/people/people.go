@@ -5,8 +5,8 @@
 // names and faces from ids, and keeps the login sessions and the security
 // log (FR-156).
 //
-// The session id never leaves this package: a guest is named by a hash
-// of it, and a login session is keyed by another.
+// The database never holds a session id: a guest is named by a hash of
+// it, a login session is keyed by another, and tabs.StoreKey keys the rest.
 package people
 
 import (

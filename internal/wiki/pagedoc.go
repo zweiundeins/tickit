@@ -137,7 +137,7 @@ func (c *Commit) Validate() error {
 		return errors.New("wiki: a malformed commit")
 	}
 	by, page := c.By, c.Page
-	c.c = &collab.Commit{Kind: pageDocs, Meta: c.By.Meta(), Session: c.Session, Tab: c.Tab, ID: c.Page, Epoch: c.Epoch, Base: c.Base,
+	c.c = &collab.Commit{Kind: pageDocs, Meta: c.By.Meta(), Session: tabs.StoreKey(c.Session), Tab: c.Tab, ID: c.Page, Epoch: c.Epoch, Base: c.Base,
 		Ref: c.Ref, Client: c.Client, Steps: c.Steps,
 		Gate: func(tx *writer.Tx) error { return DocEditable(tx, by, page) }}
 	if err := c.c.Validate(); err != nil {

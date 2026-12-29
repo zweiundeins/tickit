@@ -188,7 +188,7 @@ func TestCaps(t *testing.T) {
 		}
 		var data string
 		e.View(t, func(tx *sql.Tx) error {
-			return tx.QueryRow(`SELECT data FROM tab_state WHERE sid = ?`, "sid-"+g.ID).Scan(&data)
+			return tx.QueryRow(`SELECT data FROM tab_state WHERE sid = ?`, tabs.StoreKey("sid-"+g.ID)).Scan(&data)
 		})
 		if full := strings.Contains(data, demo.MsgFull); full == want {
 			t.Errorf("issue %d: refused %v (%s)", i+1, full, data)

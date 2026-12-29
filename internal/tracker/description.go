@@ -214,7 +214,7 @@ func (c *CommitDescription) Validate() error {
 		return err
 	}
 	by, issue := c.By, c.Issue
-	c.c = &collab.Commit{Kind: descDocs, Meta: c.By.Meta(), Session: c.Session, Tab: c.Tab, ID: c.Issue, Epoch: c.Epoch, Base: c.Base,
+	c.c = &collab.Commit{Kind: descDocs, Meta: c.By.Meta(), Session: tabs.StoreKey(c.Session), Tab: c.Tab, ID: c.Issue, Epoch: c.Epoch, Base: c.Base,
 		Ref: c.Ref, Client: c.Client, Steps: c.Steps, Check: checkDesc,
 		Gate: func(tx *writer.Tx) error { return DescriptionEditable(tx, by, issue) }}
 	if err := c.c.Validate(); err != nil {
@@ -270,7 +270,7 @@ func (c OpenDescription) Apply(tx *writer.Tx) error {
 	if err := ensureDesc(tx, c.By, c.Issue, s); err != nil {
 		return err
 	}
-	return descDocs.Open(tx, collab.Open{Session: c.Session, Tab: c.Tab, ID: c.Issue, Person: c.By.Actor.ID, Base: c.Base, Client: c.Client, At: at(c.By)})
+	return descDocs.Open(tx, collab.Open{Session: tabs.StoreKey(c.Session), Tab: c.Tab, ID: c.Issue, Person: c.By.Actor.ID, Base: c.Base, Client: c.Client, At: at(c.By)})
 }
 
 // CloseDescription ends a tab's editing of a description: its row goes,
@@ -282,14 +282,14 @@ type CloseDescription struct {
 }
 
 func (c *CloseDescription) Apply(tx *writer.Tx) (err error) {
-	c.Issue, err = descDocs.Close(tx, c.Session, c.Tab)
+	c.Issue, err = descDocs.Close(tx, tabs.StoreKey(c.Session), c.Tab)
 	return err
 }
 
 // DescriptionPresence is an editing tab's selection and acknowledged
 // version (MP-06), sent without waiting (collab.Presence).
 func DescriptionPresence(session, tab, issue, epoch string, ack, v int64, anchor, head int, seq int64, at time.Time) collab.Presence {
-	return collab.Presence{Kind: descDocs, Session: session, Tab: tab, ID: issue, Epoch: epoch, Ack: ack, V: v, Anchor: anchor, Head: head, Seq: seq, At: at}
+	return collab.Presence{Kind: descDocs, Session: tabs.StoreKey(session), Tab: tab, ID: issue, Epoch: epoch, Ack: ack, V: v, Anchor: anchor, Head: head, Seq: seq, At: at}
 }
 
 // cutDescDecider appends a version of the description: the document as
@@ -546,5 +546,5 @@ func DescriptionVersion(ctx context.Context, q sqlite.Querier, issue string, v i
 // PauseDescriptionEditor pauses the tab's editor of the issue's
 // description (collab.Kind.Pause, MP-14.1).
 func PauseDescriptionEditor(tx *writer.Tx, session, tab, issue, msg string) error {
-	return descDocs.Pause(tx, session, tab, issue, msg)
+	return descDocs.Pause(tx, tabs.StoreKey(session), tab, issue, msg)
 }

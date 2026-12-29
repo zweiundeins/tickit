@@ -133,7 +133,7 @@ func Store[T any](s *State, area string, v T) error {
 func Get(ctx context.Context, q sqlite.Querier, sid, tab string) (State, error) {
 	var s State
 	var data string
-	err := q.QueryRowContext(ctx, `SELECT kind, data FROM tab_state WHERE sid = ? AND tab_id = ?`, sid, tab).Scan(&s.Kind, &data)
+	err := q.QueryRowContext(ctx, `SELECT kind, data FROM tab_state WHERE sid = ? AND tab_id = ?`, StoreKey(sid), tab).Scan(&s.Kind, &data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return State{}, nil
 	}
@@ -152,7 +152,7 @@ func Save(tx *writer.Tx, sid, tab string, s State, at time.Time) error {
 	}
 	if _, err := tx.Exec(`INSERT INTO tab_state (sid, tab_id, kind, data, seen) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (sid, tab_id) DO UPDATE SET kind = excluded.kind, data = excluded.data, seen = excluded.seen`,
-		sid, tab, s.Kind, string(data), at.Unix()); err != nil {
+		StoreKey(sid), tab, s.Kind, string(data), at.Unix()); err != nil {
 		return err
 	}
 	tx.Touch(Topic(tab))
@@ -202,7 +202,7 @@ func (r *FieldRefusal) OnField() string { return r.Field }
 // whatever became of it. Before Cmd, the actor gets a row in people if
 // they are a guest acting for the first time (people.Ensure).
 //
-// Run it as writer.OnceResult(sid+":"+path+":"+op, act): a retry then
+// Run it as writer.OnceResult(StoreKey(sid)+":"+path+":"+op, act): a retry then
 // replays the first answer and runs nothing, and another action with the
 // same op id runs on its own. Its result (ParseResult) tells a refusal
 // for want of a right, which the action answers with 403, and carries
@@ -408,6 +408,13 @@ func View(sid, tab string) live.View {
 			return sse.PatchSignals(b, false), nil
 		},
 	}
+}
+
+// StoreKey is what the database keeps of a session id (tab_state, prefs,
+// the editors' rows): a copy of the database must not hold a live cookie.
+func StoreKey(sid string) string {
+	sum := sha256.Sum256([]byte("tab-state:" + sid))
+	return hex.EncodeToString(sum[:])
 }
 
 // sessionKey is a short hash of a session id for the keys of a tab's own

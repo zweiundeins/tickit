@@ -3,6 +3,7 @@ package web_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -40,28 +41,24 @@ func rowCount(t *testing.T, e *webtest.Env, q string, args ...any) int {
 	return n
 }
 
-// outcome is what the tab's row says of an op.
+// outcome is what the tab's row says of an op. The rows name no session
+// (F15), so p only documents whose op it is: op ids are unique in a test.
 func outcome(t *testing.T, e *webtest.Env, p people.Person, op string) tabs.Outcome {
 	t.Helper()
 	var st tabs.State
 	err := e.DB.View(context.Background(), func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT sid FROM tab_state`)
+		rows, err := tx.Query(`SELECT data FROM tab_state WHERE tab_id = 'tab1'`)
 		if err != nil {
 			return err
 		}
-		var sids []string
+		defer rows.Close()
 		for rows.Next() {
-			var sid string
-			rows.Scan(&sid)
-			sids = append(sids, sid)
-		}
-		rows.Close()
-		for _, sid := range sids {
-			if people.GuestID(sid) != p.ID && p.Kind == people.Guest {
-				continue
+			var data string
+			var s tabs.State
+			if err := rows.Scan(&data); err != nil {
+				return err
 			}
-			s, err := tabs.Get(context.Background(), tx, sid, "tab1")
-			if err != nil {
+			if err := json.Unmarshal([]byte(data), &s); err != nil {
 				return err
 			}
 			for _, o := range s.Outcomes {
@@ -70,7 +67,7 @@ func outcome(t *testing.T, e *webtest.Env, p people.Person, op string) tabs.Outc
 				}
 			}
 		}
-		return nil
+		return rows.Err()
 	})
 	if err != nil {
 		t.Fatal(err)

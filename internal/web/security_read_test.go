@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zweiundeins/tickit/internal/tabs"
 	"github.com/zweiundeins/tickit/internal/web/webtest"
 )
 
@@ -212,7 +213,7 @@ func TestForgedTabs(t *testing.T) {
 	}
 	webtest.Next(t, events, `client="aaaaaaaaaaaa"`)
 	victimRows := func() string {
-		rows, _ := f.e.DB.R.Query(`SELECT * FROM page_editors WHERE tab_id = ? AND sid = ?`, tab, f.sid(wMember))
+		rows, _ := f.e.DB.R.Query(`SELECT * FROM page_editors WHERE tab_id = ? AND sid = ?`, tab, tabs.StoreKey(f.sid(wMember)))
 		defer rows.Close()
 		cols, _ := rows.Columns()
 		var out strings.Builder
@@ -291,4 +292,56 @@ func watchersOf(e *webtest.Env, prefix string) []string {
 		}
 	}
 	return out
+}
+
+// F15: no table holds a session id, the cookie of a login session: tab
+// state, preferences, the editors' rows and the replayed ops keep a hash.
+func TestNoSessionIDAtRest(t *testing.T) {
+	f := newFixture(t)
+	a := f.client(wMember)
+	const tab = "rest-tab"
+	opage, issue := f.id("page", true), f.id("issue", false)
+	events := webtest.Listen(t, a, f.e.URL+"/stream?tab="+tab+"&v=issue:"+issue, nil)
+	webtest.Next(t, events, `"_outcomes"`)
+	if code, _ := f.post(wMember, "/cmd/prefs", map[string]any{"tab": tab, "op": "rest-op", "key": "theme", "value": "dark"}); code != http.StatusNoContent {
+		t.Fatalf("the preference: %d", code)
+	}
+	webtest.Next(t, events, "rest-op")
+	if code, _ := f.post(wMember, "/cmd/pages/"+opage+"/open", map[string]any{"tab": tab, "op": "rest-open", "base": 0, "client": "bbbbbbbbbbbb"}); code != http.StatusNoContent {
+		t.Fatalf("the editor: %d", code)
+	}
+	webtest.Next(t, events, `client="bbbbbbbbbbbb"`)
+	sid := f.sid(wMember)
+	tables, err := f.e.DB.R.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for tables.Next() {
+		var n string
+		tables.Scan(&n)
+		names = append(names, n)
+	}
+	tables.Close()
+	for _, n := range names {
+		rows, err := f.e.DB.R.Query(`SELECT * FROM "` + n + `"`)
+		if err != nil {
+			continue // a virtual table of the search index
+		}
+		cols, _ := rows.Columns()
+		for rows.Next() {
+			vals := make([]any, len(cols))
+			ptrs := make([]any, len(cols))
+			for i := range vals {
+				ptrs[i] = &vals[i]
+			}
+			rows.Scan(ptrs...)
+			for i, v := range vals {
+				if strings.Contains(fmt.Sprintf("%s", v), sid) {
+					t.Errorf("F15: %s.%s holds the session id", n, cols[i])
+				}
+			}
+		}
+		rows.Close()
+	}
 }
