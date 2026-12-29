@@ -1,6 +1,7 @@
 package docnodes
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -39,5 +40,38 @@ func TestOutlineDuplicateIDs(t *testing.T) {
 	}
 	if got, want := strings.Join(ids, " "), "h-a-3 h-a h-a-2 h-a-4 h-a-2-2 h-a-5"; got != want {
 		t.Errorf("ids %s, want %s", got, want)
+	}
+}
+
+type countingLists struct {
+	StaticResolver
+	calls int
+}
+
+func (c *countingLists) List(IssueList) string { c.calls++; return "<table></table>" }
+
+// F24: past MaxIssueLists, an issue list shows its filter and asks the
+// ListResolver for nothing, in a render and in the block cache's keys.
+func TestIssueListCap(t *testing.T) {
+	var blocks []string
+	for i := range 200 {
+		blocks = append(blocks, issueList(`{"filter":"q=a`+strconv.Itoa(i)+`"}`))
+	}
+	d := mustDoc(t, docOf(blocks...))
+	r := &countingLists{}
+	html := RenderHTML(d, r)
+	if r.calls != MaxIssueLists {
+		t.Errorf("a render of 200 lists asked for %d lists' rows, want %d", r.calls, MaxIssueLists)
+	}
+	if n := strings.Count(html, "Only the first"); n != 200-MaxIssueLists {
+		t.Errorf("%d lists past the cap, want %d", n, 200-MaxIssueLists)
+	}
+	r.calls = 0
+	var c BlockCache
+	if got := c.Render(d, r); got != html {
+		t.Error("the block cache renders the lists past the cap otherwise")
+	}
+	if r.calls > 2*MaxIssueLists {
+		t.Errorf("the block cache asked for %d lists' rows", r.calls)
 	}
 }

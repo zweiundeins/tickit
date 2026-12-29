@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/zweiundeins/prosemirror-go"
 
 	"github.com/zweiundeins/tickit/internal/access"
+	"github.com/zweiundeins/tickit/internal/docnodes"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tracker"
 	"github.com/zweiundeins/tickit/internal/web/webtest"
@@ -187,6 +189,26 @@ func TestIssueListOnPage(t *testing.T) {
 	_, html = webtest.Get(t, w.guest, e.URL+wiki.VersionURL("ENG", w.page, n))
 	if !strings.Contains(html, `Issues of the saved filter <strong>All bugs</strong>`) || strings.Contains(html, "issue-list__table") {
 		t.Error("a version shows an issue list's rows, or not its filter")
+	}
+}
+
+// F24 (FR-104): a page shows the rows of its first docnodes.MaxIssueLists
+// issue lists; the ones after them show their filter and run no search.
+func TestIssueListCapOnPage(t *testing.T) {
+	w := newEmbedWorld(t)
+	e := w.e
+	var nodes []string
+	for i := range docnodes.MaxIssueLists + 5 {
+		nodes = append(nodes, fmt.Sprintf(`{"type":"issue_list","attrs":{"filter":"type=bug&sort=key&dir=asc&q=Fix%%20the%%20login%%20%d"}}`, i))
+	}
+	w.commit(t, "many", `[{"stepType":"replace","from":0,"to":0,"slice":{"content":[`+strings.Join(nodes, ",")+`]}}]`)
+	_, html := webtest.Get(t, w.guest, e.URL+wiki.PageURL("ENG", w.page, "Notes"))
+	if n := strings.Count(html, "Only the first "+strconv.Itoa(docnodes.MaxIssueLists)+" issue lists show their rows."); n != 5 {
+		t.Errorf("%d lists past the cap on the page, want 5", n)
+	}
+	lists := webtest.Listen(t, w.guest, e.URL+"/stream?tab=g3&v=pagelists:"+w.page, nil)
+	if n := strings.Count(webtest.Next(t, lists, `id="wk-lists"`), "data-list="); n != docnodes.MaxIssueLists {
+		t.Errorf("the editor's lists element holds %d lists, want %d", n, docnodes.MaxIssueLists)
 	}
 }
 

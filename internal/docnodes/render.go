@@ -372,7 +372,9 @@ var html = &prosemirror.HTML[Resolver]{
 			l := IssueListOf(n)
 			w.Open("div", "class", "issue-list", "data-filter", l.Filter, "data-saved-filter", l.SavedFilter, "data-limit", strconv.Itoa(l.Limit))
 			inner := ""
-			if lr, ok := base(w.R).(ListResolver); ok {
+			if outlineOf(w.R).past(n) {
+				inner = ListDescription(l, "") + `<p class="issue-list__desc">Only the first ` + strconv.Itoa(MaxIssueLists) + ` issue lists show their rows.</p>`
+			} else if lr, ok := base(w.R).(ListResolver); ok {
 				inner = lr.List(l)
 			}
 			if inner == "" {
@@ -484,6 +486,9 @@ func dynamicKey(r Resolver, n *prosemirror.Node) string {
 		h, ok := r.(imageHider)
 		return "i" + strconv.FormatBool(ok && h.ImageHidden(n.AttrString("imageId")))
 	case "issue_list":
+		if o.past(n) {
+			return "l-"
+		}
 		if lr, ok := r.(ListResolver); ok {
 			return "l" + lr.List(IssueListOf(n))
 		}

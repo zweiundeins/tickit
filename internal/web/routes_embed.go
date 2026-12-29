@@ -258,6 +258,7 @@ func (s *Server) pageListsView(ctx context.Context, q sqlite.Querier, actor peop
 			var lists []docnodes.IssueList
 			if err == nil {
 				lists = docnodes.IssueLists(h.Doc)
+				lists = lists[:min(len(lists), docnodes.MaxIssueLists)]
 			}
 			if len(lists) > 0 {
 				live.Depends(ctx, listTopics...)

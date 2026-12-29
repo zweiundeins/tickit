@@ -32,9 +32,14 @@ func OutlineAs(d prosemirror.Doc, doc string) []Heading { return newOutline(d, d
 // grows with its tocs and headings added, not multiplied.
 const MaxTocs = 3
 
+// MaxIssueLists is how many issue lists of a document show their rows;
+// the ones after them show their filter, so a render runs at most this
+// many searches.
+const MaxIssueLists = 20
+
 // outline is a document's headings for one render: their ids by node,
-// a key of the whole list for the BlockCache of a toc, and the tocs past
-// MaxTocs.
+// a key of the whole list for the BlockCache of a toc, and the tocs and
+// issue lists past their caps.
 type outline struct {
 	list []Heading
 	ids  map[*prosemirror.Node]string
@@ -53,7 +58,7 @@ func newOutline(d prosemirror.Doc, doc string) *outline {
 	}
 	used := map[string]bool{}
 	next := map[string]int{} // the suffix to try first for a slug
-	tocs := 0
+	tocs, lists := 0, 0
 	key := sha256.New()
 	d.Descendants(func(n *prosemirror.Node, _ int, _ *prosemirror.Node, _ int) bool {
 		switch n.Type().Name() {
@@ -61,6 +66,11 @@ func newOutline(d prosemirror.Doc, doc string) *outline {
 			// A node may sit in a document more than once: past the cap
 			// at any place, it is past the cap at every place.
 			if tocs++; tocs > MaxTocs {
+				o.over[n] = true
+			}
+			return false
+		case "issue_list":
+			if lists++; lists > MaxIssueLists {
 				o.over[n] = true
 			}
 			return false
