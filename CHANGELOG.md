@@ -2,6 +2,12 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- lith v0.6.3 and its backup module v0.3.16: tickit's log shows session, tab and row ids in view keys and stream ids as the first 8 hex digits of their SHA-256 (docs/deploy.md says how to search for one).
+- The Caddy site block keeps a `@get`'s signals and a redirect's address out of the access log; copy it to the host.
+- `task build` quotes the version it takes from the git tag.
+
 ## v0.9.4 (2026-12-29)
 
 - Security fixes from a scan of the codebase, every high and medium finding:
