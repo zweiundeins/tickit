@@ -96,6 +96,16 @@ func issueEntries(ctx context.Context, q sqlite.Querier, evs []events.Raw) ([]En
 func commentEntries(ctx context.Context, q sqlite.Querier, evs []events.Raw) ([]Entry, error) {
 	var out []Entry
 	ids := map[string][]string{}
+	var comments []string
+	for _, ev := range evs {
+		if id, ok := ev.ID.(string); ok {
+			comments = append(comments, id)
+		}
+	}
+	bodies, err := shownBodies(ctx, q, comments)
+	if err != nil {
+		return nil, err
+	}
 	for _, ev := range evs {
 		e, err := events.Decode(tracker.Store(), tracker.CommentStream, ev.Type, ev.Data)
 		if err != nil {
@@ -108,12 +118,17 @@ func commentEntries(ctx context.Context, q sqlite.Querier, evs []events.Raw) ([]
 		if _, known := commentSubjects[c.Subject]; !known {
 			continue
 		}
+		id, _ := ev.ID.(string)
+		body, shown := bodies[id]
+		if !shown {
+			continue // hidden or deleted since: its text stays out of every feed
+		}
 		action := IssueCommented
 		if c.Subject == tracker.SubjectPage {
 			action = PageCommented
 		}
 		out = append(out, Entry{Position: ev.Position, At: ev.Meta.At, Actor: ev.Meta.Actor, Action: action,
-			Subject: Subject{Kind: c.Subject, ID: c.SubjectID}, Text: excerpt(c.Body)})
+			Subject: Subject{Kind: c.Subject, ID: c.SubjectID}, Text: excerpt(body)})
 		ids[c.Subject] = append(ids[c.Subject], c.SubjectID)
 	}
 	named := map[string]map[string]Subject{}
@@ -128,6 +143,30 @@ func commentEntries(ctx context.Context, q sqlite.Querier, evs []events.Raw) ([]
 		out[i].Subject = named[out[i].Subject.Kind][out[i].Subject.ID]
 	}
 	return out, nil
+}
+
+// shownBodies are the bodies of the comments, as they are now, that are
+// neither hidden nor deleted, by comment id.
+func shownBodies(ctx context.Context, q sqlite.Querier, ids []string) (map[string]json.RawMessage, error) {
+	out := map[string]json.RawMessage{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	list, _ := json.Marshal(ids)
+	rows, err := q.QueryContext(ctx, `SELECT id, body FROM comments
+		WHERE id IN (SELECT value FROM json_each(?)) AND hidden_at IS NULL AND deleted_at IS NULL AND body IS NOT NULL`, string(list))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, body string
+		if err := rows.Scan(&id, &body); err != nil {
+			return nil, err
+		}
+		out[id] = json.RawMessage(body)
+	}
+	return out, rows.Err()
 }
 
 // issueSubjects names issues that are not deleted, as they are now.

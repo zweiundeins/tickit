@@ -282,3 +282,29 @@ func TestKeyChangeEntry(t *testing.T) {
 		t.Errorf("mine %+v", mine)
 	}
 }
+
+// F6 (security scan): a comment hidden or deleted after it was posted
+// leaves the feeds, and an edited one shows its text as it is now.
+func TestFeedsShowCommentsAsTheyAreNow(t *testing.T) {
+	e := newEnv(t)
+	r := rainy.ID[:4]
+	web := e.id(tracker.CreateProject{By: e.by(sunny), Key: "WEB", Name: "Website", Open: true})
+	a := e.id(tracker.CreateIssue{By: e.by(sunny), Project: web, Type: tracker.Task, Summary: "Login"})
+	hidden := e.id(tracker.AddComment{By: e.by(rainy), Issue: a, Body: tracker.PlainDoc("my address is 1 Elm St")})
+	deleted := e.id(tracker.AddComment{By: e.by(rainy), Issue: a, Body: tracker.PlainDoc("key sk-123")})
+	edited := e.id(tracker.AddComment{By: e.by(rainy), Issue: a, Body: tracker.PlainDoc("token tk-456")})
+	e.must(tracker.HideComment{By: e.by(sunny), Comment: hidden, Hidden: true, Reason: "doxxing"})
+	e.must(tracker.DeleteComment{By: e.by(rainy), Comment: deleted})
+	e.must(tracker.EditComment{By: e.by(rainy), Comment: edited, Body: tracker.PlainDoc("never mind")})
+
+	want := []string{r + " issue_commented WEB-1 never mind", sunny.ID[:4] + " issue_created WEB-1"}
+	got, _ := e.feed(func(ctx context.Context, q sqlite.Querier) ([]Entry, bool, error) { return Project(ctx, q, web, 50) })
+	check(t, got, want...)
+	var by []Entry
+	e.View(t, func(tx *sql.Tx) error {
+		var err error
+		by, err = By(context.Background(), tx, rainy.ID, func(access.Scope) bool { return true }, 50)
+		return err
+	})
+	check(t, lines(by), want[0])
+}
