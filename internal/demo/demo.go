@@ -48,6 +48,7 @@ type Demo struct {
 	quiet     atomic.Uint64 // odd while resetting; see Quiet
 	reset     sync.Mutex    // one reset at a time
 	addrs     addrBlocks
+	shares    addrShares
 }
 
 // New returns the demo of cfg.
@@ -91,6 +92,9 @@ const (
 	MsgResetting = "The demo is resetting"
 	// MsgFull is what a guest hears who would create past a cap.
 	MsgFull = "The demo is full until the next reset"
+	// MsgShareFull is what a guest hears who would create past their
+	// address's share of a cap (AddrCaps).
+	MsgShareFull = "You have created as much as one network may until the next reset."
 	// MsgBlocked is what a blocked guest hears for every change.
 	MsgBlocked = "Changes from this browser are paused."
 )

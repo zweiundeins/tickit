@@ -88,6 +88,7 @@ func (d *Demo) resetNow(ctx context.Context, by string, start time.Time) (Seeded
 		if epoch, err = Wipe(tx); err != nil {
 			return err
 		}
+		tx.AfterCommit(d.shares.clear)
 		return tx.QueryRow(`INSERT INTO demo_resets (started_at, by, epoch) VALUES (?, ?, ?) RETURNING id`, start.Unix(), by, epoch).Scan(&id)
 	}))
 	if err != nil {

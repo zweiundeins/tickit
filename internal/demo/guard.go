@@ -25,11 +25,17 @@ import (
 //     address, with MsgBlocked as a denial (403, and the outcome says
 //     why, DM-07.2);
 //   - a guest's creation past the demo-wide cap of its kind, with MsgFull
-//     (DM-04.3), and counts the ones that go through.
+//     (DM-04.3), or past its client address's share of it (AddrCaps), and
+//     counts the ones that go through.
 
 // Caps are the most issues, pages and images guests together create
 // between two resets (DM-04.3).
 var Caps = map[string]int{CapIssue: 1000, CapPage: 300, CapImage: 200}
+
+// AddrCaps are the most of Caps that guests from one client address
+// create between two resets, so that one client cannot fill the demo for
+// everyone. The counts are kept in memory only (NFR-25.2).
+var AddrCaps = map[string]int{CapIssue: 100, CapPage: 30, CapImage: 20}
 
 // Kinds of creations the caps count.
 const (
@@ -73,7 +79,7 @@ func capOf(cmd writer.Command) string {
 // addr (edge.ClientKey). Put it inside tabs.Act. It notes the address as
 // the person's, for a block to come.
 func (d *Demo) Guard(actor people.Person, addr string, cmd writer.Command) writer.Command {
-	g := guarded{d: d, actor: actor, cmd: cmd, kind: capOf(cmd)}
+	g := guarded{d: d, actor: actor, addr: addr, cmd: cmd, kind: capOf(cmd)}
 	if d != nil && actor.Kind == people.Guest {
 		now := d.cfg.Now()
 		d.addrs.saw(actor.ID, addr, now)
@@ -85,6 +91,7 @@ func (d *Demo) Guard(actor people.Person, addr string, cmd writer.Command) write
 type guarded struct {
 	d           *Demo
 	actor       people.Person
+	addr        string
 	addrBlocked bool
 	cmd         writer.Command
 	kind        string
@@ -129,6 +136,9 @@ func (g guarded) ApplyResult(tx *writer.Tx) ([]byte, error) {
 		if n >= Caps[g.kind] {
 			return nil, &writer.Refusal{Msg: MsgFull}
 		}
+		if g.d.shares.full(g.addr, g.kind) {
+			return nil, &writer.Refusal{Msg: MsgShareFull}
+		}
 	}
 	var res []byte
 	var err error
@@ -141,7 +151,47 @@ func (g guarded) ApplyResult(tx *writer.Tx) ([]byte, error) {
 		return res, err
 	}
 	_, err = tx.Exec(`INSERT INTO demo_caps (kind, count) VALUES (?, 1) ON CONFLICT (kind) DO UPDATE SET count = count + 1`, g.kind)
+	if err == nil {
+		tx.AfterCommit(func() { g.d.shares.add(g.addr, g.kind) })
+	}
 	return res, err
+}
+
+// addrShares counts each client address's creations since the reset,
+// against AddrCaps.
+type addrShares struct {
+	mu sync.Mutex
+	n  map[string]map[string]int // address to kind to count
+}
+
+func (a *addrShares) full(addr, kind string) bool {
+	if addr == "" {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.n[addr][kind] >= AddrCaps[kind]
+}
+
+func (a *addrShares) add(addr, kind string) {
+	if addr == "" {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.n == nil {
+		a.n = map[string]map[string]int{}
+	}
+	if a.n[addr] == nil {
+		a.n[addr] = map[string]int{}
+	}
+	a.n[addr][kind]++
+}
+
+func (a *addrShares) clear() {
+	a.mu.Lock()
+	a.n = nil
+	a.mu.Unlock()
 }
 
 // Created is how many things of each kind guests created since the
