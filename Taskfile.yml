@@ -68,7 +68,7 @@ tasks:
     env:
       CGO_ENABLED: '0'
     cmds:
-      - go build -trimpath -ldflags "-s -w -X main.version={{.VERSION}}" -o {{.BIN}} ./cmd/tickit
+      - go build -trimpath -ldflags {{printf "-s -w -X main.version=%s" .VERSION | shellQuote}} -o {{.BIN}} ./cmd/tickit
 
   smoke:
     desc: Build the binary and check it as the host runs it (deploy/smoke-test.sh)
