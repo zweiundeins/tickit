@@ -385,3 +385,32 @@ func TestFilterValuesCapped(t *testing.T) {
 		t.Errorf("labels: %v", got)
 	}
 }
+
+// F2, FR-56.4: a person keeps MaxSavedFilters saved filters, each of
+// MaxFilterQuery at most, and the header reads only the starred ones.
+func TestSavedFilterCaps(t *testing.T) {
+	e := newEnv(t)
+	var first string
+	for i := range MaxSavedFilters {
+		id := e.result(SaveFilter{By: e.by(sunny), Name: "F" + strconv.Itoa(i), Filter: Filter{Types: []IssueType{Bug}}})["id"]
+		if i == 0 {
+			first = id
+		}
+	}
+	if got := refusal(t, e.do(SaveFilter{By: e.by(sunny), Name: "One more"})); got != "You have 50 saved filters, the most there can be. Delete one first." {
+		t.Errorf("past the cap: %q", got)
+	}
+	e.must(SaveFilter{By: e.by(rainy), Name: "Theirs"})
+	long := make([]string, MaxFilterValues)
+	for i := range long {
+		long[i] = strings.Repeat("c", 40) + strconv.Itoa(i)
+	}
+	if got := refusal(t, e.do(SaveFilter{By: e.by(rainy), Name: "Long", Filter: Filter{Components: long}})); got != "This filter is too long to save." {
+		t.Errorf("a long filter: %q", got)
+	}
+	e.must(StarFilter{By: e.by(rainy), Filter: first, Star: true})
+	got, err := StarredFilters(ctx, e.DB.R, rainy.ID, 10)
+	if err != nil || len(got) != 1 || got[0].ID != first || !got[0].Starred || got[0].Stars != 1 || len(got[0].Filter.Types) != 1 {
+		t.Errorf("starred: %+v %v", got, err)
+	}
+}

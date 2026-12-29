@@ -72,9 +72,20 @@ func (c SaveFilter) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	for k, x := range c.Sort.Values() {
 		v[k] = x
 	}
+	query := v.Encode()
+	if len(query) > MaxFilterQuery {
+		return nil, tabs.Refuse("name", "This filter is too long to save.")
+	}
+	var n int
+	if err := tx.QueryRow(`SELECT count(*) FROM saved_filters WHERE owner = ? AND id != ?`, c.By.Actor.ID, c.ID).Scan(&n); err != nil {
+		return nil, err
+	}
+	if n >= MaxSavedFilters {
+		return nil, tabs.Refuse("name", "You have 50 saved filters, the most there can be. Delete one first.")
+	}
 	when := at(c.By).UnixMilli()
 	if _, err := tx.Exec(`INSERT INTO saved_filters (id, owner, name, query, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (id) DO NOTHING`, c.ID, c.By.Actor.ID, name, v.Encode(), when, when); err != nil {
+		ON CONFLICT (id) DO NOTHING`, c.ID, c.By.Actor.ID, name, query, when, when); err != nil {
 		return nil, err
 	}
 	tx.Touch(FiltersTopic)
@@ -193,7 +204,30 @@ const savedFiltersQuery = `SELECT f.id, f.owner, f.name, f.query,
 // SavedFilters lists every saved filter, the ones person starred first,
 // then by name.
 func SavedFilters(ctx context.Context, q sqlite.Querier, person string) ([]SavedFilter, error) {
-	rows, err := q.QueryContext(ctx, savedFiltersQuery, person)
+	out, err := savedFilters(ctx, q, savedFiltersQuery, person)
+	slices.SortStableFunc(out, func(a, b SavedFilter) int {
+		switch {
+		case a.Starred == b.Starred:
+			return 0
+		case a.Starred:
+			return -1
+		}
+		return 1
+	})
+	return out, err
+}
+
+// StarredFilters lists the first limit saved filters person starred, by
+// name, reading no others.
+func StarredFilters(ctx context.Context, q sqlite.Querier, person string, limit int) ([]SavedFilter, error) {
+	return savedFilters(ctx, q, `SELECT f.id, f.owner, f.name, f.query,
+		(SELECT count(*) FROM saved_filter_stars s WHERE s.filter_id = f.id), 1
+		FROM saved_filter_stars m JOIN saved_filters f ON f.id = m.filter_id
+		WHERE m.person_id = ? ORDER BY f.name COLLATE NOCASE, f.id LIMIT ?`, person, limit)
+}
+
+func savedFilters(ctx context.Context, q sqlite.Querier, query string, args ...any) ([]SavedFilter, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -209,15 +243,6 @@ func SavedFilters(ctx context.Context, q sqlite.Querier, person string) ([]Saved
 		f.Filter, f.Sort = ParseFilter(v), ParseSort(v)
 		out = append(out, f)
 	}
-	slices.SortStableFunc(out, func(a, b SavedFilter) int {
-		switch {
-		case a.Starred == b.Starred:
-			return 0
-		case a.Starred:
-			return -1
-		}
-		return 1
-	})
 	return out, rows.Err()
 }
 

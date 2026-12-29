@@ -477,6 +477,7 @@ Should · Source: inferred (Jira) · Today: missing.
 1. A person saves the current filter with a name, stars it, and finds it in a "Filters" menu; every saved filter is visible to everyone.
 2. A saved filter feeds a board quick filter, a dashboard gadget (FR-60) or an issue list on a page (FR-104).
 3. The owner renames and deletes it.
+4. A person keeps at most 50 saved filters, each with at most 100 values per field and 4 KB in all.
 
 #### FR-57 Search across pages and issues
 Must · Source: inferred (Confluence, Jira) · Today: missing.
@@ -1198,7 +1199,7 @@ Must · Source: `lith:site/internal/demo/kit.go:55-95`; `docs/user-management/SE
    | Upload an image (FR-85) | 1 every 30 s, 3 at once | yes |
 
 2. An action over a limit answers 429 and shows "Too many changes at once. Wait a moment." as MP-09.3 says.
-3. Across all guests, at most 1,000 new issues, 300 new pages and 200 new images a day; past that, creating answers "The demo is full until the next reset".
+3. Across all guests, at most 1,000 new issues, 300 new pages, 200 new images and 300 new saved filters a day; past that, creating answers "The demo is full until the next reset".
 
 #### DM-05 Content limits
 Must · Source: inferred (demo); `lith:site/content/docs/guides/events.md:74-75` (title of 1 to 200 characters) · Today: missing. Titles and descriptions have no length limit.

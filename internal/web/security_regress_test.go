@@ -353,6 +353,23 @@ func TestSubtaskCap(t *testing.T) {
 	}
 }
 
+// F2, DM-04.3: guests together save no more filters than the demo's cap.
+func TestSavedFilterCap(t *testing.T) {
+	old := demo.Caps[demo.CapFilter]
+	demo.Caps[demo.CapFilter] = 1
+	defer func() { demo.Caps[demo.CapFilter] = old }()
+	e := webtest.Start(t)
+	before := rowCount(t, e, `SELECT count(*) FROM saved_filters`)
+	for i := range 3 {
+		g := webtest.Client(t)
+		webtest.Get(t, g, e.URL+"/")
+		act(t, e, g, "/cmd/filters/save", "tab1", map[string]any{"name": fmt.Sprintf("F %d", i), "query": "type=bug"})
+	}
+	if n := rowCount(t, e, `SELECT count(*) FROM saved_filters`) - before; n != 1 {
+		t.Errorf("%d filters past a cap of 1", n)
+	}
+}
+
 // NFR-01.2: an issue in a project the person may not read stays unknown:
 // its old address, a link to its key and a parent by its key answer as
 // for a key that names nothing.

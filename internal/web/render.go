@@ -277,15 +277,5 @@ func starredFilters(ctx context.Context, q sqlite.Querier, me people.Person) ([]
 	if me.IsZero() {
 		return nil, nil
 	}
-	all, err := tracker.SavedFilters(ctx, q, me.ID)
-	if err != nil {
-		return nil, err
-	}
-	var out []tracker.SavedFilter
-	for _, f := range all {
-		if f.Starred && len(out) < 10 {
-			out = append(out, f)
-		}
-	}
-	return out, nil
+	return tracker.StarredFilters(ctx, q, me.ID, 10)
 }

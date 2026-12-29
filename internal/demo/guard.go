@@ -27,22 +27,26 @@ import (
 //   - a guest's creation past the demo-wide cap of its kind, with MsgFull
 //     (DM-04.3), and counts the ones that go through.
 
-// Caps are the most issues, pages and images guests together create
-// between two resets (DM-04.3).
-var Caps = map[string]int{CapIssue: 1000, CapPage: 300, CapImage: 200}
+// Caps are the most issues, pages, images and saved filters guests
+// together create between two resets (DM-04.3).
+var Caps = map[string]int{CapIssue: 1000, CapPage: 300, CapImage: 200, CapFilter: 300}
 
 // Kinds of creations the caps count.
 const (
-	CapIssue = "issue"
-	CapPage  = "page"
-	CapImage = "image"
+	CapIssue  = "issue"
+	CapPage   = "page"
+	CapImage  = "image"
+	CapFilter = "filter"
 )
 
 var (
 	capsMu   sync.Mutex
 	capKinds = []func(writer.Command) string{func(cmd writer.Command) string {
-		if _, ok := cmd.(tracker.CreateIssue); ok {
+		switch cmd.(type) {
+		case tracker.CreateIssue:
 			return CapIssue
+		case tracker.SaveFilter:
+			return CapFilter
 		}
 		return ""
 	}}
