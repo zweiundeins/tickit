@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/search"
@@ -137,14 +138,31 @@ func TestOldKeysCap(t *testing.T) {
 	e := newEnv(t)
 	web := e.project("WEB", false)
 	for _, k := range []string{"KA", "KB", "KC", "KD", "KE", "KF", "KG", "KH", "KI", "KJ"} {
-		e.must(ChangeProjectKey{By: e.by(admin), Project: web, Key: k})
+		e.must(ChangeProjectKey{By: e.by(siteAdmin), Project: web, Key: k})
 	}
-	if got := refusal(t, e.do(ChangeProjectKey{By: e.by(admin), Project: web, Key: "KK"})); got != "This project has had 10 keys before; take one of them back." {
+	if got := refusal(t, e.do(ChangeProjectKey{By: e.by(siteAdmin), Project: web, Key: "KK"})); got != "This project has had 10 keys before; take one of them back." {
 		t.Errorf("an 11th old key: %q", got)
 	}
-	e.must(ChangeProjectKey{By: e.by(admin), Project: web, Key: "WEB"})
-	e.must(ChangeProjectKey{By: e.by(admin), Project: web, Key: "KA"})
+	e.must(ChangeProjectKey{By: e.by(siteAdmin), Project: web, Key: "WEB"})
+	e.must(ChangeProjectKey{By: e.by(siteAdmin), Project: web, Key: "KA"})
 	if keys, _ := ProjectKeys(ctx, e.DB.R, Project{ID: web, Key: "KA"}); len(keys) != 11 {
 		t.Errorf("keys after taking back %v", keys)
 	}
+}
+
+// F22, FR-07.1: a project's Admin changes its key 3 times a day, taking
+// old keys back included, since each change writes an event on every
+// issue; a site admin is not limited, and a day later the Admin may again.
+func TestKeyChangesPerDay(t *testing.T) {
+	e := newEnv(t)
+	web := e.project("WEB", false)
+	for _, k := range []string{"AB", "WEB", "AB"} {
+		e.must(ChangeProjectKey{By: e.by(admin), Project: web, Key: k})
+	}
+	if got := refusal(t, e.do(ChangeProjectKey{By: e.by(admin), Project: web, Key: "WEB"})); got != "This project's key changed 3 times in the last day. Try again tomorrow." {
+		t.Errorf("a fourth change: %q", got)
+	}
+	e.must(ChangeProjectKey{By: e.by(siteAdmin), Project: web, Key: "WEB"})
+	e.now = e.now.Add(24 * time.Hour)
+	e.must(ChangeProjectKey{By: e.by(admin), Project: web, Key: "AB"})
 }

@@ -256,7 +256,8 @@ func (s *Server) changeKey(w http.ResponseWriter, r *http.Request) {
 		projectRequest
 		Key string `json:"key"`
 	}
-	a, ok := s.decode(w, r, classField, &req)
+	// Each change writes an event on every issue of the project.
+	a, ok := s.decode(w, r, classBulk, &req)
 	if !ok {
 		return
 	}
