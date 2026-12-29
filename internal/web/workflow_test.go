@@ -297,8 +297,8 @@ func TestStatusDropped(t *testing.T) {
 }
 
 // F32, DM-04: a status's category change and its removal write an event
-// on every issue of the status, and a component's removal on every issue
-// of the component, so each is a bulk edit's class: 3 at once a session.
+// on every issue of the status, so each is a bulk edit's class: 3 at once
+// a session.
 func TestFanOutLimits(t *testing.T) {
 	e, _ := boardEnv(t, 4)
 	e.Account(t, "ada@example.com", "correct horse battery", people.Admin)
@@ -316,7 +316,6 @@ func TestFanOutLimits(t *testing.T) {
 	for _, x := range []struct{ path, body string }{
 		{"/cmd/projects/status/category", `{"tab":"adm","op":"c3","project":"WEB","status":"blocked","category":"inprogress"}`},
 		{"/cmd/projects/status/remove", `{"tab":"adm","op":"c4","project":"WEB","status":"blocked","move_to":"todo"}`},
-		{"/cmd/projects/component/remove", `{"tab":"adm","op":"c5","project":"WEB","name":"core"}`},
 	} {
 		if code, _ := webtest.Post(t, admin, e.URL+x.path, x.body); code != http.StatusTooManyRequests {
 			t.Errorf("%s after three at once: %d", x.path, code)

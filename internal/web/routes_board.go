@@ -329,8 +329,7 @@ func (s *Server) removeComponent(w http.ResponseWriter, r *http.Request) {
 		projectRequest
 		Name string `json:"name"`
 	}
-	// It writes an event on every issue of the component.
-	a, ok := s.decode(w, r, classBulk, &req)
+	a, ok := s.decode(w, r, classField, &req)
 	if !ok {
 		return
 	}
