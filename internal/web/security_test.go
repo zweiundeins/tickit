@@ -244,7 +244,7 @@ var secCases = []secCase{
 	issueCase("cdelete", ownComment, wMember, "ref", "@comment"),
 	issueCase("chide", admin, wOwner, "value", "hide", "ref", "@comment"),
 	issueCase("delete", admin, wOwner),
-	issueCase("project", edit, wMember, "value", "OPN"),
+	issueCase("project", admin, wOwner, "value", "OPN"), // F17: a move out needs the right to delete
 	issueCase("pagelink", edit, wMember, "value", "@page"),
 	func() secCase {
 		c := issueCase("pageunlink", edit, wMember, "value", "@page")

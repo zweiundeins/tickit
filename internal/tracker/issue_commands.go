@@ -1531,7 +1531,9 @@ func (c DeleteIssue) Apply(tx *writer.Tx) error {
 // next number there, and its old key keeps opening it. Status is the
 // status in the target's workflow, needed when that workflow lacks the
 // issue's. The issue leaves its epic, components and sprint behind.
-// Its result is the new key as JSON: {"id": "...", "key": "APP-7"}.
+// It needs the rights to change issues in both projects and to delete
+// them in the one it leaves. Its result is the new key as JSON:
+// {"id": "...", "key": "APP-7"}.
 type MoveToProject struct {
 	By      tabs.By
 	Issue   string
@@ -1540,6 +1542,10 @@ type MoveToProject struct {
 }
 
 func (c MoveToProject) Validate() error { return checkBy(c.By) }
+
+// MsgMoveOut refuses a move to another project by someone who may not
+// delete the issue where it is.
+const MsgMoveOut = "Only admins of this project can move its issues to another project."
 
 type projectMove struct {
 	target   ProjectState
@@ -1607,6 +1613,14 @@ func (c MoveToProject) ApplyResult(tx *writer.Tx) ([]byte, error) {
 	}
 	if c.Project == s.Project {
 		return json.Marshal(map[string]string{"id": c.Issue, "key": s.Key})
+	}
+	// A move out takes the issue from its project as a delete does, and the
+	// mover may hold more rights in the target.
+	if err := require(tx, c.By, access.DeleteIssue, s.Project); err != nil {
+		if d := (*access.Denial)(nil); errors.As(err, &d) {
+			return nil, &access.Denial{Refusal: writer.Refusal{Msg: MsgMoveOut}}
+		}
+		return nil, err
 	}
 	p, err := projectState(tx, c.Project)
 	if err != nil {

@@ -4,6 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zweiundeins/lith/writer"
+
+	"github.com/zweiundeins/tickit/internal/access"
 	"github.com/zweiundeins/tickit/internal/browsertest"
 	"github.com/zweiundeins/tickit/internal/people"
 	"github.com/zweiundeins/tickit/internal/tabs"
@@ -27,6 +30,14 @@ func TestMoveIssueToProject(t *testing.T) {
 	e.Do(t, tracker.SetStatus{By: by("rev"), Issue: d.bug, Seen: 1 << 40, Status: tracker.StatusInReview})
 
 	p := browsertest.Start(t).NewPage(t, 1280, 900)
+	p.Navigate(t, e.URL+"/WEB-3")
+	p.Wait(t, `document.querySelectorAll('#issue-presence-slot li[data-who]').length > 0`, 5*time.Second)
+	// Only a project's Admin moves its issues out (F17).
+	var guest string
+	p.Eval(t, `document.querySelector('#issue-presence-slot li[data-who]').dataset.who`, &guest)
+	e.Do(t, writer.Func(func(tx *writer.Tx) error {
+		return access.SetMember(tx, access.ProjectScope(d.project), guest, access.Admin, ada.ID, time.Now())
+	}))
 	p.Navigate(t, e.URL+"/WEB-3")
 	p.Wait(t, `document.querySelectorAll('#issue-presence-slot li[data-who]').length > 0`, 5*time.Second)
 	p.Eval(t, `(document.querySelector('[popovertarget=issue-more]').click(), true)`, nil)

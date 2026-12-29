@@ -294,8 +294,9 @@ func (s *Server) issuePage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return Page{}, err
 		}
+		del := deletes(ctx, q, actor, []string{m.ProjectID})
 		var moveTo []views.MoveProject
-		if edit && !m.Project.Archived && m.Deleted.IsZero() {
+		if edit && !m.Project.Archived && m.Deleted.IsZero() && (del.All || len(del.Projects) > 0) {
 			if moveTo, err = projectMoves(ctx, q, actor, m.ProjectID); err != nil {
 				return Page{}, err
 			}
@@ -310,7 +311,7 @@ func (s *Server) issuePage(w http.ResponseWriter, r *http.Request) {
 			Body: templ.Join(views.IssuePage(views.IssueFrameProps{
 				Issue: &m, ID: m.ID, Key: m.Key, Me: actor.ID,
 				ReadOnly: !edit || m.Project.Archived || !m.Deleted.IsZero(), Moderates: hide,
-				Deletes: deletes(ctx, q, actor, []string{m.ProjectID}), MoveTo: moveTo,
+				Deletes: del, MoveTo: moveTo,
 			}), views.Viewed(recent.Issue, m.ID)),
 		}, nil
 	})
@@ -867,7 +868,8 @@ func (s *Server) moveIssue(w http.ResponseWriter, r *http.Request, a action, id 
 }
 
 // projectMoves are the projects actor may move an issue of project to
-// (FR-29): open ones they may edit issues in, but its own.
+// (FR-29): open ones they may edit issues in, but its own. Only who may
+// delete the issue in project moves it out (tracker.MoveToProject).
 func projectMoves(ctx context.Context, q sqlite.Querier, actor people.Person, project string) ([]views.MoveProject, error) {
 	ids, err := tracker.Readable(ctx, q, actor)
 	if err != nil {

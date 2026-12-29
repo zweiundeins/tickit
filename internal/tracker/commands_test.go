@@ -93,7 +93,7 @@ func TestKeys(t *testing.T) {
 	if got := e.state(c).Key; got != "WEB-3" {
 		t.Errorf("after a delete the next key is %s", got)
 	}
-	res := e.result(MoveToProject{By: e.by(sunny), Issue: a, Project: app})
+	res := e.result(MoveToProject{By: e.by(admin), Issue: a, Project: app})
 	if res["key"] != "APP-1" {
 		t.Errorf("moved: %v", res)
 	}
@@ -465,7 +465,7 @@ func TestEpicsAndSubtasks(t *testing.T) {
 	}
 	e.must(DeleteIssue{By: e.by(admin), Issue: sub})
 	e.must(SetType{By: e.by(sunny), Issue: st, Seen: 1 << 40, Type: Epic})
-	if got := refusal(t, e.do(MoveToProject{By: e.by(sunny), Issue: epic, Project: e.project("APP", true)})); got != "Move the child issue first." {
+	if got := refusal(t, e.do(MoveToProject{By: e.by(admin), Issue: epic, Project: e.project("APP", true)})); got != "Move the child issue first." {
 		t.Errorf("moving an epic with a child: %q", got)
 	}
 }
@@ -786,16 +786,27 @@ func TestTopics(t *testing.T) {
 	}
 }
 
-// FR-29: a move needs the right to change issues in both projects, and
-// into a workflow without the issue's status it asks for one of the
-// target's (FR-29.2); the issue takes the next number there (FR-29.1).
+// FR-29: a move needs the right to change issues in both projects and
+// to delete them in the source (F17: a Member's move into a project of
+// their own made them its Admin), and into a workflow without the
+// issue's status it asks for one of the target's (FR-29.2); the issue
+// takes the next number there (FR-29.1).
 func TestMoveToProjectRightsAndStatus(t *testing.T) {
 	e := newEnv(t)
 	from, to := e.project("SRC", false), e.project("DST", false)
+	a := e.issue(member, CreateIssue{Project: from})
+	if err := e.do(MoveToProject{By: e.by(member), Issue: a, Project: e.project("OWN", true)}); !isDenied(err) || refusal(t, err) != MsgMoveOut {
+		t.Errorf("a Member of the source: %v", err)
+	}
+	if e.state(a).Project != from {
+		t.Fatal("a refused move moved the issue")
+	}
 	e.must(writer.Func(func(tx *writer.Tx) error {
+		if err := access.SetMember(tx, access.ProjectScope(from), member.ID, access.Admin, admin.ID, t0); err != nil {
+			return err
+		}
 		return access.SetMember(tx, access.ProjectScope(to), member.ID, access.Viewer, admin.ID, t0)
 	}))
-	a := e.issue(member, CreateIssue{Project: from})
 	if err := e.do(MoveToProject{By: e.by(member), Issue: a, Project: to}); !isDenied(err) || refusal(t, err) != "Only members of this project can change its issues." {
 		t.Errorf("a Viewer of the target: %v", err)
 	}
