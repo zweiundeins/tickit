@@ -836,6 +836,12 @@ func (s *Server) planIssues(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	// A drag of one card is a field change; more issues at once are a bulk edit's cost (DM-04).
+	if len(req.Issues) > 1 && !s.within(r, classBulk) {
+		s.notice(r, a.Tab, a.By.Op, tooMany)
+		w.WriteHeader(http.StatusTooManyRequests)
+		return
+	}
 	if _, ok := s.projectID(w, r, req.Project); !ok {
 		return
 	}
