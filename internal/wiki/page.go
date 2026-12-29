@@ -150,13 +150,15 @@ type PageState struct {
 	CutUpto  int64  `json:"cut_upto"`
 	CutTitle string `json:"cut_title"`
 	CutAt    int64  `json:"cut_at"`
-	Version  int64  `json:"version"`
+	// VersionBytes are the bytes of every version's document together.
+	VersionBytes int64 `json:"version_bytes,omitempty"`
+	Version      int64 `json:"version"`
 	// HiddenVersions are the numbers of the versions a moderator hid
 	// (moderation.go).
 	HiddenVersions []int `json:"hidden_versions,omitempty"`
 }
 
-const pageFold = 1
+const pageFold = 2
 
 func evolvePage(s PageState, e PageEvent) PageState {
 	s.Version++
@@ -184,6 +186,7 @@ func evolvePage(s PageState, e PageEvent) PageState {
 		s.State = Deleted
 	case VersionCut:
 		s.Versions, s.CutUpto, s.CutTitle, s.CutAt = e.Number, e.Upto, e.Title, s.Version
+		s.VersionBytes += int64(len(e.Doc))
 	case VersionHidden:
 		if !slices.Contains(s.HiddenVersions, e.Number) {
 			s.HiddenVersions = append(slices.Clone(s.HiddenVersions), e.Number)

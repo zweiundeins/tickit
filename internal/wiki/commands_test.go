@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -424,6 +425,41 @@ func TestVersionReadsSkipEarlierVersions(t *testing.T) {
 		}
 		return nil
 	}))
+}
+
+// F27, DM-05.1: a page's versions hold MaxVersionBytes of documents at
+// most; past them saves and restores are refused and the job cuts none.
+func TestVersionsFull(t *testing.T) {
+	e := newEnv(t)
+	sp, _ := e.space("ENG", true)
+	p := e.page(sunny, CreatePage{Space: sp, Title: "Big", Doc: paras("One")})
+	big := func(i int) json.RawMessage { return paras(strings.Repeat(string(rune('a'+i%26)), 190_000)) }
+	for i := range MaxVersionBytes/190_000 + 2 {
+		e.must(SetDocument{By: e.by(sunny), Page: p, Doc: big(i)})
+	}
+	s := e.pageState(p)
+	if s.VersionBytes > MaxVersionBytes || s.Versions != 1+MaxVersionBytes/190_000 {
+		t.Fatalf("%d versions, %d bytes", s.Versions, s.VersionBytes)
+	}
+	if got := e.row(`SELECT sum(length(doc)) FROM page_versions WHERE page_id = ?`, p); got != strconv.FormatInt(s.VersionBytes, 10) {
+		t.Errorf("page_versions hold %s bytes, the state %d", got, s.VersionBytes)
+	}
+	full := "This page keeps no more versions: it holds as many as it may."
+	if msg := refusal(t, e.do(CutVersion{By: e.by(sunny), Page: p})); msg != full {
+		t.Errorf("save: %q", msg)
+	}
+	if msg := refusal(t, e.do(RestoreVersion{By: e.by(sunny), Page: p, Number: 2})); msg != full {
+		t.Errorf("restore: %q", msg)
+	}
+	base, _ := strconv.ParseInt(e.row(`SELECT max(version) FROM lith_events WHERE stream = 'pagedoc' AND stream_id = ?`, p), 10, 64)
+	e.commit(sunny, p, base, "x1", steps(insert(1, "x")))
+	e.must(CutDue{At: e.now.Add(time.Hour)})
+	if n := e.pageState(p).Versions; n != s.Versions {
+		t.Errorf("the job cut version %d", n)
+	}
+	if got := e.row(`SELECT count(*) FROM collab_uncut WHERE id = ?`, p); got != "0" {
+		t.Errorf("still uncut: %s", got)
+	}
 }
 
 // NFR-43: the fold leaves versions and the head as they were.

@@ -26,6 +26,28 @@ const (
 	CutInterval = 10 * time.Minute
 )
 
+// The bytes the documents of a page's versions take together, at most
+// (DM-05.1): 25 versions at the largest size of a page on the public demo,
+// or thousands of a usual size. Past them the page keeps its changes but
+// cuts no more versions.
+const (
+	MaxVersionBytes        = 5 << 20
+	MaxVersionBytesPrivate = 500 << 20 // PI-18
+)
+
+// errVersionsFull refuses a version past the page's MaxVersionBytes.
+var errVersionsFull = &writer.Refusal{Msg: "This page keeps no more versions: it holds as many as it may."}
+
+// versionsFit reports whether a version of size bytes fits next to the
+// versions page s has.
+func versionsFit(s PageState, size int) bool {
+	max := int64(MaxVersionBytes)
+	if docnodes.PrivateLimits() {
+		max = MaxVersionBytesPrivate
+	}
+	return s.VersionBytes+int64(size) <= max
+}
+
 var cutDecider = pageDecider(func(c VersionCut, s PageState) ([]PageEvent, error) {
 	if !s.Exists {
 		return nil, errors.New("wiki: no such page")
@@ -63,7 +85,14 @@ func cutVersion(tx *writer.Tx, m events.Meta, page string, s PageState, message,
 	if m.Actor == "" && len(editors) > 0 {
 		m.Actor = editors[len(editors)-1]
 	}
-	cut := VersionCut{Upto: ds.Version, Title: s.Title, Doc: marshalDoc(head), Editors: editors, Message: message, Reason: reason}
+	doc := marshalDoc(head)
+	if !versionsFit(s, len(doc)) {
+		if save {
+			return false, errVersionsFull
+		}
+		return false, pageDocs.Cut(tx, page, ds.Version)
+	}
+	cut := VersionCut{Upto: ds.Version, Title: s.Title, Doc: doc, Editors: editors, Message: message, Reason: reason}
 	if err := events.Execute(Store(), tx, cutDecider, PageStream.ID(page), events.Any, cut, m); err != nil {
 		return false, err
 	}
@@ -155,6 +184,9 @@ func (c RestoreVersion) Apply(tx *writer.Tx) error {
 	}
 	if hidden && !access.SiteCan(c.By.Actor, access.Moderate) { // DM-07.1
 		return errVersionHidden
+	}
+	if !versionsFit(s, len(raw)) {
+		return errVersionsFull
 	}
 	old, err := docnodes.ParseDoc([]byte(raw))
 	if err != nil {
