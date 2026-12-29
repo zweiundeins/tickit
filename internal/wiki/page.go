@@ -150,13 +150,15 @@ type PageState struct {
 	CutUpto  int64  `json:"cut_upto"`
 	CutTitle string `json:"cut_title"`
 	CutAt    int64  `json:"cut_at"`
-	Version  int64  `json:"version"`
+	// VersionBytes are the bytes of every version's document together.
+	VersionBytes int64 `json:"version_bytes,omitempty"`
+	Version      int64 `json:"version"`
 	// HiddenVersions are the numbers of the versions a moderator hid
 	// (moderation.go).
 	HiddenVersions []int `json:"hidden_versions,omitempty"`
 }
 
-const pageFold = 1
+const pageFold = 2
 
 func evolvePage(s PageState, e PageEvent) PageState {
 	s.Version++
@@ -184,6 +186,7 @@ func evolvePage(s PageState, e PageEvent) PageState {
 		s.State = Deleted
 	case VersionCut:
 		s.Versions, s.CutUpto, s.CutTitle, s.CutAt = e.Number, e.Upto, e.Title, s.Version
+		s.VersionBytes += int64(len(e.Doc))
 	case VersionHidden:
 		if !slices.Contains(s.HiddenVersions, e.Number) {
 			s.HiddenVersions = append(slices.Clone(s.HiddenVersions), e.Number)
@@ -584,6 +587,13 @@ func (c MovePage) Apply(tx *writer.Tx) error {
 	if slices.Contains(under, c.Parent) {
 		return tabs.Refuse("parent", "A page cannot move under one of its own pages.")
 	}
+	if space != s.Space {
+		// Leaving the space takes the right to trash every page that leaves, so
+		// an Admin elsewhere gains no Admin rights over other people's pages.
+		if err := mayLeave(tx, c.By, s, under); err != nil {
+			return err
+		}
+	}
 	if err := parentOK(tx, space, c.Parent); err != nil {
 		return err
 	}
@@ -739,6 +749,29 @@ func mayTrash(tx *writer.Tx, by tabs.By, s PageState) error {
 		}
 	}
 	return require(tx, by, access.TrashPage, s.Space)
+}
+
+// mayLeave checks that by may trash page s and each page under it in their
+// space, the right a move to another space takes.
+func mayLeave(tx *writer.Tx, by tabs.By, s PageState, under []string) error {
+	for i, id := range append([]string{""}, under...) {
+		ps := s
+		if i > 0 {
+			var err error
+			if ps, err = pageState(tx, id); err != nil {
+				return err
+			}
+		}
+		err := mayTrash(tx, by, ps)
+		var denial *access.Denial
+		switch {
+		case errors.As(err, &denial):
+			return tabs.Refuse("target", "Only the space's Admin moves another person's page to another space.")
+		case err != nil:
+			return err
+		}
+	}
+	return nil
 }
 
 func (c TrashPage) Apply(tx *writer.Tx) error {

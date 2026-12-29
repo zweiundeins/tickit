@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -142,11 +143,23 @@ func TestMoves(t *testing.T) {
 	// FR-79.3: a title the target space has is refused, the child's too.
 	ops, opsHome := e.space("OPS", true)
 	clash := e.page(sunny, CreatePage{Space: ops, Title: "A1"})
-	if msg := refusal(t, e.do(MovePage{By: e.by(rainy), Page: a, Space: ops, Parent: opsHome})); msg != `A page titled "A1" exists in this space.` {
+	if msg := refusal(t, e.do(MovePage{By: e.by(sunny), Page: a, Space: ops, Parent: opsHome})); msg != `A page titled "A1" exists in this space.` {
 		t.Errorf("taken in the target: %q", msg)
 	}
 	e.must(RenamePage{By: e.by(sunny), Page: clash, Title: "A1 in OPS"})
-	e.must(MovePage{By: e.by(rainy), Page: c, Space: ops, Parent: opsHome})
+	// F10: a Member moves only their own pages out of a space, even into one
+	// they administer, where they could trash and delete them.
+	mine := e.result(CreateSpace{By: e.by(rainy), Key: "MINE", Name: "Mine", Open: true})
+	if msg := refusal(t, e.do(MovePage{By: e.by(rainy), Page: c, Space: mine["id"], Parent: mine["home"]})); msg != "Only the space's Admin moves another person's page to another space." {
+		t.Errorf("another person's page out of its space: %q", msg)
+	}
+	own := e.page(rainy, CreatePage{Space: sp, Parent: a1, Title: "Rainy's"})
+	if msg := refusal(t, e.do(MovePage{By: e.by(sunny), Page: c, Space: ops, Parent: opsHome})); msg != "Only the space's Admin moves another person's page to another space." {
+		t.Errorf("a subtree with another person's page: %q", msg)
+	}
+	e.must(MovePage{By: e.by(admin), Page: own, Space: mine["id"], Parent: mine["home"]})
+	e.must(MovePage{By: e.by(rainy), Page: own, Space: sp, Parent: home})
+	e.must(MovePage{By: e.by(sunny), Page: c, Space: ops, Parent: opsHome})
 	for _, id := range []string{c, a, a1} {
 		if s := e.pageState(id); s.Space != ops {
 			t.Errorf("%s stayed in %s", s.Title, s.Space)
@@ -385,6 +398,67 @@ func TestVersions(t *testing.T) {
 	}
 	if r := e.row(`SELECT reason FROM page_versions WHERE page_id = ? AND number = 5`, p); r != "left" {
 		t.Errorf("reason %q", r)
+	}
+}
+
+// F11: the reactions to a version read no earlier version's event, so a
+// page's thousandth version costs the writer what its second did. The
+// earlier versions' events are broken here: reading one would fail.
+func TestVersionReadsSkipEarlierVersions(t *testing.T) {
+	e := newEnv(t)
+	sp, _ := e.space("ENG", true)
+	p := e.page(sunny, CreatePage{Space: sp, Title: "Notes", Doc: paras("One")})
+	e.must(SetDocument{By: e.by(sunny), Page: p, Doc: paras("Two"), Message: "Second"})
+	e.must(SetDocument{By: e.by(sunny), Page: p, Doc: paras("Three"), Message: "Third"})
+	e.must(writer.Func(func(tx *writer.Tx) error {
+		_, err := tx.Exec(`UPDATE lith_events SET data = '{' WHERE stream = 'page' AND stream_id = ? AND type = 'page.version_cut'`, p)
+		return err
+	}))
+	e.must(writer.Func(func(tx *writer.Tx) error {
+		s, key, _, err := PageAt(tx, p, 1<<62)
+		if err != nil || s.Title != "Notes" || key != "ENG" {
+			t.Errorf("PageAt: %+v %q %v", s, key, err)
+		}
+		prev, err := VersionBefore(tx, p, 3)
+		if err != nil || string(prev) != string(paras("Two")) {
+			t.Errorf("VersionBefore: %s %v", prev, err)
+		}
+		return nil
+	}))
+}
+
+// F27, DM-05.1: a page's versions hold MaxVersionBytes of documents at
+// most; past them saves and restores are refused and the job cuts none.
+func TestVersionsFull(t *testing.T) {
+	e := newEnv(t)
+	sp, _ := e.space("ENG", true)
+	p := e.page(sunny, CreatePage{Space: sp, Title: "Big", Doc: paras("One")})
+	big := func(i int) json.RawMessage { return paras(strings.Repeat(string(rune('a'+i%26)), 190_000)) }
+	for i := range MaxVersionBytes/190_000 + 2 {
+		e.must(SetDocument{By: e.by(sunny), Page: p, Doc: big(i)})
+	}
+	s := e.pageState(p)
+	if s.VersionBytes > MaxVersionBytes || s.Versions != 1+MaxVersionBytes/190_000 {
+		t.Fatalf("%d versions, %d bytes", s.Versions, s.VersionBytes)
+	}
+	if got := e.row(`SELECT sum(length(doc)) FROM page_versions WHERE page_id = ?`, p); got != strconv.FormatInt(s.VersionBytes, 10) {
+		t.Errorf("page_versions hold %s bytes, the state %d", got, s.VersionBytes)
+	}
+	full := "This page keeps no more versions: it holds as many as it may."
+	if msg := refusal(t, e.do(CutVersion{By: e.by(sunny), Page: p})); msg != full {
+		t.Errorf("save: %q", msg)
+	}
+	if msg := refusal(t, e.do(RestoreVersion{By: e.by(sunny), Page: p, Number: 2})); msg != full {
+		t.Errorf("restore: %q", msg)
+	}
+	base, _ := strconv.ParseInt(e.row(`SELECT max(version) FROM lith_events WHERE stream = 'pagedoc' AND stream_id = ?`, p), 10, 64)
+	e.commit(sunny, p, base, "x1", steps(insert(1, "x")))
+	e.must(CutDue{At: e.now.Add(time.Hour)})
+	if n := e.pageState(p).Versions; n != s.Versions {
+		t.Errorf("the job cut version %d", n)
+	}
+	if got := e.row(`SELECT count(*) FROM collab_uncut WHERE id = ?`, p); got != "0" {
+		t.Errorf("still uncut: %s", got)
 	}
 }
 
