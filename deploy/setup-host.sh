@@ -11,7 +11,8 @@
 # /usr/local/bin/tickit-deploy and creates the `tickit-deploy` user. That user's
 # only key is forced to `sudo -n /usr/local/bin/tickit-deploy -` (no shell, no
 # forwarding), and sudo allows exactly that command. Rerunning replaces the
-# drop-ins and the key. It never restarts tickit.
+# drop-ins and the key. It adds Caddy's user to the group tickit, for the
+# socket. It never restarts tickit or Caddy.
 set -euo pipefail
 NAME=tickit # the unit, the Caddy site, its drop-ins and alert rules
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -57,6 +58,22 @@ old_dropin() {
 	else
 		echo ">> kept $conf: install the new $NAME.service first"
 	fi
+}
+
+# tickit believes the X-Forwarded-For of whoever connects to its socket,
+# which only the group $NAME may reach (/run/$NAME is 0750, the socket 0660):
+# Caddy's user joins that group. A running Caddy keeps its old groups until
+# it restarts.
+caddy_group() {
+	if ! id caddy >/dev/null 2>&1; then
+		echo ">> no caddy user here: give the proxy's user the group $NAME"
+		return
+	fi
+	if id -nG caddy | tr ' ' '\n' | grep -qx "$NAME"; then
+		return
+	fi
+	usermod -aG "$NAME" caddy
+	echo ">> caddy joined the group $NAME: restart Caddy once (systemctl restart caddy), a reload keeps its old groups"
 }
 
 # Prometheus watches both folders (file_sd), so it needs no reload.
@@ -147,6 +164,7 @@ if [[ -n "${1:-}" ]]; then
 	deploy_user "$1"
 fi
 old_dropin
+caddy_group
 prometheus_dropins
 grafana_rules
 alloy_dropin

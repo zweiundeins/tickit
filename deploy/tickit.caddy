@@ -1,8 +1,10 @@
 # Caddy 2: tickit's site block, as /etc/caddy/sites/tickit.caddy (the
 # host's Caddyfile imports that folder). It only proxies: tickit serves
 # everything itself, compresses its pages and streams (so no
-# `encode`), and sets its own security headers (NFR-19). Unit `tickit`,
-# loopback :7105; its /metrics listen on :7205 for Prometheus only.
+# `encode`), and sets its own security headers (NFR-19). Unit `tickit`, on
+# the socket /run/tickit/tickit.sock, which Caddy's user reaches through the
+# group tickit (setup-host.sh); its /metrics are on 127.0.0.1:7205 for
+# Prometheus only.
 tickit.zweiundeins.gmbh {
 	log {
 		output file /var/log/caddy/tickit-access.log {
@@ -47,10 +49,11 @@ tickit.zweiundeins.gmbh {
 		max_size 1MB
 	}
 
-	reverse_proxy 127.0.0.1:7105 {
-		# The client's address for the rate limits. tickit takes it only from
-		# loopback, the last X-Forwarded-For address before X-Real-IP, and a
-		# client cannot set either: these replace them.
+	reverse_proxy unix//run/tickit/tickit.sock {
+		# The client's address for the rate limits. tickit takes it only
+		# from the socket or loopback, the last X-Forwarded-For address
+		# before X-Real-IP, and a client cannot set either: these replace
+		# them.
 		header_up X-Forwarded-For {http.request.remote.host}
 		header_up X-Real-IP {http.request.remote.host}
 		# Server-sent events: pass every write through at once.

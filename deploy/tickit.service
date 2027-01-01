@@ -11,18 +11,23 @@ Requires=tickit-metrics.socket
 [Service]
 User=tickit
 Group=tickit
-# /var/lib/tickit holds the database and its backups, the only state.
+# /var/lib/tickit holds the database and its backups, the only state;
+# /run/tickit the socket. tickit believes the X-Forwarded-For of whoever
+# connects to the socket, so only its group may enter /run/tickit, and the
+# socket is 0660: Caddy's user joins the group tickit (setup-host.sh).
 StateDirectory=tickit
 StateDirectoryMode=0700
+RuntimeDirectory=tickit
+RuntimeDirectoryMode=0750
 WorkingDirectory=/var/lib/tickit
 # Optional, mode 0600: TICKIT_* settings the command line leaves out.
 EnvironmentFile=-/etc/tickit/tickit.env
-# The site on 127.0.0.1:7105 for Caddy. Prometheus scrapes 127.0.0.1:7205,
+# The site on the socket for Caddy. Prometheus scrapes 127.0.0.1:7205,
 # which tickit-metrics.socket holds. -secure: Caddy serves HTTPS, so a
 # __Host- cookie and HSTS. Logs: slog text on stderr, into the journal.
 Sockets=tickit-metrics.socket
 ExecStart=/opt/tickit/tickit serve \
-	-addr 127.0.0.1:7105 \
+	-addr unix:/run/tickit/tickit.sock \
 	-db /var/lib/tickit/tickit.db \
 	-secure \
 	-streams 200
@@ -49,14 +54,16 @@ TasksMax=256
 # Half the weight of the host's other units when the cores are busy.
 CPUWeight=50
 
-# Network: loopback only, both ways. Caddy connects from 127.0.0.1,
-# Prometheus through the listener systemd passes; tickit itself connects
-# nowhere (it sends no mail). It may bind its one port and no other. Not IPAddressDeny=localhost, the template's
-# setting for a Unix socket: on a loopback port it would shut Caddy out too.
+# Network: no address at all, loopback included, in either direction.
+# Caddy comes in through the Unix socket, Prometheus through the listener
+# systemd passes (the unit's list does not apply to it); tickit connects
+# nowhere, not to the host's other services on loopback either, such as
+# Caddy's admin API, and binds no port. It sends no mail. Not
+# PrivateNetwork=yes, the template's setting for an app that calls out
+# nowhere: replication (tickit-replica.conf) adds the S3 network and the
+# resolver to IPAddressAllow, which a private network would not reach.
 IPAddressDeny=any
-IPAddressAllow=localhost
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
-SocketBindAllow=tcp:7105
 SocketBindDeny=any
 
 NoNewPrivileges=yes

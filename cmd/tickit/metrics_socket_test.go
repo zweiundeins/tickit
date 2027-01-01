@@ -56,8 +56,9 @@ func TestMetricsListenerInherited(t *testing.T) {
 }
 
 // TestMetricsPort checks that the socket systemd passes and the target the
-// host's Prometheus scrapes name one port, and that the unit takes the
-// socket.
+// host's Prometheus scrapes name one port, that the unit takes the socket,
+// and that it serves Caddy on its Unix socket and reaches no address, the
+// host's loopback included, also with the replica's drop-in.
 func TestMetricsPort(t *testing.T) {
 	read := func(name string) string {
 		t.Helper()
@@ -80,5 +81,20 @@ func TestMetricsPort(t *testing.T) {
 	}
 	if strings.Contains(unit, "-metrics ") {
 		t.Error("the unit passes -metrics, which would open a port of its own")
+	}
+	m = regexp.MustCompile(`\s-addr unix:(\S+)\s`).FindStringSubmatch(unit)
+	if m == nil {
+		t.Fatal("the unit serves on no Unix socket")
+	}
+	if caddy := read("tickit.caddy"); !strings.Contains(caddy, "reverse_proxy unix/"+m[1]+" {") {
+		t.Errorf("the unit serves on %s, but Caddy proxies elsewhere", m[1])
+	}
+	if !strings.Contains(unit, "\nIPAddressDeny=any\n") || strings.Contains(unit, "IPAddressAllow=") || strings.Contains(unit, "SocketBindAllow=") {
+		t.Error("the unit may reach or bind addresses")
+	}
+	for _, l := range strings.Split(read("tickit-replica.conf"), "\n") {
+		if strings.HasPrefix(l, "IPAddressAllow=") && (strings.Contains(l, "localhost") || strings.Contains(l, "127.0.0.0/8") || strings.Contains(l, "127.0.0.1")) {
+			t.Errorf("the replica's drop-in opens loopback: %s", l)
+		}
 	}
 }

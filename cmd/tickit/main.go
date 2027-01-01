@@ -619,7 +619,8 @@ func backupCopy(args []string) error {
 }
 
 // listen opens host:port, or unix:/path: a Unix socket for a proxy that runs
-// as another user, where the socket's directory decides who may connect.
+// as another user, for the socket's group only (0660), in a directory that
+// decides who may enter.
 func listen(addr string) (net.Listener, error) {
 	path, ok := strings.CutPrefix(addr, "unix:")
 	if !ok {
@@ -630,7 +631,7 @@ func listen(addr string) (net.Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.Chmod(path, 0o666); err != nil {
+	if err := os.Chmod(path, 0o660); err != nil {
 		ln.Close()
 		return nil, err
 	}
