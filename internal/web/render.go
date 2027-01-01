@@ -56,6 +56,10 @@ type Page struct {
 	Project string
 	// Refresh loads the document again after this many seconds.
 	Refresh int
+	// NoPath leaves the request's address out of the page, whose login
+	// link then goes to /login: any address reaches a 404, as long as the
+	// visitor likes.
+	NoPath bool
 }
 
 // issueComponents are the Starbase components of an issue's details, on
@@ -92,7 +96,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, buil
 		p, err := build(ctx, tx)
 		switch {
 		case errors.Is(err, access.ErrNotFound):
-			status, p, err = http.StatusNotFound, Page{Title: "Not found", Body: views.NotFound()}, nil
+			status, p, err = http.StatusNotFound, Page{Title: "Not found", Body: views.NotFound(), NoPath: true}, nil
 		case errors.Is(err, errGone):
 			status, p, err = http.StatusGone, Page{Title: "Deleted", Body: views.Gone()}, nil
 		case err != nil:
@@ -166,6 +170,9 @@ func (s *Server) shell(r *http.Request, q sqlite.Querier, p Page) (views.Shell, 
 	path := r.URL.Path
 	if r.URL.RawQuery != "" {
 		path += "?" + r.URL.RawQuery
+	}
+	if p.NoPath {
+		path = ""
 	}
 	prefs := tabs.Prefs{}.Normal()
 	if sid := edge.SessionID(ctx); sid != "" {
@@ -260,7 +267,7 @@ func (s *Server) unloaded(components []string, rendered []sb.Tag) []string {
 // notFound answers with the page of an address that names nothing.
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusNotFound, func(context.Context, sqlite.Querier) (Page, error) {
-		return Page{Title: "Not found", Body: views.NotFound()}, nil
+		return Page{Title: "Not found", Body: views.NotFound(), NoPath: true}, nil
 	})
 }
 
