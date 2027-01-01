@@ -2,7 +2,7 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
-## Unreleased
+## v0.9.6 (2027-01-01)
 
 - The metrics listener gives a request 5 s to arrive and 30 s to be answered, and closes idle connections after 2 minutes; a `-tags pprof` binary has no limit on answers, for long profiles.
 - The server reads at most 32 KB of a request's headers (431 beyond), not Go's 1 MB.
