@@ -34,7 +34,7 @@ func oaPages(paths, schemas oaMap) {
 	paths[Prefix+"pages/{id}"] = oaMap{
 		"get": oaMap{"summary": "One page with its body; the ETag is its version",
 			"parameters": []any{pageID}, "responses": oaWith(oaMap{"200": oaAnswer("The page", oaRef("Page"))}, readErrors)},
-		"put": oaMap{"summary": "Rename a page, replace its body and save a version, or both in one change",
+		"put": oaMap{"summary": "Rename a page, move it within its space, replace its body and save a version, or several in one change",
 			"parameters": []any{pageID, ifMatch, oaIdemParam}, "requestBody": oaBody(oaRef("PageReplace")),
 			"responses": oaWith(oaMap{"200": oaAnswer("The page, without its body", oaRef("PageInfo"))}, oaErrors(oaWriteErrors...))},
 		"delete": oaMap{"summary": "Move a page to its space's trash, its children up to its place, as the page's Move to trash does",
@@ -75,5 +75,6 @@ func oaPages(paths, schemas oaMap) {
 		"parent": oaStr("A page of the space by its id or title, any case, that a page create makes goes under; ignored when the page exists, 400 when it names none")})
 	schemas["AppendByID"] = oaObj([]string{"body"}, oaMap{"body": oaStr("Markup: the blocks to add")})
 	schemas["PageReplace"] = oaObj(nil, oaMap{"title": oaStr("A new title, unique in the space without case"), "body": oaStr("Markup: the whole document; without it the document stays"),
+		"parent":  oaStr("Move the page under a page of its space by its id or title, any case, or to the top of the space with \"\"; 400 when it names none"),
 		"replace": oaMap{"type": "boolean", "description": "Replace a page whose body_exact is false"}})
 }
