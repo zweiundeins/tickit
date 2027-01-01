@@ -316,7 +316,11 @@ func serveWith(ctx context.Context, args []string, hk hooks) error {
 	mux := http.NewServeMux()
 	mux.Handle("GET /healthz", edge.Health(buildVersion()))
 	mux.Handle("GET /readyz", ready)
-	mux.Handle("/", site.Handler()) // probes skip the edge: no cookie, no log line
+	// One count for the pages, the static files, the API and MCP. People
+	// behind one address share its part, so it is well over the streams one
+	// address may hold.
+	busy := &edge.InFlight{Max: *streams + 500, PerClient: 4 * web.MaxStreamsPerAddr}
+	mux.Handle("/", busy.Handler(site.Handler())) // probes skip the edge: no cookie, no log line
 
 	srv := &http.Server{
 		Handler:           mux,
@@ -326,7 +330,8 @@ func serveWith(ctx context.Context, args []string, hk hooks) error {
 		ReadTimeout: 15 * time.Second,
 		IdleTimeout: 2 * time.Minute,
 		ErrorLog:    slog.NewLogLogger(log.Handler(), slog.LevelWarn),
-		// No WriteTimeout: a stream gives each of its writes a deadline.
+		// No WriteTimeout: a stream gives each of its writes a deadline, and
+		// edge.BoundWrites the other answers.
 		MaxHeaderBytes: MaxHeaderBytes, // Go's 1 MB would let a few hundred requests take the memory
 	}
 
@@ -389,7 +394,7 @@ func serveWith(ctx context.Context, args []string, hk hooks) error {
 	}
 
 	served := make(chan error, 1)
-	go func() { served <- srv.Serve(ln) }()
+	go func() { served <- srv.Serve(edge.BoundWrites(ln, 0)) }()
 	if hk.started != nil {
 		hk.started(site)
 	}
