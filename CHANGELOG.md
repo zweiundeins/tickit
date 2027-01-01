@@ -2,6 +2,14 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- lith v0.6.4 and its backup module v0.3.17.
+- The unit serves Caddy on the Unix socket `/run/tickit/tickit.sock`, not on `127.0.0.1:7105`, and gets its metrics listener from the new `tickit-metrics.socket`. It may reach no address, the host's loopback included, so a stolen deploy key can no longer reach Caddy's admin API; the replica's drop-in opens the S3 network and systemd-resolved's stub. Deploy the new binary before the units: docs/deploy.md has the steps for the host, and Caddy's user joins the group `tickit`.
+- `tickit-deploy` asks `/healthz` on the socket, or on the port while the old unit runs, and stops the metrics socket with the unit before it restores a copy.
+- An answer gets 30 s for each 64 KiB its client has to read, and at most `-streams` + 500 requests are open at once, 640 from one address.
+- The 404 page no longer repeats the request's address in its login link, a stream takes at most 8 KiB of signals, and a HEAD on `/stream` ends at once.
+
 ## v0.9.6 (2027-01-01)
 
 - The metrics listener gives a request 5 s to arrive and 30 s to be answered, and closes idle connections after 2 minutes; a `-tags pprof` binary has no limit on answers, for long profiles.
