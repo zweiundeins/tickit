@@ -206,7 +206,7 @@ func serveWith(ctx context.Context, args []string, hk hooks) error {
 	f := flags("serve")
 	opts := serveFlags(f)
 	addr := f.String("addr", "127.0.0.1:7105", "listen on host:port, or on a Unix socket as unix:/path (go tool task dev uses 127.0.0.1:8080)")
-	metricsAddr := f.String("metrics", "127.0.0.1:7205", "serve Prometheus metrics on this loopback host:port, empty for none")
+	metricsAddr := f.String("metrics", "127.0.0.1:7205", "serve Prometheus metrics on this loopback host:port, empty for none; a socket systemd passes as \"metrics\" goes first")
 	dbPath := f.String("db", "data/tickit.db", "the SQLite database")
 	synchronous := f.String("synchronous", "NORMAL", "NORMAL (a power loss can undo up to about 35 s of commits), or FULL (one fsync per batch, loses none)")
 	streams := f.Int("streams", 200, "how many streams may be open at once; more get 503")
@@ -294,9 +294,10 @@ func serveWith(ctx context.Context, args []string, hk hooks) error {
 	if err == nil {
 		ln, err = listen(*addr)
 	}
-	if err == nil && *metricsAddr != "" {
-		if metricsLn, err = net.Listen("tcp", *metricsAddr); err != nil {
+	if err == nil {
+		if metricsLn, err = metricsListener(*metricsAddr); err != nil {
 			ln.Close()
+			err = fmt.Errorf("metrics: %w", err)
 		}
 	}
 	if err != nil {
@@ -388,7 +389,9 @@ func serveWith(ctx context.Context, args []string, hk hooks) error {
 	}
 
 	var metricsSrv *http.Server
+	metricsAt := *metricsAddr
 	if metricsLn != nil {
+		metricsAt = metricsLn.Addr().String()
 		metricsSrv = metricsServer(w, hub, runner, store, site, replicas, att, log)
 		go metricsSrv.Serve(metricsLn)
 	}
@@ -401,7 +404,7 @@ func serveWith(ctx context.Context, args []string, hk hooks) error {
 	if !replicas.Enabled() {
 		log.Warn("no replication: a lost disk loses the database (set -backup-bucket)")
 	}
-	log.Info("serving", "addr", *addr, "metrics", *metricsAddr, "db", *dbPath, "version", buildVersion(), "mode", opts.mode(), "demo_db", isDemo, "replicated", replicas.Enabled()) // DM-12.9
+	log.Info("serving", "addr", *addr, "metrics", metricsAt, "db", *dbPath, "version", buildVersion(), "mode", opts.mode(), "demo_db", isDemo, "replicated", replicas.Enabled()) // DM-12.9
 	select {
 	case err = <-served:
 	case <-ctx.Done():
@@ -479,6 +482,15 @@ func loopback(addr string) error {
 		return fmt.Errorf("-metrics %q: serve metrics on a loopback address only", addr)
 	}
 	return nil
+}
+
+// metricsListener is the socket that systemd passes as "metrics"
+// (deploy/tickit-metrics.socket), else one on addr, or nil without either.
+func metricsListener(addr string) (net.Listener, error) {
+	if ln, err := edge.Inherited("metrics"); ln != nil || err != nil || addr == "" {
+		return ln, err
+	}
+	return net.Listen("tcp", addr)
 }
 
 // tickSeconds are the render loop's ticks (NFR-35): the time from a

@@ -2,8 +2,11 @@
 [Unit]
 Description=tickit (issue tracker and wiki demo, Go, Datastar, SQLite)
 Documentation=https://github.com/zweiundeins/tickit/blob/master/docs/deploy.md
-After=network-online.target
+After=network-online.target tickit-metrics.socket
 Wants=network-online.target
+# The metrics' listener: without it the start fails, as the unit may bind
+# no port of its own.
+Requires=tickit-metrics.socket
 
 [Service]
 User=tickit
@@ -14,12 +17,12 @@ StateDirectoryMode=0700
 WorkingDirectory=/var/lib/tickit
 # Optional, mode 0600: TICKIT_* settings the command line leaves out.
 EnvironmentFile=-/etc/tickit/tickit.env
-# The site on 127.0.0.1:7105 for Caddy, /metrics on 127.0.0.1:7205 (port +
-# 100) for Prometheus only. -secure: Caddy serves HTTPS, so a __Host- cookie
-# and HSTS. Logs: slog text on stderr, into the journal.
+# The site on 127.0.0.1:7105 for Caddy. Prometheus scrapes 127.0.0.1:7205,
+# which tickit-metrics.socket holds. -secure: Caddy serves HTTPS, so a
+# __Host- cookie and HSTS. Logs: slog text on stderr, into the journal.
+Sockets=tickit-metrics.socket
 ExecStart=/opt/tickit/tickit serve \
 	-addr 127.0.0.1:7105 \
-	-metrics 127.0.0.1:7205 \
 	-db /var/lib/tickit/tickit.db \
 	-secure \
 	-streams 200
@@ -46,15 +49,14 @@ TasksMax=256
 # Half the weight of the host's other units when the cores are busy.
 CPUWeight=50
 
-# Network: loopback only, both ways. Caddy and Prometheus connect from
-# 127.0.0.1; tickit itself connects nowhere (it sends no mail). It may bind
-# its two ports and no other. Not IPAddressDeny=localhost, the template's
+# Network: loopback only, both ways. Caddy connects from 127.0.0.1,
+# Prometheus through the listener systemd passes; tickit itself connects
+# nowhere (it sends no mail). It may bind its one port and no other. Not IPAddressDeny=localhost, the template's
 # setting for a Unix socket: on a loopback port it would shut Caddy out too.
 IPAddressDeny=any
 IPAddressAllow=localhost
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 SocketBindAllow=tcp:7105
-SocketBindAllow=tcp:7205
 SocketBindDeny=any
 
 NoNewPrivileges=yes

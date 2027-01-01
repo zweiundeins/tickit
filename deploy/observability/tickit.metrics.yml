@@ -2,6 +2,7 @@
 # /etc/prometheus/apps/tickit.yml, which the host's `apps` job reads. The host's
 # "lith apps" dashboard and rules pick it up by its metric names (namespace
 # "tickit") and these labels.
+# The port is tickit-metrics.socket's ListenStream: change the two together.
 #
 # What it serves (cmd/tickit, internal/web/metrics.go):
 #   tickit_writer_*                       batches, commands, failures, queue, commit p99 (lith/prom)

@@ -1,0 +1,18 @@
+# /etc/systemd/system/tickit-metrics.socket: the metrics' listener for the
+# host's Prometheus (observability/tickit.metrics.yml). systemd holds it and
+# passes it to tickit.service, so Prometheus reaches the metrics and tickit
+# needs no way to the host's loopback. The port is in
+# observability/tickit.metrics.yml too: change the two together.
+[Unit]
+Description=tickit's metrics for Prometheus (loopback only)
+Documentation=https://github.com/zweiundeins/tickit/blob/master/docs/deploy.md
+
+[Socket]
+ListenStream=127.0.0.1:7205
+FileDescriptorName=metrics
+Service=tickit.service
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=sockets.target

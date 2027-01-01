@@ -51,13 +51,23 @@ in_state() {
 		-p ReadWritePaths="$STATE" "$@" </dev/null
 }
 
+# Stops the unit and the sockets that would start it again: the next scrape
+# on the metrics socket would, while the database is being replaced.
+stop_all() {
+	local units=("$NAME.service")
+	installed "$NAME-metrics.socket" && units=("$NAME-metrics.socket" "${units[@]}")
+	systemctl stop "${units[@]}"
+}
+
+installed() { [[ "$(systemctl show -p LoadState --value "$1" 2>/dev/null)" == loaded ]]; }
+
 # The migrated database goes aside and the copy from before the deploy takes
 # its place, for an old binary that refuses the migrated schema. The tickit
 # user owns the state directory, so the files move as tickit: root would follow its links.
 restore_copy() {
 	local aside
 	aside=$DB.failed-$(date -u +%Y%m%dT%H%M%SZ)
-	systemctl stop "$NAME"
+	stop_all
 	# shellcheck disable=SC2016 # expanded by the inner shell
 	if in_state /bin/sh -c 'set -e
 		for x in "" -wal -shm; do
