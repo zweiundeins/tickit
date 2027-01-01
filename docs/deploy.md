@@ -13,6 +13,8 @@ tickit runs as one static binary and one SQLite file on the shared host, behind 
 | `/var/lib/tickit/.tickit.db-litestream/`, `tmp/` | Litestream, with a bucket | the WAL segments on their way to the replica; the daily test restore |
 | `/etc/tickit/tickit.env` | `deploy/tickit.env.example` | optional settings, root-owned, mode 0600 |
 | `/etc/systemd/system/tickit.service` | `deploy/tickit.service` | the unit |
+| `/etc/systemd/system/tickit-metrics.socket` | `deploy/tickit-metrics.socket` | the metrics' listener on `127.0.0.1:7205`, which systemd holds and passes to the unit |
+| `/run/tickit/tickit.sock` | the unit's `RuntimeDirectory` | the socket Caddy proxies to, mode 0660 in a directory of mode 0750, group `tickit` |
 | `/etc/systemd/system/tickit-backup.{service,timer}` | `deploy/` | the daily backup |
 | `/etc/systemd/system/tickit.service.d/replica.conf` | `deploy/tickit-replica.conf` | with a bucket only: the S3 network, `TMPDIR`, a longer stop |
 | `/usr/local/bin/tickit-deploy` | `deploy/tickit-deploy` | deploy and rollback |
@@ -23,7 +25,7 @@ tickit runs as one static binary and one SQLite file on the shared host, behind 
 | `/etc/alloy/tickit.alloy` | `deploy/observability/tickit.alloy` | the journal and the access log, to Loki |
 | `/etc/grafana/provisioning/alerting/rules-tickit.yaml` | `deploy/observability/rules-tickit.yaml` | tickit's alert rules |
 
-The process listens on `127.0.0.1:7105` for Caddy and serves `/metrics` on `127.0.0.1:7205` for Prometheus. The unit allows loopback only, in both directions (`IPAddressDeny=any`, `IPAddressAllow=localhost`), and lets the process bind those two ports and no other. tickit sends no mail and connects nowhere, unless a bucket is set for [Offsite replication](#offsite-replication), whose drop-in allows the S3 endpoint's network.
+The process listens on the Unix socket `/run/tickit/tickit.sock` for Caddy, whose user is in the group `tickit` (`setup-host.sh` adds it), and serves `/metrics` on `127.0.0.1:7205` for Prometheus, a listener that `tickit-metrics.socket` opens and systemd passes in. The unit may reach no address in either direction, loopback included (`IPAddressDeny=any`, no `IPAddressAllow`), and may bind no port: so a stolen deploy key, which runs any binary as `tickit`, cannot reach Caddy's admin API or the host's other services on loopback. tickit sends no mail and connects nowhere, unless a bucket is set for [Offsite replication](#offsite-replication), whose drop-in allows the S3 endpoint's network and systemd-resolved's stub. A connection to the metrics port starts a stopped `tickit` again, so whatever stops it to touch the database stops the socket too: `systemctl stop tickit-metrics.socket tickit`.
 
 ## First install
 
@@ -42,14 +44,14 @@ install -d -m 0755 -o root -g root /opt/tickit
 ### Units, settings and the first deploy
 
 ```sh
-install -m 0644 tickit.service tickit-backup.service tickit-backup.timer /etc/systemd/system/
+install -m 0644 tickit.service tickit-metrics.socket tickit-backup.service tickit-backup.timer /etc/systemd/system/
 install -d -m 0700 -o root -g root /etc/tickit
 install -m 0600 -o root -g root tickit.env.example /etc/tickit/tickit.env
 ${EDITOR:-vi} /etc/tickit/tickit.env   # TICKIT_DEMO=1 for the public demo, else TICKIT_OPERATOR
 install -m 0755 tickit-deploy /usr/local/bin/
 systemctl daemon-reload
 systemctl enable tickit.service
-systemctl enable --now tickit-backup.timer
+systemctl enable --now tickit-metrics.socket tickit-backup.timer
 tickit-deploy ./tickit
 ```
 
@@ -60,9 +62,10 @@ systemd reads the env file as root before it starts the process, so mode 0600 ro
 DNS: `tickit.zweiundeins.gmbh` has an A record pointing at the host (179.237.86.212). Caddy asks for the certificate when it loads the block, so on another host the records come first.
 
 ```sh
+usermod -aG tickit caddy    # or setup-host.sh, below
 install -m 0644 tickit.caddy /etc/caddy/sites/
 runuser -u caddy -- env HOME=/var/lib/caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-systemctl reload caddy
+systemctl restart caddy     # a restart, once, for the new group; later changes take a reload
 ```
 
 `caddy validate` runs as the caddy user: run as root, it creates the access log owned by root and the next reload fails. The block only proxies: tickit compresses and serves everything itself and sets its own security headers, so the block has no `encode` and no file handlers.
@@ -75,7 +78,7 @@ The access log keeps no secret. Its filter hashes the tab id (`/stream?tab=`, `/
 bash setup-host.sh
 ```
 
-`setup-host.sh` installs the four files in `observability/` where the host's Prometheus, Alloy and Grafana load them, each only if that service is installed. It reloads Alloy and puts the old file back if Alloy refuses the new one, reloads Grafana's alert rules through its admin API (or says to restart Grafana when it has no admin password), and never restarts tickit. It also removes the old `/etc/systemd/system/tickit.service.d/listen.conf` once the new unit is installed, since the unit itself keeps tickit on loopback. Run it again after changing a file in `observability/`.
+`setup-host.sh` installs the four files in `observability/` where the host's Prometheus, Alloy and Grafana load them, each only if that service is installed. It reloads Alloy and puts the old file back if Alloy refuses the new one, reloads Grafana's alert rules through its admin API (or says to restart Grafana when it has no admin password), and never restarts tickit or Caddy. It adds Caddy's user to the group `tickit`, which the socket needs (Caddy takes a new group at its next restart, not at a reload). It also removes the old `/etc/systemd/system/tickit.service.d/listen.conf` once the new unit is installed, since the unit itself keeps tickit on loopback. Run it again after changing a file in `observability/`.
 
 ### The demo content and the admin account
 
@@ -139,7 +142,7 @@ A job then deploys with `ssh tickit-deploy@<host> < tickit`. lith's `site/deploy
 
 The same binary runs a team's real projects without the demo's parts (DM-12, DM-14): no guests, no seed, no nightly reset, every page behind a login, and with `-api` the JSON API and `/mcp` for scripts and LLM agents acting for an account (FR-151, FR-153, FR-154). It runs anywhere but the public demo's host, whose data is public and whose people include strangers; for confidential data, on a host reached only through a VPN.
 
-The files in `deploy/` assume one instance per host, named `tickit`, on `127.0.0.1:7105` with metrics on `7205`, so a private instance on its own host takes the steps of [First install](#first-install) unchanged, with three edits:
+The files in `deploy/` assume one instance per host, named `tickit`, on `/run/tickit/tickit.sock` with metrics on `127.0.0.1:7205`, so a private instance on its own host takes the steps of [First install](#first-install) unchanged, with three edits:
 
 - `/etc/tickit/tickit.env`: no `TICKIT_DEMO`, and
   ```sh
@@ -151,7 +154,7 @@ The files in `deploy/` assume one instance per host, named `tickit`, on `127.0.0
 - `/etc/caddy/sites/tickit.caddy`: the instance's host name in place of `tickit.zweiundeins.gmbh`. Behind a VPN, either let Caddy listen on the VPN's address only (`bind`), or answer other clients with a 403 (`@outside not remote_ip 10.0.0.0/8` and `respond @outside 403`).
 - `observability/tickit.targets.yml`: the instance's URLs for the probes. In `observability/rules-tickit.yaml`, leave out the rules `tickit-reset-failed` and `tickit-reset-missing`: nothing resets, so the second would fire after 26 hours.
 
-To install tickit as an app (FR-160) a browser needs a secure context: the service worker, the offline page and the install prompt work over HTTPS only, or on `localhost` and `127.0.0.1`. The public demo has it through Caddy. A private instance reached over plain HTTP, such as a VPN address, works as a page but does not install: put TLS in front, with Caddy and a certificate for its host name, or with Tailscale's HTTPS (`tailscale serve --bg 7105` gives it a `*.ts.net` name with a certificate). Keep `-secure` on, which the unit passes, so the cookie and HSTS match. On a phone, Chrome offers "Install app" in its menu and Safari "Add to Home Screen" in its share sheet.
+To install tickit as an app (FR-160) a browser needs a secure context: the service worker, the offline page and the install prompt work over HTTPS only, or on `localhost` and `127.0.0.1`. The public demo has it through Caddy. A private instance reached over plain HTTP, such as a VPN address, works as a page but does not install: put TLS in front, with Caddy and a certificate for its host name, or with Tailscale's HTTPS in front of Caddy (`tailscale serve` gives it a `*.ts.net` name with a certificate; the unit listens on its socket, not on a port). Keep `-secure` on, which the unit passes, so the cookie and HSTS match. On a phone, Chrome offers "Install app" in its menu and Safari "Add to Home Screen" in its share sheet.
 
 `security-smoke.sh` and the curl after a deploy take the instance's URL and `private`; against a URL it checks only what a visitor gets, the login page among it, while on a binary it also logs in with an account of its own and asks the debug paths again. The first admin comes from `tickit account create` as in [The demo content and the admin account](#the-demo-content-and-the-admin-account); `-role moderator` is refused, since the role grants nothing without the demo. That admin creates every further account on `/admin` (DM-14.4, FR-141).
 
@@ -249,8 +252,8 @@ CI deploys the same way as the restricted user: `ssh tickit-deploy@<host> < tick
 1. checks that the file is an ELF binary and runs `--version` as `tickit`, without network, for ten seconds at most;
 2. runs the new binary's `migrations-pending` on the database. If the binary refuses the database (its schema is newer than the binary's newest migration), the script stops and nothing changes. If the binary would apply migrations, the script first takes a copy with `tickit backup` into `/var/lib/tickit/backups/pre-deploy` (NFR-71), and stops if the copy fails;
 3. keeps the running binary aside, moves the new one in place and restarts `tickit`;
-4. waits up to 30 seconds for `http://127.0.0.1:7105/healthz` to answer `ok <new version>`;
-5. if it does not, puts the old binary back. If the new binary migrated the database and the old one refuses it, the script stops `tickit`, moves the migrated database to `tickit.db.failed-<time>` and puts the copy from step 2 in its place, then starts the old binary. If the old binary refuses a database that was migrated before the deploy, as after `tickit demo mark`, there is no copy from step 2, and the script says to restore one by hand.
+4. waits up to 30 seconds for `/healthz` on `/run/tickit/tickit.sock` to answer `ok <new version>` (on `http://127.0.0.1:7105` while a unit from before the socket runs);
+5. if it does not, puts the old binary back. If the new binary migrated the database and the old one refuses it, the script stops `tickit` and `tickit-metrics.socket`, moves the migrated database to `tickit.db.failed-<time>` and puts the copy from step 2 in its place, then starts the old binary. If the old binary refuses a database that was migrated before the deploy, as after `tickit demo mark`, there is no copy from step 2, and the script says to restore one by hand.
 
 On a restart every open page reconnects: the streams end with `sse.Reconnect`, and the pages open them again on the new process (NFR-42). The unit's `TimeoutStopSec=30` covers the drain: the streams end at once, requests get ten seconds and still reach the writer, then the writer commits its queue.
 
@@ -261,7 +264,7 @@ Migrations run when the binary opens the database (NFR-65). `tickit migrations-p
 The release that brings the flag (DM-12.2, DM-13.4) runs only with `TICKIT_DEMO=1` in the env file and on a database marked as a demo's. libretto's database holds the demo's content from before the mark existed, so `serve -demo` refuses it, and `tickit-deploy` alone would put the old binary back. v0.6.3 has no `tickit demo mark`, so the new binary marks the database from a staging path before the deploy, with the server stopped. As root on the host, with the new `./tickit` and a copy of `deploy/` in the current directory:
 
 ```sh
-systemctl stop tickit
+systemctl stop tickit-metrics.socket tickit
 runuser -u tickit -- /opt/tickit/tickit backup -db /var/lib/tickit/tickit.db \
 	-backups /var/lib/tickit/backups/pre-deploy -keep 10            # the copy, taken by the old binary
 ls -t /var/lib/tickit/backups/pre-deploy/ | head -n 1               # note its name
@@ -274,11 +277,45 @@ curl -fsS https://tickit.zweiundeins.gmbh/healthz
 bash deploy/security-smoke.sh https://tickit.zweiundeins.gmbh demo
 ```
 
-`demo mark` applies the release's migrations as it opens the database, so from then on the old binary refuses it. Going back after the mark therefore needs the copy from the second step: stop `tickit`, restore that copy as [Restoring a copy](#restoring-a-copy) says without starting `tickit`, then `tickit-deploy rollback`. v0.6.3 ignores `TICKIT_DEMO`, so the env file can stay. What was written since the mark is lost. If `tickit-deploy` itself fails after the mark, it puts the old binary back, which refuses the migrated database, and says to restore a copy: restore it the same way, then `systemctl start tickit` in place of the rollback.
+`demo mark` applies the release's migrations as it opens the database, so from then on the old binary refuses it. Going back after the mark therefore needs the copy from the second step: stop `tickit` and its socket (`systemctl stop tickit-metrics.socket tickit`), restore that copy as [Restoring a copy](#restoring-a-copy) says without starting `tickit`, then `tickit-deploy rollback`. v0.6.3 ignores `TICKIT_DEMO`, so the env file can stay. What was written since the mark is lost. If `tickit-deploy` itself fails after the mark, it puts the old binary back, which refuses the migrated database, and says to restore a copy: restore it the same way, then `systemctl start tickit` in place of the rollback.
 
 `tickit demo mark` writes itself to the security log; `tickit demo unmark` takes the mark off, after which no seed, reset or "Reset now" touches the database.
 
 The sequence was rehearsed on 2026-12-18 on a development machine, with the host's paths in a scratch directory and the unit's command line run by hand in place of systemd: a database seeded by v0.6.3 (139 issues, 42 pages, 1,150 events, an admin, schema 93), started and stopped once, then these steps with the new binary. `demo mark` applied 3 migrations and set the mark, `tickit-deploy`'s check found 0 pending, `serve` with the env file started with `mode=demo demo_db=true`, the counts were unchanged at schema 97, and `security-smoke.sh ... demo` passed against it. v0.6.3 refused the migrated database and served the copy again once it was restored.
+
+### The move to the sockets, once
+
+Until this release the unit served Caddy on `127.0.0.1:7105`, opened its metrics port itself and could reach everything on the host's loopback, Caddy's admin API included. The release after v0.9.6 serves Caddy on `/run/tickit/tickit.sock`, takes the metrics' listener from `tickit-metrics.socket` and reaches no address (lith v0.6.4). The new binary goes first, on the old unit: it opens its own ports when systemd passes none. Then the units, then Caddy. As root on libretto, with the new `./tickit` and a copy of `deploy/` in the current directory:
+
+```sh
+install -m 0755 tickit-deploy /usr/local/bin/      # asks the socket once it is there, the port before
+tickit-deploy ./tickit                             # the new binary, still on 127.0.0.1:7105
+bash setup-host.sh                                 # Caddy's user joins the group tickit
+ls /etc/systemd/system/tickit.service.d/           # replica.conf there? then also: install -m 0644 tickit-replica.conf /etc/systemd/system/tickit.service.d/replica.conf
+install -m 0644 tickit.service tickit-metrics.socket /etc/systemd/system/
+systemctl daemon-reload
+systemctl stop tickit                              # frees 7205 for the socket; the site is down from here
+systemctl enable --now tickit-metrics.socket
+systemctl start tickit                             # now on /run/tickit/tickit.sock
+install -m 0644 tickit.caddy /etc/caddy/sites/
+runuser -u caddy -- env HOME=/var/lib/caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+systemctl restart caddy                            # a restart, for the new group; the site is back
+```
+
+Then check:
+
+```sh
+journalctl -u tickit -n 20 | grep serving          # addr=unix:/run/tickit/tickit.sock metrics=127.0.0.1:7205
+curl -fsS --unix-socket /run/tickit/tickit.sock http://localhost/healthz
+curl -fsS https://tickit.zweiundeins.gmbh/healthz
+curl -s http://127.0.0.1:7205/metrics | grep ^tickit_build_info
+ss -ltnp 'sport = :7205'                           # held by systemd
+ss -ltn 'sport = :7105'                            # nothing
+systemctl show tickit -p IPAddressDeny -p IPAddressAllow -p SocketBindDeny
+bash deploy/security-smoke.sh https://tickit.zweiundeins.gmbh demo
+```
+
+The site is down from the stop until Caddy's restart, a few seconds when the commands run in one go; the restart of Caddy also ends the other sites' open connections on the host. Going back: install the old `tickit.service` and `tickit.caddy`, `systemctl daemon-reload`, `systemctl disable --now tickit-metrics.socket`, `systemctl restart tickit`, `systemctl reload caddy`.
 
 ## Rolling back
 
@@ -290,7 +327,7 @@ returns to the binary that ran before the last good deploy, with the same checks
 
 ```sh
 ls /var/lib/tickit/backups/pre-deploy/       # the copy from before the migrating deploy
-systemctl stop tickit
+systemctl stop tickit-metrics.socket tickit  # else the next scrape starts it again
 # then the steps of "Restoring a copy" with that copy, but without starting tickit
 tickit-deploy rollback
 ```
@@ -309,13 +346,13 @@ The copies sit on the host's disk. Copy `/var/lib/tickit/backups` off the machin
 ### Restoring a copy
 
 ```sh
-systemctl stop tickit
+systemctl stop tickit-metrics.socket tickit  # else the next scrape starts it again
 cd /var/lib/tickit
 ls backups/                                   # pick a copy: tickit-<UTC time>.db
 runuser -u tickit -- /opt/tickit/tickit migrations-pending -db backups/tickit-20261021T013000Z.db
 runuser -u tickit -- sh -c 'mkdir -p aside && mv tickit.db tickit.db-wal tickit.db-shm aside/ 2>/dev/null; cp -T backups/tickit-20261021T013000Z.db tickit.db && chmod 0600 tickit.db'
-systemctl start tickit
-curl -fsS http://127.0.0.1:7105/readyz
+systemctl start tickit                       # brings the socket back
+curl -fsS --unix-socket /run/tickit/tickit.sock http://localhost/readyz
 ```
 
 Every step in the state directory runs as tickit, so root never follows a link the service could have left there. `migrations-pending` opens the copy read-only: it prints a number for a copy the binary can run on (and migrates at the start), and fails for one that is not a database or is newer than the binary. Delete `aside/` once the restored database has served for a while. With replication on, leave `.tickit.db-litestream` where it is: the start uploads the copy as a full image, and the replica keeps its older history.
@@ -360,7 +397,7 @@ journalctl -u tickit -n 30 | grep -E 'serving|backup'               # serving ..
 curl -s http://127.0.0.1:7205/metrics | grep -E '^tickit_backup_(enabled|attached)' # 1, and 1 once the first sync is done
 ```
 
-The drop-in lets the unit reach Infomaniak's S3 network (`83.166.128.0/19`; another provider needs its own addresses) and, through the unit's loopback, a resolver on 127.0.0.0/8 such as systemd-resolved's 127.0.0.53. On a host whose `/etc/resolv.conf` names a resolver elsewhere (`grep nameserver /etc/resolv.conf`), add its address to the drop-in as a second `IPAddressAllow=`, or the bucket's name never resolves and the replica never attaches. The drop-in also puts the daily test restore on disk in `/var/lib/tickit/tmp` instead of the unit's private `/tmp`, and gives the stop 45 s. The first start uploads the whole database beside the server, which listens at once: `tickit_backup_attached` is 0 until the database is in the bucket. A replica that refuses (a rotated key, no route) does not stop the server either; it logs `backup: attach failed` at ERROR and tries again, after 10 s and then up to every 5 minutes, and the WAL grows until it attaches.
+The drop-in lets the unit reach Infomaniak's S3 network (`83.166.128.0/19`; another provider needs its own addresses) and systemd-resolved's stub on `127.0.0.53` and `127.0.0.54`, and nothing else on loopback. On a host whose `/etc/resolv.conf` names a resolver elsewhere (`grep nameserver /etc/resolv.conf`), put its address in the drop-in's commented `IPAddressAllow=`, or the bucket's name never resolves and the replica never attaches. The drop-in also puts the daily test restore on disk in `/var/lib/tickit/tmp` instead of the unit's private `/tmp`, and gives the stop 45 s. The first start uploads the whole database beside the server, which listens at once: `tickit_backup_attached` is 0 until the database is in the bucket. A replica that refuses (a rotated key, no route) does not stop the server either; it logs `backup: attach failed` at ERROR and tries again, after 10 s and then up to every 5 minutes, and the WAL grows until it attaches.
 
 The commands that write the database then run with the unit's settings, as the `tickit` user, while the server runs or is stopped:
 
@@ -395,13 +432,13 @@ kill %1; rm -rf $D
 
 `restore` writes into a path where no database is and refuses one that exists. `-as-of` (RFC 3339, UTC) reads the bucket as it was just before that second, from its object versions and delete markers, so what was deleted, overwritten or added since does not count; it writes nothing to the bucket. `restore` checks the file with `PRAGMA integrity_check` and renames one that fails to `.bad`. Write down the date, the binary, both times and the counts here; the drill has not run against a real bucket yet (NFR-73.8).
 
-After a stolen key, take the first second of the attack from the bucket's `LastModified` times, not the server's clock (`aws s3api list-object-versions --bucket <bucket> --prefix tickit/tickit/` with the read-only key lists the versions and delete markers). Restore `-as-of` that second into a new file, stop `tickit`, move `tickit.db`, `tickit.db-wal`, `tickit.db-shm` and `.tickit.db-litestream` aside, install the restored file as in [Restoring a copy](#restoring-a-copy), give the server a new key and a new `TICKIT_BACKUP_PREFIX`, since the old prefix holds the attacker's writes, and start it. The start uploads the database under the new prefix.
+After a stolen key, take the first second of the attack from the bucket's `LastModified` times, not the server's clock (`aws s3api list-object-versions --bucket <bucket> --prefix tickit/tickit/` with the read-only key lists the versions and delete markers). Restore `-as-of` that second into a new file, stop `tickit`, move `tickit.db`, `tickit.db-wal`, `tickit.db-shm` and `.tickit.db-litestream` aside, install the restored file as in [Restoring a copy](#restoring-a-copy), give the server a new key and a new `TICKIT_BACKUP_PREFIX`, since the old prefix holds the attacker's writes, and start it. Stop it with `systemctl stop tickit-metrics.socket tickit`, or the next scrape starts it again while its files move. The start uploads the database under the new prefix.
 
 ### A replica that does not restore
 
 When the database file is missing at the start and the replica holds WAL segments but no full image they start from, the restore fails, and so does the start. A new database in its place would replace what is left of the replica. `serve`, `account create`, `seed` and `demo mark|unmark` then stop with `tickit.db is missing and the replica does not restore it, so tickit does not start with an empty database in its place`, followed by lith's reason, `the replica holds WAL segments but no full image they start from`, and systemd starts the unit again every second until the file is back. The failed starts write nothing to the bucket. Then:
 
-1. Stop the unit: `systemctl stop tickit`.
+1. Stop the unit and its socket: `systemctl stop tickit-metrics.socket tickit`.
 2. Restore the replica as it was before its full images went, with the read-only key and `tickit restore -as-of` as in [A restore drill with -as-of](#a-restore-drill-with--as-of). The bucket's versions keep the deleted images for the retention period.
 3. If that restore fails as well, take the latest daily copy instead.
 4. Install the file as [Restoring a copy](#restoring-a-copy) says, with a new `TICKIT_BACKUP_PREFIX` if you do not trust the old one, and start `tickit`. The start uploads the database as a full image.
@@ -429,7 +466,7 @@ The old demo (Go with an embedded NATS, `/opt/tickit/bin/web` on `*:7105`, five 
 
 ## Metrics, probes, logs and alerts
 
-- **Metrics:** Prometheus's `apps` job scrapes `127.0.0.1:7205` as `{app="tickit", slot="prod"}`. The host's Grafana dashboard "lith apps" shows tickit under the namespace `tickit`. `deploy/observability/tickit.metrics.yml` lists the metrics: lith's writer, live hub, stream budget and event store (`tickit_writer_*`, `tickit_live_*`, `tickit_sse_budget_*`, `tickit_events_*`), tickit's own counters (`tickit_rate_limited_total`, `tickit_refusals_total`, `tickit_logins_total`, `tickit_edit_batches_total`, `tickit_page_editors_max`, `tickit_moderation_actions_total`, `tickit_resets_total{outcome}`, `tickit_reset_seconds`, `tickit_guests_active`, `tickit_tick_seconds`, `tickit_folded_events_total`, `tickit_fold_seconds`), `tickit_build_info{version}`, `go_*` and `process_*`.
+- **Metrics:** Prometheus's `apps` job scrapes `127.0.0.1:7205`, which `tickit-metrics.socket` holds, as `{app="tickit", slot="prod"}`. The host's Grafana dashboard "lith apps" shows tickit under the namespace `tickit`. `deploy/observability/tickit.metrics.yml` lists the metrics: lith's writer, live hub, stream budget and event store (`tickit_writer_*`, `tickit_live_*`, `tickit_sse_budget_*`, `tickit_events_*`), tickit's own counters (`tickit_rate_limited_total`, `tickit_refusals_total`, `tickit_logins_total`, `tickit_edit_batches_total`, `tickit_page_editors_max`, `tickit_moderation_actions_total`, `tickit_resets_total{outcome}`, `tickit_reset_seconds`, `tickit_guests_active`, `tickit_tick_seconds`, `tickit_folded_events_total`, `tickit_fold_seconds`), `tickit_build_info{version}`, `go_*` and `process_*`.
 - **Probes:** the blackbox exporter fetches `https://tickit.zweiundeins.gmbh/` with `http_2xx` and `/healthz` with `http_2xx_ok` (a 200 whose body starts with `ok `), labelled `service: tickit`.
 - **Health:** `/healthz` answers `ok <version>` while the process serves; `/readyz` answers 200 while the read pool answers and the writer, the hub and the event runner run, else 503 naming the failing check (NFR-75). Neither goes through the request log.
 - **Logs:** tickit logs slog's text format to the journal, at Info and above. Alloy ships it to Loki as `{job="tickit", level="..."}`, and the access log as `{job="caddy", site="tickit"}` through the host's `caddy_logs` pipeline. Loki and Caddy keep 30 days (NFR-28); the journal is a size-capped buffer. lith logs a view's key and a stream's id with each run of 20 or more letters, digits, `-` and `_` that holds a digit or a capital (session and tab ids, but also an issue's or page's id) as the first 8 hex digits of its SHA-256, the digits Caddy's `hash` filter writes for a tab id: search for `printf %s <id> | sha256sum | cut -c1-8`, never for the id itself.
@@ -439,14 +476,14 @@ To check the metrics by hand: `curl -s http://127.0.0.1:7205/metrics | grep ^tic
 
 ## Settings
 
-Every flag can also come from the environment as `TICKIT_<FLAG>`, upper case with `-` as `_`: `-session-ttl` is `TICKIT_SESSION_TTL`. A flag on the command line wins over the environment. On the host the unit's command line sets `-addr`, `-metrics`, `-db`, `-secure` and `-streams`; the rest can go into `/etc/tickit/tickit.env`. No flag is a secret, and none has a default that would be one (NFR-05): the S3 secret key of offsite replication comes from `TICKIT_BACKUP_SECRET_ACCESS_KEY` or the file of `-backup-secret-file` only.
+Every flag can also come from the environment as `TICKIT_<FLAG>`, upper case with `-` as `_`: `-session-ttl` is `TICKIT_SESSION_TTL`. A flag on the command line wins over the environment. On the host the unit's command line sets `-addr`, `-db`, `-secure` and `-streams`, and systemd passes the metrics' listener; the rest can go into `/etc/tickit/tickit.env`. No flag is a secret, and none has a default that would be one (NFR-05): the S3 secret key of offsite replication comes from `TICKIT_BACKUP_SECRET_ACCESS_KEY` or the file of `-backup-secret-file` only.
 
 `tickit serve` (the default command):
 
 | Flag | Variable | Default | On the host | What it does |
 | --- | --- | --- | --- | --- |
-| `-addr` | `TICKIT_ADDR` | `127.0.0.1:7105` | `127.0.0.1:7105` | listen on host:port, or on a Unix socket as `unix:/path` |
-| `-metrics` | `TICKIT_METRICS` | `127.0.0.1:7205` | `127.0.0.1:7205` | Prometheus metrics on this loopback host:port; empty for none; a non-loopback address is refused |
+| `-addr` | `TICKIT_ADDR` | `127.0.0.1:7105` | `unix:/run/tickit/tickit.sock` | listen on host:port, or on a Unix socket as `unix:/path` (mode 0660) |
+| `-metrics` | `TICKIT_METRICS` | `127.0.0.1:7205` | none: `tickit-metrics.socket` | Prometheus metrics on this loopback host:port; empty for none; a non-loopback address is refused. A socket systemd passes as `metrics` goes first |
 | `-db` | `TICKIT_DB` | `data/tickit.db` | `/var/lib/tickit/tickit.db` | the SQLite database |
 | `-synchronous` | `TICKIT_SYNCHRONOUS` | `NORMAL` | `NORMAL` | `NORMAL` (a power loss can undo up to about 35 s of commits) or `FULL` (one fsync per batch, loses none) |
 | `-streams` | `TICKIT_STREAMS` | `200` | `200` | how many streams may be open at once; more get 503, which the page retries. Change it with the unit's memory settings |
