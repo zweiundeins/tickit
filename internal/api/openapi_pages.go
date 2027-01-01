@@ -72,7 +72,7 @@ func oaPages(paths, schemas oaMap) {
 		"body": oaStr("Markup")})
 	schemas["AppendByTitle"] = oaObj([]string{"title", "body"}, oaMap{"title": oaStr("The page's title, any case"), "body": oaStr("Markup: the blocks to add"),
 		"create": oaMap{"type": "boolean", "description": "Make the page with the body, under parent or the space's home, if no page has the title"},
-		"parent": oaStr("A page of the space by its id or title, any case, that a page create makes goes under; ignored when the page exists, 400 when it names none")})
+		"parent": oaStr("A page of the space by its id or title, any case, that a page create makes goes under; ignored when the page exists, 400 when it names none. Without it, a month page \"<name> YYYY-MM\" goes under the page \"<name>\" when the space has one")})
 	schemas["AppendByID"] = oaObj([]string{"body"}, oaMap{"body": oaStr("Markup: the blocks to add")})
 	schemas["PageReplace"] = oaObj(nil, oaMap{"title": oaStr("A new title, unique in the space without case"), "body": oaStr("Markup: the whole document; without it the document stays"),
 		"parent":  oaStr("Move the page under a page of its space by its id or title, any case, or to the top of the space with \"\"; 400 when it names none"),

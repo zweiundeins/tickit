@@ -353,7 +353,7 @@ func (h *handler) readTools(s *sdk.Server) {
 
 	addRead(h, s, &sdk.Tool{
 		Name:        "list_people",
-		Description: "Lists who may be assigned and @mentioned in a project: id and name.",
+		Description: "Lists who may be assigned and @mentioned in a project: id, name.",
 	}, func(ctx context.Context, c api.Caller, in projectIn) (any, error) {
 		ps, err := h.svc.People(ctx, c, in.Project)
 		return peopleOut{People: nonNil(ps)}, err

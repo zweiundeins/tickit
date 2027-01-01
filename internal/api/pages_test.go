@@ -498,3 +498,28 @@ func TestAPIMovePage(t *testing.T) {
 		t.Errorf("a refused move moved the page: %+v", after)
 	}
 }
+
+// FR-158.11: a month page an append creates without a parent goes under
+// the page of its name, "Plans" for "Plans 2027-02", when the space has
+// one; other titles, and a month page without its name's page, under the
+// home. A parent given still wins.
+func TestAPIAppendMonthPage(t *testing.T) {
+	w := pageWorld(t)
+	plans, home := w.ids["plans"], w.ids["secsHome"]
+	w.e.Do(t, wiki.CreatePage{By: w.by("owner"), ID: w.nid("ops"), Space: w.ids["secs"], Parent: home, Title: "Ops"})
+	for _, c := range []struct{ title, parent, want string }{
+		{"plans 2027-02", "", plans},
+		{"Plans 2027-13", "", home},
+		{"Plans 2027-1", "", home},
+		{"Plans2027-03", "", home},
+		{"Roadmap 2027-02", "", home},
+		{"Plans 2027-04", "Ops", w.ids["ops"]},
+	} {
+		body := `{"title":"` + c.title + `","body":"x","create":true,"parent":"` + c.parent + `"}`
+		var made api.Appended
+		w.want(201, &made, "POST", "/api/v1/spaces/SECS/append", tokOwner, body)
+		if made.Parent != c.want {
+			t.Errorf("%q under %q: parent %s, want %s", c.title, c.parent, made.Parent, c.want)
+		}
+	}
+}

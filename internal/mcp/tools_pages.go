@@ -40,7 +40,7 @@ type appendIn struct {
 	pageRefIn
 	Body   string `json:"body" jsonschema:"Markup."`
 	Create bool   `json:"create,omitempty" jsonschema:"Make the page if missing."`
-	Parent string `json:"parent,omitempty" jsonschema:"The parent page's title or id, if create makes it."`
+	Parent string `json:"parent,omitempty" jsonschema:"If create makes it: the parent's title or id; for \"X YYYY-MM\", X by default."`
 	idem
 }
 

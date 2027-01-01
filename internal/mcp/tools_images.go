@@ -23,7 +23,7 @@ type uploadIn struct {
 func (h *handler) imageTools(s *sdk.Server) {
 	t := &sdk.Tool{
 		Name:        "upload_image",
-		Description: "A one-time URL (10 min) for a PNG, JPEG or WebP up to 5 MB: run its curl line, then add its markup with append_to_page or update_issue.",
+		Description: "A one-time URL (10 min) for a PNG, JPEG or WebP up to 5 MB: run its curl line, then add its markup to a page or an issue.",
 		InputSchema: inputSchema[uploadIn](),
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(false)},
 	}
