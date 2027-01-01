@@ -223,7 +223,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		Build string `json:"_build"`
 		Dirty bool   `json:"_dirty"`
 	}
-	if sse.ReadSignals(w, r, &page) != nil {
+	if sse.ReadSignalsLimit(w, r, &page, 8<<10) != nil { // it sends _build and _dirty alone
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
