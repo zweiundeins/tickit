@@ -38,6 +38,9 @@ type openStream struct {
 	specs  []string // the views its URL named
 	alive  *time.Timer
 	cancel context.CancelFunc // ends the stream
+	// recheck asks an account's stream to check its login now
+	// (endWithLogin), not at its next LoginCheck.
+	recheck chan struct{}
 }
 
 type openStreams struct {
@@ -79,6 +82,20 @@ func (o *openStreams) of(person string) map[string]*openStream {
 		}
 	}
 	return out
+}
+
+// recheck asks the open streams of a person to check their login now:
+// after a logout, a password change, an ended session, a deactivation, an
+// erasure or a new site role, they end at once (NFR-04.2).
+func (o *openStreams) recheck(person string) {
+	for _, st := range o.of(person) {
+		if st.recheck != nil {
+			select {
+			case st.recheck <- struct{}{}:
+			default:
+			}
+		}
+	}
 }
 
 // track registers a stream before it is served, and returns the context

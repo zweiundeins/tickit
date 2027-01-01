@@ -113,6 +113,7 @@ type Server struct {
 	open     *openStreams    // the open streams (alive.go)
 	guests   *guestPool      // the streams of guests and visitors (stream.go)
 	aliveFor time.Duration   // AliveTimeout as the server started
+	loginGap time.Duration   // LoginCheck as the server started
 	lockout  *people.Lockout // failed logins per email and address (NFR-09.2)
 	metrics  *metrics
 	projects *projectsCache // the home page's projects and open counts
@@ -197,6 +198,7 @@ func New(cfg Config) (*Server, error) {
 		open:     newOpenStreams(),
 		guests:   newGuestPool(cfg.MaxStreams, cfg.Demo),
 		aliveFor: AliveTimeout,
+		loginGap: LoginCheck,
 		lockout:  people.NewLockout(),
 		metrics:  newMetrics(cfg.DB),
 		projects: newProjectsCache(cfg.Hub),

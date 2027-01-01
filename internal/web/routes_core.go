@@ -196,6 +196,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		s.failAction(w, r, err)
 		return
 	}
+	s.open.recheck(people.Actor(r.Context()).ID) // NFR-04.2: the session's streams end now
 	s.sessions.Clear(w)
 	s.signals(w, map[string]any{"_goto": "/"})
 }

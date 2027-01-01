@@ -2,6 +2,10 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
+## Unreleased
+
+- A logout, a password change, an ended session, and a site admin's deactivation, erasure or new role end the account's open streams at once, not within 2 s.
+
 ## v0.9.5 (2026-12-29)
 
 - lith v0.6.3 and its backup module v0.3.16: tickit's log shows session, tab and row ids in view keys and stream ids as the first 8 hex digits of their SHA-256 (docs/deploy.md says how to search for one).

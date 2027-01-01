@@ -445,7 +445,7 @@ func (s *Server) adminRole(w http.ResponseWriter, r *http.Request) {
 		s.act(w, r, a, refuse("role", "Pick a site role: none or admin."))
 		return
 	}
-	if s.actStaff(w, r, a, people.SetRole{Admin: a.By.Actor, Account: req.Account, Role: people.SiteRole(req.Role), At: a.By.At}) {
+	if s.actStaff(w, r, a, req.Account, people.SetRole{Admin: a.By.Actor, Account: req.Account, Role: people.SiteRole(req.Role), At: a.By.At}) {
 		s.dropStaffViews(req.Account)
 	}
 }
@@ -461,14 +461,14 @@ func (s *Server) adminActive(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.actStaff(w, r, a, people.SetActive{Admin: a.By.Actor, Account: req.Account, Active: req.Active, At: a.By.At}) {
+	if s.actStaff(w, r, a, req.Account, people.SetActive{Admin: a.By.Actor, Account: req.Account, Active: req.Active, At: a.By.At}) {
 		s.dropStaffViews(req.Account)
 	}
 }
 
 // adminErase erases an account (NFR-27.1): its personal fields and
 // sessions go, and its changes show as by "Deleted person". Its open
-// streams end within LoginCheck, as after a deactivation.
+// streams end at once, as after a deactivation (actStaff).
 func (s *Server) adminErase(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Payload
@@ -478,14 +478,14 @@ func (s *Server) adminErase(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.actStaff(w, r, a, people.EraseAccount{Admin: a.By.Actor, Account: req.Account, At: a.By.At}) {
+	if s.actStaff(w, r, a, req.Account, people.EraseAccount{Admin: a.By.Actor, Account: req.Account, At: a.By.At}) {
 		s.dropStaffViews(req.Account)
 	}
 }
 
 // actStaff is act for a change of an account's rights, and reports whether
 // it went through.
-func (s *Server) actStaff(w http.ResponseWriter, r *http.Request, a action, cmd writer.Command) bool {
+func (s *Server) actStaff(w http.ResponseWriter, r *http.Request, a action, account string, cmd writer.Command) bool {
 	res, ok := s.run(w, r, a, cmd)
 	switch {
 	case !ok:
@@ -495,6 +495,9 @@ func (s *Server) actStaff(w http.ResponseWriter, r *http.Request, a action, cmd 
 		return false
 	}
 	w.WriteHeader(http.StatusNoContent)
+	if res.OK { // the account's streams end now, or go on with the new role (NFR-04.2)
+		s.open.recheck(account)
+	}
 	return res.OK
 }
 
@@ -667,6 +670,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		cmd = people.ChangePassword{Current: cur, Session: a.Session, NewHash: h, At: now}
 	}
 	s.act(w, r, a, cmd)
+	s.open.recheck(me.ID) // FR-125.2: the other sessions' streams end now
 }
 
 // endSession ends one of the account's other login sessions (FR-129).
@@ -684,6 +688,7 @@ func (s *Server) endSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.act(w, r, a, people.EndSession{Person: a.By.Actor.ID, ID: req.Session, At: a.By.At})
+	s.open.recheck(a.By.Actor.ID)
 }
 
 // millis is a duration as the statistics show it: "68.9 ms".

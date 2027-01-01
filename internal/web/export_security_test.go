@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/zweiundeins/lith/edge"
 )
@@ -20,3 +21,7 @@ func Unlimited(s *Server) {
 
 // HandleForTest adds a route to the server, for a test's own handler.
 func (s *Server) HandleForTest(pattern string, h http.HandlerFunc) { s.mux.HandleFunc(pattern, h) }
+
+// SlowLoginCheck makes an account's stream check its login only once an
+// hour on its own, for tests that its routes ask it to check at once.
+func SlowLoginCheck(s *Server) { s.loginGap = time.Hour }
