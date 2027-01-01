@@ -317,11 +317,7 @@ func serveWith(ctx context.Context, args []string, hk hooks) error {
 	mux := http.NewServeMux()
 	mux.Handle("GET /healthz", edge.Health(buildVersion()))
 	mux.Handle("GET /readyz", ready)
-	// One count for the pages, the static files, the API and MCP. People
-	// behind one address share its part, so it is well over the streams one
-	// address may hold.
-	busy := &edge.InFlight{Max: *streams + 500, PerClient: 4 * web.MaxStreamsPerAddr}
-	mux.Handle("/", busy.Handler(site.Handler())) // probes skip the edge: no cookie, no log line
+	mux.Handle("/", inFlight(*streams).Handler(site.Handler())) // probes skip the edge: no cookie, no log line
 
 	srv := &http.Server{
 		Handler:           mux,
@@ -482,6 +478,14 @@ func loopback(addr string) error {
 		return fmt.Errorf("-metrics %q: serve metrics on a loopback address only", addr)
 	}
 	return nil
+}
+
+// inFlight caps the requests open at once, one count for the pages, the
+// static files, the API and MCP. People behind one address share its part,
+// and a browser asks for up to 100 files at once over HTTP/2, so it is well
+// over the streams one address may hold.
+func inFlight(streams int) *edge.InFlight {
+	return &edge.InFlight{Max: streams + 500, PerClient: 16 * web.MaxStreamsPerAddr}
 }
 
 // metricsListener is the socket that systemd passes as "metrics"
