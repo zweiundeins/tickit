@@ -4,6 +4,7 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 
 ## Unreleased
 
+- The server reads at most 32 KB of a request's headers (431 beyond), not Go's 1 MB.
 - A logout, a password change, an ended session, and a site admin's deactivation, erasure or new role end the account's open streams at once, not within 2 s.
 
 ## v0.9.5 (2026-12-29)

@@ -327,6 +327,7 @@ func serveWith(ctx context.Context, args []string, hk hooks) error {
 		IdleTimeout: 2 * time.Minute,
 		ErrorLog:    slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 		// No WriteTimeout: a stream gives each of its writes a deadline.
+		MaxHeaderBytes: MaxHeaderBytes, // Go's 1 MB would let a few hundred requests take the memory
 	}
 
 	// The writer runs until Close, so actions still write while the HTTP
@@ -454,6 +455,10 @@ func running(up *atomic.Bool) func(context.Context) error {
 		return nil
 	}
 }
+
+// MaxHeaderBytes is the most of a request's headers the server reads (431
+// beyond). A page sends 10 KB at most: a list's 4 KB query, also as Referer.
+const MaxHeaderBytes = 32 << 10
 
 // loopback refuses a metrics address that is not on loopback: the
 // numbers are for the host's Prometheus, not for the public.
