@@ -114,7 +114,9 @@ func TestRowsLeaveWithFocus(t *testing.T) {
 	}
 	for i, name := range components {
 		p.Eval(t, `(() => { const b = `+row(name)+`.querySelector('[data-removes]'); b.focus(); b.click(); return true })()`, nil)
-		p.Wait(t, `!`+row(name)+` && document.getElementById('rows-live').textContent === `+jsQuote(name+" removed."), 5*time.Second)
+		// The row can leave a frame before the outcome ends the op, and a
+		// click while it is pending does nothing: wait for the outcome too.
+		p.Wait(t, `!`+row(name)+` && document.getElementById('rows-live').textContent === `+jsQuote(name+" removed.")+` && !document.querySelector('[aria-labelledby=set-components] [aria-busy=true]')`, 5*time.Second)
 		want := `document.activeElement?.closest('[data-row]')?.dataset.row === ` + jsQuote(components[min(i+1, len(components)-1)])
 		if i == len(components)-1 {
 			want = `document.activeElement?.id === 'cs-name'`
