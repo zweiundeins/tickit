@@ -40,13 +40,14 @@ type appendIn struct {
 	pageRefIn
 	Body   string `json:"body" jsonschema:"Markup."`
 	Create bool   `json:"create,omitempty" jsonschema:"Make the page if missing."`
-	Parent string `json:"parent,omitempty" jsonschema:"The parent page's title or id, if create makes it."`
+	Parent string `json:"parent,omitempty" jsonschema:"If create makes it: the parent's title or id; for \"X YYYY-MM\", X by default."`
 	idem
 }
 
 type updatePageIn struct {
 	ID      string  `json:"id"`
 	Title   string  `json:"title,omitempty"`
+	Parent  *string `json:"parent,omitempty" jsonschema:"A page id or title, \"\": the top."`
 	Body    *string `json:"body,omitempty" jsonschema:"Markup, replacing it all."`
 	Replace bool    `json:"replace,omitempty" jsonschema:"true to replace one whose body_exact is false."`
 	Version string  `json:"version,omitempty" jsonschema:"get_page's: a body changed since answers a conflict."`
@@ -92,7 +93,7 @@ func shortPage(site string, body []byte) (any, error) {
 func (h *handler) pageReadTools(s *sdk.Server) {
 	addRead(h, s, &sdk.Tool{
 		Name:        "list_spaces",
-		Description: "Lists the readable wiki spaces: key, name, description, home page id." + untrusted,
+		Description: "Lists readable wiki spaces: key, name, description, home page id." + untrusted,
 	}, func(ctx context.Context, c api.Caller, _ noInput) (any, error) {
 		list, err := h.svc.Spaces(ctx, c)
 		return spacesOut{Spaces: nonNil(list)}, err
@@ -100,7 +101,7 @@ func (h *handler) pageReadTools(s *sdk.Server) {
 
 	addRead(h, s, &sdk.Tool{
 		Name:        "get_page",
-		Description: "Returns a wiki page: title, parent, version, updated, author, body." + untrusted,
+		Description: "Returns a page: title, parent, version, updated, author, body." + untrusted,
 	}, func(ctx context.Context, c api.Caller, in pageRefIn) (any, error) {
 		p, err := h.svc.Page(ctx, c, in.ref())
 		return pageOut{PageInfo: p.PageInfo, Body: p.Body, BodyExact: p.BodyExact}, err
@@ -113,7 +114,7 @@ const pageNote = " Returns id, title, space, version, url."
 func (h *handler) pageWriteTools(s *sdk.Server) {
 	addWrite(h, s, &sdk.Tool{
 		Name:        "create_page",
-		Description: "Creates a wiki page in a space, under its home unless parent is given." + pageNote,
+		Description: "Creates a wiki page in a space." + pageNote,
 	}, api.ClassCreate, func(in newPageIn) (string, write) {
 		n := api.NewPage{Title: in.Title, Parent: in.Parent, Body: in.Body}
 		return in.IdempotencyKey, write{
@@ -139,9 +140,9 @@ func (h *handler) pageWriteTools(s *sdk.Server) {
 
 	addWrite(h, s, &sdk.Tool{
 		Name:        "update_page",
-		Description: "Renames a page, replaces its body, or both as one change." + pageNote,
+		Description: "Renames, moves or rewrites a page in one change." + pageNote,
 	}, api.ClassWrite, func(in updatePageIn) (string, write) {
-		p := api.PageReplace{Title: in.Title, Body: in.Body, Replace: in.Replace, IfMatch: in.Version}
+		p := api.PageReplace{Title: in.Title, Parent: in.Parent, Body: in.Body, Replace: in.Replace, IfMatch: in.Version}
 		return in.IdempotencyKey, write{
 			route: "PUT /api/v1/pages/" + url.PathEscape(in.ID), body: p, ifMatch: in.Version, out: shortPage,
 			do: func(ctx context.Context, c api.Caller) (any, error) { return h.svc.ReplacePage(ctx, c, in.ID, p) },
@@ -150,7 +151,7 @@ func (h *handler) pageWriteTools(s *sdk.Server) {
 
 	addWrite(h, s, &sdk.Tool{
 		Name:        "delete_page",
-		Description: "Moves a page to its space's trash, where an admin can restore it; children move up." + pageNote,
+		Description: "Trashes a page (an admin restores it); children move up." + pageNote,
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
 	}, api.ClassWrite, func(in trashPageIn) (string, write) {
 		return in.IdempotencyKey, write{

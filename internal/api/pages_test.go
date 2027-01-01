@@ -420,4 +420,106 @@ func TestAPITrashPage(t *testing.T) {
 	if e := errorOf(t, got); res.StatusCode != 422 || e.Code != api.CodeRefused {
 		t.Errorf("DELETE of the home page: %d %s", res.StatusCode, got)
 	}
+	// FR-94.3: the trashed page holds no title. An append makes a new page
+	// of it, which reads by title and links by title find.
+	var made api.Appended
+	w.want(201, &made, "POST", "/api/v1/spaces/SECS/append", tokOwner, `{"title":"plans","body":"Again.","create":true}`)
+	var again api.Page
+	w.get("/api/v1/spaces/SECS/pages/Plans", tokOwner, 200, &again)
+	if made.ID == plans || again.ID != made.ID || again.Body != "Again." {
+		t.Errorf("the new page of a trashed title: %+v %+v", made, again)
+	}
+	w.want(200, nil, "POST", "/api/v1/pages/"+w.ids["secsHome"]+"/append", tokOwner, `{"body":"See [[page:SECS/Plans]]."}`)
+	head, err := wiki.HeadOf(t.Context(), w.e.DB.R, w.ids["secsHome"])
+	if raw, _ := json.Marshal(head.Doc); err != nil || !strings.Contains(string(raw), made.ID) {
+		t.Errorf("a link by title to the new page: %s %v", raw, err)
+	}
+}
+
+// FR-158.10: PUT moves a page with parent, a page of its space by id or
+// title or "" for the top, as the page's Move does: its children move
+// with it, a move under itself or another space's page is refused, and
+// If-Match guards it as it does a rename.
+func TestAPIMovePage(t *testing.T) {
+	w := pageWorld(t)
+	plans, home := w.ids["plans"], w.ids["secsHome"]
+	w.e.Do(t, wiki.CreatePage{By: w.by("owner"), ID: w.nid("projects"), Space: w.ids["secs"], Parent: home, Title: "Projects"})
+	w.e.Do(t, wiki.CreatePage{By: w.by("owner"), ID: w.nid("child"), Space: w.ids["secs"], Parent: plans, Title: "Child"})
+	w.e.Do(t, wiki.CreateSpace{By: w.by("owner"), ID: w.nid("else"), Home: w.nid("elseHome"), Key: "ELSE", Name: "Elsewhere"})
+	w.e.Do(t, wiki.CreatePage{By: w.by("owner"), ID: w.nid("far"), Space: w.ids["else"], Parent: w.ids["elseHome"], Title: "Far"})
+	path := "/api/v1/pages/" + plans
+	var page api.Page
+	w.get(path, tokOwner, 200, &page)
+	var info api.PageInfo
+	w.want(200, &info, "PUT", path, tokOwner, `{"parent":"projects"}`, "If-Match", `"`+page.Version+`"`)
+	var child api.PageInfo
+	w.get("/api/v1/pages/"+w.ids["child"], tokOwner, 200, &child)
+	if info.Parent != w.ids["projects"] || child.Parent != plans {
+		t.Errorf("a move by title: %+v, its child %+v", info, child)
+	}
+	w.want(200, &info, "PUT", path, tokOwner, `{"parent":"`+home+`","title":"Plan"}`)
+	if info.Parent != home || info.Title != "Plan" {
+		t.Errorf("a move by id with a rename: %+v", info)
+	}
+	var top api.PageInfo
+	w.want(200, &top, "PUT", path, tokOwner, `{"parent":""}`)
+	if top.Parent != "" || top.Title != "Plan" {
+		t.Errorf("a move to the top: %+v", top)
+	}
+	for _, c := range []struct {
+		body, field string
+		status      int
+	}{
+		{`{"parent":"Child"}`, "parent", 422},
+		{`{"parent":"` + plans + `"}`, "parent", 422},
+		{`{"parent":"Nowhere"}`, "parent", 400},
+		{`{"parent":"Far"}`, "parent", 400},
+		{`{"parent":"` + w.ids["far"] + `"}`, "parent", 400},
+	} {
+		res, got := w.call("PUT", path, tokOwner, c.body)
+		if e := errorOf(t, got); res.StatusCode != c.status || e.Field != c.field {
+			t.Errorf("PUT %s: %d %s", c.body, res.StatusCode, got)
+		}
+	}
+	res, got := w.call("PUT", "/api/v1/pages/"+home, tokOwner, `{"parent":"Projects"}`)
+	if e := errorOf(t, got); res.StatusCode != 422 || e.Field != "parent" {
+		t.Errorf("a move of the home page: %d %s", res.StatusCode, got)
+	}
+	res, got = w.call("PUT", path, tokOwner, `{"parent":"Projects"}`, "If-Match", `"0"`)
+	if e := errorOf(t, got); res.StatusCode != 409 || !slices.Equal(e.Fields, []string{"parent"}) {
+		t.Errorf("a move with a stale If-Match: %d %s", res.StatusCode, got)
+	}
+	if res, got := w.call("PUT", path, tokMember, `{"parent":"Projects"}`); res.StatusCode != 403 {
+		t.Errorf("a move by a viewer: %d %s", res.StatusCode, got)
+	}
+	var after api.Page
+	w.get(path, tokOwner, 200, &after)
+	if after.Parent != "" {
+		t.Errorf("a refused move moved the page: %+v", after)
+	}
+}
+
+// FR-158.11: a month page an append creates without a parent goes under
+// the page of its name, "Plans" for "Plans 2027-02", when the space has
+// one; other titles, and a month page without its name's page, under the
+// home. A parent given still wins.
+func TestAPIAppendMonthPage(t *testing.T) {
+	w := pageWorld(t)
+	plans, home := w.ids["plans"], w.ids["secsHome"]
+	w.e.Do(t, wiki.CreatePage{By: w.by("owner"), ID: w.nid("ops"), Space: w.ids["secs"], Parent: home, Title: "Ops"})
+	for _, c := range []struct{ title, parent, want string }{
+		{"plans 2027-02", "", plans},
+		{"Plans 2027-13", "", home},
+		{"Plans 2027-1", "", home},
+		{"Plans2027-03", "", home},
+		{"Roadmap 2027-02", "", home},
+		{"Plans 2027-04", "Ops", w.ids["ops"]},
+	} {
+		body := `{"title":"` + c.title + `","body":"x","create":true,"parent":"` + c.parent + `"}`
+		var made api.Appended
+		w.want(201, &made, "POST", "/api/v1/spaces/SECS/append", tokOwner, body)
+		if made.Parent != c.want {
+			t.Errorf("%q under %q: parent %s, want %s", c.title, c.parent, made.Parent, c.want)
+		}
+	}
 }

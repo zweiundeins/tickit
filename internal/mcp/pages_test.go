@@ -91,6 +91,13 @@ func TestPageTools(t *testing.T) {
 		{"update_page", map[string]any{"id": pageHead.ID, "title": "Site", "body": "", "replace": true, "version": "4", "idempotency_key": "k6"}, "ReplacePage",
 			[]any{pageHead.ID, api.PageReplace{Title: "Site", Body: ptr(""), Replace: true, IfMatch: "4"}}, api.ClassWrite, short,
 			"PUT /api/v1/pages/" + pageHead.ID, `{"title":"Site","body":"","replace":true}`},
+		// FR-158.10: a move under a page, and to the top of the space.
+		{"update_page", map[string]any{"id": pageHead.ID, "parent": "Projects", "idempotency_key": "k8"}, "ReplacePage",
+			[]any{pageHead.ID, api.PageReplace{Parent: ptr("Projects")}}, api.ClassWrite, short,
+			"PUT /api/v1/pages/" + pageHead.ID, `{"parent":"Projects"}`},
+		{"update_page", map[string]any{"id": pageHead.ID, "parent": "", "idempotency_key": "k9"}, "ReplacePage",
+			[]any{pageHead.ID, api.PageReplace{Parent: ptr("")}}, api.ClassWrite, short,
+			"PUT /api/v1/pages/" + pageHead.ID, `{"parent":""}`},
 		// FR-158.8
 		{"delete_page", map[string]any{"id": pageHead.ID, "idempotency_key": "k7"}, "TrashPage",
 			[]any{pageHead.ID}, api.ClassWrite, short, "DELETE /api/v1/pages/" + pageHead.ID, ""},

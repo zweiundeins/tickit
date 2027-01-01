@@ -204,9 +204,6 @@ func TestTrash(t *testing.T) {
 	if msg := refusal(t, e.do(RenamePage{By: e.by(member), Page: a, Title: "B"})); msg != "This page is in the trash." {
 		t.Errorf("rename in the trash: %q", msg)
 	}
-	if msg := refusal(t, e.do(CreatePage{By: e.by(member), Space: sp, Title: "a"})); msg != `A page titled "A" is in this space's trash.` {
-		t.Errorf("trashed title: %q", msg)
-	}
 	var trash []Page
 	e.View(t, func(tx *sql.Tx) (err error) { trash, err = Trash(context.Background(), tx, sp); return err })
 	if len(trash) != 1 || trash[0].TrashedBy != member.ID {
@@ -225,6 +222,59 @@ func TestTrash(t *testing.T) {
 	e.page(member, CreatePage{Space: sp, Title: "A"})
 	if err := e.do(RenamePage{By: e.by(admin), Page: a, Title: "x"}); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("a deleted page: %v", err)
+	}
+}
+
+// FR-94.3: a trashed page holds no title. A new page, a rename and a move
+// take it; the trashed page's restore is refused while another has it,
+// and titles and links by title find the current page.
+func TestTrashedTitles(t *testing.T) {
+	e := newEnv(t)
+	sp, home := e.space("ENG", false)
+	old := e.page(member, CreatePage{Space: sp, Parent: home, Title: "Log"})
+	e.must(TrashPage{By: e.by(member), Page: old})
+	fresh := e.page(member, CreatePage{Space: sp, Parent: home, Title: "log"})
+	var id string
+	e.View(t, func(tx *sql.Tx) (err error) { id, err = PageIDByTitle(context.Background(), tx, sp, "LOG"); return err })
+	if id != fresh {
+		t.Errorf("by title: %s, want the new page %s", id, fresh)
+	}
+	want := `Another page of this space is titled "Log" now: rename it, then restore this one.`
+	if msg := refusal(t, e.do(RestorePage{By: e.by(admin), Page: old})); msg != want {
+		t.Errorf("a restore over a taken title: %q", msg)
+	}
+	if s := e.pageState(old); s.State != Trashed {
+		t.Errorf("a refused restore: %+v", s)
+	}
+	// Once the new page is renamed, the old one comes back with its title.
+	e.must(RenamePage{By: e.by(member), Page: fresh, Title: "Log 2"})
+	e.must(RestorePage{By: e.by(admin), Page: old})
+	if msg := refusal(t, e.do(CreatePage{By: e.by(member), Space: sp, Title: "LOG"})); msg != `A page titled "Log" exists in this space.` {
+		t.Errorf("a restored page's title: %q", msg)
+	}
+	// A rename takes a trashed page's title too, and so does a page that
+	// moves in from another space.
+	e.must(TrashPage{By: e.by(member), Page: old})
+	e.must(RenamePage{By: e.by(member), Page: fresh, Title: "Log"})
+	other := e.page(member, CreatePage{Space: sp, Parent: home, Title: "Notes"})
+	e.must(TrashPage{By: e.by(member), Page: other})
+	sp2, home2 := e.space("OPS", false)
+	moving := e.page(member, CreatePage{Space: sp2, Parent: home2, Title: "notes"})
+	e.must(MovePage{By: e.by(admin), Page: moving, Space: sp, Parent: home})
+	if s := e.pageState(moving); s.Space != sp {
+		t.Errorf("moved: %+v", s)
+	}
+	// Two trashed pages of one title: the first restore takes it.
+	e.must(TrashPage{By: e.by(member), Page: fresh})
+	e.must(RestorePage{By: e.by(admin), Page: old})
+	if msg := refusal(t, e.do(RestorePage{By: e.by(admin), Page: fresh})); msg != want {
+		t.Errorf("the second restore: %q", msg)
+	}
+	// Deleting the trashed page for good leaves the current one's title.
+	e.must(DeletePage{By: e.by(admin), Page: fresh})
+	e.View(t, func(tx *sql.Tx) (err error) { id, err = PageIDByTitle(context.Background(), tx, sp, "log"); return err })
+	if id != old {
+		t.Errorf("after the delete: %s, want %s", id, old)
 	}
 }
 

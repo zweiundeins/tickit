@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -112,16 +113,21 @@ type NewPage struct {
 type PageAppend struct {
 	Body string `json:"body"` // markup
 	// Create makes the page, under Parent or the space's home, when no
-	// page of PageRef's space has its title.
+	// page of PageRef's space has its title; a month page "<name>
+	// YYYY-MM" without Parent goes under the page "<name>" if there is one.
 	Create bool `json:"create,omitempty"`
 	// Parent is a page of the space by its id or title; only a page
 	// Create makes goes under it.
 	Parent string `json:"parent,omitempty"`
 }
 
-// PageReplace is a PUT's body: a new title, a new body, or both.
+// PageReplace is a PUT's body: a new title, a new body, a new parent,
+// or any of them together.
 type PageReplace struct {
-	Title   string  `json:"title,omitempty"`
+	Title string `json:"title,omitempty"`
+	// Parent is a page of the space by its id or title, or "" for the
+	// top of the space; nil keeps the page where it is.
+	Parent  *string `json:"parent,omitempty"`
 	Body    *string `json:"body,omitempty"` // markup; nil keeps the document
 	Replace bool    `json:"replace,omitempty"`
 	IfMatch string  `json:"-"`
@@ -424,7 +430,8 @@ func pageParent(ctx context.Context, q sqlite.Querier, sp wiki.Space, parent str
 // document, as one commit on its head (wiki.AppendDocument), so appends
 // at once never lose each other. With Create, a page ref names by title
 // that does not exist is made with the body, in the same command, under
-// in.Parent when it names a page of the space (400 when it names none).
+// in.Parent when it names a page of the space (400 when it names none),
+// and a month page without it under its name's page (monthParent).
 func (s *Svc) AppendToPage(ctx context.Context, c Caller, ref PageRef, in PageAppend) (Appended, error) {
 	if err := canWrite(c); err != nil {
 		return Appended{}, err
@@ -455,6 +462,8 @@ func (s *Svc) AppendToPage(ctx context.Context, c Caller, ref PageRef, in PageAp
 				if parent == "" {
 					return nil, writeInvalid("parent", "No page of this space has that title or id.")
 				}
+			} else if parent, err = monthParent(tx.Context(), tx, sp, ref.Title); err != nil {
+				return nil, err
 			}
 			created = true
 			return createPage(tx, by, sp, ref.Title, parent, doc)
@@ -482,8 +491,27 @@ func (s *Svc) AppendToPage(ctx context.Context, c Caller, ref PageRef, in PageAp
 	return Appended{PageInfo: info, Created: created}, err
 }
 
+// monthTitle is a month page's title: a name, a space, YYYY-MM.
+var monthTitle = regexp.MustCompile(`^(.+) \d{4}-(?:0[1-9]|1[0-2])$`)
+
+// monthParent is the page of sp titled "<name>" for a month page's title
+// "<name> YYYY-MM", the parent a created month page takes without one;
+// "" for another title or without such a page (FR-158.11).
+func monthParent(ctx context.Context, q sqlite.Querier, sp wiki.Space, title string) (string, error) {
+	m := monthTitle.FindStringSubmatch(strings.TrimSpace(title))
+	if m == nil {
+		return "", nil
+	}
+	id, err := wiki.PageIDByTitle(ctx, q, sp.ID, m[1])
+	if errors.Is(err, access.ErrNotFound) {
+		return "", nil
+	}
+	return id, err
+}
+
 // ReplacePage is PUT /api/v1/pages/{id}: the title as the page's Rename
-// does (wiki.RenamePage), and the body in place of the page's document as
+// does (wiki.RenamePage), the parent as its Move does (wiki.MovePage,
+// within the space, last among the new siblings), and the body in place of the page's document as
 // one commit, then a version (wiki.SetDocument), both in one command.
 // With If-Match, a document changed since that version answers 409; a
 // body body_exact says is not exact is replaced only with Replace.
@@ -495,8 +523,8 @@ func (s *Svc) ReplacePage(ctx context.Context, c Caller, id string, in PageRepla
 	if err != nil {
 		return PageInfo{}, err
 	}
-	if in.Body == nil && in.Title == "" {
-		return PageInfo{}, writeInvalid("body", "Send a title, a body or both.")
+	if in.Body == nil && in.Title == "" && in.Parent == nil {
+		return PageInfo{}, writeInvalid("body", "Send a title, a body, a parent or several.")
 	}
 	var doc json.RawMessage
 	if in.Body != nil {
@@ -523,6 +551,9 @@ func (s *Svc) ReplacePage(ctx context.Context, c Caller, id string, in PageRepla
 			if in.Title != "" {
 				fields = append(fields, "title")
 			}
+			if in.Parent != nil {
+				fields = append(fields, "parent")
+			}
 			if in.Body != nil {
 				fields = append(fields, "body")
 			}
@@ -535,6 +566,11 @@ func (s *Svc) ReplacePage(ctx context.Context, c Caller, id string, in PageRepla
 				return nil, err
 			}
 			if err := cmd.Apply(tx); err != nil {
+				return nil, err
+			}
+		}
+		if in.Parent != nil {
+			if err := movePage(tx, by, id, *in.Parent); err != nil {
 				return nil, err
 			}
 		}
@@ -554,6 +590,37 @@ func (s *Svc) ReplacePage(ctx context.Context, c Caller, id string, in PageRepla
 		return PageInfo{}, err
 	}
 	return s.infoOf(ctx, id)
+}
+
+// movePage moves page id under the page of its space parent names, or
+// to the top of the space for "", as the page's Move does; a page
+// already there stays in its place.
+func movePage(tx *writer.Tx, by tabs.By, id, parent string) error {
+	p, err := wiki.PageByID(tx.Context(), tx, id)
+	if err != nil {
+		return err
+	}
+	to := ""
+	if parent = strings.TrimSpace(parent); parent != "" {
+		sp, err := wiki.SpaceByID(tx.Context(), tx, p.Space)
+		if err != nil {
+			return err
+		}
+		if to, err = pageParent(tx.Context(), tx, sp, parent); err != nil {
+			return err
+		}
+		if to == "" {
+			return writeInvalid("parent", "No page of this space has that title or id.")
+		}
+	}
+	if to == p.Parent {
+		return nil
+	}
+	cmd := wiki.MovePage{By: by, Page: id, Parent: to}
+	if err := cmd.Validate(); err != nil {
+		return err
+	}
+	return cmd.Apply(tx)
 }
 
 // TrashPage is DELETE /api/v1/pages/{id}: the page's Move to trash
