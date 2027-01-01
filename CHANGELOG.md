@@ -7,6 +7,8 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 - The metrics listener gives a request 5 s to arrive and 30 s to be answered, and closes idle connections after 2 minutes; a `-tags pprof` binary has no limit on answers, for long profiles.
 - The server reads at most 32 KB of a request's headers (431 beyond), not Go's 1 MB.
 - A logout, a password change, an ended session, and a site admin's deactivation, erasure or new role end the account's open streams at once, not within 2 s.
+- API and MCP: `update_page` takes `parent` and moves a page within its space; `append_to_page` puts a new month page "<name> YYYY-MM" under the page "<name>" when no parent is given.
+- A page in the trash no longer holds its title: a new page can take it, and restoring the old one is refused while another page has it.
 
 ## v0.9.5 (2026-12-29)
 
