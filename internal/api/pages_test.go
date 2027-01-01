@@ -420,6 +420,20 @@ func TestAPITrashPage(t *testing.T) {
 	if e := errorOf(t, got); res.StatusCode != 422 || e.Code != api.CodeRefused {
 		t.Errorf("DELETE of the home page: %d %s", res.StatusCode, got)
 	}
+	// FR-94.3: the trashed page holds no title. An append makes a new page
+	// of it, which reads by title and links by title find.
+	var made api.Appended
+	w.want(201, &made, "POST", "/api/v1/spaces/SECS/append", tokOwner, `{"title":"plans","body":"Again.","create":true}`)
+	var again api.Page
+	w.get("/api/v1/spaces/SECS/pages/Plans", tokOwner, 200, &again)
+	if made.ID == plans || again.ID != made.ID || again.Body != "Again." {
+		t.Errorf("the new page of a trashed title: %+v %+v", made, again)
+	}
+	w.want(200, nil, "POST", "/api/v1/pages/"+w.ids["secsHome"]+"/append", tokOwner, `{"body":"See [[page:SECS/Plans]]."}`)
+	head, err := wiki.HeadOf(t.Context(), w.e.DB.R, w.ids["secsHome"])
+	if raw, _ := json.Marshal(head.Doc); err != nil || !strings.Contains(string(raw), made.ID) {
+		t.Errorf("a link by title to the new page: %s %v", raw, err)
+	}
 }
 
 // FR-158.10: PUT moves a page with parent, a page of its space by id or

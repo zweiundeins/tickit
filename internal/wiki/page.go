@@ -78,7 +78,7 @@ type PageRestored struct {
 	Rank   string `json:"rank"`
 }
 
-// PageDeleted deletes a trashed page for good; its title is free again.
+// PageDeleted deletes a trashed page for good.
 type PageDeleted struct{}
 
 // VersionCut is a version of the page (FR-87): its number from 1, the
@@ -253,7 +253,8 @@ func current(tx *writer.Tx, by tabs.By, id string, r access.Right) (PageState, e
 func titleKey(title string) string { return strings.ToLower(title) }
 
 // claimTitle reserves a title in a space for a page, or refuses next to
-// the title field when another page of the space has it.
+// the title field when another page of the space has it. A page in the
+// trash holds its title only until another page takes it (FR-94.3).
 func claimTitle(tx *writer.Tx, space, page, title string) error {
 	var other, state, theirs string
 	err := tx.QueryRow(`SELECT t.page_id, coalesce(p.state, ''), coalesce(p.title, '') FROM page_titles t LEFT JOIN pages p ON p.id = t.page_id
@@ -265,7 +266,9 @@ func claimTitle(tx *writer.Tx, space, page, title string) error {
 	case err == nil && other == page:
 		return nil
 	case err == nil && state == Trashed:
-		return tabs.Refuse("title", fmt.Sprintf("A page titled %q is in this space's trash.", theirs))
+		if _, err := tx.Exec(`DELETE FROM page_titles WHERE page_id = ?`, other); err != nil {
+			return err
+		}
 	case err == nil:
 		return tabs.Refuse("title", fmt.Sprintf("A page titled %q exists in this space.", theirs))
 	case !errors.Is(err, sql.ErrNoRows):
@@ -838,7 +841,8 @@ func trashNow(tx *writer.Tx, by tabs.By, page string, s PageState) error {
 }
 
 // RestorePage puts a trashed page back where it was, or at the top of
-// its space when its parent is gone (FR-94.2): the space's Admin does.
+// its space when its parent is gone (FR-94.2): the space's Admin does. A
+// page that took its title since is not replaced: the restore is refused.
 type RestorePage struct {
 	By   tabs.By
 	Page string
@@ -886,6 +890,13 @@ func (c RestorePage) Apply(tx *writer.Tx) error {
 			return &access.Denial{Refusal: writer.Refusal{Msg: "A moderator hid this page: only a moderator restores it."}}
 		}
 	}
+	// FR-94.3: a page made since with its title keeps it.
+	var fr *tabs.FieldRefusal
+	if err := claimTitle(tx, s.Space, c.Page, s.Title); errors.As(err, &fr) {
+		return &writer.Refusal{Msg: fmt.Sprintf("Another page of this space is titled %q now: rename it, then restore this one.", s.Title)}
+	} else if err != nil {
+		return err
+	}
 	parent := was.Parent
 	if parentOK(tx, s.Space, parent) != nil {
 		parent = ""
@@ -918,7 +929,7 @@ func (c RestorePage) Apply(tx *writer.Tx) error {
 }
 
 // DeletePage deletes a trashed page for good (FR-94.2): the space's
-// Admin does. Its title is free again; links to it show "a removed page".
+// Admin does; links to it show "a removed page".
 type DeletePage struct {
 	By   tabs.By
 	Page string

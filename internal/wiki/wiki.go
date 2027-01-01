@@ -23,7 +23,8 @@
 //     {page, v, from, to, quote}, .resolved, .reopened (inline.go).
 //
 // Rules across pages live in tables the commands write: page_titles
-// (titles unique per space without regard to case), page_parents (no
+// (titles unique per space without regard to case; a trashed page's row
+// goes to the next page that takes its title), page_parents (no
 // move under a descendant, children up on trash), page_editors (the
 // editing tabs). Space keys are unique through access's scopes.
 //
