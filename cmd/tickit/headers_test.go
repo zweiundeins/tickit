@@ -29,3 +29,12 @@ func TestHeaderLimit(t *testing.T) {
 		t.Errorf("%d bytes of headers: %d, want 431", MaxHeaderBytes+8<<10, code)
 	}
 }
+
+// NFR-41: the metrics listener's server ends a request that does not
+// arrive, an answer that is not read and an idle connection.
+func TestMetricsTimeouts(t *testing.T) {
+	srv := metricsHTTP(http.NotFoundHandler())
+	if srv.ReadTimeout <= 0 || (srv.WriteTimeout <= 0 && debugHandlers == nil) || srv.IdleTimeout <= 0 || srv.MaxHeaderBytes != MaxHeaderBytes {
+		t.Errorf("read %v, write %v, idle %v, headers %d", srv.ReadTimeout, srv.WriteTimeout, srv.IdleTimeout, srv.MaxHeaderBytes)
+	}
+}

@@ -4,6 +4,7 @@ tickit had no releases before v0.5.0. The versions below were tagged afterwards,
 
 ## Unreleased
 
+- The metrics listener gives a request 5 s to arrive and 30 s to be answered, and closes idle connections after 2 minutes; a `-tags pprof` binary has no limit on answers, for long profiles.
 - The server reads at most 32 KB of a request's headers (431 beyond), not Go's 1 MB.
 - A logout, a password change, an ended session, and a site admin's deactivation, erasure or new role end the account's open streams at once, not within 2 s.
 

@@ -518,7 +518,17 @@ func metricsServer(w *writer.Writer, hub *live.Hub, runner *events.Runner, store
 	if debugHandlers != nil {
 		debugHandlers(mux)
 	}
-	return &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	return metricsHTTP(mux)
+}
+
+// metricsWrite is how long the metrics server takes to answer one request;
+// a binary built with -tags pprof lifts it for profiles of any length.
+var metricsWrite = 30 * time.Second
+
+// metricsHTTP is the metrics listener's server: a scrape that does not
+// arrive or is not read holds no connection for long.
+func metricsHTTP(h http.Handler) *http.Server {
+	return &http.Server{Handler: h, ReadTimeout: 5 * time.Second, WriteTimeout: metricsWrite, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: MaxHeaderBytes}
 }
 
 // sweep keeps the tables that grow bounded, every hour: the rows of tabs
