@@ -2,7 +2,7 @@
 
 tickit had no releases before v0.5.0. The versions below were tagged afterwards, on the commits where each stretch of work ended.
 
-## Unreleased
+## v0.9.7 (2027-01-02)
 
 - lith v0.6.4 and its backup module v0.3.17.
 - The unit serves Caddy on the Unix socket `/run/tickit/tickit.sock`, not on `127.0.0.1:7105`, and gets its metrics listener from the new `tickit-metrics.socket`. It may reach no address, the host's loopback included, so a stolen deploy key can no longer reach Caddy's admin API; the replica's drop-in opens the S3 network and systemd-resolved's stub. Deploy the new binary before the units: docs/deploy.md has the steps for the host, and Caddy's user joins the group `tickit`.
